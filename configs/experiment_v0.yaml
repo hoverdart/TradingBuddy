@@ -1,0 +1,69 @@
+version: v0.1.0-unfrozen
+mode: replay
+live_enabled: false
+phase: collection
+frozen: false
+universe: TBD_BY_SCREEN
+context: [SPY]
+bar_interval: 1Min
+research_feed: sip_or_iex_as_entitled
+live_feed: iex
+session_timezone: America/New_York
+entry_window: '10:00-15:30'
+flatten_by: '15:55'
+early_close_policy: null # Resolve before strategy execution.
+signal_on: completed_bar
+earliest_fill: subsequent_observation
+direction: long_only
+account_type: cash
+whole_shares_only: true
+initial_cash: 1000
+settlement: T+1
+hypotheses:
+  H1_opening_range_breakout:
+    frozen: false
+    opening_range_minutes: 30
+    trigger: completed_one_minute_close_crosses_above_opening_range_high
+    volume_filter: null
+    market_filter: null
+    horizon_minutes: null # Starting range 15–30; exact value unresolved.
+    stop_rule: null
+    profit_stop_variant:
+      daily_equity_gain_fraction: 0.01
+      action: stop_new_entries
+  H2_wick_rejection:
+    frozen: false
+    bar_interval: 5Min
+    construction: completed_one_minute_bars_only
+    lower_wick_min_body_multiple: 2
+    lower_wick_min_range_fraction: 0.60
+    close_in_upper_range_fraction: 0.3333333333333333
+    low_at_or_below: completed_bar_session_vwap
+    minimum_range_percentile: null
+    range_lookback: null
+    entry: subsequent_observation
+    stop: below_wick_low
+    stop_offset: null
+    horizon_minutes: null # Starting range 15–30; exact value unresolved.
+    profit_stop_variant:
+      daily_equity_gain_fraction: 0.01
+      action: stop_new_entries
+primary_daily_profit_stop: null
+controls: [no_trade, time_matched_random_entry, buy_and_hold_same_window]
+control_parameters:
+  random_seed: null
+  sizing_and_exits: identical_to_registered_hypothesis
+cost_scenarios:
+  additional_slippage_bps_per_side: [0, 2, 5, 10]
+  quoted_spread: separate
+  broker_and_regulatory_fees: null
+  infrastructure_cost: null
+latency_model: null
+date_splits:
+  exploration: {start: null, end: null}
+  validation: {start: null, end: null}
+  holdout: {start: null, end: null}
+registration:
+  hypotheses: [H1_opening_range_breakout, H2_wick_rejection]
+  variants_per_hypothesis: 1
+  new_ideas: defer_to_v1

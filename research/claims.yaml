@@ -1,0 +1,12 @@
+schema_version: 1
+schema:
+  source_url: url
+  date: date
+  creator: string
+  claim: string
+  entry_pseudocode: string
+  exit_pseudocode: string
+  conditions: list[string]
+  expected_failure_modes: list[string]
+  forward_evidence_shown: boolean
+entries: []

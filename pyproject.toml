@@ -1,0 +1,41 @@
+[project]
+name = "tradingbuddy"
+version = "0.1.0"
+authors = [
+    { name = "shaurya", email = "shaurya8verma@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alpaca-py==0.44.0",
+    "duckdb==1.5.5",
+    "exchange-calendars==4.13.2",
+    "pandas==3.0.6",
+    "pyarrow==25.0.1",
+    "pydantic==2.13.4",
+    "pyyaml==6.0.3",
+    "requests==2.34.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.2,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest==9.1.1",
+    "ruff==0.16.9",
+]
+
+[tool.uv.build-backend]
+module-name = ["buddycore", "tradingbuddy"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

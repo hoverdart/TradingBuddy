@@ -1,0 +1,48 @@
+version: v0.1.0-unfrozen
+mode: replay
+live_enabled: false
+frozen: false
+equity_reference: session_open
+max_position_notional_fraction: 0.30
+planned_loss_per_trade_fraction: 0.002
+daily_loss_stop_fraction: 0.005
+weekly_loss_halt_fraction: 0.015
+peak_to_trough_halt_fraction: 0.03
+primary_daily_profit_stop: null
+variant_daily_profit_stop_fraction: 0.01
+max_open_positions: 1
+whole_shares_only: true
+settled_cash_only: true
+settlement: T+1
+flatten_by: '15:55'
+allow_leverage: false
+allow_shorting: false
+allow_options: false
+allow_averaging_down: false
+symbol_allowlist: TBD_BY_SCREEN
+max_orders_per_session: null
+max_order_rate: null
+max_quote_age_seconds: null
+max_spread_bps: null
+heartbeat_timeout_seconds: null
+early_close_policy: null
+liquidation_policy: null
+on_ambiguity: freeze_new_entries_and_alert
+weekly_reset: manual_review
+drawdown_reset: new_version_review
+checks:
+  - symbol_allowlist
+  - core_session_cutoff
+  - stale_or_crossed_quotes
+  - missing_data
+  - halt_status_if_available
+  - max_spread
+  - buying_power_and_settled_funds
+  - requested_and_pending_exposure
+  - per_trade_notional
+  - planned_stop_distance_and_costs
+  - correlated_positions
+  - daily_and_weekly_drawdown
+  - peak_to_trough_drawdown
+  - missing_heartbeat
+  - order_count_and_rate

@@ -1,0 +1,31 @@
+version: v0.1.0
+frozen: true
+candidates: [SMH, SOXX, XLK, XLF, XLE, XLV]
+context: [SPY]
+initial_cash: 1000
+max_position_notional_fraction: 0.30
+max_share_price: 300
+price_reference: latest_completed_session_last_regular_minute_raw_close
+max_median_spread_bps: 2
+spread_window: '10:00-15:30'
+spread_period: provisional_exploration
+spread_statistic: median_of_valid_sampled_quote_spreads_relative_to_midpoint
+min_research_coverage_fraction: 0.99
+coverage_period: full_requested_sample
+report_iex_missing_fraction: true
+require_continuous_listing: true
+require_no_pending_structural_changes: true
+tie_break: highest_median_daily_dollar_volume
+volume_definition: sum_of_raw_close_times_volume_per_regular_session
+volume_period: provisional_exploration
+exact_tie_break: candidate_order
+unknown_criterion: cannot_confirm_selection
+no_survivors: propose_account_size_review
+collection:
+  months: 24
+  feeds: [research_feed, iex]
+  adjustments: [raw, all, split] # Split-only permits isolated split reconciliation.
+  quotes_every_nth_session: 5
+  quote_sampling_anchor: first_requested_session
+  split_ratio: [4, 1, 1]
+  provisional_splits_only: true
