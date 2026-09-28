@@ -1,0 +1,2754 @@
+version: 1
+scope: Research review only; not experiment data or training labels
+collection_limits:
+  max_sources: 350
+  max_bytes_per_source: 25000000
+  workers: 4
+sources:
+- id: irs-p550
+  title: 'IRS Publication 550: Investment Income and Expenses'
+  url: https://www.irs.gov/pub/irs-pdf/p550.pdf
+  category: tax_and_recordkeeping
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: irs-p551
+  title: 'IRS Publication 551: Basis of Assets'
+  url: https://www.irs.gov/pub/irs-pdf/p551.pdf
+  category: tax_and_recordkeeping
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: irs-p544
+  title: 'IRS Publication 544: Sales and Other Dispositions of Assets'
+  url: https://www.irs.gov/pub/irs-pdf/p544.pdf
+  category: tax_and_recordkeeping
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: irs-topic429
+  title: 'IRS Topic 429: Traders in Securities'
+  url: https://www.irs.gov/taxtopics/tc429
+  category: tax_and_recordkeeping
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: irs-topic409
+  title: 'IRS Topic 409: Capital Gains and Losses'
+  url: https://www.irs.gov/taxtopics/tc409
+  category: tax_and_recordkeeping
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-tradingbasics
+  title: 'SEC Investor Bulletin: Trading Basics'
+  url: https://www.sec.gov/files/ib_tradingbasics.pdf
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-cashaccounts
+  title: SEC Cash Accounts Bulletin (historical version)
+  url: https://www.sec.gov/files/investor/alerts/cashaccounts.pdf
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-hft-review
+  title: 'SEC Equity Market Structure Literature Review: High Frequency Trading'
+  url: https://www.sec.gov/marketstructure/research/hft_lit_review_march_2014.pdf
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-fragmentation
+  title: 'SEC Equity Market Structure Literature Review: Fragmentation'
+  url: https://www.sec.gov/marketstructure/research/fragmentation-lit-review-100713.pdf
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-concept2010
+  title: SEC Concept Release on Equity Market Structure (2010)
+  url: https://www.sec.gov/rules/concept/2010/34-61358.pdf
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-structure-index
+  title: SEC Market Structure Research and Analysis
+  url: https://www.sec.gov/featured-topics/market-structure-analytics/research-analysis-market-structure
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-structure-data
+  title: SEC Market Structure Data Downloads
+  url: https://www.sec.gov/data-research/market-structure-data
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-data-api
+  title: SEC EDGAR APIs and developer documentation
+  url: https://www.sec.gov/search-filings/edgar-application-programming-interfaces
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-xbrl
+  title: SEC Financial Statement Data Sets
+  url: https://www.sec.gov/data-research/sec-markets-data/financial-statement-data-sets
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: sec-access
+  title: SEC Accessing EDGAR Data
+  url: https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data
+  category: market_structure_and_data
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-stocks
+  title: Stocks
+  url: https://www.investor.gov/introduction-investing/investing-basics/investment-products/stocks
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-etfs
+  title: Exchange-Traded Funds
+  url: https://www.investor.gov/introduction-investing/investing-basics/investment-products/mutual-funds-and-exchange-traded-2
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-orders
+  title: Types of Orders
+  url: https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/types-orders
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-execution
+  title: Executing an Order
+  url: https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/executing-order
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-bidask
+  title: Bid/Ask glossary
+  url: https://www.investor.gov/introduction-investing/investing-basics/glossary/ask-price
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-diversification
+  title: Asset Allocation and Diversification
+  url: https://www.investor.gov/introduction-investing/getting-started/asset-allocation
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-fees
+  title: Mutual Funds
+  url: https://www.investor.gov/introduction-investing/investing-basics/investment-products/mutual-funds-and-exchange-traded-1
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: investor-tplus1
+  title: T+1 Settlement Investor Bulletin
+  url: https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins/new-t1-settlement-cycle-what-investors-need-know-investor-bulletin
+  category: investor_education
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: treasury-feed
+  title: Treasury daily interest-rate feed documentation
+  url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: treasury-method
+  title: Treasury yield-curve methodology
+  url: https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: fed-h15
+  title: Federal Reserve H.15 interest-rate definitions
+  url: https://www.federalreserve.gov/releases/h15/
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: fed-h10
+  title: Federal Reserve H.10 exchange-rate definitions
+  url: https://www.federalreserve.gov/releases/h10/
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: fed-fomc
+  title: FOMC calendars, statements and minutes index
+  url: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: fed-policy
+  title: Federal Reserve monetary-policy tools
+  url: https://www.federalreserve.gov/monetarypolicy/policytools.htm
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: bls-cpi
+  title: BLS CPI Handbook of Methods
+  url: https://www.bls.gov/opub/hom/cpi/
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: bls-employment
+  title: BLS Current Employment Statistics overview
+  url: https://www.bls.gov/ces/
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: bls-calendar
+  title: BLS release calendar
+  url: https://www.bls.gov/schedule/
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: bea-gdp
+  title: BEA Gross Domestic Product overview
+  url: https://www.bea.gov/data/gdp/gross-domestic-product
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: bea-pce
+  title: BEA Personal Consumption Expenditures overview
+  url: https://www.bea.gov/data/personal-consumption-expenditures-price-index
+  category: macro_definitions_and_release_timing
+  kind: document
+  storage_policy: fulltext
+  rights: US federal government authored material; third-party notices still apply
+  rights_basis_url: https://www.usa.gov/government-copyright
+- id: finra-daytrading
+  title: FINRA Day Trading
+  url: https://www.finra.org/investors/investing/investment-products/stocks/day-trading
+  category: day_trading_and_accounts
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.finra.org/investors/investing/investment-products/stocks/day-trading
+- id: finra-orders
+  title: FINRA Order Types
+  url: https://www.finra.org/investors/investing/investment-products/stocks/order-types
+  category: execution_and_microstructure
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.finra.org/investors/investing/investment-products/stocks/order-types
+- id: finra-stops
+  title: FINRA Stop Orders
+  url: https://www.finra.org/investors/insights/stop-orders-factors-consider-during-volatile-markets
+  category: execution_and_microstructure
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.finra.org/investors/insights/stop-orders-factors-consider-during-volatile-markets
+- id: finra-halts
+  title: FINRA Trading Halts
+  url: https://www.finra.org/investors/investing/investment-products/stocks/trading-halts-delays-suspensions
+  category: execution_and_microstructure
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.finra.org/investors/investing/investment-products/stocks/trading-halts-delays-suspensions
+- id: finra-margin
+  title: FINRA intraday margin transition guidance
+  url: https://syndication.finra.org/content/understanding-new-intraday-margin-requirements
+  category: day_trading_and_accounts
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://syndication.finra.org/content/understanding-new-intraday-margin-requirements
+- id: nyse-calendar
+  title: NYSE trading calendar
+  url: https://www.nyse.com/trade/hours-calendars
+  category: execution_and_microstructure
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.nyse.com/trade/hours-calendars
+- id: nasdaq-itch
+  title: Nasdaq TotalView ITCH specification
+  url: https://www.nasdaqtrader.com/content/technicalsupport/specifications/dataproducts/NQTVITCHSpecification.pdf
+  category: execution_and_microstructure
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.nasdaqtrader.com/content/technicalsupport/specifications/dataproducts/NQTVITCHSpecification.pdf
+- id: nasdaq-ouch
+  title: Nasdaq OUCH specification
+  url: https://www.nasdaqtrader.com/content/technicalsupport/specifications/TradingProducts/OUCH5.0.pdf
+  category: execution_and_microstructure
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.nasdaqtrader.com/content/technicalsupport/specifications/TradingProducts/OUCH5.0.pdf
+- id: nasdaq-symbols
+  title: Nasdaq symbol directory field definitions
+  url: https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs
+  category: data_documentation
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs
+- id: luld-plan
+  title: Limit Up Limit Down Plan
+  url: https://www.luldplan.com/
+  category: execution_and_microstructure
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.luldplan.com/
+- id: alpaca-bars
+  title: Alpaca historical bars
+  url: https://docs.alpaca.markets/us/reference/stockbars
+  category: broker_and_data_api
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://docs.alpaca.markets/us/reference/stockbars
+- id: alpaca-quotes
+  title: Alpaca historical quotes
+  url: https://docs.alpaca.markets/us/reference/stockquotes-1
+  category: broker_and_data_api
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://docs.alpaca.markets/us/reference/stockquotes-1
+- id: alpaca-actions
+  title: Alpaca corporate actions
+  url: https://docs.alpaca.markets/us/reference/corporateactions-1
+  category: broker_and_data_api
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://docs.alpaca.markets/us/reference/corporateactions-1
+- id: alpaca-paper
+  title: Alpaca paper trading
+  url: https://docs.alpaca.markets/us/docs/paper-trading
+  category: broker_and_data_api
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://docs.alpaca.markets/us/docs/paper-trading
+- id: alpaca-orders
+  title: Alpaca order documentation
+  url: https://docs.alpaca.markets/us/docs/orders-at-alpaca
+  category: broker_and_data_api
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://docs.alpaca.markets/us/docs/orders-at-alpaca
+- id: alpaca-data
+  title: Alpaca market data overview
+  url: https://docs.alpaca.markets/us/docs/about-market-data-api
+  category: broker_and_data_api
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://docs.alpaca.markets/us/docs/about-market-data-api
+- id: fred-api
+  title: FRED API documentation
+  url: https://fred.stlouisfed.org/docs/api/fred/
+  category: data_documentation
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://fred.stlouisfed.org/docs/api/fred/
+- id: alfred
+  title: ALFRED vintage-data documentation
+  url: https://alfred.stlouisfed.org/
+  category: data_documentation
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://alfred.stlouisfed.org/
+- id: fred-terms
+  title: FRED source-specific data terms
+  url: https://fred.stlouisfed.org/legal/
+  category: data_documentation
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://fred.stlouisfed.org/legal/
+- id: nyfed-sofr
+  title: New York Fed SOFR methodology
+  url: https://www.newyorkfed.org/markets/reference-rates/sofr
+  category: data_documentation
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.newyorkfed.org/markets/reference-rates/sofr
+- id: lobster
+  title: LOBSTER limit-order-book data documentation
+  url: https://lobsterdata.com/info/DataStructure.php
+  category: data_documentation
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://lobsterdata.com/info/DataStructure.php
+- id: databento
+  title: Databento market data documentation
+  url: https://databento.com/docs/
+  category: data_documentation
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://databento.com/docs/
+- id: openstax-finance
+  title: OpenStax Principles of Finance (rights review before AI use)
+  url: https://openstax.org/books/principles-finance-2e/pages/preface
+  category: finance_foundations
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://openstax.org/books/principles-finance-2e/pages/preface
+- id: pbo
+  title: The Probability of Backtest Overfitting
+  url: https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf
+  category: research_methodology
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf
+- id: speculator-skill
+  title: 'The Cross-Section of Speculator Skill: Evidence from Day Trading'
+  url: https://faculty.haas.berkeley.edu/odean/papers/day%20traders/The%20Cross-Section%20of%20Speculator%20Skill.pdf
+  category: empirical_day_trading
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://faculty.haas.berkeley.edu/odean/papers/day%20traders/The%20Cross-Section%20of%20Speculator%20Skill.pdf
+- id: day-learning
+  title: Do Day Traders Rationally Learn About Their Ability?
+  url: https://faculty.haas.berkeley.edu/odean/papers/Day%20Traders/Day%20Trading%20and%20Learning%20110217.pdf
+  category: empirical_day_trading
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://faculty.haas.berkeley.edu/odean/papers/Day%20Traders/Day%20Trading%20and%20Learning%20110217.pdf
+- id: day-living
+  title: Day Trading for a Living?
+  url: https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3423101
+  category: empirical_day_trading
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3423101
+- id: abides
+  title: 'ABIDES: Towards High-Fidelity Market Simulation for AI Research'
+  url: https://arxiv.org/abs/1904.12066
+  category: simulation_research
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://arxiv.org/abs/1904.12066
+- id: abides-gym
+  title: ABIDES-Gym
+  url: https://arxiv.org/abs/2110.14771
+  category: simulation_research
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://arxiv.org/abs/2110.14771
+- id: deeplob
+  title: 'DeepLOB: Deep Convolutional Neural Networks for Limit Order Books'
+  url: https://arxiv.org/abs/1808.03668
+  category: future_research
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://arxiv.org/abs/1808.03668
+- id: fi2010
+  title: Benchmark Dataset for Mid-Price Forecasting of Limit Order Book Data
+  url: https://arxiv.org/abs/1705.03233
+  category: future_research
+  kind: document
+  storage_policy: link_only
+  rights: Not cleared for full-text redistribution or model training; source link
+    only
+  rights_basis_url: https://arxiv.org/abs/1705.03233
+- id: fred-dgs1mo
+  title: 1-month Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1MO
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS1MO
+  series_id: DGS1MO
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs3mo
+  title: 3-month Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS3MO
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS3MO
+  series_id: DGS3MO
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs6mo
+  title: 6-month Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS6MO
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS6MO
+  series_id: DGS6MO
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs1
+  title: 1-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS1
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS1
+  series_id: DGS1
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs2
+  title: 2-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS2
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS2
+  series_id: DGS2
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs3
+  title: 3-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS3
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS3
+  series_id: DGS3
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs5
+  title: 5-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS5
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS5
+  series_id: DGS5
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs7
+  title: 7-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS7
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS7
+  series_id: DGS7
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs10
+  title: 10-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS10
+  series_id: DGS10
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs20
+  title: 20-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS20
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS20
+  series_id: DGS20
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dgs30
+  title: 30-year Treasury constant maturity
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS30
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DGS30
+  series_id: DGS30
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dfii5
+  title: 5-year inflation-indexed Treasury yield
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII5
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DFII5
+  series_id: DFII5
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dfii10
+  title: 10-year inflation-indexed Treasury yield
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DFII10
+  series_id: DFII10
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dfii20
+  title: 20-year inflation-indexed Treasury yield
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII20
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DFII20
+  series_id: DFII20
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dfii30
+  title: 30-year inflation-indexed Treasury yield
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII30
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DFII30
+  series_id: DFII30
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-fedfunds
+  title: Effective federal funds rate monthly
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=FEDFUNDS
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/FEDFUNDS
+  series_id: FEDFUNDS
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dff
+  title: Effective federal funds rate daily
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DFF
+  series_id: DFF
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-unrate
+  title: Civilian unemployment rate
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/UNRATE
+  series_id: UNRATE
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-payems
+  title: Total nonfarm payrolls
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=PAYEMS
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/PAYEMS
+  series_id: PAYEMS
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-civpart
+  title: Labor force participation
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=CIVPART
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/CIVPART
+  series_id: CIVPART
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-icsa
+  title: Initial unemployment claims
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=ICSA
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/ICSA
+  series_id: ICSA
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-ccsa
+  title: Continued unemployment claims
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=CCSA
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/CCSA
+  series_id: CCSA
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-cpiaucsl
+  title: Consumer price index all items
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/CPIAUCSL
+  series_id: CPIAUCSL
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-cpilfesl
+  title: Consumer price index excluding food and energy
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPILFESL
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/CPILFESL
+  series_id: CPILFESL
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-pcepi
+  title: Personal consumption expenditures price index
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCEPI
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/PCEPI
+  series_id: PCEPI
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-pcepilfe
+  title: Core personal consumption expenditures price index
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCEPILFE
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/PCEPILFE
+  series_id: PCEPILFE
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-gdp
+  title: Gross domestic product nominal
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDP
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/GDP
+  series_id: GDP
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-gdpc1
+  title: Real gross domestic product
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDPC1
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/GDPC1
+  series_id: GDPC1
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-indpro
+  title: Industrial production index
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=INDPRO
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/INDPRO
+  series_id: INDPRO
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-tcu
+  title: Capacity utilization
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=TCU
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/TCU
+  series_id: TCU
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-m2sl
+  title: M2 money stock
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2SL
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/M2SL
+  series_id: M2SL
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-walcl
+  title: Federal Reserve total assets
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/WALCL
+  series_id: WALCL
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-houst
+  title: Housing starts
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=HOUST
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/HOUST
+  series_id: HOUST
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-permit
+  title: Housing permits
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=PERMIT
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/PERMIT
+  series_id: PERMIT
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-rsafs
+  title: Retail and food services sales
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=RSAFS
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/RSAFS
+  series_id: RSAFS
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-busloans
+  title: Commercial and industrial loans
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=BUSLOANS
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/BUSLOANS
+  series_id: BUSLOANS
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dtwexbgs
+  title: Trade-weighted broad US dollar index
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DTWEXBGS
+  series_id: DTWEXBGS
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dexuseu
+  title: US dollars per euro
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSEU
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DEXUSEU
+  series_id: DEXUSEU
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dexjpus
+  title: Japanese yen per US dollar
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXJPUS
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DEXJPUS
+  series_id: DEXJPUS
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dexusuk
+  title: US dollars per British pound
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSUK
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DEXUSUK
+  series_id: DEXUSUK
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dexchus
+  title: Chinese yuan per US dollar
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DEXCHUS
+  series_id: DEXCHUS
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dtb3
+  title: 3-month Treasury bill secondary-market rate
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTB3
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DTB3
+  series_id: DTB3
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dtb6
+  title: 6-month Treasury bill secondary-market rate
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTB6
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DTB6
+  series_id: DTB6
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: fred-dprime
+  title: Bank prime loan rate
+  url: https://fred.stlouisfed.org/graph/fredgraph.csv?id=DPRIME
+  category: public_macro_and_rates
+  kind: fred_csv
+  storage_policy: dataset
+  rights: Numeric government-source observations via FRED; attribution and source-specific
+    terms apply
+  rights_basis_url: https://fred.stlouisfed.org/series/DPRIME
+  series_id: DPRIME
+  vintage_status: latest_revised_snapshot_not_point_in_time
+- id: treasury-daily_treasury_yield_curve-2020
+  title: Treasury daily_treasury_yield_curve 2020
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2020
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2020
+  title: Treasury daily_treasury_real_yield_curve 2020
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2020
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2021
+  title: Treasury daily_treasury_yield_curve 2021
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2021
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2021
+  title: Treasury daily_treasury_real_yield_curve 2021
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2021
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2022
+  title: Treasury daily_treasury_yield_curve 2022
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2022
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2022
+  title: Treasury daily_treasury_real_yield_curve 2022
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2022
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2023
+  title: Treasury daily_treasury_yield_curve 2023
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2023
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2023
+  title: Treasury daily_treasury_real_yield_curve 2023
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2023
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2024
+  title: Treasury daily_treasury_yield_curve 2024
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2024
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2024
+  title: Treasury daily_treasury_real_yield_curve 2024
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2024
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2025
+  title: Treasury daily_treasury_yield_curve 2025
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2025
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2025
+  title: Treasury daily_treasury_real_yield_curve 2025
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2025
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2026
+  title: Treasury daily_treasury_yield_curve 2026
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2026
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2026
+  title: Treasury daily_treasury_real_yield_curve 2026
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2026
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: nasdaq-listed
+  title: Nasdaq Listed
+  url: https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt
+  category: security_master_snapshot
+  kind: pipe_table
+  storage_policy: dataset
+  rights: Current factual directory snapshot; no historical membership or redistribution
+    rights inferred
+  rights_basis_url: https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs
+- id: nasdaq-otherlisted
+  title: Nasdaq Otherlisted
+  url: https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt
+  category: security_master_snapshot
+  kind: pipe_table
+  storage_policy: dataset
+  rights: Current factual directory snapshot; no historical membership or redistribution
+    rights inferred
+  rights_basis_url: https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs
+- id: sec-tickers
+  title: SEC company ticker mappings
+  url: https://www.sec.gov/files/company_tickers.json
+  category: security_master_snapshot
+  kind: json
+  storage_policy: dataset
+  rights: Public factual company identifier mapping; not financial filings
+  rights_basis_url: https://www.sec.gov/search-filings/edgar-application-programming-interfaces
+- id: treasury-daily_treasury_yield_curve-1990
+  title: Treasury daily_treasury_yield_curve 1990
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1990
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1991
+  title: Treasury daily_treasury_yield_curve 1991
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1991
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1992
+  title: Treasury daily_treasury_yield_curve 1992
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1992
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1993
+  title: Treasury daily_treasury_yield_curve 1993
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1993
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1994
+  title: Treasury daily_treasury_yield_curve 1994
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1994
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1995
+  title: Treasury daily_treasury_yield_curve 1995
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1995
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1996
+  title: Treasury daily_treasury_yield_curve 1996
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1996
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1997
+  title: Treasury daily_treasury_yield_curve 1997
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1997
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1998
+  title: Treasury daily_treasury_yield_curve 1998
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1998
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-1999
+  title: Treasury daily_treasury_yield_curve 1999
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=1999
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2000
+  title: Treasury daily_treasury_yield_curve 2000
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2000
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2001
+  title: Treasury daily_treasury_yield_curve 2001
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2001
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2002
+  title: Treasury daily_treasury_yield_curve 2002
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2002
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2003
+  title: Treasury daily_treasury_yield_curve 2003
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2003
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2003
+  title: Treasury daily_treasury_real_yield_curve 2003
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2003
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2004
+  title: Treasury daily_treasury_yield_curve 2004
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2004
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2004
+  title: Treasury daily_treasury_real_yield_curve 2004
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2004
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2005
+  title: Treasury daily_treasury_yield_curve 2005
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2005
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2005
+  title: Treasury daily_treasury_real_yield_curve 2005
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2005
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2006
+  title: Treasury daily_treasury_yield_curve 2006
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2006
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2006
+  title: Treasury daily_treasury_real_yield_curve 2006
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2006
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2007
+  title: Treasury daily_treasury_yield_curve 2007
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2007
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2007
+  title: Treasury daily_treasury_real_yield_curve 2007
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2007
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2008
+  title: Treasury daily_treasury_yield_curve 2008
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2008
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2008
+  title: Treasury daily_treasury_real_yield_curve 2008
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2008
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2009
+  title: Treasury daily_treasury_yield_curve 2009
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2009
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2009
+  title: Treasury daily_treasury_real_yield_curve 2009
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2009
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2010
+  title: Treasury daily_treasury_yield_curve 2010
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2010
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2010
+  title: Treasury daily_treasury_real_yield_curve 2010
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2010
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2011
+  title: Treasury daily_treasury_yield_curve 2011
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2011
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2011
+  title: Treasury daily_treasury_real_yield_curve 2011
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2011
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2012
+  title: Treasury daily_treasury_yield_curve 2012
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2012
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2012
+  title: Treasury daily_treasury_real_yield_curve 2012
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2012
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2013
+  title: Treasury daily_treasury_yield_curve 2013
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2013
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2013
+  title: Treasury daily_treasury_real_yield_curve 2013
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2013
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2014
+  title: Treasury daily_treasury_yield_curve 2014
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2014
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2014
+  title: Treasury daily_treasury_real_yield_curve 2014
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2014
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2015
+  title: Treasury daily_treasury_yield_curve 2015
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2015
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2015
+  title: Treasury daily_treasury_real_yield_curve 2015
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2015
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2016
+  title: Treasury daily_treasury_yield_curve 2016
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2016
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2016
+  title: Treasury daily_treasury_real_yield_curve 2016
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2016
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2017
+  title: Treasury daily_treasury_yield_curve 2017
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2017
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2017
+  title: Treasury daily_treasury_real_yield_curve 2017
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2017
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2018
+  title: Treasury daily_treasury_yield_curve 2018
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2018
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2018
+  title: Treasury daily_treasury_real_yield_curve 2018
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2018
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_yield_curve-2019
+  title: Treasury daily_treasury_yield_curve 2019
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2019
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: treasury-daily_treasury_real_yield_curve-2019
+  title: Treasury daily_treasury_real_yield_curve 2019
+  url: https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value=2019
+  category: public_macro_and_rates
+  kind: treasury_xml
+  storage_policy: dataset
+  rights: US Treasury numerical observations
+  rights_basis_url: https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+- id: mit-finance1-notes-31388b2dde55
+  title: MIT 15.401 Finance Theory I (2008) — Capital Budgeting Slides 1–36
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/06b2ce70ad26ae3d3be8d94145495be6_MIT15_401F08_lec18.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-3e7d569c565b
+  title: MIT 15.401 Finance Theory I (2008) — Course Summary Slides 1–16
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/55322b0a932baa9a97c5603eeab0d766_MIT15_401F08_summary.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-c6e5528b8ee7
+  title: MIT 15.401 Finance Theory I (2008) — Efficient Market Slides 1–26
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/ce45c66100cf852cb9ac8ce41f931341_MIT15_401F08_lec21.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-cbb2186d47ed
+  title: MIT 15.401 Finance Theory I (2008) — Equities Slides 1–23
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/1aea40b063cad5a335e980ecf30d84b7_MIT15_401F08_lec07.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-fd60a0555736
+  title: MIT 15.401 Finance Theory I (2008) — Fixed-Income Securities Slides 1–65
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/df418b972d36cd53ae5c375b8af61e53_MIT15_401F08_lec04.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-24bf419446ab
+  title: MIT 15.401 Finance Theory I (2008) — Forward and Futures Contracts Slides
+    1–32
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/a66f697aaeb23b8cfd2bda020172feb5_MIT15_401F08_lec08.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-36e9a0000769
+  title: MIT 15.401 Finance Theory I (2008) — Introduction and Course Overview Slides
+    1–20
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/6445d784e4bacb5a5b0fee96716bc084_MIT15_401F08_lec01.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-54469eee6d5c
+  title: MIT 15.401 Finance Theory I (2008) — Options Slides 1–30
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/c40ecc0cc0dce0fbf2d229bc4027c43b_MIT15_401F08_lec10.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-71b0756964dd
+  title: MIT 15.401 Finance Theory I (2008) — Portfolio Theory Slides 1–46
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/dd628e151309a7f23962b1a31b9356e5_MIT15_401F08_lec13.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-919d8279546b
+  title: MIT 15.401 Finance Theory I (2008) — Risk and Return Slides 1–35
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/637f2121ff813c0385c42c8f7d376761_MIT15_401F08_lec12.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-notes-ec5adc21a6cf
+  title: MIT 15.401 Finance Theory I (2008) — The CAPM and APT Slides 1–28
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/411d7d9df37d4d0440b18e17e8cea3a9_MIT15_401F08_lec15.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-3bcbc7613682
+  title: MIT 15.401 Finance Theory I (2008) — Course Summary
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/96e6c52361da43630f9f2e7c52e4a7c1_P03PfYgNjmw.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-9c139a7254c3
+  title: MIT 15.401 Finance Theory I (2008) — Equities
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/1a73fa3aa648112abeaf33cbfadc0bff_cny-1yDbQno.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-3bfc144142e5
+  title: MIT 15.401 Finance Theory I (2008) — Introduction and Course Overview
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/1f3e2eda73b05e41fafc9e601a4eded2_HdHlfiOAJyE.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-98c9e306b8ec
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Capital Budgeting
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/27d78b80970cff3939a71f7db09de86a_JE80wLNIhjE.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-34d097e87d81
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Efficient Markets
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/1b98090a3000e627f1befbe2082ea9da_sMKQywwkIjQ.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-051a7aa656d6
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Fixed-Income Securities
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/35d8ec3b356147262ea791018250d376_hyc8h5T76BE.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-e0114e8d539f
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Forward and Futures Contracts
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/bfb2918cabc110ae7dd1eaff2e744d0f_i_pLF9J3QPE.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-052b5ebe144d
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Options
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/76b0b882c6854e2cfbb392bf2e94dead_IwA7nVEwqto.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-43388bad238c
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Portfolio Theory
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/6a63011abb25c5edcff763e65ef83f82_tL7Lcl90Sc0.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-8196a2f695da
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Present Value Relations
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/87d93050e530729b2547e49ba0b447ec_U03Md5enU-0.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-e086634ce144
+  title: MIT 15.401 Finance Theory I (2008) — Part I of Risk and Return
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/06195cdf1d59387308c2f44ac2f5e1d6_Q2qjnLO3I_M.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-69859a00b964
+  title: MIT 15.401 Finance Theory I (2008) — Part I of The CAPM and APT
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/c0078b265599aa8d07cecaf6767637a1_z2oQe6B1Qa4.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-15186fc51d27
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Capital Budgeting
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/26609c50a3942bb727cbc6fdbd649070_sMKQywwkIjQ.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-3ae48ee05e88
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Efficient Markets
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/4f85df89827bfb83ff41b1b4ecaecbc4_a5PF2PcElV0.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-57f20a05ad6d
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Fixed-Income Securities
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/e17ef3bb5e4013a999c4d9a13779b91c_yrmqYNvvIzs.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-15d256853aaa
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Forward and Futures Contracts
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/2739ca9dd59a204746774363b95a52c9_IwA7nVEwqto.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-4ee53807382f
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Options
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/ba43434c51ed1fa26f43bc8231360abe_rMsu4v-UlkA.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-a3ac82bfda9d
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Portfolio Theory
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/f95019026e63fb4820f7de9f49a35d8f_J7d3vcaS9-o.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-35329aafa539
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Present Value Relations
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/de7f1d1d2270f2ee711cdf835efc8f30_4F1J5Q3DiaI.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-79858b7ff93c
+  title: MIT 15.401 Finance Theory I (2008) — Part II of Risk and Return
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/6252f95389f4b0483e848073d77ca9a5_tL7Lcl90Sc0.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-5dcdd3a2171c
+  title: MIT 15.401 Finance Theory I (2008) — Part II of The CAPM and APT
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/f97d96e433c1aaf054a31981536a084d_N8gtnbJuMoo.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-1cad6b6014e3
+  title: MIT 15.401 Finance Theory I (2008) — Part III of Efficient Markets
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/7acfe89fecc8934c8f77ec097fa19a62_P03PfYgNjmw.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-ac4a2cdace1e
+  title: MIT 15.401 Finance Theory I (2008) — Part III of Fixed-Income Securities
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/dc128a5420bd20c0a7fef5679e048025_AtT59jxU9es.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-ea411bf166b4
+  title: MIT 15.401 Finance Theory I (2008) — Part III of Options
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/d0134e24c244a93027ff136ff0ed8952_Q2qjnLO3I_M.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-caf4c44aa5c0
+  title: MIT 15.401 Finance Theory I (2008) — Part III of Portfolio Theory
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/df517299aa983b5f2ec0a1e3a47007e8_z2oQe6B1Qa4.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-4e8f291f284f
+  title: MIT 15.401 Finance Theory I (2008) — Part III of Present Value Relations
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/662ee1eea050b0198db10282f6935656_hyc8h5T76BE.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-2e0713f31296
+  title: MIT 15.401 Finance Theory I (2008) — Part III of The CAPM and APT
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/56084c2baf85163ae0be2c49b5ffd85f_JE80wLNIhjE.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-finance1-transcripts-00bc38a39fee
+  title: MIT 15.401 Finance Theory I (2008) — Part IV of Fixed-Income Securities
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/d0b94fa66ab404e96edf2eca03b9d94e_ZWKnK9LIETA.pdf
+  category: finance_foundations
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-59b6deb2cc08
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Introduction
+    & Financial Terms and Concepts
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/10802d98a8af7ca93a024eac0cb0dded_MIT18_S096F13_lecnote1.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-1cb27272de7b
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Linear Algebra
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/bf77e900565f6487e3f46ba38dcc6dd6_MIT18_S096F13_lecnote2.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-67b88aa2741c
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Probability
+    Theory
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/94dc1d08ef12065198102ae23b2e4a8f_MIT18_S096F13_lecnote3.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-80a87e4259d6
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Stochastic
+    Processes I
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/f5784e4facf3de690210d17c97358eba_MIT18_S096F13_lecnote5.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-f2563b3ee172
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Regression
+    Analysis
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/fc0c08db6b497cc3bd09020aec39f9b5_MIT18_S096F13_lecnote6.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-0a49444d7056
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Value At Risk
+    (VAR) Models
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/8c9f9d321f7c8bb34b289f178f7cfc32_MIT18_S096F13_lecnote7.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-f5c7932859de
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Time Series
+    Analysis I
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/1926c83ecd7ea700f7cb63914c6d7c0f_MIT18_S096F13_lecnote8.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-50a41d6dc8c1
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Volatility
+    Modeling
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/32f868169964ba3cf5015de880cf2172_MIT18_S096F13_lecnote9.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-8db23131ca71
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Regularized
+    Pricing and Risk Models
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/0d3edf3e95c22b1b217a0ec8b59d8ecc_MIT18_S096F13_lecnote10.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-5fa554ddc268
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Time Series
+    Analysis II
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/e4cd8dc88db55a6049b4d2aa3e4a1fb1_MIT18_S096F13_lecnote11.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-a258eff3d003
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Time Series
+    Analysis III
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/2878a31dc5f908839d3c66f61f41f85c_MIT18_S096F13_lecnote12.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-4a3923df2833
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Commodity Models
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/7ba72c0dc888b352d301736029456ee9_MIT18_S096F13_lecnote13.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-f8b74766eb72
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Portfolio Theory
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/bba02164ba6642f7d516df35347aec01_MIT18_S096F13_lecnote14.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-207b6d1dde30
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Factor Modeling
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/3c8e688538b350a73a8c1cd46056fc5a_MIT18_S096F13_lecnote15.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-3d80928d0948
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Portfolio Management
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/d36136adb6ab4d3d841df5e31824bf81_MIT18_S096F13_lecnote16.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-4f6c0e2abda9
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Stochastic
+    Processes II
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/3b97c6b0c282dd9dc024c4c7ffe3fba8_MIT18_S096F13_lecnote17.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-cae3ad1480af
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Itō calculus
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/ef2c66c8079ba656210ad1fd4a5e2fa8_MIT18_S096F13_lecnote18.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-cc5ba1d76ad9
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Black-Scholes
+    Formula & Risk neutral valuation
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/d19208c017ada04f9261cfb41ab8d702_MIT18_S096F13_lecnote19.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-fd551d313243
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Stochastic
+    Differential Equations
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/a671d0d2abe626c371fd5850ad670397_MIT18_S096F13_lecnote21.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-d3fca69e9621
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Quanto Credit
+    Hedging
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/c6a3c15db672e2bd462f3002da1e2262_MIT18_S096F13_lecnote23.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-e9a1658f91e6
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — HJM Model for
+    Interest Rates and Credit
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/e4c52338bad489162192dd0cc44375ab_MIT18_S096F13_lecnote24.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-ebad9d850c16
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Ross Recovery
+    Theorem
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/65ff25bf0160cee676bbc5540cdf951f_MIT18_S096F13_lecnote25.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-math-finance-12097e763812
+  title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Introduction
+    to Counterparty Credit Risk Conclusions
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/6a88ece1d51780a6a719cc620abc7c2f_MIT18_S096F13_lecnote26.pdf
+  category: quantitative_methods
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-78879464fe5b
+  title: MIT 15.433 Investments (2003) — 154331introduction.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/d1b7a985cdbeaa9cca0cc5580ba5cf3e_154331introduction.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-ed5ee3f8044b
+  title: MIT 15.433 Investments (2003) — 154332random_walk.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/c5845cd981c2e63f7ff303c92c7d41be_154332random_walk.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-42394c7d7669
+  title: MIT 15.433 Investments (2003) — 154333portfolio1.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/aaabe0fbbdfa71e72fe46853b289a34d_154333portfolio1.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-090841b37d2a
+  title: MIT 15.433 Investments (2003) — 154334portfolio2.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/64364800d3b15fcdb618e844e9ba25b7_154334portfolio2.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-d71c37adba9b
+  title: MIT 15.433 Investments (2003) — 154335portfolio3.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/d87bfc38cba412a4187bb892a70fe372_154335portfolio3.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-58330a2ac057
+  title: MIT 15.433 Investments (2003) — 154336capm1.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/df52f7f91f5a13fbfa988a0becb6334a_154336capm1.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-ce0aa37f1033
+  title: MIT 15.433 Investments (2003) — 154337capm2.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/0a57bf96038c4500fad61ab5afa41b00_154337capm2.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-18088f9859a0
+  title: MIT 15.433 Investments (2003) — 154338Equity.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/804da75d6a54ffb4e5cb11de74d5a917_154338Equity.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-4bb1a3b6ccf5
+  title: MIT 15.433 Investments (2003) — 1543310equityoption1.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/8a208eb589a86bf1bc8d4bffda560900_1543310equityoption1.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-6ee6c5920199
+  title: MIT 15.433 Investments (2003) — 1543311equityoption2.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/9e76a8321417c8be3dd97b8d5dfef7f5_1543311equityoption2.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-f45e8fe5d853
+  title: MIT 15.433 Investments (2003) — 1543313fixedincome1.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/0c35d86c9526748cf02516deb8bbb450_1543313fixedincome1.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-b1a861a50998
+  title: MIT 15.433 Investments (2003) — 1543314fixedincome2.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/5997158d2e3cbd743504709197ca513f_1543314fixedincome2.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-05a3faacaf22
+  title: MIT 15.433 Investments (2003) — 1543315fixedincome3.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/abfe7b1a57a66c6daf4c6380b8ef617e_1543315fixedincome3.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-730944af3a2f
+  title: MIT 15.433 Investments (2003) — 1543316riskmanagement.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/2bca024b70143e5d8f63df171c30e83f_1543316riskmanagement.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-560fb2d9b9f0
+  title: MIT 15.433 Investments (2003) — 1543317creditrisk1.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/08ceba70b1a9e8969c47f667a7a3de11_1543317creditrisk1.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-c11e693b0116
+  title: MIT 15.433 Investments (2003) — 1543318creditrisk2.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/befd2257eaac9576e30893ff331ee544_1543318creditrisk2.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-24b522c170f1
+  title: MIT 15.433 Investments (2003) — 1543319securityanalysis.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/ffbc3f7faa47ea6af53d2a3efe1e29ee_1543319securityanalysis.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-3a3776a85b69
+  title: MIT 15.433 Investments (2003) — 15433_20a_active_management.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/85f4eff20857d0e5e7ff0b5cc80d522f_15433_20a_active_management.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-ef5d2b5361d2
+  title: MIT 15.433 Investments (2003) — 15433_21a_hedge_funds.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/2c65cd619fc2e15bc0789bbecf0f7370_15433_21a_hedge_funds.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-db5296a756df
+  title: MIT 15.433 Investments (2003) — 1543322marketefficiency.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/4491842813dd9719421bce96c282b39c_1543322marketefficiency.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+- id: mit-investments-8851a87cd032
+  title: MIT 15.433 Investments (2003) — 1543323Commodities.pdf
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/d71a728fb263f2f84b57b400efd6ebde_1543323Commodities.pdf
+  category: investments_and_portfolios
+  kind: document
+  storage_policy: fulltext
+  rights: CC BY-NC-SA 4.0; retain third-party exceptions
+  rights_basis_url: https://ocw.mit.edu/pages/privacy-and-terms-of-use/
+  license_url: https://creativecommons.org/licenses/by-nc-sa/4.0/
+  creator: MIT OpenCourseWare; see original for instructor and attribution
+  discovered_from: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  publication_date: null
+  temporal_note: Historical course; not current trading rules or market evidence
+  title_verification: resource heading or asset filename; not manually verified
+discovery:
+- id: mit-finance1-notes
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-notes/index.html
+  course: MIT 15.401 Finance Theory I (2008)
+  category: finance_foundations
+- id: mit-finance1-transcripts
+  url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/resources/lecture-videos/index.html
+  course: MIT 15.401 Finance Theory I (2008)
+  category: finance_foundations
+- id: mit-math-finance
+  url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/pages/lecture-notes/
+  course: MIT 18.S096 Mathematics with Applications in Finance (2013)
+  category: quantitative_methods
+- id: mit-investments
+  url: https://ocw.mit.edu/courses/15-433-investments-spring-2003/pages/lecture-notes/
+  course: MIT 15.433 Investments (2003)
+  category: investments_and_portfolios

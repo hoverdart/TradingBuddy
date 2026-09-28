@@ -1,0 +1,24 @@
+# Copy for a source you have actually reviewed. This is not an entry in claims.yaml.
+source_id: null
+source_url: null
+reviewer: null
+reviewed_at: null
+publication_date: null
+source_version_or_hash: null
+pages_or_sections_read: []
+review_status: pending
+category: null # mechanics / data_contract / research_method / hypothesis_candidate
+applicable_market_and_period: null
+facts_to_verify:
+  - statement: null
+    page_or_section: null
+    primary_source_url: null
+    currentness_checked: false
+    implementation_implication: null
+limitations: []
+rights_review:
+  personal_reading: null
+  redistribution: null
+  model_training: null
+proposed_action: null # retain_reference / request_more_evidence / propose_later_phase_change
+# Strategy ideas require the separate claims schema and wait for v1; no thresholds auto-promoted.

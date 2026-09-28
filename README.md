@@ -114,3 +114,12 @@ otherwise the criterion is unknown. Do not invent evidence to complete the table
 
 See [AGENTS.md](AGENTS.md), [source inventory](research/sources.md), and
 [offline implementation report](reports/phase-0.md).
+
+## Public research library
+
+A separate [research library](research/LIBRARY.md) contains locally collected
+finance course materials, government publications, historical rates, current
+security directories, and a primary-source reading queue. See the
+[collection report](reports/research-library.md) for exact downloaded counts,
+local links, preprocessing, and sources that failed or remain link-only.
+The library does not alter registered hypotheses or market-data splits.
