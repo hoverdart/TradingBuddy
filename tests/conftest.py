@@ -29,3 +29,13 @@ def observation():
         )
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def deny_real_network(monkeypatch):
+    import requests
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Tests must not access the network; inject a synthetic transport")
+
+    monkeypatch.setattr(requests.Session, "request", forbidden)
