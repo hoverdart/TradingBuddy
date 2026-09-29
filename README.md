@@ -32,10 +32,17 @@ automatically load `.env`. It never imports or calls a trading client.
 
 ```sh
 # Small latest-completed-session sample for SMH and SPY:
-uv run python scripts/fetch_sample.py
+uv run --env-file .env python scripts/fetch_sample.py
 # Full predeclared candidate/context collection:
-uv run python scripts/fetch_sample.py --full
+uv run --env-file .env python scripts/fetch_sample.py --full
 ```
+
+Keep `.env` local and ignored. `uv --env-file` loads its values for the command;
+the collector itself still reads only environment variables. The sample confirms
+the connection and historical feed response, but does not establish full-history,
+quote, or corporate-action access. Review the full collection's report, all
+unknown criteria, and the proposed dates before approving a symbol or split.
+Neither command freezes the experiment or moves data into holdout.
 
 Missing keys yield exit code 2 before network access or dataset creation. API or
 schema failures stop collection; stored partial snapshots remain marked incomplete.
@@ -111,6 +118,10 @@ otherwise the criterion is unknown. Do not invent evidence to complete the table
   remain unresolved. All strategy execution is blocked regardless of config.
 - No files are moved into holdout and no symbol/date selections are frozen until
   the user approves the collection report. Phase 2 requires separate approval.
+- After approval, `tradingbuddy.data.replay.load_replay_session` accepts only a
+  checksum-verified raw-bar snapshot under `data/approved/exploration/` or
+  `data/approved/validation/`. It rejects incomplete sessions and returns a
+  `ReplayClock` that exposes each completed bar at its recorded `available_at`.
 
 See [AGENTS.md](AGENTS.md), [source inventory](research/sources.md), and
 [offline implementation report](reports/phase-0.md).
