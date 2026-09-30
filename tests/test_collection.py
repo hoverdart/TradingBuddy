@@ -306,3 +306,32 @@ def test_collection_with_listing_evidence_proposes_without_freezing(tmp_path, mo
     report = json.loads((root / "collection_report.json").read_text())
     assert report["screen"]["proposed_symbol"] == "TEST"
     assert "| TEST |" in (root / "collection_report.md").read_text()
+
+
+def test_interrupted_collection_reuses_complete_snapshots(tmp_path, monkeypatch):
+    import tradingbuddy.data.collect as module
+
+    monkeypatch.setattr(
+        module, "collection_window", lambda now, months: ("2026-09-14", "2026-09-25")
+    )
+    config = read_config(Path("configs/instrument_screen_v0.yaml"))
+    config["candidates"], config["context"] = ["TEST"], ["SPY"]
+    now = datetime(2026, 9, 28, tzinfo=UTC)
+    root = collect(SyntheticAPI(), tmp_path / "data", config, now=now)
+    saved_bar = next(root.glob("bars-TEST-*/manifest.json"))
+    original = saved_bar.read_bytes()
+    quote_count = len(list(root.glob("quotes-TEST-*/manifest.json")))
+    broken_quote = next(root.glob("quotes-TEST-*/manifest.json"))
+    broken_quote.write_text(
+        broken_quote.read_text().replace('"status": "complete"', '"status": "incomplete"')
+    )
+    (root / "collection_report.json").unlink()
+    (root / "collection_report.md").unlink()
+    api = SyntheticAPI()
+    resumed = collect(api, tmp_path / "data", config, now=now, resume_root=root)
+    assert resumed == root
+    assert saved_bar.read_bytes() == original
+    assert len(api.calls) == 1
+    assert api.calls[0][0] == "quotes"
+    assert json.loads((root / "collection_report.json").read_text())["resumed_from"] == str(root)
+    assert len(list(root.glob("quotes-TEST-*/manifest.json"))) == quote_count + 1

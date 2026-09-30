@@ -35,6 +35,8 @@ automatically load `.env`. It never imports or calls a trading client.
 uv run --env-file .env python scripts/fetch_sample.py
 # Full predeclared candidate/context collection:
 uv run --env-file .env python scripts/fetch_sample.py --full
+# Resume an interrupted full run using its existing quarantine directory:
+uv run --env-file .env python scripts/fetch_sample.py --full --resume data/quarantine/collection-<id>
 ```
 
 Keep `.env` local and ignored. `uv --env-file` loads its values for the command;
@@ -42,7 +44,12 @@ the collector itself still reads only environment variables. The sample confirms
 the connection and historical feed response, but does not establish full-history,
 quote, or corporate-action access. Review the full collection's report, all
 unknown criteria, and the proposed dates before approving a symbol or split.
-Neither command freezes the experiment or moves data into holdout.
+None of these commands freezes the experiment or moves data into holdout.
+Resume preserves the original calendar window and reuses only completed snapshots
+whose exact request, role, and checksums pass verification. An unfinished snapshot
+stays in quarantine and is fetched again under a new snapshot ID. Failed attempts
+get separate reports; the final `collection_report.json` is written only after
+the collection and screening finish.
 
 Missing keys yield exit code 2 before network access or dataset creation. API or
 schema failures stop collection; stored partial snapshots remain marked incomplete.

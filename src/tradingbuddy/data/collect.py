@@ -32,6 +32,50 @@ from tradingbuddy.data.validate import (
 from tradingbuddy.reports import collection_markdown
 
 
+class SnapshotReuse:
+    """Reuse only completed snapshots for the exact original request and role."""
+
+    def __init__(self, root: Path, *, resume: bool) -> None:
+        self.root = root
+        self.index: dict[str, Path] = {}
+        if resume:
+            for manifest_path in root.glob("*/manifest.json"):
+                safe_manifest = _check(manifest_path, collection=True)
+                if not safe_manifest.is_relative_to(root):
+                    raise ValueError("Snapshot manifest outside collection")
+                manifest = json.loads(safe_manifest.read_text())
+                if manifest.get("status") != "complete":
+                    continue
+                key = self.key(
+                    manifest["kind"], manifest["request_parameters"], manifest.get("roles", [])
+                )
+                if key in self.index:
+                    raise ValueError(f"Duplicate completed snapshot request: {manifest_path}")
+                self.index[key] = manifest_path.parent
+
+    @staticmethod
+    def key(kind: str, params: dict[str, Any], roles: list[str]) -> str:
+        return json.dumps([kind, params, sorted(roles)], sort_keys=True)
+
+    def get(
+        self,
+        client: HistoricalClient,
+        kind: str,
+        params: dict[str, Any],
+        *,
+        roles: list[str] | None = None,
+    ) -> Path:
+        key = self.key(kind, params, roles or [])
+        if key in self.index:
+            path = self.index[key]
+            verify_snapshot(path)
+            return path
+        path = fetch_snapshot(client, self.root, kind, params, roles=roles)
+        self.index[key] = path
+        print(f"Collected {kind} for {params['symbols']} ({params.get('feed', '-')})", flush=True)
+        return path
+
+
 def bar_parameters(
     symbol: str, feed: str, start: str, end: str, adjustment: str = "raw"
 ) -> dict[str, Any]:
@@ -92,14 +136,38 @@ def collect(
     now: datetime,
     full: bool = True,
     evidence: dict[str, Any] | None = None,
+    resume_root: Path | None = None,
 ) -> Path:
     _check(data_root, collection=True)
-    start, end = collection_window(now, config["collection"]["months"])
-    if not full:
-        start = end
+    if resume_root is not None:
+        if not full:
+            raise ValueError("Resume requires --full")
+        root = resume_root.expanduser().resolve()
+        quarantine = (data_root / "quarantine").resolve()
+        if not root.is_relative_to(quarantine) or not root.is_dir():
+            raise ValueError("Resume path must be an existing quarantine collection")
+        if (root / "collection_report.json").exists():
+            raise ValueError("Completed collections cannot be resumed")
+        calendar_path = root / "calendar.parquet"
+        safe_calendar = _check(calendar_path, collection=True)
+        if not safe_calendar.is_relative_to(root) or not safe_calendar.is_file():
+            raise ValueError("Resume collection has no calendar")
+        dates = pd.read_parquet(safe_calendar, columns=["session_date"])["session_date"]
+        if dates.empty or not dates.is_monotonic_increasing or dates.duplicated().any():
+            raise ValueError("Resume calendar is invalid")
+        start, end = str(dates.iloc[0].date()), str(dates.iloc[-1].date())
+        if not dates.reset_index(drop=True).equals(
+            schedule(start, end).reset_index(names="session_date")["session_date"]
+        ):
+            raise ValueError("Resume calendar does not match exchange sessions")
+    else:
+        start, end = collection_window(now, config["collection"]["months"])
+        if not full:
+            start = end
+        root = data_root / "quarantine" / f"collection-{uuid4().hex}"
+        root.mkdir(parents=True, exist_ok=False)
     symbols = config["candidates"] + config["context"] if full else [config["candidates"][0], "SPY"]
-    root = data_root / "quarantine" / f"collection-{uuid4().hex}"
-    root.mkdir(parents=True, exist_ok=False)
+    snapshots = SnapshotReuse(root, resume=resume_root is not None)
     summary: dict[str, Any] = {
         "status": "incomplete",
         "start": start,
@@ -111,7 +179,13 @@ def collect(
         "quality": {},
         "created_at": now.astimezone(UTC).isoformat(),
         "scope": "collection_only",
+        "resumed_from": str(root) if resume_root is not None else None,
     }
+    if resume_root is not None:
+        summary["resume_note"] = (
+            "The original process ended before writing its report. Existing snapshot manifests "
+            "retain request and version metadata, but its code commit is not recorded."
+        )
     summary["screen_config_hash"] = hashlib.sha256(
         json.dumps(config, sort_keys=True).encode()
     ).hexdigest()
@@ -119,20 +193,36 @@ def collect(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
     try:
-        entitlements = entitlement_probe(client, root, end)
+        if resume_root is not None:
+            entitlement_path = _check(root / "ENTITLEMENTS.md", collection=True)
+            if not entitlement_path.is_relative_to(root):
+                raise ValueError("Entitlement record outside collection")
+            record = entitlement_path.read_text()
+            entitlements = json.loads(record.split("```json\n", 1)[1].split("\n```", 1)[0])
+            if entitlements.get("research_feed") not in {"sip", "iex"}:
+                raise ValueError("Invalid saved entitlement record")
+            if entitlements["research_feed"] == "sip":
+                probe = Path(entitlements["snapshot"]).resolve()
+                if not probe.is_relative_to(root):
+                    raise ValueError("Entitlement snapshot outside collection")
+                verify_snapshot(probe)
+        else:
+            entitlements = entitlement_probe(client, root, end)
         summary["entitlements"] = entitlements
         # Each run's immutable entitlement evidence lives beside its dataset.
-        (root / "ENTITLEMENTS.md").write_text(
-            "# Historical entitlement probe\n\n```json\n"
-            + json.dumps(entitlements, indent=2)
-            + "\n```\n"
-        )
+        if resume_root is None:
+            (root / "ENTITLEMENTS.md").write_text(
+                "# Historical entitlement probe\n\n```json\n"
+                + json.dumps(entitlements, indent=2)
+                + "\n```\n"
+            )
         research = entitlements["research_feed"]
         feeds = list(dict.fromkeys([research, "iex"]))
         sessions = schedule(start, end)
-        sessions.reset_index(names="session_date").to_parquet(
-            root / "calendar.parquet", index=False
-        )
+        if resume_root is None:
+            sessions.reset_index(names="session_date").to_parquet(
+                root / "calendar.parquet", index=False
+            )
         from tradingbuddy.data.snapshots import sha256
 
         summary["calendar_checksum"] = sha256(root / "calendar.parquet")
@@ -147,9 +237,8 @@ def collect(
                     if actual == feed
                 ]
                 for adjustment in config["collection"]["adjustments"]:
-                    path = fetch_snapshot(
+                    path = snapshots.get(
                         client,
-                        root,
                         "bars",
                         bar_parameters(symbol, feed, start, end, adjustment),
                         roles=roles,
@@ -177,7 +266,7 @@ def collect(
                     params.pop("adjustment")
                     params.pop("timeframe")
                     try:
-                        path = fetch_snapshot(client, root, "quotes", params, roles=roles)
+                        path = snapshots.get(client, "quotes", params, roles=roles)
                     except FetchError as error:
                         if error.status != 403:
                             raise
@@ -201,7 +290,7 @@ def collect(
                 "data_quality": "all",
             }
             try:
-                path = fetch_snapshot(client, root, "corporate_actions", params)
+                path = snapshots.get(client, "corporate_actions", params)
             except FetchError as error:
                 if error.status != 403:
                     raise
@@ -289,8 +378,11 @@ def collect(
         summary["failure"] = {"type": type(error).__name__, "message": str(error)}
         raise
     finally:
-        write_json(root / "collection_report.json", summary)
-        with (root / "collection_report.md").open("x") as stream:
+        report_base = "collection_report"
+        if summary["status"] == "incomplete":
+            report_base = f"attempt-{uuid4().hex}"
+        write_json(root / f"{report_base}.json", summary)
+        with (root / f"{report_base}.md").open("x") as stream:
             stream.write(collection_markdown(summary))
     return root
 
@@ -305,6 +397,7 @@ def main() -> int:
         "--screen-config", type=Path, default=Path("configs/instrument_screen_v0.yaml")
     )
     parser.add_argument("--listing-evidence", type=Path)
+    parser.add_argument("--resume", type=Path, help="Resume an interrupted --full collection")
     args = parser.parse_args()
     try:
         credentials = Credentials.from_environment()
@@ -333,6 +426,7 @@ def main() -> int:
             now=datetime.now(UTC),
             full=args.full,
             evidence=evidence,
+            resume_root=args.resume,
         )
     except (FetchError, ValueError) as error:
         print(f"Collection stopped: {error}")
