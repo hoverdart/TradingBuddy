@@ -3,6 +3,8 @@
 from datetime import date
 from pathlib import Path
 
+import pandas as pd
+
 from buddycore.clock import ReplayClock
 from buddycore.contracts import Bar, MarketObservation
 from tradingbuddy.data.access import _check, load_analysis
@@ -18,6 +20,11 @@ def load_replay_session(
     ``snapshot`` must be an approved exploration or validation snapshot. Historical
     ``available_at`` remains the recorded bar-end assumption, not measured latency.
     """
+    frame, _ = _load_approved_bars(snapshot, symbol=symbol, feed=feed)
+    return ReplayClock(_session_bars(frame, symbol=symbol, feed=feed, session_date=session_date))
+
+
+def _load_approved_bars(snapshot: Path, *, symbol: str, feed: str) -> tuple[pd.DataFrame, dict]:
     root = _check(snapshot)
     if not ({"exploration", "validation"} & set(root.parts)) or "approved" not in root.parts:
         raise ValueError("Replay requires an approved exploration or validation snapshot")
@@ -35,6 +42,12 @@ def load_replay_session(
         or set(frame.adjustment) != {"raw"}
     ):
         raise ValueError("Mixed or incorrect replay series")
+    return frame, manifest
+
+
+def _session_bars(
+    frame: pd.DataFrame, *, symbol: str, feed: str, session_date: str
+) -> list[MarketObservation]:
     day = frame[frame.session_date == session_date]
     day = day[day.regular_session]
     report = validate_bars(day, session_date, session_date)
@@ -67,4 +80,4 @@ def load_replay_session(
                 ),
             )
         )
-    return ReplayClock(bars)
+    return bars

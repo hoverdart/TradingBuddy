@@ -1,0 +1,31 @@
+{
+  "registered_utc": "2026-11-28T22:46:33.401889+00:00",
+  "files": {
+    "research/registrations/huber-account-v1/config.json": "c4ed00e5426e82aed67445493d89718e2595dbbe8e06cdf8d1925f1b1bc40de7",
+    "research/registrations/huber-account-v1/data.json": "336fe74bd5e06932682712dd1c31291bc25b4072a3889c60f4daf5f87746a9a0",
+    "research/registrations/huber-account-v1/protocol.md": "8086b6c6ab5640be29d0bfbab20d5fc7f630368e24a6b8acb26639ea7e01b164",
+    "scripts/check_forward_coverage.py": "146ea66a0f49b0a560b35fdaf1fc58cb37eff0012c8b9df58ded129e8bce8c3b",
+    "scripts/collect_forward_quotes.py": "a196313858d950b346efc91e46540255e72b0bb5c0974bc80772a999de67c02a",
+    "scripts/collect_huber_active.py": "718deb16eda042b7f846b5c0529e2d8a87dfe1c61ccf1bc7a607cc3e7006deb2",
+    "scripts/evaluate_forward_huber_quote.py": "43d6e65daceac9c215b67da8c4d25fe94180dbb99e23b2456b428881f096c972",
+    "scripts/evaluate_forward_quote_benchmark.py": "41f5e34cda445164c5758c390500e49bc92e01ae0ad3681b2d799e6eb54f542a",
+    "scripts/huber_account.py": "604ac17f3be8cd9cb29d16aabc858070b356a5c0d0b39a0bd52c6c355db3688c",
+    "src/buddycore/accounting.py": "f13ecb7b558acfd17b5564e05fb2f1c9a03adaa945ec4df1d2afa3b3b65d564f",
+    "src/buddycore/contracts.py": "b7535aa543705b2a556e9ee5f950f989eecefe45c4bd76b72535ddd6c813c134",
+    "src/buddycore/ledger.py": "d825b2016a2ca8d471b2c35169dd2a9e17a034166417dce02024786f881d99b1",
+    "src/buddycore/risk.py": "c213875533b8d581621b841bdd01929ae7063c40bdfca0be07a0a84ca3163513",
+    "src/tradingbuddy/data/access.py": "37f6db010a04fb814f78b189482fb483bb1f1caf8a19a3a61939c850d3852296",
+    "src/tradingbuddy/data/alpaca.py": "23eda01e7d7fdf6055d8ed3a2897bf507899fd35a4f7b0f2ad994b0a8a4330ad",
+    "src/tradingbuddy/data/calendar.py": "b8d6033226e0518c23e8bb86770f3179447d863b0217b0b896b346988588d7af",
+    "src/tradingbuddy/data/collect.py": "e7c4a383784fea79627d6fbff532fb519a7efced86674b090f6fa695f9b8b9b6",
+    "src/tradingbuddy/data/snapshots.py": "7a6a70bbbe572fdec493e18299678e770cfb4b980b8935107679696e1b2e105f",
+    "src/tradingbuddy/research/registration.py": "3840dedb6fe0b9032b887f518f62c321dd526ae30b5e44b412a2c41a9106bf66",
+    "src/tradingbuddy/research/resting_account.py": "ea218fc68401f31173e8e15b9273fa67ef538db7b96b56f3131ffeffbaa18123",
+    "src/tradingbuddy/strategies/mandate.py": "6c05a4341407cea45701e3aac4b67b4ec70511dec60182cfef244e7b3eecc8e8",
+    "uv.lock": "3e6aeb8f5bd0480961e00ab3678dbbe010cfe9e7278d57e45584ff9774073685"
+  },
+  "initial_binding_sha256": "4abc2284a95941af2327d139fec71ff82c29319c2992c8d0a242f8eafedabe00",
+  "verified_revision_utc": "2026-11-28T23:00:53.209421+00:00",
+  "prior_binding_sha256": "58ceb2b28434cc816f2ef66dcdb84d5a82db81fea500f52e0df4696d0d8e7ce3",
+  "revision_note": "Independent daily cash, fee, open-share and unsettled-proceeds audit before publication."
+}

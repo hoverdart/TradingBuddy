@@ -1,0 +1,993 @@
+# TradingBuddy research notebook: understanding and challenging our ideas
+
+Started November 5, 2026. Updated November 21, 2026. This is a working notebook,
+with space for your own notes. [Batch 3](#9-reading-batch-3-what-the-data-can-tell-us)
+explains the market data we're gathering now.
+
+**Where we stand:** we have two testable ideas, not two established trading
+advantages. We are learning their mechanics and improving their specifications.
+No market-data analysis or model training was performed for this notebook.
+
+## How to use this notebook
+
+Read sections 1–3 first. Then take one lesson card at a time. Add your questions
+under “Your notes”; leave the source and review-status lines intact so we can
+distinguish your thinking, my interpretation, and the original author's work.
+
+Labels used throughout:
+
+- **Definition:** explains a term or the current project specification.
+- **Hypothesis:** a statement we would need to test; it can be wrong.
+- **Design question:** a detail still requiring a decision before testing.
+- **Later candidate:** an idea for a separately registered future experiment.
+- **Source limitation:** what the material does not establish.
+
+Published studies are used here for definitions, methods, and limitations. This
+Phase 1 notebook does not reproduce returns, backtest results, hit rates, or
+indicator-performance findings, including from outside studies. It does not
+change the current hypotheses, thresholds, screen, or dataset splits.
+
+## 1. The vocabulary we need first
+
+| Term | Plain-English meaning |
+|---|---|
+| Stock | A share of ownership in a company |
+| ETF | A fund whose shares trade on an exchange; its holdings can be broad or concentrated |
+| Price bar / candle | A summary of a time period: opening, highest, lowest, closing price, and usually volume |
+| Volume | Shares traded during the period; each trade has a buyer and seller |
+| Bid / ask | A quoted buying price / selling price; the best available quotes can change quickly |
+| Spread | The difference between the best ask and best bid |
+| Liquidity | How readily you can trade an amount without a large price concession |
+| Momentum / continuation | The hypothesis that a movement tends to keep going over a specified horizon |
+| Reversal / mean reversion | The hypothesis that a movement turns back toward a specified reference |
+| Volatility | How much a price fluctuates; it does not specify the direction |
+| Signal | A precise rule that identifies a possible action; it is not evidence of an advantage |
+| Fill | An actual or simulated execution of an order |
+| Slippage | The difference between the assumed/reference price and the executed price |
+| Benchmark / control | A comparison that helps tell whether our extra rules contribute anything |
+| Leakage | Giving a historical decision information that would only become available later |
+| Overfitting | Adapting a rule to the quirks of the observations used to design it |
+
+Sources for ownership/funds and execution vocabulary: lesson cards E1–E5 below.
+Continuation and reversal are research concepts; the definitions do not assert
+that either describes our ETF at any particular moment.
+
+**Your notes:**
+
+- Terms I want explained again:
+- My example of a bid and an ask:
+
+## 2. Idea H1: opening-range breakout
+
+### What are we asking?
+
+**Hypothesis:** after price closes above the highest price from the opening
+30 minutes, might an upward movement continue over a short, fixed period?
+
+This is a continuation idea. Its opposite is not automatically “sell short”; our
+current account model permits buying or staying in cash only.
+
+### A made-up example, without trading outcomes
+
+Imagine the highest observed price between 9:30 and 10:00 Eastern is $100.
+A later completed one-minute bar closes at $100.10. That may meet the price
+part of the breakout condition. We would still need the registered filters,
+data-quality checks, time window, and risk checks. The decision cannot use that
+bar until it has ended and become available. A fill would require a later
+eligible observation; $100.10 is not a promised purchase price.
+
+This example explains a condition only. It is not a historical trade or result.
+
+### Why might somebody think it makes sense?
+
+Possible explanations, **not established causes in our data**:
+
+- New information may take time to be reflected in trading decisions.
+- A large institution may spread an order across time instead of trading all at once.
+- Crossing a widely watched level may activate other participants' orders.
+
+There are equally plausible competing explanations: the price crossing might
+be a brief fluctuation, the buyers might already have finished, or a new event
+might reverse the movement. A convincing story is a reason to ask a question,
+not a reason to assume the answer.
+
+### What the name hides
+
+“Opening-range breakout” describes a family of rules. A rule based on distance
+from the opening price is different from a rule based on the first half-hour's
+highest price. A brief touch is different from a completed close above a level.
+An entry immediately on crossing is different from our later-observation entry.
+
+Holmberg, Lönnbark, and Lundström's 2013 paper studies an ORB formulation in
+crude-oil futures. The accessible publisher excerpt describes threshold crossings
+and an older futures sample. That is a related research method, not a direct
+replication of our 30-minute sector-ETF rule. Full-paper access attempts failed;
+the exact protocol and cost treatment have not been reviewed here. [R1]
+
+### Details we must settle
+
+| Question | Why it matters | Current status |
+|---|---|---|
+| What does “crosses” mean when the previous close equals the boundary? | Prevents two programmers building different rules | Needs an explicit boundary convention |
+| What if the first post-range close is already above the level? | Distinguishes a crossing from simply remaining above | Needs an explicit initial-state rule |
+| Which volume filter and market filter? | Each adds another condition and possible source of leakage | Unresolved in configuration |
+| How long is the holding horizon? | Defines what continuation means | Unresolved |
+| Where is the stop, and which exit wins if several apply? | Completes the strategy rather than just its entry | Unresolved |
+| Can we re-enter after an exit? | Changes the number and dependence of decisions | Needs explicit registration |
+| What if a minute in the opening range is missing? | We do not know the true observed range from our feed | Reject incomplete decision data; never invent a bar |
+
+A proposed implementation interpretation is to construct the range from bars
+starting at 9:30 through 9:59 on a normal session, all available by 10:00, and then
+evaluate subsequent completed bars. Exact boundary and availability conventions
+must be frozen before implementation; this notebook does not select them.
+
+### How the idea could fail
+
+The crossing can reverse; a later entry can be much more expensive than the
+trigger; the spread can widen; missing data can create a false boundary; or the
+rule can depend on one unusual market environment. These are future failure
+categories to record, not findings from our dataset.
+
+**Your notes:**
+
+- Explain this idea in my own words:
+- Why might a crossing fail to continue?
+- Which unresolved detail surprised me?
+
+## 3. Idea H2: lower-wick rejection
+
+### What are we asking?
+
+**Hypothesis:** when price falls during a five-minute period but finishes near
+that period's high, might the recovery continue briefly afterward?
+
+The word “rejection” is a trader's interpretation. What we directly observe is
+a shape in recorded prices. We do not directly observe traders' intentions.
+The informal “John Wick” name is not a scientific definition or a verified source.
+
+### Read a candle without a story
+
+For a completed candle with opening price O, highest price H, lowest price L,
+and closing price C:
+
+```text
+Body        = absolute value of C − O
+Lower wick  = smaller of O and C, minus L
+Upper wick  = H minus larger of O and C
+Range       = H − L
+```
+
+These are definitions, not calculations on downloaded observations. The current
+configuration requires the lower wick to be at least twice the body and at least
+60% of the range, with the close in the upper third. It also requires the low to
+be at or below session VWAP and a still-undecided minimum-range condition.
+
+```text
+              highest price
+                   │
+             ┌─────┴─────┐
+             │   body    │  opening and closing prices bound the body
+             └─────┬─────┘
+                   │
+                   │        lower wick
+                   │
+               lowest price
+```
+
+The drawing is schematic, not a qualifying candle or actual market observation.
+
+### What is VWAP?
+
+Volume-weighted average price gives more influence to prices where more shares
+traded. **It is an average of observed transactions, not a guarantee of fair
+value or a price the market must return to.** With minute summaries, we must
+specify whether to use a vendor's within-minute VWAP or an approximation from
+bar prices. Different constructions are not interchangeable. The current
+feature module does not implement this choice.
+
+### Possible explanations and counter-explanations
+
+Our interpretation might be that selling pressure temporarily exhausted itself
+or that buyers absorbed the selling. But a wick could also reflect a brief
+trade at an extreme price, a spread effect, or a pause in a larger downward move.
+The candle does not prove that a large buyer appeared, stops were deliberately
+“hunted,” or anyone manipulated the price.
+
+### Details we must settle
+
+- Build each five-minute candle from five complete, consistently aligned
+  one-minute bars from one feed. All five must be available to the decision.
+- Define the minimum-range percentile, its lookback, and its warmup requirement.
+  Compare with previously available ranges, not a full day's future distribution.
+- Decide how to handle a zero body, a zero range, equalities, and price rounding.
+  A zero body alone should not make a meaningless tiny candle informative.
+- Define session VWAP precisely and state whether it includes the completed
+  candidate candle. It must exclude every later observation.
+- Fix the stop offset, holding horizon, entry timing, re-entry, and exit precedence.
+- Decide what happens if the next eligible entry observation is already below
+  the planned stop. Do not assume entry at a price that is no longer available.
+
+All unresolved choices remain unresolved; these notes are not config defaults.
+
+### What the literature can and cannot tell us
+
+Marshall, Young, and Rose (2006) study mechanically defined candlestick rules
+on daily DJIA-component observations from 1992–2002, using a bootstrap method.
+Lu, Chen, and Hsu (2015) explicitly examine how trend definitions and holding
+rules change a candlestick experiment. I inspected indexed publisher abstracts
+and excerpts, not their full papers. Their empirical outcomes are not reproduced
+in this Phase 1 notebook. Neither source establishes our exact five-minute,
+VWAP-conditioned ETF hypothesis. [R2, R3]
+
+The lesson is methodological: the candle, context, and exit rule all need a
+definition. We cannot borrow a familiar pattern name and treat it as evidence.
+
+**Your notes:**
+
+- What can a candle tell me directly?
+- Which story am I tempted to attach to it?
+- What extra observation would help distinguish that story from alternatives?
+
+## 4. Lessons from the educational documents: first reading batch
+
+These are short original explanations, not copied lecture notes. “Read” means
+AI-assisted review of the recorded text/sections, not human adjudication or a
+claim to have checked every figure or equation. Exact coverage and source hashes
+are recorded in [the first review ledger](reviews/2026-11-05-first-pass.yaml).
+
+### E1. What owning a stock means
+
+**Source:** Andrew W. Lo, MIT 15.401, Equities, Fall 2008, PDF pages 3–4 and 7–12.
+[Original lecture](https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/1aea40b063cad5a335e980ecf30d84b7_MIT15_401F08_lec07.pdf).
+
+A stock is ownership in a business. Valuation asks what future payments to
+owners might be worth today, allowing for uncertainty and waiting. Changing
+assumptions about growth or risk changes that estimate. This is different from
+asking whether the next five minutes will move upward.
+
+**Project implication:** FinanceBuddy may eventually examine businesses and
+evidence about their future. TradingBuddy's candle rule does not do that.
+Neither approach can silently claim the other's justification.
+
+**Limit:** the course is historical. Formula images are imperfectly extracted;
+no equation reconstruction or old market-structure claims are adopted here.
+
+**Your notes:** Why can a good business still be an unattractive purchase price?
+
+### E2. Finance is about choices through time under uncertainty
+
+**Source:** Andrew W. Lo, MIT 15.401, Introduction, Fall 2008, pages 4–16 and 18.
+[Original lecture](https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/6445d784e4bacb5a5b0fee96716bc084_MIT15_401F08_lec01.pdf).
+
+Finance includes deciding what something is worth and deciding what to do with
+it. Timing and uncertainty complicate both. A sound decision needs an objective,
+observations, and assumptions; more mathematics cannot rescue the wrong question.
+
+**Project implication:** separate our observation (“price crossed a level”),
+hypothesis (“it might continue”), and action (“a risk-approved proposal”).
+
+**Your notes:** Is my goal learning software, testing a claim, or managing savings?
+
+### E3. Orders and quotes are different from chart prices
+
+**Sources:** SEC Investor.gov, [Types of Orders](https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/types-orders),
+[Executing an Order](https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/executing-order),
+and [Ask Price](https://www.investor.gov/introduction-investing/investing-basics/glossary/ask-price).
+Archived main text reviewed; Types of Orders also opened live on November 5.
+
+A market order requests immediate trading without fixing the execution price.
+A limit order restricts price but can remain unfilled. A stop order becomes a
+market order after its trigger. Quotes are offers to trade, whereas a candle
+summarizes past transactions. Routing and time affect the eventual execution.
+
+**Project implication:** a chart touching our desired price is insufficient to
+promise a simulated fill. A stop price cannot promise the eventual sale price.
+
+**Your notes:** Which matters more for a given order: price restriction or speed?
+
+### E4. An ETF is a container; inspect what is inside
+
+**Source:** SEC Investor.gov, [Exchange-Traded Funds](https://www.investor.gov/introduction-investing/investing-basics/investment-products/mutual-funds-and-exchange-traded-2),
+archived sections on definition, diversification, costs, and trading versus NAV.
+
+An ETF holds investments and sells shares representing interests in that fund.
+Some funds spread exposure widely; others concentrate it. The price quoted on
+an exchange and the estimated value of the fund's holdings are different
+concepts. There are fund expenses as well as costs associated with trading.
+
+**Project implication:** selecting one sector ETF simplifies engineering but
+does not make the experiment a diversified personal investment plan.
+
+**Limit:** this is a conceptual summary of an archived page, not a review of
+today's fund documents, tax treatment, or broker terms.
+
+**Your notes:** What common event could affect many companies in one sector?
+
+### E5. A portfolio's parts can move together
+
+**Sources:** Andrew W. Lo, MIT 15.401, Portfolio Theory, Fall 2008, pages 8–16;
+SEC Investor.gov, archived main text of Asset Allocation and Diversification.
+[MIT lecture](https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/dd628e151309a7f23962b1a31b9356e5_MIT15_401F08_lec13.pdf)
+· [SEC lesson](https://www.investor.gov/introduction-investing/getting-started/asset-allocation).
+
+Diversification means spreading exposure across investments whose risks do not
+all behave alike. Counting ticker symbols is insufficient: different funds can
+hold similar companies. Correlation describes how variables move together;
+it does not explain why.
+
+**Project implication:** two differently named strategies may still react to
+the same market event. A future challenger should ask a meaningfully different
+question, rather than add another name for the same exposure.
+
+**Your notes:** How could two funds be less different than their names suggest?
+
+### E6. Uncertainty is more than a single average
+
+**Source:** Andrew W. Lo, MIT 15.401, Risk and Return, Fall 2008, pages 3–9.
+[Original lecture](https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/637f2121ff813c0385c42c8f7d376761_MIT15_401F08_lec12.pdf).
+
+A mean summarizes the center of observations. Dispersion describes variation;
+skewness describes asymmetry. A bell-shaped probability model is an assumption,
+not a fact to impose on every situation. Unusual events and changing conditions
+can make a tidy description incomplete.
+
+**Project implication:** later evaluation must describe uncertainty and failures,
+not just present one attractive average. No historical lecture performance
+tables are reproduced or adopted here.
+
+**Your notes:** What important detail can an average hide?
+
+### E7. Markets are competitive, and people make mistakes
+
+**Source:** Andrew W. Lo, MIT 15.401, Efficient Markets, Fall 2008, pages 3, 10,
+and 20–22. [Original lecture](https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/ce45c66100cf852cb9ac8ce41f931341_MIT15_401F08_lec21.pdf).
+
+Market efficiency is a framework for asking how information enters prices.
+Behavioral finance studies biases; the adaptive-markets perspective emphasizes
+learning and competition. These are frameworks, not instructions to assume
+either perfect predictability or perfect randomness.
+
+**Project implication:** ask why an opportunity would remain available to us,
+and what would change if many participants used the same rule. Do not use the
+lecture's dated neuroscience illustrations as current scientific authority.
+
+**Your notes:** What would make an obvious trading opportunity disappear?
+
+## 5. Research methods worth borrowing
+
+### R4. A candle loses the order of events
+
+Maier-Paape and Platen's *Backtest of Trading Systems on Candle Charts*
+(arXiv submission 2014) discusses ambiguous entry/exit sequences when only
+OHLC bars are available. Introduction and sections 2.1 and 2.5 reviewed in HTML;
+the decision-tree figures were not independently checked. Their simplifying
+liquidity and within-bar price-continuity assumptions must not become our defaults.
+[Paper](https://arxiv.org/html/1412.5558v1).
+
+**Our implication:** if both an exit threshold and another relevant level occur
+inside the same minute, we may not know which happened first. Record ambiguity
+and apply a predeclared conservative policy; do not invent a favorable sequence.
+
+### R5. Many attempts can create misleading confidence
+
+Bailey, Borwein, López de Prado, and Zhu's *The Probability of Backtest
+Overfitting* discusses selection across strategy trials and a statistical
+framework for that problem. Only the indexed abstract was accessible in this
+pass; the full method has not been reviewed or implemented.
+[Author-hosted paper](https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf).
+
+**Our implication:** preserve rejected ideas and attempted definitions. A hidden
+history of changing the rule makes a later “final test” difficult to interpret.
+This does not replace our chronological split and untouched-holdout rules.
+
+### R6. A possible mechanism is not a transferable strategy
+
+Carol Osler's New York Fed Staff Report 150 (2002) studies stop orders and
+rapid price movements in currency markets. The official abstract was reviewed,
+not the full paper. It is a useful lead for understanding order feedback, not
+evidence that an ETF candle exposes stop locations or participants' intentions.
+[Official report page](https://www.newyorkfed.org/research/staff_reports/sr150.html).
+
+### R7. Different times of day are different hypotheses
+
+Gao, Han, Li, and Zhou's *Market Intraday Momentum* examines the relationship
+between the first and last half-hour in an S&P 500 ETF sample spanning
+1993–2013. Only the indexed abstract/metadata were reviewed. Its opening measure
+includes the prior close; that is different from simply measuring 9:30–10:00.
+[Author paper record](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2440866).
+
+**Our implication:** this suggests a distinct timing question for a later
+experiment. It cannot be inserted into the present entry window, which ends
+at 15:30 Eastern, as an unnoticed parameter change.
+
+## 6. Ideas that could challenge H1 and H2 later
+
+These are **unranked hypotheses**, not recommendations to trade. None is approved
+for execution or included in v0. Missing parameters are deliberate. The next
+comparison should be chosen for scientific clarity and data feasibility, never
+by inspecting outcomes across candidates.
+
+| Candidate | Simple question | What makes it a useful challenger? | Main weakness / data need |
+|---|---|---|---|
+| C1: VWAP recovery without a wick requirement | Does price recovering above an earlier session reference matter without the special candle shape? | Could isolate whether H2 adds anything beyond a simpler recovery condition | VWAP construction, recovery boundary, horizon and exit undefined; the reference may keep moving |
+| C2: failed-breakout recovery | After dropping back inside a previously broken range, does a later recovery above its high behave differently? | Separates an initial H1 crossing from a failed move followed by recovery | Extra conditions create more opportunities to overfit; sequence, reset and repeat-entry rules undefined |
+| C3: opening information and late-day direction | Does information from the opening period help formulate a late-day decision? | Changes the timing question rather than adding another candle name | R7 is only partially reviewed; prior-close data, exact horizon, and a separate session policy needed |
+| C4: scheduled diversified rebalancing | What if a longer-horizon system follows a simple allocation schedule rather than candle patterns? | Challenges the need for an active FinanceBuddy agent at all | Requires a separate multi-asset, daily-data protocol; outside intraday v0 |
+
+C1 and C2 are **our synthesized ideas**, motivated by isolating existing
+conditions. They are not rules prescribed by a cited paper. C3 is a literature
+lead requiring full-method review. C4 comes from the allocation lesson and is a
+FinanceBuddy baseline candidate rather than a direct intraday comparison.
+
+Before promoting any candidate, write its exact entry/exit pseudocode, necessary
+data, causal availability, failure modes, parameter-attempt budget, and controls.
+The [claims notebook](claims.yaml) records the current research leads without
+changing the experiment configuration.
+
+**Your notes:**
+
+- Which question do I understand best, and why?
+- What observation could show my favorite explanation is wrong?
+- My own idea, with the source and assumptions clearly separated:
+
+## 7. Reflection and next reading batch
+
+**My current assessment:** the useful work is making H1 and H2 less ambiguous,
+not increasing the number of indicators. H1 needs complete exit/filter rules.
+H2 needs a precise reference-price construction and a clear way to distinguish
+its candle-shape condition from a simpler recovery idea. That is a design
+assessment, not a finding about either strategy's performance.
+
+We now have an initial source-linked vocabulary, two deeper strategy dossiers,
+seven educational lesson cards, four methods notes, and four future questions.
+We have not read the entire downloaded library. Catalog entries remain
+unapproved for training and experimental use.
+
+Next reading priorities:
+
+1. Find an accessible full-method version of R1 and review its exact threshold,
+   session, cost, and validation definitions. Current excerpts are insufficient.
+2. Read full methods for R2/R3 if authorized access becomes available; compare
+   their daily definitions with H2 without transferring empirical conclusions.
+3. Review MIT probability/regression notes, checking equations against originals.
+   Explain estimation uncertainty and correlation versus causation.
+4. Review official market-structure material on quotes, fragmented venues, and
+   price discovery. Keep trade bars separate from order-book evidence.
+5. Expand the lesson sequence into fixed income and time value of money before
+   tackling options. Those subjects are educational, not additions to v0.
+
+### Research access log
+
+R1's Umeå PDF timed out in the browser; the institutional DiVA PDF timed out
+there and returned 403 through a normal HTTP request. R2/R3 publisher full-page
+opens returned 403; only indexed abstracts/excerpts were inspected. R5's PDF
+timed out. R7's full record returned 403 when opened; indexed metadata/abstract
+were available. No access controls were bypassed, and no inaccessible full text
+is represented as reviewed. NBER search records on systematic pattern recognition
+and liquidity provision were identified as further leads, not summarized as read.
+
+### Source references for the strategy dossiers
+
+- **R1:** Holmberg, U., Lönnbark, C., and Lundström, C. (2013),
+  *Assessing the profitability of intraday opening range breakout strategies*,
+  Finance Research Letters 10, 27–33.
+  [Publisher record](https://www.sciencedirect.com/science/article/pii/S1544612312000438).
+- **R2:** Marshall, B. R., Young, M. R., and Rose, L. C. (2006),
+  *Candlestick technical trading strategies: Can they create value for investors?*
+  Journal of Banking & Finance 30, 2303–2323.
+  [Publisher record](https://www.sciencedirect.com/science/article/pii/S0378426605002116).
+- **R3:** Lu, T.-H., Chen, Y.-C., and Hsu, Y.-C. (2015),
+  *Trend definition or holding strategy: What determines the profitability of
+  candlestick charting?* Journal of Banking & Finance 61, 172–183.
+  [Publisher record](https://www.sciencedirect.com/science/article/pii/S0378426615002678).
+
+### Attribution and reuse
+
+Educational explanations above are original paraphrases informed by the cited
+sources. MIT source materials: Andrew W. Lo, MIT OpenCourseWare, 15.401 Finance
+Theory I, Fall 2008; CC BY-NC-SA 4.0 with third-party exceptions. Corresponding
+MIT-derived lesson adaptations are offered under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/);
+changes consist of simplification and project-specific commentary. Original
+images, historical tables, and third-party excerpts are not reproduced.
+This attribution does not approve the source corpus for model training.
+
+## 8. Reading batch 2: how to reason about uncertain observations
+
+Added November 5, 2026. This batch covers sections from **12 additional archived
+documents**, bringing the total with documented conceptual review to **22**.
+That does not mean 22 complete documents have passed a full technical review.
+Coverage is in [the second ledger](reviews/2026-11-05-second-pass.yaml), and the
+[reading progress table](reading-progress.md) lists the remaining documents.
+The first-pass assessment in section 7 is retained as a dated record of thinking.
+
+### E8. Probability describes uncertainty; it does not remove it
+
+**Source:** MIT 18.S096, Probability Theory, Fall 2013, lecture 3, text pages 1–6.
+[Original notes](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/94dc1d08ef12065198102ae23b2e4a8f_MIT18_S096F13_lecnote3.pdf).
+PDF pages 1, 4 and 5 were also checked visually for the definitions and assumptions
+used here. Other proofs have not been independently verified.
+
+A random variable is a quantity whose value we do not yet know. A probability
+model describes its possible values and how likely they are. An expected value
+is a probability-weighted average, not a promise about the next observation.
+
+**Independent** means knowing one outcome gives no information about the other
+under the model. **Identically distributed** means the observations follow the
+same probability law. Neither condition follows merely from storing observations
+in separate rows.
+
+The law of large numbers explains when a sample average can approach the model's
+mean. The version in these notes assumes independent, identically distributed
+observations with finite variance. Its companion central-limit result concerns
+the distribution of a properly scaled average under stated assumptions. It does
+not say individual observations become bell-shaped when we collect more of them.
+
+**Our inference:** a large bar count is not automatically a large set of independent
+experiments. Adjacent minutes can describe the same unfolding event. This is why
+we must later consider dependence and repeated decisions within a session when
+designing evaluation, rather than declaring certainty from the number of rows.
+No dependence statistic has been calculated here.
+
+**Your notes:**
+
+- Explain “expected” without using the word “guaranteed”:
+- How could ten nearby observations share one underlying cause?
+
+### E9. Regression is a fitted relationship, not an explanation by itself
+
+**Source:** Dr. Kempthorne, MIT 18.S096, Regression Analysis, Fall 2013,
+lecture 6, pages 3–23 and 40–44. Page 9's least-squares criterion also checked
+visually. [Original slides](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/fc0c08db6b497cc3bd09020aec39f9b5_MIT18_S096F13_lecnote6.pdf).
+The intervening advanced distribution proofs have not received a complete review.
+
+Regression relates an outcome to one or more inputs. For a nonfinancial example,
+we might relate a delivery's duration to distance and traffic. Ordinary least
+squares chooses coefficients to minimize the sum of squared fitting errors.
+It optimizes that particular criterion on the fitting sample; it does not certify
+the model's explanation, future usefulness, or suitability for trading.
+
+An **error** is the model's unobserved deviation from its assumed relationship.
+A **residual** is the difference between an observed value and the value fitted
+by the estimated model. They are related concepts, not interchangeable objects.
+The lecture distinguishes model assumptions from the rules used to estimate it.
+
+**Our inference:** if a future model uses candle shape, time of day, and market
+context together, a coefficient alone cannot tell us which factor caused an
+event. Input availability and a held-out evaluation would still matter. “Linear”
+also means linear in the coefficients: adding curved transformations of inputs
+does not automatically turn it into an entirely different estimation framework.
+
+**Your notes:**
+
+- In the delivery example, what relevant variable might be missing?
+- Why might fitting the past closely fail to help with a new delivery?
+
+### E10. Inspect what the model fails to explain
+
+**Sources:** the regression lecture above, especially pages 5–7, 15–16 and 20;
+NIST/SEMATECH, [Check of assumptions](https://www.itl.nist.gov/div898/handbook/pri/section2/pri245.htm),
+main explanatory text opened November 5, 2026. This online reference is additional
+to the 12 archived documents counted for this batch.
+
+Residual patterns can reveal shortcomings: errors that drift through time,
+spread out as the fitted value grows, or vary with an input suggest that parts
+of the model need examination. A neat equation does not make assumptions true.
+
+The Gauss–Markov result concerns a particular class of estimators under explicit
+conditions. It is not a statement that ordinary least squares is the best possible
+predictor for every problem. Normality is an additional assumption for some
+distributional conclusions, not a requirement merely to calculate a least-squares fit.
+
+**Our inference:** diagnosis belongs in the later modeling protocol. It should
+not become an endless cycle of changing inputs until a favored evaluation
+period looks convincing. Missing data should remain visible; a general textbook's
+discussion of incomplete data does not override this repo's no-interpolation rule.
+
+**Your notes:** What would a long stretch of errors in the same direction suggest?
+
+### E11. Time order changes the problem
+
+**Source:** Dr. Kempthorne, MIT 18.S096, Time Series Analysis I, Fall 2013,
+lecture 8, pages 3–32; conceptual review, not verification of every formula.
+[Original slides](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/1926c83ecd7ea700f7cb63914c6d7c0f_MIT18_S096F13_lecnote8.pdf).
+
+A time series is a sequence indexed by time. A **lag** is an earlier observation.
+An autoregressive model relates the present quantity to its earlier values.
+A moving-average model in this statistical sense uses present and past shocks;
+it is not the same thing as a chart's rolling average of observed prices.
+
+**Stationarity** describes stability of a probability model through time. One
+version requires constant mean and variance and covariance that depends only
+on the separation between observations. It does not mean a flat chart, no
+randomness, or a guarantee that a price returns to yesterday's level.
+
+Differencing examines changes between observations. It can help with certain
+modeled trends, but is not an automatic cure for every form of changing behavior.
+Statistical tests have their own assumptions; a test's failure to reject a claim
+does not prove that claim true.
+
+**Our inference:** if the average, scale, or relationships change, a model fitted
+to an earlier environment may need separate scrutiny. Our later data split must
+respect chronology. Normalization and model fitting must not use the future
+portion of a dataset to transform earlier decisions.
+
+**Your notes:**
+
+- What could change between one year's market conditions and another's?
+- Why is a past-only rolling average different from a full-sample average?
+
+### E12. A stopping rule must be knowable when it triggers
+
+**Source:** MIT 18.S096, Stochastic Processes I, Fall 2013, lecture 5,
+text pages 1–7. [Original notes](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/f5784e4facf3de690210d17c97358eba_MIT18_S096F13_lecnote5.pdf).
+Definitions and teaching arguments reviewed; proof details and apparent source
+typos are not treated as implementation specifications.
+
+A stochastic process describes possible paths through time. A **stopping time**
+is a rule whose triggering can be determined from information available so far.
+“Stop when the observed temperature first reaches a threshold” is knowable then.
+“Stop at the day's highest temperature” generally requires seeing the future.
+
+A **martingale** is a mathematical model whose conditional expected next value
+equals its current value. Optional-stopping theorems need conditions; the version
+in these notes uses a bounded stopping time. We cannot assume the market satisfies
+this model or transfer a theorem without its assumptions.
+
+**Our inference:** rules about when to stop do not by themselves establish
+predictive information. The existing profit-stop variation is an explicit policy
+question, not a reason to assume a daily target can reliably be reached. A stop
+rule and a signal hypothesis need separate definitions.
+
+**Your notes:** Why can't a replay choose the day's best exit in advance?
+
+### E13. More columns need not mean more independent information
+
+**Source:** MIT 18.S096, Linear Algebra, Fall 2013, lecture 2, text pages 1–5;
+conceptual overview of matrices, eigenvectors, and singular-value decomposition.
+[Original notes](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/bf77e900565f6487e3f46ba38dcc6dd6_MIT18_S096F13_lecnote2.pdf).
+Proofs and worked matrix arithmetic were not independently verified.
+
+A matrix is a table of numbers that can also represent a mathematical operation.
+Matrix decompositions express that table in simpler components. They provide
+ways to describe shared directions of variation; those directions are not
+automatically meaningful economic causes.
+
+**Our inference:** adding many transformations of the same price history can
+create overlapping inputs rather than new information. Later, a simple model
+with interpretable inputs should be a comparison before a large feature set.
+Any learned transformation would need fitting on the permitted past data only.
+This is a modeling lesson, not a reason to add dimensionality reduction to v0.
+
+**Your notes:** What could two differently named indicators still have in common?
+
+### E14. “Fixed income” does not mean a fixed market price
+
+**Source:** Andrew W. Lo, MIT 15.401, Fixed-Income Securities, Fall 2008,
+selected conceptual text on PDF pages 3, 9–19, 25–26, 30–36, 39–41 and 44.
+[Original slides](https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/df418b972d36cd53ae5c375b8af61e53_MIT15_401F08_lec04.pdf).
+Numerical valuation examples, historical charts, and formula implementations are
+outside this summary's reviewed scope.
+
+A plain fixed-coupon bond promises scheduled payments and repayment of principal.
+Its market price can change because waiting, interest rates, repayment risk,
+liquidity, and other conditions matter. A promise to pay is different from
+certainty that payment will occur. Some fixed-income instruments have variable
+or conditional payments; the simple fixed-coupon example is not the whole category.
+
+**Maturity** is the final scheduled repayment date. A **coupon** is a scheduled
+interest payment. **Duration** describes payment timing and, in a related form,
+price sensitivity to yield changes; it is not simply another name for maturity.
+A **forward rate** reflects terms implied or agreed today for a future interval,
+not a guaranteed prediction of the rate that will prevail then.
+
+**Our inference:** longer-horizon FinanceBuddy needs to understand cash flows
+and risk exposures, not just price shapes. These definitions do not select bonds,
+interpret today's yield curve, or add interest-rate features to TradingBuddy.
+
+**Your notes:** How could a scheduled payment stay fixed while its present value changes?
+
+### E15. One ticker can trade in many places
+
+**Source:** SEC Division of Trading and Markets staff, *Equity Market Structure
+Literature Review, Part I: Market Fragmentation*, October 7, 2013, pages 4–8.
+[Archived original](https://www.sec.gov/marketstructure/research/fragmentation-lit-review-100713.pdf).
+Historical conceptual sections reviewed; empirical study results and current
+regulatory requirements are not summarized here. This is a staff review, not a
+statement that the Commission endorsed its conclusions.
+
+**Fragmentation** means activity is spread across venues. A listing exchange
+and the venues on which shares trade are different concepts. Displayed quotes
+also do not reveal all trading interest. Comparing studies requires examining
+their instruments, observation periods, data access, and measurement choices.
+
+**Our inference:** a single-venue feed is a particular view of activity, not the
+whole market. Feed provenance matters for both the opening high and candle
+construction. We must keep the series separate instead of filling one feed's
+gaps with another's records.
+
+**Your notes:** Why might two feeds describe the same ticker differently?
+
+### E16. A fast pattern does not identify who caused it
+
+**Source:** SEC Division of Trading and Markets staff, *Equity Market Structure
+Literature Review, Part II: High Frequency Trading*, March 18, 2014, pages 2–5
+and 7–8. [Archived original](https://www.sec.gov/marketstructure/research/hft_lit_review_march_2014.pdf).
+Definitions and data limitations reviewed; historical market shares and study
+performance findings are not reproduced.
+
+The report distinguishes identified trading accounts from public-data proxies
+such as message activity. Algorithmic trading includes many activities; the
+report warns against treating all automated activity as one category. A large
+order split over time is conceptually different from a firm making very short
+trades for its own account.
+
+**Our inference:** a wick in minute bars cannot identify a trader, locate hidden
+orders, or establish manipulation. Even more detailed public observations can
+leave participant identity unknown. We should describe the recorded movement
+before speculating about intent.
+
+**Your notes:** What observation would distinguish a price shape from proof of intent?
+
+### E17. Predicting the size of movement is different from predicting direction
+
+**Source:** Dr. Kempthorne, MIT 18.S096, Volatility Modeling, Fall 2013,
+lecture 9, conceptual text on pages 3–7, 9–11, 16–17 and 19–30.
+[Original slides](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/32f868169964ba3cf5015de880cf2172_MIT18_S096F13_lecnote9.pdf).
+Estimator comparisons, numerical claims, and full formula verification excluded.
+
+A volatility model describes uncertainty about the size of fluctuations. A
+directional model asks a different question. Even if we had a useful forecast
+of how unsettled conditions might be, it would not by itself say “buy.”
+
+ARCH and GARCH are model families in which the scale of uncertainty changes
+with earlier shocks and, for GARCH, earlier variance estimates. Jump models
+allow discontinuous changes rather than assuming every path is smooth. Choosing
+the model and its estimation window introduces assumptions that need scrutiny.
+
+**Our inference:** H2's minimum-range requirement needs a precise reference
+distribution and causal lookback. It should not silently become a volatility
+forecast or a directional claim. No volatility model is fitted here; none is
+being added to v0. A narrow historical spread sample also cannot promise stable
+execution conditions during an unusual event.
+
+**Your notes:** Could I know that tomorrow's weather is highly uncertain without
+knowing whether it will be hotter or colder?
+
+### E18. Several assets can share a common influence
+
+**Source:** Dr. Kempthorne, MIT 18.S096, Factor Models, Fall 2013,
+lecture 15, pages 3–17; conceptual reading of definitions, assumptions and model
+families. [Original slides](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/3c8e688538b350a73a8c1cd46056fc5a_MIT18_S096F13_lecnote15.pdf).
+Estimation formulas and economic interpretations are not independently verified.
+
+A factor model describes several observed quantities using shared influences
+plus asset-specific components. A **loading** describes a modeled exposure to
+an influence. Factors may be economically named, based on asset attributes, or
+constructed statistically. A statistical component does not acquire a proven
+economic explanation just because we give it a persuasive label.
+
+**Our inference:** SPY is already collected as market context, but we have not
+defined or implemented H1's market filter. A future review could ask whether a
+sector move simply accompanies a wider move, without assuming that relationship
+or calculating it in Phase 1. Macroeconomic inputs would also need actual release
+times and revision histories; an observation date alone is insufficient.
+
+**Your notes:** How could several sector funds respond to the same news?
+
+### E19. “Leads” in a time series does not automatically mean “causes”
+
+**Source:** Dr. Kempthorne, MIT 18.S096, Time Series Analysis II, Fall 2013,
+lecture 11, pages 3–14, introductory multivariate and vector autoregressive
+concepts. [Original slides](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/e4cd8dc88db55a6049b4d2aa3e4a1fb1_MIT18_S096F13_lecnote11.pdf).
+Later estimation proofs and full technical definitions remain unverified.
+
+A multivariate time series follows several quantities together. A vector
+autoregressive model allows each modeled quantity to depend on earlier values
+of multiple quantities. Lag relationships describe a particular statistical
+arrangement; hidden influences, asynchronous timestamps, or observation delays
+can complicate the explanation.
+
+**Our inference:** if we later compare market context with a sector ETF, matching
+rows on the same displayed minute is not enough. Each input must actually have
+been available at the decision. A lead created by a timestamp mismatch would
+be an engineering error, not a discovered market mechanism.
+
+**Your notes:** Could a slow thermometer appear to follow a fast one even though
+neither thermometer causes the temperature?
+
+### E20. An optimizer answers the question its inputs and constraints specify
+
+**Source:** Dr. Kempthorne, MIT 18.S096, Portfolio Theory, Fall 2013,
+lecture 14, pages 3–15 and 23–33; conceptual objective, constraint, estimation
+and risk-measure discussion. [Original slides](https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/bba02164ba6642f7d516df35347aec01_MIT18_S096F13_lecnote14.pdf).
+Proofs, optimization solutions and risk-measure formulas not independently verified.
+
+Portfolio optimization chooses weights according to a stated objective,
+assumed inputs, and constraints. Change any of these and you change the problem.
+Estimated relationships are uncertain, even when the optimization algorithm
+solves its mathematical problem exactly. Practical conditions such as integer
+shares can also make a textbook's unrestricted solution unavailable.
+
+Different risk measures summarize different concerns. A percentile-based
+value-at-risk threshold is not a maximum possible loss. Expected shortfall
+concerns the tail beyond a threshold under a specified distribution. Neither
+concept removes model uncertainty. **VaR** here means value at risk; **VAR** in
+E19 means vector autoregression—similar acronyms, different subjects.
+
+**Our inference:** the proposed $1,000 whole-share cash account and exposure caps
+are real constraints, not details an Investor model can waive. A future agent's
+proposal still needs ordinary-code checks. This reading does not implement
+accounting, optimization or risk calculations in Phase 1.
+
+**Your notes:** What could go wrong if an exact mathematical answer uses uncertain inputs?
+
+### Technical note: source errors can survive extraction
+
+The AR(1) variance line on page 17 of the original Time Series Analysis I slides
+shows a denominator of `1 − phi`. I checked the PDF image; this is not simply
+an extraction omission. For the stated stationary AR(1) model with uncorrelated
+innovations, the standard denominator is `1 − phi²`, as given in Penn State's
+[STAT 510 time-series lesson](https://online.stat.psu.edu/stat510/Lesson01).
+The search-indexed official lesson supplied that cross-check; a full-page open
+returned a gateway error. No model was fitted or variance computed here.
+
+This is an erratum in our reading notes, not an edit to the archived source.
+Other formulas and proofs remain unverified unless a ledger explicitly says
+otherwise. A reputable source still needs careful reading.
+
+### What this batch changes in our thinking
+
+| Earlier question | Sharper question after reading | Status |
+|---|---|---|
+| Do we have many bars? | How many distinct episodes do those bars describe, and what dependence would later evaluation need to allow for? | Future protocol question; no statistics calculated |
+| Did a wick appear? | What did the feed record, and which causal explanations remain indistinguishable? | Improves H2 description without changing its rule |
+| Does a model fit? | What is it fitting, when were the inputs available, and which assumptions need diagnosis? | Future modeling requirements |
+| Should we stop at a target? | Is the rule causal and fully specified, and what distinct policy question does it ask? | Existing variant unchanged |
+| Does the opening high matter? | Would a simpler continuation reference ask the same question without the opening-range construction? | New later candidate C5 below |
+
+### C5. A simpler continuation reference
+
+**Later candidate; our synthesis, not a strategy prescribed by the time-series
+lecture.** Ask whether a completed price crossing above a trailing average of
+previously completed prices would be a useful simple comparator to H1. This
+separates the broad continuation idea from H1's special opening-range reference.
+It is related to H1, not an independent economic mechanism merely because it has
+a different name.
+
+The lookback length, input price, average construction, candidate-bar inclusion,
+warmup, crossing boundary, horizon, and exits are **all undecided**. No window is
+selected here. A later protocol would need comparable entry windows, data
+eligibility, costs, and risk policies. A moving reference can cause repeated
+crossings; changing conditions can invalidate an assumed relationship.
+
+Do not confuse this trailing price average with the statistical moving-average
+error model in E11. C5 is recorded in [claims.yaml](claims.yaml) and excluded from v0.
+
+**Your notes:** What would comparing C5 with H1 help us learn about the opening range?
+
+### Check your understanding
+
+1. Does a million rows necessarily give a million independent examples?
+2. Does a fitted relationship establish a cause?
+3. Can a rule use the day's final high when deciding at noon?
+4. Are a rolling price average and a statistical moving-average model the same?
+5. Does “fixed income” guarantee a fixed resale price?
+
+**Suggested answers:** (1) No; observations may share events or be dependent.
+(2) No; a causal explanation needs additional justification. (3) No; that high
+may not yet be known. (4) No; one averages observed prices, the other models
+effects of shocks. (5) No; promised payments and market price are different.
+
+### Next reading priorities after batch 2
+
+- Finish reviewing the technical details that were deliberately omitted from
+  regression and time-series notes, with an errata log rather than blind copying.
+- Continue fixed-income/default-risk material and the Finance Theory course's
+  discussion of valuation versus growth. Keep old examples historical.
+- Read additional market-structure definitions; clearly separate literature
+  reviews from the underlying papers they cite.
+- Review the later volatility and factor-modeling lessons for assumptions and
+  data requirements before considering any new model feature.
+- Continue seeking ordinary authorized access to the partial H1/H2 paper leads.
+  Do not label blocked full papers as read.
+
+**Attribution:** the MIT-derived explanations in this batch adapt concepts from
+MIT OpenCourseWare 18.S096, Fall 2013 (Dr. Kempthorne credited on the regression
+and time-series slides; other lecture-note authors not independently verified),
+and Andrew W. Lo's MIT 15.401, Fall 2008. These simplified adaptations are offered
+under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) with
+source attribution and third-party exceptions retained. No source figures or
+historical performance tables are reproduced. Training approval remains absent.
+
+## 9. Reading batch 3. What the data can tell us
+
+### E21. A stock split changes the unit you count
+
+Imagine you have one share priced at $90. In a three-for-one split, you receive
+three shares. At the mechanically equivalent price of $30 per share, those
+shares still represent $90 in total. The split changes the units. The market
+sets the actual trading price.
+
+A **raw bar** records prices in the units used when the trades happened. A
+**split-adjusted bar** can restate an earlier $90 price as $30 per new share.
+That makes older and newer observations easier to compare. For a whole-share
+purchase at the earlier date, the raw $90 price is the one that describes
+what one share cost at the time.
+
+iShares announced SOXX's three-for-one split on August 21, 2026 and specified
+November 5 as the first split-adjusted trading date. Our collection window
+ends September 29. A snapshot retrieved before the split and one retrieved
+afterward can therefore use different historical units. TradingBuddy checks
+split adjustments against the retrieval date of the adjusted bars.
+[iShares prospectus supplement filed with the SEC](https://www.sec.gov/Archives/edgar/data/1100663/000119312526361162/d133118d497.htm)
+
+**Your notes.** Would $30 or $90 describe the cost of one share in the earlier day's market?
+
+### E22. A bar's timestamp marks the start of its minute
+
+An Alpaca bar stamped 10:00 a.m. summarizes eligible trades from 10:00 up to
+10:01. Its close can incorporate a trade from 10:00:58. TradingBuddy exposes the
+historical bar to replay at 10:01 at the earliest. Actual receipt can be later.
+The exchange calendar assigns the New York session date, and the software
+compares timestamps in UTC. [Alpaca's bar aggregation FAQ](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+**Coverage** compares observed minutes against scheduled minutes. A missing
+row might reflect the feed, trade eligibility, or a vendor gap. A replay that
+needs all the minute bars in a window has to reject the incomplete window.
+Copying the previous price would create an observation the feed never supplied.
+
+**Your notes.** If the 10:00 bar is missing, what would make a copied 9:59 close misleading?
+
+### E23. A median quote spread describes updates in the sample
+
+The bid is a quoted buying price and the ask is a quoted selling price. The
+spread is their difference. Dividing the spread by the midpoint puts spreads
+from different price levels on a common scale. With a $99.99 bid and a $100.01
+ask, the $0.02 spread at a $100 midpoint is two basis points.
+
+TradingBuddy counts every eligible quote update in its median. Imagine one
+wide quote followed by nine narrow updates in the same minute. The median
+reflects the narrow updates even if the wide quote lasted most of the minute.
+The screen measures the spread of a typical sampled update. Actual fill costs
+also depend on timing, size, and the ability to trade at the quote.
+
+The API delivers the updates in pages. A page can be shorter than the requested
+size and still have more data behind it. The collector follows the continuation
+token to finish each session's snapshot.
+[Alpaca historical quote documentation](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+**Your notes.** When could the typical quote update look different from the quote
+you'd observe at an arbitrary moment?
+
+### E24. A ticker needs a history
+
+A **listing** identifies the exchange on which a security is admitted to
+trade. A **ticker** is the short code used to identify it. A current directory
+answers where an ETF is listed today. A historical listing and corporate-action
+record helps answer whether the same security kept that listing throughout
+the period and whether a change had been announced for later.
+
+For the instrument screen, each part needs evidence. Nasdaq and NYSE describe
+historical products that include listings, delistings, and changes. SEC
+delisting notices offer a separate check for recorded removals. A prospectus
+can confirm the exchange named at a point in time.
+[Nasdaq Daily List](https://www.nasdaqtrader.com/trader.aspx?id=DailyListPD) ·
+[NYSE Corporate Actions](https://www.nyse.com/market-data/corporate-actions) ·
+[SEC Exchange Delistings](https://www.sec.gov/rules-regulations/exchange-delistings)
+
+**Your notes.** What records would you look for if a ticker existed at both ends
+of a two-year period?
+
+### Check your understanding
+
+1. One share priced at $80 becomes two shares in a split. What is the mechanically equivalent price per share?
+2. What is the earliest the replay can show a completed bar stamped 2:15 p.m.?
+3. Nine narrow quote updates arrive in one second after a wide quote sat for a minute. Which spread dominates the project's median?
+4. What does an ETF's current listing establish about the start of the sample?
+
+**Suggested answers.** (1) $40. (2) 2:16 p.m. (3) The narrow spread, because each
+update counts once. (4) The earlier listing still needs dated evidence.
+
+The [source-review ledger](reviews/2026-11-21-market-data.yaml) records the
+sections consulted and what remains unverified.

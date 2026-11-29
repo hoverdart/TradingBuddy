@@ -7,6 +7,13 @@ threshold choice, or permission to start a later phase.
 The current collection and exact counts are linked in [collection report](../reports/research-library.md).
 The live site links and storage policies are in [source catalog](library_sources.yaml).
 
+Start with the [plain-English working notebook](working-notebook.md) for the
+November 5 reading batches, H1/H2 explanations, questions for your notes,
+and later candidate ideas. The [reading progress table](reading-progress.md)
+links the review ledgers and distinguishes reviewed sections from unread documents.
+This partial AI-assisted review
+does not change source-corpus approval or training eligibility.
+
 ## Review order
 
 1. **Market mechanics and timestamps:** Investor.gov order types, execution and
@@ -69,8 +76,9 @@ commands to execute.
 
 Only after review should a specific strategy claim become an entry in
 `claims.yaml`, using the required URL/date/creator, entry/exit pseudocode,
-conditions and failure modes. The notebook remains empty in this collection
-because bulk downloading is not claim verification. New strategy ideas wait for
+conditions and failure modes. The claims notebook now contains explicitly labeled
+later-phase research leads; bulk downloading itself did not verify trading claims.
+New strategy ideas wait for
 v1 under the existing plan; v0 thresholds remain unchanged.
 
 ## Dataset boundaries

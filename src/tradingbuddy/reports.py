@@ -103,3 +103,40 @@ def collection_markdown(report: dict[str, Any]) -> str:
         ]
     )
     return "\n".join(lines)
+
+
+def replay_markdown(report: dict[str, Any]) -> str:
+    lines = [
+        "# Offline replay",
+        "",
+        f"Split: {report.get('split', 'synthetic')}",
+        f"Sampled spread: {report['spread_bps']} bps",
+        f"Fixed-window data cost sensitivity: ${report['infrastructure_sensitivity_usd']}",
+        "",
+        "| Arm | Hypothesis | Profit stop | Slippage bps/side | Buy fills | Sell fills | "
+        "Closed exposure seconds | Fees ($) | Net change ($) | After data cost ($) | Status |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for row in report["scenarios"]:
+        label = (
+            "unresolved position"
+            if row["unresolved_position"]
+            else "halted"
+            if row["halted"]
+            else "completed"
+        )
+        values = (
+            row["arm"],
+            row["hypothesis"] or "shared",
+            row["profit_stop"],
+            f"{row['slippage_bps_per_side']}" + (" (primary)" if row["primary"] else ""),
+            row["buy_fills"],
+            row["sell_fills"],
+            row["closed_position_seconds"],
+            row["regulatory_fees"],
+            row["net_change_usd"],
+            row["net_change_after_fixed_window_data_cost_usd"],
+            label,
+        )
+        lines.append("| " + " | ".join(display(value) for value in values) + " |")
+    return "\n".join([*lines, ""])

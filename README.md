@@ -2,9 +2,73 @@
 
 Can a fixed, low-complexity intraday strategy generate positive net expectancy out
 of sample, against realistic controls, without unacceptable losses or operational
-failures? This repository currently builds only the contracts and historical data
-needed to investigate that question. No returns, P&L, signals, or backtests are
-computed in Phases 0–1. Order submission is unavailable.
+failures? TradingBuddy builds toward a trading partner that can act within
+defined limits and explain its decisions. The current work is offline research.
+Phases 0–1 exclude performance analysis, and order submission is disabled.
+
+Start with the [TradingBuddy study guide](learning/tradingbuddy-field-guide.md)
+for a one-hour reading path, strategy verdicts and a walkthrough of the
+order-recovery test. The [beginner course](learning/README.md) covers the
+finance fundamentals in more depth.
+
+## Opening-model comparison
+
+Three fixed opening models are in this scheduled comparison. All simulate XLF
+trades in independent $1,000 accounts. Historical net includes modeled
+trading costs.
+
+| Model | Why test it | Evidence so far |
+|---|---|---|
+| Combined opening structure | Test whether XLF and SPY opening behavior can select which XLF trades to take. | The September–November historical replay earned +$5.18 on six trades. One trade supplied almost all of that net. [Replay](reports/v1-opening-structure-later-test.md) · [Trade concentration](reports/v1-opening-structure-concentration.md) |
+| SPY-only opening structure | Test whether broad-market context alone can select XLF trades. | It earned +$1.28 on four trades in a retrospective replay of the same window. [Comparison](reports/v1-spy-only-later-comparison.md) |
+| Signed opening volume | Test whether direction-weighted minute volume adds information. | It improved exploration net from +$0.12 to +$4.86, shared the only validation trade, and matched all six later closed trades. Its two added winners appeared in about half of the weekly training refits. [Historical results](reports/v1-opening-signed-volume-model.md) · [Training stability](reports/v1-opening-signed-volume-training-stability.md) |
+
+The experiments also show what to set aside. A
+[quadratic model](reports/v1-opening-quadratic-model.md) found more trades
+but lost money in exploration. A [noon exit](reports/v1-opening-noon-exit-model.md)
+also lost money there. Pooling two training windows gave the
+[signed-volume model](reports/v1-opening-signed-volume-pooled.md) zero
+entries on 410 scored dates, which shows how much this recipe depends
+on its training period.
+
+The [opening-model inventory](reports/v1-opening-validation-overlap.md)
+shows how much evidence the variants share. All seven positive portfolio
+validation runs used the same trade. In a separate chronological
+replication, the combined and signed-volume recipes both lost money
+on a previously unexamined 2018–2020 window.
+[Replication results](reports/v1-pre2020-opening-replication-results.md)
+
+The sector comparisons also failed to confirm a transferable edge.
+XLK finished positive in both original portfolio windows, then its
+six later attempts were all blocked by the planned-loss budget.
+A one-share diagnostic of those attempts lost $8.40.
+[Sector results](reports/v1-sector-later-results.md) ·
+[XLK diagnostic](reports/v1-xlk-blocked-signal-diagnostic.md)
+
+Execution and feature assumptions matter even for the few positive
+replays. The lower entry cap improved net in each examined window,
+but the 2018–2020 losses remained. Counting a SPY distribution in
+one overnight gap also flipped one signed-volume entry to a skip.
+[Entry cap](reports/v1-opening-at-mark-replication.md) ·
+[Distribution exposure](reports/v1-opening-distribution-exposure.md)
+
+The forward comparison covers 126 exchange sessions from November 30,
+2026 through June 1, 2027. The frozen primary gate calls for at least 20
+closed trades, positive net, better net per trade than always attempt,
+and no terminal halt or unresolved exit. Fewer than 20 trades leave
+profitability inconclusive unless a risk criterion fails. The separate
+signed-volume comparison also requires strictly greater net than the
+combined model. [Primary protocol](reports/v1-opening-structure-prospective.md)
+· [SPY-only protocol](reports/v1-spy-only-prospective.md)
+· [Signed-volume protocol](reports/v1-opening-signed-volume-prospective.md)
+· [Trade-count scenarios](reports/v1-forward-trade-count-scenarios.md)
+· [Entry-cap sensitivity](reports/v1-forward-entry-cap-sensitivity.md)
+
+Start with [observer operations](reports/v1-forward-observer-operations.md)
+to check collection progress on the research Mac. Small positive trading
+net can be outweighed by data costs at this account size. The
+[operating-cost sensitivity](reports/v1-opening-structure-operating-cost.md)
+shows the break-even allocations for the combined model.
 
 ## Local setup and verification
 
@@ -22,6 +86,11 @@ uv run python scripts/replay.py
 
 The replay script reports visibility counts on four synthetic bars only. Tests
 forbid real HTTP requests and inject synthetic data or mocked transports.
+
+Run `uv run python scripts/review_config.py` to list unresolved configuration
+fields without reading datasets or credentials. This is a review inventory, not
+an execution gate. See the [Phase 1 handoff checklist](reports/phase-1-next-steps.md)
+for collection review, pending decisions, and the separate Phase 2 approval gate.
 
 ## Historical collection
 
@@ -64,12 +133,15 @@ The full command:
 2. Fetches roughly 24 months through the last completed XNYS session for the six
    candidates and SPY. Uses raw, fully adjusted, and split-only bars per feed.
    Research IEX and comparison IEX share the same fetches when SIP is unavailable.
-3. Samples full-session quotes every fifth requested exchange session, starting
-   with the first, for each candidate/feed. Fetches all corporate-action types
-   through retrieval day. Extended-session rows remain in storage and are counted
+3. Fetches corporate actions through retrieval day, then samples full-session
+   quotes every fifth requested exchange session, starting with the first, for
+   each candidate/feed. Extended-session rows remain in storage and are counted
    separately from regular-session validation and screening.
 4. Stores original HTTP response bodies, page Parquet files, calendar, manifest
    hashes, and JSON/Markdown reports under `data/quarantine/collection-<id>/`.
+   New quote snapshots store the original response bytes in gzip files. The
+   manifest identifies the archived file, and older JSON quote snapshots remain
+   readable. Split reconciliation uses the retrieval date of split-adjusted bars.
 5. Checks data quality, proposes 4:1:1 chronological splits from common research
    coverage, and applies the screen to provisional exploration data only.
 
@@ -141,3 +213,8 @@ security directories, and a primary-source reading queue. See the
 [collection report](reports/research-library.md) for exact downloaded counts,
 local links, preprocessing, and sources that failed or remain link-only.
 The library does not alter registered hypotheses or market-data splits.
+
+The [working research notebook](research/working-notebook.md) explains H1/H2 in
+plain English, summarizes an initial educational reading batch, and includes
+space for your notes and a separate queue of future ideas. Source coverage and
+review limitations are recorded alongside it.

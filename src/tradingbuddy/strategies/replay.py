@@ -1,0 +1,108 @@
+"""Session policy for the offline minute-bar strategies."""
+
+from collections.abc import Iterable
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from buddycore.contracts import Bar, Fill, MarketObservation, utc
+from tradingbuddy.features import MINUTE, complete_minutes, visible_minutes
+from tradingbuddy.strategies.opening_range import opening_range_stop
+from tradingbuddy.strategies.wick_rejection import wick_rejection_stop
+
+EASTERN = ZoneInfo("America/New_York")
+HYPOTHESES = {"H1": opening_range_stop, "H2": wick_rejection_stop}
+Hypothesis = Literal["H1", "H2", "H3"]
+ExitReason = Literal["stop", "horizon", "flatten"]
+
+
+def entry_stop(
+    hypothesis: Hypothesis,
+    observations: Iterable[MarketObservation],
+    *,
+    session_open: datetime,
+    session_close: datetime,
+    as_of: datetime,
+) -> Decimal | None:
+    opening, closing, cutoff = map(utc, (session_open, session_close, as_of))
+    if not entry_minute(opening, closing, cutoff):
+        return None
+    minutes = visible_minutes(observations, as_of=cutoff, session_open=opening)
+    return strategy_stop(hypothesis, minutes, opening=opening, cutoff=cutoff)
+
+
+def entry_minute(opening: datetime, closing: datetime, cutoff: datetime) -> bool:
+    local_time = cutoff.astimezone(EASTERN).time()
+    return (
+        closing.astimezone(EASTERN).time() == time(16)
+        and time(10) <= local_time < time(15, 30)
+        and (cutoff - opening) % MINUTE == timedelta(0)
+    )
+
+
+def strategy_stop(
+    hypothesis: Hypothesis,
+    minutes: dict[datetime, Bar],
+    *,
+    opening: datetime,
+    cutoff: datetime,
+) -> Decimal | None:
+    if hypothesis == "H3":
+        history = trend_history(minutes, opening=opening, cutoff=cutoff)
+        if history and sum(bar.close for bar in history[30:]) > sum(
+            bar.close for bar in history[:30]
+        ):
+            return trend_stop(history[-1])
+        return None
+    return HYPOTHESES[hypothesis](minutes, session_open=opening, as_of=cutoff)
+
+
+def trend_history(
+    minutes: dict[datetime, Bar], *, opening: datetime, cutoff: datetime
+) -> list[Bar] | None:
+    if cutoff.astimezone(EASTERN).time() != time(10, 30) or cutoff - opening != 60 * MINUTE:
+        return None
+    history = complete_minutes(minutes, opening, 60)
+    return history if history and all(bar.volume for bar in history) else None
+
+
+def trend_stop(bar: Bar) -> Decimal:
+    return bar.close * Decimal("0.9975")
+
+
+def execution_minute(available_at: datetime, *, additional_delay: timedelta) -> datetime:
+    if additional_delay < timedelta(0):
+        raise ValueError("execution delay must be nonnegative")
+    eligible = utc(available_at) + additional_delay
+    return eligible.replace(second=0, microsecond=0) + MINUTE
+
+
+def exit_reason(
+    entry: Fill,
+    stop_price: Decimal,
+    observation: MarketObservation | None,
+    *,
+    as_of: datetime,
+    session_close: datetime,
+    horizon_minutes: int = 20,
+) -> ExitReason | None:
+    cutoff, closing = map(utc, (as_of, session_close))
+    if cutoff < entry.available_at:
+        return None
+    if observation is not None and observation.available_at <= cutoff:
+        bar = observation.bar
+        if (
+            bar is not None
+            and observation.symbol == entry.symbol
+            and observation.session_date == entry.session_date
+            and bar.end - bar.start == MINUTE
+            and bar.end > entry.available_at
+            and bar.low <= stop_price
+        ):
+            return "stop"
+    if cutoff >= entry.available_at + horizon_minutes * MINUTE:
+        return "horizon"
+    if cutoff >= closing - 7 * MINUTE:
+        return "flatten"
+    return None

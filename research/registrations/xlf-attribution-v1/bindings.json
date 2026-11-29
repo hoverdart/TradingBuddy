@@ -1,0 +1,22 @@
+{
+  "registered_utc": "2026-11-28T22:52:19.090219+00:00",
+  "files": {
+    "research/registrations/xlf-attribution-v1/data.json": "688f7daf6d8f1299e169799b4177e13b370ffa5d83ce6f69ef69044432cf5161",
+    "research/registrations/xlf-attribution-v1/protocol.md": "be79671a7f41d085992db6aa27284bc436717b6e5712f23fc9eade03c6829044",
+    "research/registrations/xlf-attribution-v1/source-hashes.json": "ac73a4927d24bb77c49711b4e68ae266bdebf1b2922d931445cd6a229ef562cc",
+    "scripts/attribute_xlf.py": "197a4c065c45d1876b989d2b2a575829abdab3f4a4cdebcb06ac642c8adcaf8b",
+    "scripts/evaluate_forward_quote_benchmark.py": "41f5e34cda445164c5758c390500e49bc92e01ae0ad3681b2d799e6eb54f542a",
+    "src/buddycore/accounting.py": "f13ecb7b558acfd17b5564e05fb2f1c9a03adaa945ec4df1d2afa3b3b65d564f",
+    "src/buddycore/contracts.py": "b7535aa543705b2a556e9ee5f950f989eecefe45c4bd76b72535ddd6c813c134",
+    "src/buddycore/ledger.py": "d825b2016a2ca8d471b2c35169dd2a9e17a034166417dce02024786f881d99b1",
+    "src/buddycore/risk.py": "c213875533b8d581621b841bdd01929ae7063c40bdfca0be07a0a84ca3163513",
+    "src/tradingbuddy/data/calendar.py": "b8d6033226e0518c23e8bb86770f3179447d863b0217b0b896b346988588d7af",
+    "src/tradingbuddy/data/replay.py": "75db8de79dfbaf9d22436aa2a7cae1cf0733980b7d826aef1fc90b4a6054cc64",
+    "src/tradingbuddy/data/snapshots.py": "7a6a70bbbe572fdec493e18299678e770cfb4b980b8935107679696e1b2e105f",
+    "src/tradingbuddy/research/attribution.py": "a5d8b00da0bb2dccd51679e2b6b7567e24ccb2c0a4bb4c9cd1d25ef9c5ca9964",
+    "src/tradingbuddy/research/registration.py": "3840dedb6fe0b9032b887f518f62c321dd526ae30b5e44b412a2c41a9106bf66",
+    "src/tradingbuddy/research/resting_account.py": "ea218fc68401f31173e8e15b9273fa67ef538db7b96b56f3131ffeffbaa18123",
+    "src/tradingbuddy/strategies/mandate.py": "6c05a4341407cea45701e3aac4b67b4ec70511dec60182cfef244e7b3eecc8e8",
+    "uv.lock": "3e6aeb8f5bd0480961e00ab3678dbbe010cfe9e7278d57e45584ff9774073685"
+  }
+}

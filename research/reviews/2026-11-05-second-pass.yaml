@@ -1,0 +1,299 @@
+review_date: '2026-11-05'
+notebook: research/working-notebook.md
+scope: Second conceptual reading batch; source corpus unchanged; no market data accessed
+source_count: 12
+sources:
+- source_id: mit-finance1-notes-fd60a0555736
+  source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/df418b972d36cd53ae5c375b8af61e53_MIT15_401F08_lec04.pdf
+  source_title: MIT 15.401 Finance Theory I (2008) — Fixed-Income Securities Slides 1–65
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 2a6d65689c33c1d67dbea5fe3eaf8925eea97cd6ea9842092fe6aa1077a384ef
+  text_sha256: a089be6142ab0fff59e162fbe742a75f04ca9f869c04f94601749ef7041d8dcb
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-finance1-notes-fd60a0555736/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3, 9-19, 25-26, 30-36, 39-41, 44; conceptual sections only; numerical examples, historical
+    charts and formula implementation excluded
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: mechanics
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: sec-fragmentation
+  source_url: https://www.sec.gov/marketstructure/research/fragmentation-lit-review-100713.pdf
+  source_title: 'SEC Equity Market Structure Literature Review: Fragmentation'
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: da5a8e833d5aeeec2f4ae4a8bda6d313b81bbd51cc2aae0380a023aa1987a079
+  text_sha256: ffd4b0610ec98bbdb71e3bf8180fabd6f50483206479be4d553f2d946c57d095
+  archived_text: data/research_library/20260928T085713Z-34019341/items/sec-fragmentation/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 4-8; research-method cautions and fragmentation definitions; empirical outcomes and current
+    regulatory claims excluded
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: mechanics
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: US federal government authored material; third-party notices still apply
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: sec-hft-review
+  source_url: https://www.sec.gov/marketstructure/research/hft_lit_review_march_2014.pdf
+  source_title: 'SEC Equity Market Structure Literature Review: High Frequency Trading'
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 3380413bc0947623118344264744694180582bf65583add182686353664672af
+  text_sha256: b0bc054e9ebca83229027078e570b214ba25c7bf0c9ddaf05a2caffd266c6971
+  archived_text: data/research_library/20260928T085713Z-34019341/items/sec-hft-review/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 2-5 and 7-8; classification, definitions and data limitations; empirical outcomes and current
+    regulatory claims excluded
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: mechanics
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: US federal government authored material; third-party notices still apply
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-1cb27272de7b
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/bf77e900565f6487e3f46ba38dcc6dd6_MIT18_S096F13_lecnote2.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Linear Algebra
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: a834ef8c5e07d5372c6957bdf7ed17d6d4cccc3c66a97469fd9e0e6b6febb1f0
+  text_sha256: 0f674638160a8b341af06b949b1be78f91cdf52f27148d29f5de7267c4834f7b
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-1cb27272de7b/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 1-5; conceptual matrix and decomposition review, worked arithmetic and proofs not independently
+    verified
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-67b88aa2741c
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/94dc1d08ef12065198102ae23b2e4a8f_MIT18_S096F13_lecnote3.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Probability Theory
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: a630009f48bf98fd64167d715dfdd5a08c7a5e2f751e34c3774cecad1f2660c1
+  text_sha256: e3a309ea7222b0aa10365cda2e3933b97172304f524c9c7e093852e7863543dd
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-67b88aa2741c/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 1-6; conceptual definitions and assumptions, not an independent proof audit
+  original_pdf_pages_visually_checked:
+  - 1
+  - 4
+  - 5
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-80a87e4259d6
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/f5784e4facf3de690210d17c97358eba_MIT18_S096F13_lecnote5.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Stochastic Processes I
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 627b1b992df8e1a468e375d3a4f796f6bcae961b3d334544d5ba717548489d20
+  text_sha256: 560dcce7a534cde4e1fcc042e4d7c19817b8f135b503006ad70396d587e88024
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-80a87e4259d6/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 1-7; stochastic processes, Markov property, martingales and bounded stopping-time concepts;
+    proofs not independently verified
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-f2563b3ee172
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/fc0c08db6b497cc3bd09020aec39f9b5_MIT18_S096F13_lecnote6.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Regression Analysis
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: effc91fa01bccc400081cf513e535b53c45def0f8b7f5d963b9e2716e1dfc8cc
+  text_sha256: 469ceecf1db4082b56ae26574da2c3268caf05b90d3875810a36facb8462bf81
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-f2563b3ee172/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-23 and 40-44; regression setup, estimation, assumptions and diagnostics; advanced distribution
+    proofs not fully reviewed
+  original_pdf_pages_visually_checked:
+  - 9
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-f5c7932859de
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/1926c83ecd7ea700f7cb63914c6d7c0f_MIT18_S096F13_lecnote8.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Time Series Analysis I
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: bde076d13b4c67135957aaa572fe46d582aa9faf7abc1420b0bc0adea7a3e835
+  text_sha256: 8a8d3f4d26197b605b55aa285c70b6610ab2fadbd691e6ad54012114826fade3
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-f5c7932859de/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-32; time-series concepts and model assumptions; full formula and proof verification incomplete
+  original_pdf_pages_visually_checked:
+  - 17
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Coverage does not mean the entire document is technically verified
+  - No empirical investment-performance findings reproduced
+  - Historical material; no current legal, tax, regulatory or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+  errata:
+  - page: 17
+    issue: AR(1) variance denominator on original slide reads 1-phi; standard stationary formula uses
+      1-phi squared
+    verification: Original PDF image inspected; cross-checked official Penn State STAT 510 search-indexed
+      formula
+    reference_url: https://online.stat.psu.edu/stat510/Lesson01
+    reference_access: Indexed official text reviewed; direct open returned 502; source archive unchanged
+- source_id: mit-math-finance-207b6d1dde30
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/3c8e688538b350a73a8c1cd46056fc5a_MIT18_S096F13_lecnote15.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Factor Modeling
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 5339e640646f437154374ddf7e0b0d7aa7aa6acb9bb657df8102479e79d84bc6
+  text_sha256: ca9d599c94e6377ca2c3cafb609aab00b33369445ec67481debc55a50db89da1
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-207b6d1dde30/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-17; conceptual factor definitions, assumptions and families; full estimation formulas
+    and economic interpretations unverified
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Not a complete technical review; formulas and proofs not independently verified
+  - No empirical investment-performance findings reproduced
+  - Historical educational material; no present-day legal or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-50a41d6dc8c1
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/32f868169964ba3cf5015de880cf2172_MIT18_S096F13_lecnote9.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Volatility Modeling
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 5b2741259d47484e8f46912dd6fad801abb4f35a4ddcd0306969db64aa5ce458
+  text_sha256: 4f5e5f65f7dec5b249e3fd5a204092b5ffb398024b5f78340db3ce60dbfc77d1
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-50a41d6dc8c1/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-7, 9-11, 16-17, 19-30; conceptual volatility, jump, ARCH/GARCH and diagnostic discussion;
+    estimator comparisons and numerical claims excluded
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Not a complete technical review; formulas and proofs not independently verified
+  - No empirical investment-performance findings reproduced
+  - Historical educational material; no present-day legal or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-5fa554ddc268
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/e4cd8dc88db55a6049b4d2aa3e4a1fb1_MIT18_S096F13_lecnote11.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Time Series Analysis II
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 117dac3f441be00e2056845d8f019ccd096a958cb9a83b0c46d79699fb09b367
+  text_sha256: c122e953a9e1f7e80bc6c9e67e3334362dab219cb57a17942f02efdfa4a7a882
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-5fa554ddc268/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-14; introductory multivariate time-series, lags and VAR concepts; later estimation proofs
+    not reviewed
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Not a complete technical review; formulas and proofs not independently verified
+  - No empirical investment-performance findings reproduced
+  - Historical educational material; no present-day legal or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-math-finance-f8b74766eb72
+  source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/bba02164ba6642f7d516df35347aec01_MIT18_S096F13_lecnote14.pdf
+  source_title: MIT 18.S096 Mathematics with Applications in Finance (2013) — Portfolio Theory
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 191be66375c0d7f1b4fb7ef083de9e3c55a16bacdbefb0dcce4cc814bcc1d5ae
+  text_sha256: 187dbbf2cecaa7706e33a51390a486ed1b05b89259200b702673d49a5bdd6f09
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-math-finance-f8b74766eb72/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-15, 23-33; conceptual optimization objectives, constraints, estimation uncertainty and
+    risk-measure distinctions; formula implementations and proofs unverified
+  original_pdf_pages_visually_checked: []
+  review_status: ai_conceptual_review_partial
+  category: research_method
+  limitations:
+  - Not a complete technical review; formulas and proofs not independently verified
+  - No empirical investment-performance findings reproduced
+  - Historical educational material; no present-day legal or broker-policy validation
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+additional_web_references:
+- source_url: https://www.itl.nist.gov/div898/handbook/pri/section2/pri245.htm
+  review_status: main explanatory text reviewed; figures not checked
+  purpose: Residual diagnostics and assumption checking
+- source_url: https://online.stat.psu.edu/stat510/Lesson01
+  review_status: official search-indexed formula reviewed; full-page open failed with 502
+  purpose: Cross-check stationary AR(1) variance erratum

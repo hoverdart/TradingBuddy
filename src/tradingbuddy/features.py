@@ -1,1 +1,74 @@
-"""Reserved for a separately approved later phase; no implementation in Phases 0–1."""
+"""Point-in-time minute-bar inputs and complete five-minute candles."""
+
+from collections.abc import Iterable
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from buddycore.contracts import Bar, MarketObservation, utc
+
+MINUTE = timedelta(minutes=1)
+FIVE_MINUTES = 5 * MINUTE
+
+
+def visible_minutes(
+    observations: Iterable[MarketObservation], *, as_of: datetime, session_open: datetime
+) -> dict[datetime, Bar]:
+    cutoff = utc(as_of)
+    opening = utc(session_open)
+    minutes = {}
+    identity = None
+    for observation in observations:
+        if observation.available_at > cutoff:
+            continue
+        bar = observation.bar
+        if bar is None or bar.start < opening:
+            continue
+        series = (
+            observation.symbol,
+            observation.feed,
+            observation.adjustment,
+            observation.session_date,
+        )
+        if identity is None:
+            identity = series
+        if identity != series:
+            raise ValueError("one symbol, feed, adjustment and session required")
+        if bar.end - bar.start != MINUTE or (bar.start - opening) % MINUTE:
+            raise ValueError("unaligned minute bar")
+        if bar.start in minutes:
+            raise ValueError("duplicate minute bar")
+        minutes[bar.start] = bar
+    return minutes
+
+
+def complete_minutes(minutes: dict[datetime, Bar], start: datetime, count: int) -> list[Bar] | None:
+    bars = []
+    for index in range(count):
+        bar = minutes.get(start + index * MINUTE)
+        if bar is None:
+            return None
+        bars.append(bar)
+    return bars
+
+
+def five_minute_candle(minutes: dict[datetime, Bar], start: datetime) -> Bar | None:
+    bars = complete_minutes(minutes, start, 5)
+    if bars is None:
+        return None
+    return Bar(
+        start=start,
+        end=bars[-1].end,
+        open=bars[0].open,
+        high=max(bar.high for bar in bars),
+        low=min(bar.low for bar in bars),
+        close=bars[-1].close,
+        volume=sum(bar.volume for bar in bars),
+    )
+
+
+def session_vwap(bars: list[Bar]) -> Decimal | None:
+    volume = sum(bar.volume for bar in bars)
+    if not volume:
+        return None
+    weighted = sum((bar.high + bar.low + bar.close) * bar.volume for bar in bars)
+    return weighted / (3 * volume)

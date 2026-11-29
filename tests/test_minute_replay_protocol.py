@@ -1,0 +1,258 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from buddycore.contracts import Bar, MarketObservation, OrderIntent
+from buddycore.execution.sim import SubsequentMinuteSimulator
+from tradingbuddy.strategies.replay import entry_stop, execution_minute, exit_reason
+
+OPEN = datetime(2024, 5, 24, 13, 30, tzinfo=UTC)
+CLOSE = OPEN + timedelta(hours=6, minutes=30)
+MINUTE = timedelta(minutes=1)
+
+
+def minute(index, *, low="99", high="101", close="100", volume=100):
+    start = OPEN + index * MINUTE
+    end = start + MINUTE
+    return MarketObservation(
+        event_time=start,
+        available_at=end,
+        session_date=OPEN.date(),
+        instrument_id="TEST",
+        symbol="TEST",
+        feed="synthetic",
+        exchange_timestamp=start,
+        received_time=None,
+        retrieval_time=end,
+        availability_basis="historical_bar_end_assumption",
+        vendor_response_hash="fixture",
+        adjustment="raw",
+        bar=Bar(start=start, end=end, open="100", low=low, high=high, close=close, volume=volume),
+    )
+
+
+def test_h1_ignores_future_bar_and_rejects_missing_opening_minute():
+    observations = [minute(i) for i in range(30)]
+    trigger = minute(30, high="103", close="102")
+    observations.append(trigger)
+    args = {"session_open": OPEN, "session_close": CLOSE}
+
+    assert entry_stop("H1", observations, as_of=trigger.event_time, **args) is None
+    assert entry_stop("H1", observations, as_of=trigger.available_at, **args) == Decimal(99)
+    assert entry_stop("H1", observations[1:], as_of=trigger.available_at, **args) is None
+    args["session_close"] = OPEN + timedelta(hours=3, minutes=30)
+    assert entry_stop("H1", observations, as_of=trigger.available_at, **args) is None
+
+
+def test_h2_needs_six_prior_complete_candles_and_candidate_close():
+    observations = [minute(i) for i in range(35)]
+    observations[30] = minute(30, low="95")
+    args = {"session_open": OPEN, "session_close": CLOSE}
+
+    assert entry_stop("H2", observations, as_of=OPEN + 34 * MINUTE, **args) is None
+    assert entry_stop("H2", observations, as_of=OPEN + 35 * MINUTE, **args) == Decimal("94.99")
+    assert entry_stop("H2", observations[1:], as_of=OPEN + 35 * MINUTE, **args) is None
+
+
+def test_later_designated_minute_fills_and_exit_precedence():
+    decision = OPEN + 31 * MINUTE
+    expected = execution_minute(decision, additional_delay=timedelta(0))
+    order = OrderIntent(
+        event_time=decision,
+        available_at=decision,
+        session_date=OPEN.date(),
+        client_order_id="synthetic-buy",
+        decision_id="synthetic",
+        risk_id="synthetic",
+        mode="replay",
+        symbol="TEST",
+        side="buy",
+        notional=None,
+        quantity=1,
+        order_type="market",
+        price_constraint="103",
+        status="proposed",
+        submission_deadline=decision + 3 * MINUTE,
+    )
+    simulator = SubsequentMinuteSimulator(spread_bps=Decimal(2), slippage_bps=Decimal(5))
+    kwargs = {"fees": Decimal(0), "execution_start": expected}
+    execution = minute(32)
+    assert expected == execution.event_time
+    assert simulator.fill(order, execution, as_of=expected, **kwargs) is None
+    assert simulator.fill(order, minute(31), as_of=expected, **kwargs) is None
+    assert (
+        simulator.fill(order, minute(32, volume=0), as_of=execution.available_at, **kwargs) is None
+    )
+    assert (
+        simulator.fill(order, minute(33), as_of=execution.available_at + MINUTE, **kwargs) is None
+    )
+    fill = simulator.fill(order, execution, as_of=execution.available_at, **kwargs)
+    assert fill is not None
+    assert fill.price == Decimal("101.0606")
+    assert fill.available_at == execution.available_at
+    assert (
+        exit_reason(fill, Decimal(99), execution, as_of=fill.available_at, session_close=CLOSE)
+        is None
+    )
+    horizon = fill.available_at + 20 * MINUTE
+    stop = minute(52)
+    assert exit_reason(fill, Decimal(99), stop, as_of=horizon, session_close=CLOSE) == "stop"
+    assert exit_reason(fill, Decimal(99), None, as_of=horizon, session_close=CLOSE) == "horizon"
+    flatten = CLOSE - 7 * MINUTE
+    late_fill = fill.model_copy(update={"available_at": flatten - MINUTE})
+    assert (
+        exit_reason(late_fill, Decimal(99), None, as_of=flatten, session_close=CLOSE) == "flatten"
+    )
+
+    sell = order.model_copy(
+        update={
+            "client_order_id": "synthetic-sell",
+            "side": "sell",
+            "event_time": horizon,
+            "available_at": horizon,
+            "submission_deadline": horizon + 3 * MINUTE,
+            "price_constraint": None,
+        }
+    )
+    sell_minute = minute(54)
+    sale = simulator.fill(
+        sell,
+        sell_minute,
+        as_of=sell_minute.available_at,
+        fees=Decimal(0),
+        execution_start=execution_minute(horizon, additional_delay=timedelta(0)),
+    )
+    assert sale is not None and sale.price == Decimal("98.9406")
+
+
+def test_synthetic_runner_settles_complete_exit_and_halts_on_missing_exit():
+    from buddycore.accounting import CashAccount
+    from buddycore.risk import EntryLimits
+    from tradingbuddy.strategies.synthetic_runner import run_synthetic_session
+
+    bars = [minute(i, low="99.80", high="100") for i in range(390)]
+    bars[30] = minute(30, low="99.75", high="101", close="101")
+    bars[40] = minute(40, low="99")
+    bars[60] = minute(60, high="101", close="101")
+    kwargs = {
+        "hypothesis": "H1",
+        "account": CashAccount(session_date=OPEN.date(), settled_cash="1000"),
+        "symbol": "TEST",
+        "limits": EntryLimits(
+            session_open_equity="1000", notional_fraction="0.30", planned_loss_fraction="0.002"
+        ),
+        "entry_cap": Decimal("100.50"),
+        "fee_per_fill": Decimal(0),
+        "simulator": SubsequentMinuteSimulator(spread_bps=Decimal(2), slippage_bps=Decimal(5)),
+    }
+    normal = run_synthetic_session(bars, **kwargs)
+    assert [p.intent.side for p in normal.postings] == ["buy", "sell", "buy", "sell"]
+    assert normal.account.position is None and len(normal.account.pending) == 2
+    assert not normal.halted
+    assert normal == run_synthetic_session(reversed(bars), **kwargs)
+    missing_exit = run_synthetic_session([bar for i, bar in enumerate(bars) if i != 42], **kwargs)
+    assert [p.intent.side for p in missing_exit.postings] == ["buy"]
+    assert missing_exit.halted and missing_exit.account.position is not None
+    assert [event.reason for event in missing_exit.events] == [
+        "stop",
+        "exit_unfilled",
+        "unresolved_position",
+    ]
+    missing_entry = run_synthetic_session([bar for i, bar in enumerate(bars) if i != 32], **kwargs)
+    assert missing_entry.events[0].reason == "entry_expired"
+    assert not missing_entry.halted
+    assert len(missing_entry.postings) == 2
+
+
+def test_approved_mandate_applies_fee_cap_and_protective_exit():
+    from tradingbuddy.strategies.mandate import entry_price_cap, sell_fee
+    from tradingbuddy.strategies.synthetic_runner import run_synthetic_mandate
+
+    assert entry_price_cap(Decimal("100.009")) == Decimal("100.10")
+    assert sell_fee(Decimal(100), 1) == Decimal("0.02")
+    assert sell_fee(Decimal(1), 100_000) == Decimal("11.85")
+
+    def fixture():
+        bars = [minute(i, low="99.90", high="100") for i in range(390)]
+        bars[30] = minute(30, low="99.80", high="101", close="101")
+        bars[40] = minute(40, low="95", close="95")
+        return [bar.model_copy(update={"symbol": "XLF"}) for bar in bars]
+
+    simulator = SubsequentMinuteSimulator(spread_bps=Decimal(2), slippage_bps=Decimal(5))
+    (result,) = run_synthetic_mandate(
+        [(OPEN.date(), fixture())], hypothesis="H1", simulator=simulator
+    )
+    buy, sell = result.postings
+    assert buy.intent.price_constraint == Decimal("101.10")
+    assert buy.fill.fees == 0 and sell.fill.fees == Decimal("0.02")
+    assert result.account.position is None
+    assert [event.reason for event in result.events] == ["daily_halt", "protective_exit"]
+
+    for arm in ("cash", "random", "buy_and_hold"):
+
+        def replay(arm=arm):
+            return run_synthetic_mandate(
+                [(OPEN.date(), fixture())], hypothesis="H1", simulator=simulator, arm=arm
+            )
+
+        (control,) = replay()
+        assert (control,) == replay()
+        if arm == "cash":
+            assert not control.postings and control.account.settled_cash == Decimal(1000)
+        else:
+            assert control.postings[0].intent.side == "buy"
+
+
+def test_seeded_control_grid_and_risk_carry():
+    from tradingbuddy.strategies.mandate import SessionRisk, random_slot
+
+    for hypothesis in ("H1", "H2"):
+        for bucket in range(11):
+            slot = random_slot(OPEN.date(), hypothesis, bucket)
+            assert slot == random_slot(OPEN.date(), hypothesis, bucket)
+            assert bucket * 30 <= slot < (bucket + 1) * 30
+            if hypothesis == "H2":
+                assert slot % 5 == 0
+
+    risk = SessionRisk.start(OPEN.date(), Decimal(1000), None, True)
+    risk.attempts = 3
+    risk.last_attempt = OPEN
+    assert not risk.entry_allowed(OPEN + 4 * MINUTE)
+    assert risk.entry_allowed(OPEN + 5 * MINUTE)
+    risk.attempts = 4
+    assert not risk.entry_allowed(OPEN + 5 * MINUTE)
+    risk.mark(Decimal(1010))
+    assert risk.profit_reached
+    risk.mark(Decimal(995))
+    assert risk.halt == "daily_halt"
+    risk.mark(Decimal(985))
+    assert risk.halt == "weekly_halt"
+    risk.mark(Decimal(975))
+    assert risk.halt == "drawdown_halt"
+    next_week = SessionRisk.start(OPEN.date() + timedelta(days=4), Decimal(990), risk.carry, False)
+    assert next_week.carry.week_equity == Decimal(990)
+    assert next_week.carry.peak_equity == Decimal(1010)
+
+
+def test_slower_trend_uses_only_complete_first_hour_and_exits_after_sixty_minutes():
+    from tradingbuddy.strategies.synthetic_runner import run_synthetic_mandate
+
+    bars = [minute(i, low="99.90", high="100.03") for i in range(390)]
+    for i in range(30, 60):
+        bars[i] = minute(i, low="99.90", high="100.03", close="100.02")
+    decision = OPEN + 60 * MINUTE
+    params = {"session_open": OPEN, "session_close": CLOSE}
+    assert entry_stop("H3", bars, as_of=decision - MINUTE, **params) is None
+    assert entry_stop("H3", bars[1:], as_of=decision, **params) is None
+    assert entry_stop("H3", bars, as_of=decision, **params) == Decimal("99.769950")
+    assert entry_stop("H3", bars, as_of=decision + MINUTE, **params) is None
+
+    simulator = SubsequentMinuteSimulator(spread_bps=Decimal(2), slippage_bps=Decimal(5))
+    (result,) = run_synthetic_mandate(
+        [(OPEN.date(), [bar.model_copy(update={"symbol": "XLF"}) for bar in bars])],
+        hypothesis="H3",
+        simulator=simulator,
+    )
+    buy, sell = result.postings
+    assert buy.intent.available_at == decision
+    assert sell.intent.available_at == buy.fill.available_at + 60 * MINUTE
+    assert [event.reason for event in result.events] == ["horizon"]

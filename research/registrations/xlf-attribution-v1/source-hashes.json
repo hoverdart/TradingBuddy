@@ -1,0 +1,13 @@
+{
+  "configs/replay_approval_v1.yaml": "b4d39e10ca1696f91dcade8e22b7a201ee414651c459ef88817c719a673c5144",
+  "data/quarantine/opening-calendar-quote-execution/full_comparison.json": "dc21582a61f14fb93b9e9db3cc43bfcfc9b6e6386acf01f21ea76b7bc062d310",
+  "data/quarantine/opening-calendar-quote-execution/post_mark_full.json": "d670ffc9d1e071adfbaa7b274ab6201d3251a02b717cee8c03fa07747984c008",
+  "data/quarantine/earlier-calendar-quote-target/huber_quote_target.json": "62bb46dc48c72faee6cf2f30032d7aafa303d93f39add578da39aac60fdd42fd",
+  "data/v1-opening-signed-volume-model/screen.json": "4a2a6592751d205c70004adad1f6e27cb940c62183e3af7a7a6a95dbd9c435a9",
+  "data/v1-opening-signed-volume-model/replay.json": "0ce5fd3a5e0dda063d70d89f1bdf034d3db9af452efa5739ed365f2c86222701",
+  "data/v1-stabilization-opening-range-stop/replay.py": "e85c6df530be51d620bbf05d68e4ad3369788a9288fe372203856f95a3e9cb63",
+  "data/replay-exploration-v1/replay.json": "27ea114e1061ef4b2e9057202af43cdc6c9b1b740e6bf5db499a0125b7568711",
+  "data/approved/exploration/XLF-sip-raw/manifest.json": "2aff9e07f38a658989095929fe7834d284eeae4c75267132eec715740a334e4c",
+  "configs/experiment_v0.yaml": "8d24975e37b9aa43ab9f605dfa27559cf47969f2b4cdd5cba5cbf9d69e472ba3",
+  "configs/risk_v0.yaml": "96553babe0d8ec0ce70474d14d3f2a95fad4b9523f12b396273e4ac4d74f7100"
+}

@@ -1,10 +1,13 @@
 """Immutable per-fetch snapshots with original response bytes and page-level provenance."""
 
+import gzip
 import hashlib
 import json
+import os
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 from uuid import uuid4
 
@@ -24,9 +27,16 @@ def sha256(path: Path) -> str:
 
 
 def write_json(path: Path, payload: Any) -> None:
-    with path.open("x") as stream:
-        json.dump(payload, stream, indent=2, sort_keys=True, allow_nan=False)
-        stream.write("\n")
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(payload, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.link(temporary, path)
+        finally:
+            temporary.unlink()
 
 
 def normalize(page: Page, kind: str, symbol: str, feed: str, adjustment: str) -> pd.DataFrame:
@@ -161,9 +171,14 @@ def fetch_snapshot(
     files = {}
     try:
         for index, page in enumerate(client.pages(kind, params)):
-            original = raw / f"{index:06}.json"
+            # Quote payloads dominate storage. Keep their exact response bytes
+            # in a lossless archive, with the on-disk file hashed as usual.
+            original = raw / (f"{index:06}.json.gz" if kind == "quotes" else f"{index:06}.json")
             with original.open("xb") as stream:
-                stream.write(page.body)
+                if kind == "quotes":
+                    stream.write(gzip.compress(page.body, compresslevel=1, mtime=0))
+                else:
+                    stream.write(page.body)
             files[str(original.relative_to(destination))] = sha256(original)
             frame = normalize(page, kind, symbol, manifest["feed"], manifest["adjustment"])
             parquet = normalized / f"{index:06}.parquet"

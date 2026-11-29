@@ -1,0 +1,111 @@
+# Phase 1 review and handoff
+
+Prepared November 5, 2026. Updated November 21 with the
+[issuer evidence review](phase-1-listing-review.md#november-21-2026-follow-up).
+Check the local collection log before starting a resume.
+
+## November 26 dataset preparation
+
+The user approved the collection report, XLF, and the three coverage-based
+splits recorded in the [listing review](phase-1-listing-review.md). Raw,
+regular-session SIP minute bars for XLF and SPY were prepared locally.
+Each symbol has 129,360 exploration rows, 32,370 validation rows, and 32,760
+holdout rows. The derived snapshots record parent snapshot checksums and
+preserve the original bar-end availability timestamps.
+
+Exploration and validation are under `data/approved/`. The replay loader
+verified the first session of each symbol and split, including zero visible
+bars at the open and one visible bar at the first minute close. The holdout
+is under `data/holdout/`. Published holdout coverage checks found zero
+missing minutes for each symbol, and the general loaders rejected the path.
+The initial staging pass ran bar validation on the full quarantined source
+partition, including dates designated for holdout. The preparation script now
+uses coverage only for that partition. No strategy was evaluated.
+
+The per-snapshot checksums and provenance are recorded in
+`data/approved/dataset-preparation-v1.json`. The archived quote review is
+spread evidence. Only raw SIP bars were promoted for replay. The experiment
+protocol is still unfrozen, and Phase 2 needs separate approval.
+
+## Candidate approval
+
+On November 21, 2026, the user approved SMH, SOXX, XLK, XLF, XLE, and XLV
+as candidates and deferred freezing the test rules. The collection uses the
+existing instrument screen. Listing evidence, the screen result, and the
+coverage-based date proposal are still part of the collection review.
+
+The current local collection has a background monitor in its quarantine
+directory. It records progress in `local-collection-monitor.log` and writes
+`local-collection-completion.json` after checking the final reports against
+the requested bar, quote, and corporate-action snapshots.
+
+## While collection runs
+
+Run `uv run python scripts/review_config.py` for a read-only inventory of null,
+placeholder, and unfrozen configuration fields. It reads tracked configuration
+only. It does not inspect data, credentials, or model-training content, and is
+not a complete policy validator. Keep unknown values unresolved.
+
+Prepare these decisions without using strategy outcomes:
+
+| Decision | Required specification |
+|---|---|
+| H1 | Exact volume and market filters (or explicit omission), holding horizon, stop and exit precedence |
+| H2 | Minimum range percentile, causal lookback and warmup, wick stop offset, holding horizon |
+| Session handling | Early-close entry/flatten policy; behavior if the required exit observation is missing |
+| Costs and fills | Fee assumptions, infrastructure-cost treatment, latency, conservative next-observation fill rules and within-bar ambiguity |
+| Controls | Fixed random seed, time matching, identical sizing/exits/costs, and treatment of ineligible entries |
+| Risk operations | Quote-age/spread limits, heartbeat timeout, order count/rate, liquidation behavior |
+| Profit-stop policy | Explicit primary policy and separately registered variant; null is not an implicit selection |
+
+The committed instrument-screen thresholds are already fixed. Do not alter them
+to obtain a passing candidate. A decision to omit an optional filter or cost must
+be explicit, justified, and represented in the eventual protocol.
+
+## When the collector exits
+
+1. Confirm a final `collection_report.json` and Markdown report exist. An
+   `attempt-*.json` report with status `incomplete` is not collection completion.
+2. Review the requested interval, code/config provenance, feed entitlement
+   limitations, all required snapshots and integrity checks. Sample SIP access
+   does not establish full-history, real-time, or quote entitlement.
+3. Review regular-session coverage, missing minutes, zero-volume bars, quote
+   failures, adjustment reconciliation, and corporate-action completeness.
+   Structural quality passing does not mean every session is decision-ready.
+4. Refresh dated issuer evidence for every candidate. Evidence must cover the
+   original requested interval and satisfy the collector's check-date requirement.
+   The issuer review records leads and known events. An interrupted run can accept
+   refreshed evidence on resume. A completed run needs a separate reviewed
+   screening addendum that cites its verified snapshots and updated evidence.
+5. Review the full screen, including unknown competitors, before approving any
+   proposed symbol. Review the coverage-based chronological date proposal before
+   approving any splits. Do not select using performance.
+6. Obtain explicit user approval of the collection report and selections before
+   freezing configuration or preparing approved datasets. No automatic promotion
+   command currently exists; snapshot layout, checksums, and split isolation need
+   a reviewed implementation. Merely renaming a directory is not approval.
+
+The resume command retains its original calendar window; it does not update the
+end date to today. A new collection is a separate immutable run.
+
+## Phase 2 handoff, after separate approval
+
+Build in dependency order: portfolio ledger and settled cash; conservative fill
+simulator; deterministic risk checks; causal features and H1/H2 predicates;
+registered controls; reproducible evaluation reports. Verify accounting,
+time visibility, missing-data rejection, and deterministic behavior before
+evaluating the strategies. Use only approved exploration/validation data under
+the frozen protocol. The holdout remains inaccessible to ordinary analysis;
+any later final evaluation requires a separately reviewed access path and the
+validation report committed first. No Phase 2 approval is implied here.
+
+No model training is part of this handoff. First establish mechanical baselines.
+For later FinanceBuddy work, establish prompt/tool baselines and an adjudicated
+error taxonomy before considering fine-tuning. Research-library records remain
+unapproved for model training and experiment use.
+
+## Boundaries
+
+Keep `live_enabled: false` and paper submission as a raising stub. Do not compute
+returns, P&L, backtests, signal hit rates, or indicator performance in Phases 0–1.
+Never interpolate missing bars or blend feeds. Keep datasets and secrets ignored.

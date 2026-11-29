@@ -1,0 +1,227 @@
+"""Offline scenario matrix and gated access to approved replay snapshots."""
+
+from calendar import monthrange
+from collections.abc import Iterable
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Literal
+
+from buddycore.contracts import MarketObservation
+from buddycore.execution.sim import SubsequentMinuteSimulator
+from tradingbuddy.config import read_config, unresolved_fields
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.replay import _load_approved_bars, _session_bars
+from tradingbuddy.data.snapshots import sha256
+from tradingbuddy.strategies.mandate import Arm, cash_equity
+from tradingbuddy.strategies.replay import Hypothesis
+from tradingbuddy.strategies.synthetic_runner import ReplayResult, _run_mandate
+
+Split = Literal["exploration", "validation"]
+Session = tuple[date, Iterable[MarketObservation]]
+SCENARIOS = (0, 2, 5, 10)
+PRIMARY = 5
+Arms = tuple[tuple[Hypothesis, Arm, bool], ...]
+ARMS: Arms = (
+    ("H1", "cash", False),
+    ("H1", "buy_and_hold", False),
+    ("H1", "strategy", False),
+    ("H1", "strategy", True),
+    ("H1", "random", False),
+    ("H2", "strategy", False),
+    ("H2", "strategy", True),
+    ("H2", "random", False),
+)
+
+TREND_ARMS: Arms = (("H3", "cash", False), ("H3", "strategy", False), ("H3", "random", False))
+
+
+def infrastructure_sensitivity(start: date, end: date) -> Decimal:
+    if end < start:
+        raise ValueError("reversed infrastructure period")
+    total = Decimal(0)
+    first = start
+    while first <= end:
+        month_days = monthrange(first.year, first.month)[1]
+        last = min(end, first.replace(day=month_days))
+        total += Decimal(99) * ((last - first).days + 1) / month_days
+        first = last + timedelta(days=1)
+    return total.quantize(Decimal("0.01"))
+
+
+def _summarize(results: tuple[ReplayResult, ...], infrastructure: Decimal) -> dict:
+    ending = results[-1].account
+    postings = [posting for result in results for posting in result.postings]
+    buys = [posting.fill for posting in postings if posting.intent.side == "buy"]
+    sells = [posting.fill for posting in postings if posting.intent.side == "sell"]
+    exposure = sum(
+        (
+            (sell.available_at - buy.available_at).total_seconds()
+            for buy, sell in zip(buys, sells, strict=False)
+        ),
+        0,
+    )
+    change = None if ending.position is not None else cash_equity(ending) - Decimal(1000)
+    return {
+        "sessions_processed": len(results),
+        "halted": results[-1].halted,
+        "unresolved_position": ending.position is not None,
+        "buy_fills": len(buys),
+        "sell_fills": len(sells),
+        "closed_position_seconds": int(exposure),
+        "regulatory_fees": str(sum((posting.fill.fees for posting in postings), Decimal(0))),
+        "net_change_usd": None if change is None else str(change),
+        "net_change_after_fixed_window_data_cost_usd": None
+        if change is None
+        else str(change - infrastructure),
+        "events": [
+            {"at": event.at.isoformat(), "reason": event.reason}
+            for result in results
+            for event in result.events
+        ],
+        "fills": [
+            {
+                "decision_at": posting.intent.available_at.isoformat(),
+                "fill_at": posting.fill.available_at.isoformat(),
+                "order_id": posting.intent.client_order_id,
+                "side": posting.intent.side,
+                "shares": int(posting.fill.quantity),
+                "price": str(posting.fill.price),
+                "fees": str(posting.fill.fees),
+            }
+            for posting in postings
+        ],
+    }
+
+
+def _scenario_matrix(
+    sessions: Iterable[Session],
+    *,
+    spread_bps: Decimal,
+    feed: str,
+    infrastructure_start: date,
+    infrastructure_end: date,
+    arms: Arms = ARMS,
+) -> dict:
+    materialized = tuple((day, tuple(observations)) for day, observations in sessions)
+    if not materialized:
+        raise ValueError("at least one evaluation session is required")
+    infrastructure = infrastructure_sensitivity(infrastructure_start, infrastructure_end)
+    rows = []
+    for slippage in SCENARIOS:
+        simulator = SubsequentMinuteSimulator(spread_bps=spread_bps, slippage_bps=Decimal(slippage))
+        for hypothesis, arm, profit_stop in arms:
+            results = _run_mandate(
+                materialized,
+                hypothesis=hypothesis,
+                simulator=simulator,
+                arm=arm,
+                profit_stop=profit_stop,
+                feed=feed,
+            )
+            rows.append(
+                {
+                    "hypothesis": hypothesis if arm in ("strategy", "random") else None,
+                    "arm": arm,
+                    "profit_stop": profit_stop,
+                    "slippage_bps_per_side": slippage,
+                    "primary": slippage == PRIMARY,
+                    **_summarize(results, infrastructure),
+                }
+            )
+    return {
+        "spread_bps": str(spread_bps),
+        "infrastructure_baseline_usd": "0.00",
+        "infrastructure_sensitivity_usd": str(infrastructure),
+        "scenarios": rows,
+    }
+
+
+def evaluate_synthetic(sessions: Iterable[Session], *, spread_bps: Decimal) -> dict:
+    materialized = tuple(sessions)
+    if not materialized:
+        raise ValueError("at least one evaluation session is required")
+    return _scenario_matrix(
+        materialized,
+        spread_bps=spread_bps,
+        feed="synthetic",
+        infrastructure_start=materialized[0][0],
+        infrastructure_end=materialized[-1][0],
+    )
+
+
+def evaluate_approved(
+    split: Split,
+    *,
+    config_dir: Path = Path("configs"),
+    data_dir: Path = Path("data"),
+    trend_challenger: bool = False,
+) -> dict:
+    if split not in ("exploration", "validation"):
+        raise ValueError("only exploration and validation may be evaluated")
+    experiment_path, risk_path = (config_dir / f"{name}_v0.yaml" for name in ("experiment", "risk"))
+    experiment, risk = map(read_config, (experiment_path, risk_path))
+    if (
+        experiment.get("phase") != "offline_evaluation"
+        or experiment.get("universe") != ["XLF"]
+        or experiment.get("research_feed") != "sip"
+        or any(
+            cfg.get("mode") != "replay"
+            or cfg.get("live_enabled") is not False
+            or cfg.get("frozen") is not True
+            or unresolved_fields(cfg)
+            for cfg in (experiment, risk)
+        )
+    ):
+        raise RuntimeError("historical evaluation requires the frozen offline protocol")
+    approval = read_config(config_dir / "replay_approval_v1.yaml")
+    if split not in approval.get("approved_splits", ()):
+        raise RuntimeError(f"{split} evaluation is outside the approved scope")
+    if (
+        approval.get("experiment_sha256") != sha256(experiment_path)
+        or approval.get("risk_sha256") != sha256(risk_path)
+        or approval.get("implementation") != "minute-mandate-v1"
+    ):
+        raise RuntimeError("historical approval does not match the frozen configuration")
+    bounds = experiment["date_splits"][split]
+    start, end = (date.fromisoformat(str(bounds[name])) for name in ("start", "end"))
+    approved_root = _check(data_dir / "approved" / split)
+    snapshot = _check(approved_root / "XLF-sip-raw")
+    if snapshot.parent != approved_root:
+        raise ValueError("snapshot must reside directly in the requested approved split")
+    # Check the approved manifest before scanning data pages.
+    manifest_path = _check(snapshot / "manifest.json")
+    if (
+        manifest_path.parent != snapshot
+        or sha256(manifest_path) != approval["snapshot_manifests"][split]
+    ):
+        raise ValueError("snapshot manifest does not match the frozen approval")
+    frame, manifest = _load_approved_bars(snapshot, symbol="XLF", feed="sip")
+    if manifest.get("split") != split or manifest.get("date_bounds") != {
+        "start": str(start),
+        "end": str(end),
+    }:
+        raise ValueError("snapshot does not match the frozen split dates")
+    days = [session.date() for session in schedule(str(start), str(end)).index]
+    if set(frame.session_date) != {day.isoformat() for day in days}:
+        raise ValueError("snapshot sessions do not match the frozen exchange calendar")
+    sessions = (
+        (day, _session_bars(frame, symbol="XLF", feed="sip", session_date=day.isoformat()))
+        for day in days
+    )
+    return {
+        "split": split,
+        "registration": "v1-slower-trend-challenger" if trend_challenger else "v0.1.0",
+        "snapshot_checksum": manifest["checksum"],
+        "experiment_sha256": approval["experiment_sha256"],
+        "risk_sha256": approval["risk_sha256"],
+        **_scenario_matrix(
+            sessions,
+            spread_bps=Decimal(str(approval["exploration_spread_bps"])),
+            feed="sip",
+            infrastructure_start=start,
+            infrastructure_end=end,
+            arms=TREND_ARMS if trend_challenger else ARMS,
+        ),
+    }

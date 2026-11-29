@@ -1,0 +1,153 @@
+# Phase 2 historical replay protocol for review
+
+This draft applies to the approved XLF experiment and uses SPY as context.
+The replay input is raw, regular-session SIP minute bars. All timestamps are
+UTC internally, with the New York session date stored separately. Parameters
+below are proposed design choices made before strategy evaluation.
+
+## Clock and fills
+
+- A decision at time `t` can use only complete bars with `available_at <= t`.
+  Require the next execution bar to start strictly after the intent becomes
+  available. With consecutive minute bars and zero additional modeled delay,
+  a decision at 10:01 ET first qualifies for the bar starting at 10:02 ET.
+  Publish the simulated fill at that bar's recorded availability time.
+- For a long entry, use the execution bar's high plus the estimated half-spread
+  and per-side slippage. For a sale, use its low minus the same two components.
+  Express spread and slippage as basis points of the reference price. This is
+  an adverse-price scenario using OHLC bounds. No quote is used to time a fill.
+- Use the frozen XLF exploration median spread of 1.9537 bps, using its full
+  stored precision, for the half-spread input on both splits. Apply the
+  registered additional per-side slippage scenarios of 0, 2, 5, and 10 bps.
+  Propose 5 bps as the primary scenario and show the full grid.
+- Size at decision time from the maximum purchase price specified below.
+  Reject a simulated entry above that price.
+- Expire an entry if its expected execution minute is missing or unusable.
+  For an exit, record the missing observation, keep the position open, and
+  freeze new entries. Treat a failure to flatten as unresolved. Zero-volume
+  bars are unusable for execution. Never infer a fill from a touched price.
+
+## Signals and exits
+
+| Rule | Proposed primary specification |
+|---|---|
+| H1 entry | Build the opening range from the first 30 regular-session minutes. Require a completed one-minute close crossing from at or below the range high to strictly above it. The primary proposal explicitly omits volume and SPY trend filters. |
+| H1 exit | Stop on a completed minute whose low is at or below the signal bar's low. Time exit 20 minutes from the fill becoming visible. |
+| H2 entry | Form five-minute candles aligned to the exchange open from five consecutive complete one-minute bars. Use the registered wick/body, wick/range, upper-third close, and session VWAP rules. Require positive range and range at least the median of the prior six complete same-session five-minute ranges, excluding the candidate. Use completed one-minute typical price times volume for session VWAP. |
+| H2 exit | Set the stop one cent below the wick low. Trigger when a completed minute's low reaches or passes that stop. Time exit 20 minutes from the fill becoming visible. |
+| Session rules | Skip early-close sessions for all variants and controls. Use the configured 10:00–15:30 ET entry window, with 15:30 excluded. Queue the timed flatten at 15:53 ET so its first eligible execution bar is 15:54–15:55 ET. |
+| Exit precedence | Queue one exit, using stop before horizon before scheduled flatten when conditions are recognized together. A stop trigger follows the same subsequent-bar sell rule. Ignore the entry execution bar's low for stop triggering because intrabar ordering is unknown. |
+| Profit stop | Primary runs allow entries subject to the ordinary risk gates. The existing variant stops new entries after the configured +1% daily equity gain. Freeze the marking and profit-stop recognition rules before enabling that variant. |
+
+The proposed 20-minute horizon is within the registered range. Six previous
+five-minute candles align H2's earliest fully warmed decision with the first
+part of the configured entry window. The nonzero wick stop offset is a fixed
+simulation parameter. These choices have not been evaluated on the dataset.
+
+## Proposed fee, entry, control, and risk mandate
+
+**Fees.** Use a consistent April 2026 direct Alpaca self-directed US equity
+API fee scenario on both historical splits. Set commissions and the NMS CAT
+rate to zero for this scenario. On each sell, charge SEC at 0.00002060 times
+sale principal and TAF at $0.000195 per share, capped at $9.79. Round each
+positive component up to cents. This applies a common cost assumption across
+dates and is not a reconstruction of historical broker statements. Use $0 in
+incremental infrastructure charges for the local baseline, and show a separate
+$99 per month data-cost sensitivity, prorated across the calendar days in each
+tested split. Infrastructure charges are reported outside simulated cash and
+risk limits. The sensitivity is a scenario input, not a verified subscription.
+[Alpaca commission policy](https://alpaca.markets/support/commission-clearing-fees)
+[Alpaca brokerage fee schedule](https://files.alpaca.markets/disclosures/BrokFeeSched.pdf)
+[SEC Section 31 advisory](https://www.sec.gov/rules-regulations/fee-rate-advisories/2026-2)
+
+**Entry cap.** Set the maximum simulated purchase price to the completed
+decision close plus 10 bps, rounded down to cents. Use the same cap across
+slippage scenarios. Size whole shares at the cap using settled cash, the 30%
+session-open equity notional limit, and the 0.2% planned-loss limit. Reserve
+the estimated round-trip regulatory fees using the cap as the assumed sell
+price for sizing. The actual purchase uses its scenario-adjusted fill price.
+Reject it if it exceeds the cap. Exit price gaps can take the realized loss
+beyond the planned-loss budget. The 10 bps cap is an untested policy choice.
+
+**Controls.** Run cash, a random-entry control for each hypothesis, and a
+same-window buy-and-hold control. The random control uses one prescheduled
+candidate time per 30-minute ET bucket beginning at 10:00, including the last
+bucket ending at 15:30. Choose uniformly from each hypothesis's decision grid
+using a deterministic seed of 20261127 and stable session/hypothesis/bucket
+identifiers. If the chosen time lacks required history or fails the shared
+risk gates, skip it without replacement. H1's control derives its stop from
+the current minute low. H2's uses the current complete five-minute low minus
+one cent. Controls share the entry cap, sizing, fees, and exits with their
+paired hypothesis. This matches decision windows and cadence, and the report
+must show differences in exposure and fill counts. The buy-and-hold control
+uses the first eligible minute of the shared window, uses a stop one cent
+below that minute's low for sizing, and holds until scheduled flatten or an
+account-level halt. Give each arm and scenario a separate simulated account.
+
+**Risk.** Keep $1,000 opening cash, XLF only, one position and one pending
+intent, long-only whole shares, and exchange-session T+1. Propose four entry
+intents per session and one entry attempt per five minutes. Protective sell
+intents remain available whenever an exit is due. Use zero additional delay
+in the primary replay in addition to the existing strict next-minute rule.
+Require the current completed minute for entries. Treat missing or zero-volume
+execution bars as unusable. Treat quote age, live heartbeat, and real-time
+spread checks as inapplicable to this bar-only baseline. Sampled spread is a
+cost assumption. A failed exit keeps the position unresolved and stops that
+run. Open positions cannot silently roll into the next session.
+
+Mark equity on visible completed closes, including open positions and unsettled
+cash. Compare to session-open equity for the 0.5% daily loss halt and the +1%
+profit-stop variant. Compare to week-opening equity for the 1.5% weekly loss
+halt and to the observed equity peak for the 3% maximum drawdown halt. Use
+exchange-local calendar weeks. The daily loss halt blocks entries for the
+session and requests a protective exit if invested. The weekly and drawdown
+halts stop the run after any protective exit and require the already declared
+review. A missing mark blocks new entries. The primary has no profit stop.
+
+## Approval and verification
+
+The user approved the offline mandate, the first XLF exploration run, and
+continuing with the frozen protocol on validation. The experiment and risk
+configuration are frozen at v0.1.0. Holdout remains outside ordinary replay.
+
+The offline evaluator is wired through `scripts/evaluate_replay.py`. It
+requires frozen experiment and risk files plus `configs/replay_approval_v1.yaml`
+binding their SHA-256 hashes, the approved split manifests, the full-precision
+exploration spread, and implementation identifier `minute-mandate-v1`.
+After freezing, run one approved split at a time:
+
+```sh
+uv run python scripts/evaluate_replay.py exploration --output data/replay-exploration-v1
+```
+
+The command writes a Markdown scenario comparison and JSON event/fill traces.
+
+## Frozen v0.1.0 replay results
+
+The exploration and validation reports contain 32 scenarios each and share
+the same experiment hash, risk hash, and exploration spread input. Each
+split starts an independent $1,000 account. At the primary 5 bps per-side
+assumption, net changes below include modeled execution costs and regulatory
+fees, before the fixed-window infrastructure sensitivity.
+
+| Arm | Exploration net | Exploration sessions | Validation net | Validation sessions |
+|---|---:|---:|---:|---:|
+| Cash | $0.00 | 334 | $0.00 | 83 |
+| Same-window buy-and-hold | −$28.16 | 66 | −$25.83 | 65 |
+| H1 opening-range breakout | −$30.27 | 70 | −$25.15 | 83 |
+| H1 random-entry control | −$30.31 | 28 | −$30.20 | 32 |
+| H2 wick rejection | −$30.08 | 75 | −$21.25 | 83 |
+| H2 random-entry control | −$30.31 | 27 | −$30.45 | 35 |
+
+Both primary strategies completed validation across all four slippage
+scenarios and lost money in each. Buy-and-hold and both random controls
+hit the drawdown halt in the primary scenario, so ending balances reflect
+unequal exposure windows. The profit-stop variants matched their base
+strategies. At 10 bps, the smaller validation losses coincided with fewer
+fills. The higher modeled cost changes which entries clear the cap.
+Every expired primary strategy entry was a cap breach in both splits
+(exploration H1 42 and H2 20, validation H1 49 and H2 51).
+
+The results provide no basis to promote H1 or H2. Full reports and fill
+traces are under `data/replay-exploration-v1/` and
+`data/replay-validation-v1/`. Holdout was not accessed.

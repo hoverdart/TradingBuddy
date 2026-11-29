@@ -4,16 +4,15 @@
 
 TradingBuddy asks a narrow research question: can a small, fixed intraday
 trading rule hold up in a careful historical and later forward test? “Intraday”
-means within a market day. Today the project is at the **data and replay**
-stage. This stage collects old one-minute records for a declared ETF candidate
-list, checks whether those records are trustworthy, and prepares a clock
-that reveals only information available at each past moment.
+means within a market day. The replay clock exposes only the observations a
+strategy could have seen at each decision. A simulated account then records
+which orders its cash and risk limits allow. The v0 paper adapter is disabled.
 
-It does **not** know a profitable strategy, place orders, run a live account,
-or calculate strategy results in Phase 1. The current `live_enabled: false`
-setting and a paper-order stub enforce that boundary.
+Separate registrations now cover historical studies and observation on new
+sessions. A supervised drill in a sibling worktree tests broker recovery.
+For the current decisions, read the [TradingBuddy study guide](tradingbuddy-field-guide.md).
 
-The planned steps are:
+The original v0 roadmap gives each stage a specific job.
 
 | Phase | Plain-language goal | What you will see |
 |---|---|---|
@@ -45,13 +44,13 @@ software contracts is useful; sharing an unproven strategy would not be.
 
 | Path | Plain meaning |
 |---|---|
-| [`configs/experiment_v0.yaml`](../configs/experiment_v0.yaml) | The proposed experiment; symbol and dates are still unresolved until review. |
+| [`configs/experiment_v0.yaml`](../configs/experiment_v0.yaml) | Original v0 scope and constraints. Later studies have their own registrations. |
 | [`configs/instrument_screen_v0.yaml`](../configs/instrument_screen_v0.yaml) | The rule for choosing an ETF without looking at strategy outcomes. |
 | [`src/buddycore/`](../src/buddycore) | Shared event definitions and clock. |
 | [`src/tradingbuddy/data/`](../src/tradingbuddy/data) | Collector, quality checks, guardrails, and replay loader. |
 | [`data/quarantine/`](../data/quarantine) | Local, ignored market-data snapshots awaiting review. |
-| `data/holdout/` | Reserved location for sealed final-test data after approval; it has not been created. |
-| [`research/`](../research) | Source library and future idea notebook, separate from market data. |
+| `data/holdout/` | Reserved location for sealed final-test data. |
+| [`research/`](../research) | Source library, experiment ledger and registered protocols. |
 
 The data directories are ignored by Git. Someone cloning the source code will
 not automatically receive the market data or your `.env` credentials.
@@ -66,7 +65,7 @@ Phase 2 could later ask whether a precisely registered rule would have proposed
 an action. That proposal would still need a risk check and a conservative
 simulated fill model. It would not become a real order.
 
-## What you will be asked to review
+## Questions for reviewing a proposed dataset
 
 1. **Data quality:** Were enough expected minutes present? Did prices and quote
    records pass the checks? What did the vendor not provide?
@@ -75,8 +74,8 @@ simulated fill model. It would not become a real order.
    be called a clean pass.
 3. **Dates:** Which sessions belong to exploration, validation, and holdout?
    Were they chosen using coverage only?
-4. **Approval:** Do you accept that specific ETF and split for the frozen
-   experiment? Until then, nothing is promoted from quarantine.
+4. **Approval:** Which registration authorizes this ETF, date range and use?
+   Check the scope before interpreting the study.
 
 If a term in those reports is unclear, use the [glossary](glossary.md). You can
 ask for any report to be translated into ordinary language before approving it.

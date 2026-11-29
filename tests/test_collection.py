@@ -1,3 +1,5 @@
+import gzip
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +19,7 @@ from tradingbuddy.data.alpaca import (
 )
 from tradingbuddy.data.calendar import collection_window, expected_minutes, sampled_sessions
 from tradingbuddy.data.collect import bar_parameters, collect, entitlement_probe, read_snapshot
-from tradingbuddy.data.snapshots import fetch_snapshot, normalize, verify_snapshot
+from tradingbuddy.data.snapshots import fetch_snapshot, normalize, verify_snapshot, write_json
 
 
 class Session:
@@ -116,13 +118,43 @@ def test_empty_probe_inconclusive(tmp_path):
 def test_rate_limits_and_transport_retries():
     sleeps = []
     api, session = client(
-        [requests.Timeout(), response({}, 429, {"Retry-After": "2"}), response({"bars": {}})],
+        [
+            requests.Timeout(),
+            requests.exceptions.ChunkedEncodingError(),
+            response({}, 429, {"Retry-After": "2"}),
+            response({"bars": {}}),
+        ],
         sleeps,
     )
     assert api.get("bars", {}).payload == {"bars": {}}
-    assert len(session.calls) == 3 and 2 in sleeps
+    assert len(session.calls) == 4 and 2 in sleeps
     assert all(call[0].startswith("https://data.alpaca.markets/") for call in session.calls)
     assert all(call[1]["allow_redirects"] is False for call in session.calls)
+
+
+def test_quote_archive_preserves_raw_response_and_continuation(tmp_path):
+    quote = {"t": "2026-09-25T14:00:00Z", "bp": 99.99, "ap": 100.01, "bs": 1, "as": 1}
+    first = response({"quotes": {"TEST": [quote]}, "next_page_token": "page2"})
+    second = response({"quotes": {"TEST": []}, "next_page_token": None})
+    api, session = client([first, requests.exceptions.ChunkedEncodingError(), second])
+    params = bar_parameters("TEST", "iex", "2026-09-25", "2026-09-25")
+    params.pop("adjustment")
+    params.pop("timeframe")
+    root = fetch_snapshot(api, tmp_path / "quarantine", "quotes", params)
+    manifest = verify_snapshot(root)
+    saved = root / manifest["pages"][0]["raw_file"]
+    assert gzip.decompress(saved.read_bytes()) == first.content
+    assert read_snapshot(root).vendor_response_hash.tolist() == [
+        hashlib.sha256(first.content).hexdigest()
+    ]
+    assert [call[1]["params"].get("page_token") for call in session.calls] == [
+        None,
+        "page2",
+        "page2",
+    ]
+    saved.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="checksum"):
+        verify_snapshot(root)
 
 
 def test_retry_exhaustion_and_error_redaction():
@@ -328,10 +360,31 @@ def test_interrupted_collection_reuses_complete_snapshots(tmp_path, monkeypatch)
     (root / "collection_report.json").unlink()
     (root / "collection_report.md").unlink()
     api = SyntheticAPI()
-    resumed = collect(api, tmp_path / "data", config, now=now, resume_root=root)
+    resumed = collect(
+        api,
+        tmp_path / "data",
+        config,
+        now=datetime(2026, 11, 21, tzinfo=UTC),
+        resume_root=root,
+    )
     assert resumed == root
     assert saved_bar.read_bytes() == original
-    assert len(api.calls) == 1
-    assert api.calls[0][0] == "quotes"
-    assert json.loads((root / "collection_report.json").read_text())["resumed_from"] == str(root)
+    assert [kind for kind, _ in api.calls] == ["corporate_actions", "corporate_actions", "quotes"]
+    report = json.loads((root / "collection_report.json").read_text())
+    assert report["resumed_from"] == str(root)
+    assert report["quality"]["TEST/sip/splits"]["adjustment_as_of"] == "2026-09-27"
     assert len(list(root.glob("quotes-TEST-*/manifest.json"))) == quote_count + 1
+
+
+def test_write_json_publishes_only_complete_new_files(tmp_path):
+    result = tmp_path / "result.json"
+    with pytest.raises(ValueError):
+        write_json(result, {"valid": 1, "invalid": float("nan")})
+    assert list(tmp_path.iterdir()) == []
+
+    write_json(result, {"value": 1})
+    original = result.read_bytes()
+    with pytest.raises(FileExistsError):
+        write_json(result, {"value": 2})
+    assert result.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [result]

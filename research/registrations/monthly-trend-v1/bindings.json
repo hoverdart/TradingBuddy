@@ -1,0 +1,20 @@
+{
+  "registered_utc": "2026-11-28T22:50:15.978552+00:00",
+  "files": {
+    "research/registrations/monthly-trend-v1/config.json": "9f409e70bdcb3a0b5cdf4195272dc37832ece5887e6a5f9cb1612a3c23870e0d",
+    "research/registrations/monthly-trend-v1/data.json": "7df3461818f69f34e50907814c399a50b519543de0caf0d7fc88cac5eac8b0a1",
+    "research/registrations/monthly-trend-v1/protocol.md": "0787de61089e4d3efa929cf7ae4581a290c02cf2b4664a9f5d93c7f4fc97c414",
+    "scripts/collect_monthly_trend.py": "17e766e262a9e86854b52ccd0cd20ffbc2b10eae580bf95686804565176b040c",
+    "scripts/monthly_trend.py": "d99f3e7fa07e1cd0ca7540a9e4ee88dd4dae3bd3c63ccf4fb4506d4d2ea7e804",
+    "src/tradingbuddy/data/alpaca.py": "23eda01e7d7fdf6055d8ed3a2897bf507899fd35a4f7b0f2ad994b0a8a4330ad",
+    "src/tradingbuddy/data/calendar.py": "b8d6033226e0518c23e8bb86770f3179447d863b0217b0b896b346988588d7af",
+    "src/tradingbuddy/data/snapshots.py": "7a6a70bbbe572fdec493e18299678e770cfb4b980b8935107679696e1b2e105f",
+    "src/tradingbuddy/research/monthly.py": "ac94242f491aa41825c6ea719d7e9b1ac3c22dd66f65866f9b6fec233629cf33",
+    "src/tradingbuddy/research/registration.py": "3840dedb6fe0b9032b887f518f62c321dd526ae30b5e44b412a2c41a9106bf66",
+    "uv.lock": "3e6aeb8f5bd0480961e00ab3678dbbe010cfe9e7278d57e45584ff9774073685"
+  },
+  "initial_binding_sha256": "e750cf5b1ffe4605767d45f334e1e842631f9dbc3af614e49debae7281ce75f1",
+  "verified_revision_utc": "2026-11-28T22:59:55.682289+00:00",
+  "revision_note": "Before portfolio scoring: enforce ex-date availability, verify development inputs before reserved access, and reuse a completed reserved publication.",
+  "prior_binding_sha256": "844a1455f164007dc43ee7b9fa19880f1e5ee429d0afb570ddf4f76110cd192f"
+}

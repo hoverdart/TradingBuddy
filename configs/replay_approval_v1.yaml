@@ -1,0 +1,9 @@
+implementation: minute-mandate-v1
+approved_scope: XLF exploration and validation evaluation
+approved_splits: [exploration, validation]
+snapshot_manifests:
+  exploration: 2aff9e07f38a658989095929fe7834d284eeae4c75267132eec715740a334e4c
+  validation: f13ea9b61d94c9d7f9f396a1148ecc9b441b39811a1e3b4e50a220968f05672f
+experiment_sha256: 8d24975e37b9aa43ab9f605dfa27559cf47969f2b4cdd5cba5cbf9d69e472ba3
+risk_sha256: 96553babe0d8ec0ce70474d14d3f2a95fad4b9523f12b396273e4ac4d74f7100
+exploration_spread_bps: '1.9536973722766455'

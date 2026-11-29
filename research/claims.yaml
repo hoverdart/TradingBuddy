@@ -1,3 +1,7 @@
+# Research leads recorded November 5, 2026. Later experiments only; no v0 changes.
+# Dates are notebook-entry dates, not source publication dates. See working-notebook.md.
+# forward_evidence_shown: false means no applicable prospective demonstration
+# was reviewed in these passes, not that no evidence exists anywhere.
 schema_version: 1
 schema:
   source_url: url
@@ -9,4 +13,106 @@ schema:
   conditions: list[string]
   expected_failure_modes: list[string]
   forward_evidence_shown: boolean
-entries: []
+entries:
+- source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/6445d784e4bacb5a5b0fee96716bc084_MIT15_401F08_lec01.pdf
+  date: '2026-11-05'
+  creator: TradingBuddy notebook; our C1 synthesis, not a rule prescribed by MIT
+  claim: 'C1: Ask whether a recovery above session VWAP needs H2''s special wick shape. Untested comparison
+    idea. The source supplies a general observation/decision framework, not this rule.'
+  entry_pseudocode: 'NOT EXECUTABLE: specify causal VWAP and recovery boundaries; identify a completed
+    recovery from below to above; propose entry only on a subsequent observation with data and risk
+    approval.'
+  exit_pseudocode: 'UNRESOLVED: preregister horizon, stop, cutoff and precedence; match comparison
+    assumptions with H2 in a future protocol.'
+  conditions:
+  - Later separately registered experiment only; excluded from v0
+  - All thresholds, dates, costs and controls must be registered before evaluation
+  - VWAP construction, warmup and reset must be defined
+  expected_failure_modes:
+  - A persistent decline moves the reference
+  - Repeated crossings create turnover
+  - Spread effects resemble recovery
+  forward_evidence_shown: false
+- source_url: https://www.sciencedirect.com/science/article/pii/S1544612312000438
+  date: '2026-11-05'
+  creator: TradingBuddy notebook; our C2 synthesis prompted by Holmberg, Lönnbark and Lundström (2013)
+  claim: 'C2: Distinguish an initial breakout from recovery after a breakout falls back inside its
+    range. This is our proposed sequence, not a rule verified in the paper. Publisher excerpt only
+    reviewed; the paper concerns a different futures formulation.'
+  entry_pseudocode: 'NOT EXECUTABLE: freeze range; observe a completed close above, a later completed
+    close inside, and a subsequent completed recovery above; propose entry at a later observation
+    after eligibility checks.'
+  exit_pseudocode: 'UNRESOLVED: register horizon, stop, resets, maximum retries and session exits
+    in a separate protocol.'
+  conditions:
+  - Later separately registered experiment only; excluded from v0
+  - All thresholds, dates, costs and controls must be registered before evaluation
+  - Equality, sequence and repeat-entry boundaries must be specified
+  expected_failure_modes:
+  - Repeated crossings are noise
+  - Extra conditions overfit observations
+  - Recovery occurs after the permitted window
+  forward_evidence_shown: false
+- source_url: https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2440866
+  date: '2026-11-05'
+  creator: Gao, Han, Li and Zhou; C3 research question adapted by TradingBuddy
+  claim: 'C3: Investigate whether opening-period information can inform a late-day decision. Indexed
+    abstract links the first and last half-hour, using an opening measure including the prior close.
+    Full methods not reviewed; no empirical outcome is reproduced.'
+  entry_pseudocode: 'NOT EXECUTABLE: review full protocol; define prior-close/opening measure and
+    late-day decision time; preregister a long-or-cash rule using only available observations.'
+  exit_pseudocode: 'UNRESOLVED: define late-session horizon, closing execution assumptions and early-close
+    behavior in a separate experiment.'
+  conditions:
+  - Later separately registered experiment only; excluded from v0
+  - All thresholds, dates, costs and controls must be registered before evaluation
+  - Requires a distinct session policy; v0 entries end at 15:30 ET
+  - Prior-close availability and corporate-action consistency require review
+  expected_failure_modes:
+  - Accidentally excluding overnight information changes the source measure
+  - Unrealistic closing fills
+  - Old broad-market observations do not transfer to a sector ETF
+  forward_evidence_shown: false
+- source_url: https://www.investor.gov/introduction-investing/getting-started/asset-allocation
+  date: '2026-11-05'
+  creator: SEC Investor.gov concepts; C4 baseline proposal by TradingBuddy
+  claim: 'C4: Use scheduled diversified allocation as a simple FinanceBuddy comparison before adding
+    agent decisions. Source explains allocation, diversification and rebalancing; it does not select
+    an allocation or establish an advantage here.'
+  entry_pseudocode: 'NOT EXECUTABLE: choose a separate multi-asset daily-data protocol, fixed target
+    weights and schedule; propose purchases only at registered times using available observations
+    and settled cash.'
+  exit_pseudocode: 'UNRESOLVED: specify scheduled rebalancing, constraints and termination before
+    evaluation.'
+  conditions:
+  - Later separately registered experiment only; excluded from v0
+  - All thresholds, dates, costs and controls must be registered before evaluation
+  - Separate longer-horizon FinanceBuddy baseline, not a direct intraday comparison
+  - Assets, weights and schedule remain undecided
+  expected_failure_modes:
+  - Fund overlap conceals concentration
+  - Excessive rebalancing adds trading
+  - Unlike horizons obscure the research question
+  forward_evidence_shown: false
+- source_url: https://ocw.mit.edu/courses/18-s096-topics-in-mathematics-with-applications-in-finance-fall-2013/1926c83ecd7ea700f7cb63914c6d7c0f_MIT18_S096F13_lecnote8.pdf
+  date: '2026-11-05'
+  creator: TradingBuddy notebook; our C5 synthesis, not a trading rule prescribed by MIT
+  claim: 'C5: Ask whether crossing a trailing price average provides a simpler continuation comparator
+    to H1. This untested idea separates a general continuation condition from the special opening-range
+    reference. A trailing price average is not the statistical moving-average error model in the source.'
+  entry_pseudocode: 'NOT EXECUTABLE: register lookback, price input, averaging method, candidate-bar
+    inclusion, warmup and equality boundaries; identify a completed crossing above the available trailing
+    reference; propose entry only at a later eligible observation.'
+  exit_pseudocode: 'UNRESOLVED: register horizon, stop, repeat-entry, session cutoff and exit precedence
+    in a later protocol with comparable costs and risk rules.'
+  conditions:
+  - Later separately registered experiment only; excluded from v0
+  - No lookback or threshold selected from outcomes
+  - Past-only reference; complete observations from one feed
+  - Related to H1; a different name does not establish independent information
+  expected_failure_modes:
+  - Repeated crossings around a moving reference
+  - A changing environment invalidates assumed relationships
+  - Lookback search overfits observations
+  - Accidental use of future prices in averaging or normalization
+  forward_evidence_shown: false

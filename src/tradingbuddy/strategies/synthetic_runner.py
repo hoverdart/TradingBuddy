@@ -1,0 +1,338 @@
+"""Run the draft minute-bar protocol against synthetic observations only."""
+
+from collections import deque
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Literal
+
+from buddycore.accounting import CashAccount
+from buddycore.contracts import Bar, Fill, MarketObservation, OrderIntent, utc
+from buddycore.execution.sim import SubsequentMinuteSimulator
+from buddycore.ledger import FillLedger, Posting
+from buddycore.risk import EntryLimits, EntryRequest, size_entry
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.features import MINUTE
+from tradingbuddy.strategies.mandate import (
+    Arm,
+    RiskCarry,
+    SessionRisk,
+    cash_equity,
+    control_stop,
+    entry_price_cap,
+    sell_fee,
+)
+from tradingbuddy.strategies.replay import (
+    Hypothesis,
+    entry_minute,
+    execution_minute,
+    exit_reason,
+    strategy_stop,
+)
+
+
+@dataclass(frozen=True)
+class ReplayEvent:
+    at: datetime
+    reason: str
+
+
+@dataclass(frozen=True)
+class ReplayResult:
+    account: CashAccount
+    postings: tuple[Posting, ...]
+    events: tuple[ReplayEvent, ...]
+    halted: bool
+    risk_carry: RiskCarry | None = None
+
+
+def _run_session(
+    observations: Iterable[MarketObservation],
+    *,
+    hypothesis: Hypothesis,
+    account: CashAccount,
+    symbol: str,
+    feed: str,
+    limits: EntryLimits | None = None,
+    simulator: SubsequentMinuteSimulator,
+    entry_cap: Decimal | None = None,
+    fee_per_fill: Decimal | None = None,
+    arm: Arm = "strategy",
+    carry: RiskCarry | None = None,
+    profit_stop: bool = False,
+) -> ReplayResult:
+    """Exercise wiring with explicit fixture values and zero additional delay."""
+    if account.position is not None:
+        raise ValueError("synthetic runner requires a flat opening account")
+    if entry_cap is not None and (not entry_cap.is_finite() or entry_cap <= 0):
+        raise ValueError("positive finite fixture entry cap required")
+    if fee_per_fill is not None and (not fee_per_fill.is_finite() or fee_per_fill < 0):
+        raise ValueError("finite nonnegative fixture fee required")
+    session = schedule(account.session_date.isoformat(), account.session_date.isoformat()).iloc[0]
+    opening, closing = map(utc, (session["open"], session["close"]))
+    by_close = {}
+    for observation in observations:
+        bar = observation.bar
+        if (
+            bar is None
+            or observation.feed != feed
+            or observation.symbol != symbol
+            or observation.session_date != account.session_date
+            or observation.adjustment != "raw"
+            or not opening <= bar.start < bar.end <= closing
+            or bar.end - bar.start != MINUTE
+            or (bar.start - opening) % MINUTE
+            or bar.end in by_close
+        ):
+            raise ValueError("expected unique minute bars for this symbol and session")
+        by_close[bar.end] = observation
+
+    account = account.advance(account.session_date)
+    use_mandate = entry_cap is None and fee_per_fill is None
+    if not use_mandate and (entry_cap is None or fee_per_fill is None):
+        raise ValueError("fixture cap and fee must be supplied together")
+    if use_mandate and symbol != "XLF":
+        raise ValueError("mandate allows XLF only")
+    equity = cash_equity(account)
+    if use_mandate:
+        limits = EntryLimits(
+            session_open_equity=equity, notional_fraction="0.30", planned_loss_fraction="0.002"
+        )
+    if limits is None:
+        raise ValueError("fixture risk limits are required")
+    risk = SessionRisk.start(account.session_date, equity, carry, profit_stop)
+    ledger = FillLedger(account)
+    events = []
+    entry: Fill | None = None
+    pending: OrderIntent | None = None
+    expected: datetime | None = None
+    stop: Decimal | None = None
+    halted = False
+    hold_attempted = False
+    unseen = deque(sorted(by_close.values(), key=lambda item: item.available_at))
+    visible: dict[datetime, Bar] = {}
+    cutoff = opening + MINUTE
+    while cutoff <= closing:
+        while unseen and unseen[0].available_at <= cutoff:
+            bar = unseen.popleft().bar
+            if bar is not None:
+                visible[bar.start] = bar
+        observation = by_close.get(cutoff)
+        if pending is not None and expected is not None and cutoff == expected + MINUTE:
+            fill = (
+                simulator.fill(
+                    pending,
+                    observation,
+                    as_of=cutoff,
+                    fees=fee_per_fill or Decimal(0),
+                    execution_start=expected,
+                )
+                if observation is not None
+                else None
+            )
+            if fill is not None:
+                if use_mandate and pending.side == "sell":
+                    fill = fill.model_copy(
+                        update={"fees": sell_fee(fill.price, int(fill.quantity))}
+                    )
+                account = ledger.apply(pending, fill).account
+                entry = fill if pending.side == "buy" else None
+            elif pending.side == "sell":
+                events.append(ReplayEvent(cutoff, "exit_unfilled"))
+                halted = True
+                break
+            else:
+                events.append(ReplayEvent(cutoff, "entry_expired"))
+            pending = None
+        current = (
+            observation.bar
+            if observation is not None and observation.available_at <= cutoff
+            else None
+        )
+        if use_mandate and (account.position is None or current is not None):
+            equity = cash_equity(account)
+            if account.position is not None and current is not None:
+                equity += account.position.shares * current.close
+            old_halt = risk.halt
+            risk.mark(equity)
+            if risk.halt != old_halt and risk.halt is not None:
+                events.append(ReplayEvent(cutoff, risk.halt))
+            if risk.halt in ("weekly_halt", "drawdown_halt") and account.position is None:
+                halted = True
+                break
+        if pending is None:
+            side: Literal["buy", "sell"] | None = None
+            if entry is not None and stop is not None:
+                reason = exit_reason(
+                    entry,
+                    stop,
+                    observation,
+                    as_of=cutoff,
+                    session_close=closing,
+                    horizon_minutes=60 if hypothesis == "H3" else 20,
+                )
+                if arm == "buy_and_hold" and reason != "flatten":
+                    reason = "flatten" if cutoff >= closing - 7 * MINUTE else None
+                if use_mandate and risk.halt is not None:
+                    reason = "protective_exit"
+                if reason is not None:
+                    events.append(ReplayEvent(cutoff, reason))
+                    side, quantity = "sell", int(entry.quantity)
+            elif (
+                entry is None
+                and current is not None
+                and current.volume
+                and (not use_mandate or risk.entry_allowed(cutoff))
+                and not (arm == "buy_and_hold" and hold_attempted)
+            ):
+                if arm == "strategy":
+                    stop = (
+                        strategy_stop(hypothesis, visible, opening=opening, cutoff=cutoff)
+                        if entry_minute(opening, closing, cutoff)
+                        else None
+                    )
+                else:
+                    stop = control_stop(
+                        arm,
+                        hypothesis,
+                        visible,
+                        cutoff=cutoff,
+                        opening=opening,
+                        closing=closing,
+                    )
+                if stop is not None:
+                    hold_attempted = arm == "buy_and_hold"
+                    cap = entry_price_cap(current.close) if entry_cap is None else entry_cap
+                    if cap > 0:
+                        shares = max(1, int(account.settled_cash // cap))
+                        entry_fee = fee_per_fill or Decimal(0)
+                        request = EntryRequest(
+                            shares=shares,
+                            entry_price=cap,
+                            stop_price=stop,
+                            estimated_entry_fees=entry_fee,
+                            estimated_round_trip_fees=(
+                                sell_fee(cap, shares) if use_mandate else 2 * entry_fee
+                            ),
+                        )
+                        sizing = size_entry(account, request, limits)
+                        if sizing.shares:
+                            side, quantity = "buy", sizing.shares
+                            risk.attempts += 1
+                            risk.last_attempt = cutoff
+                        else:
+                            events.append(ReplayEvent(cutoff, sizing.reason))
+            if side is not None:
+                expected = execution_minute(cutoff, additional_delay=timedelta(0))
+                identity = f"{arm}:{hypothesis}:{symbol}:{cutoff.isoformat()}:{side}"
+                pending = OrderIntent(
+                    event_time=cutoff,
+                    available_at=cutoff,
+                    session_date=account.session_date,
+                    client_order_id=identity,
+                    decision_id=identity,
+                    risk_id=identity,
+                    mode="replay",
+                    symbol=symbol,
+                    side=side,
+                    notional=None,
+                    quantity=quantity,
+                    order_type="market",
+                    price_constraint=cap if side == "buy" else None,
+                    status="proposed",
+                    submission_deadline=expected + 2 * MINUTE,
+                )
+        cutoff += MINUTE
+    if account.position is not None:
+        events.append(ReplayEvent(cutoff if halted else closing, "unresolved_position"))
+        halted = True
+    return ReplayResult(
+        account, ledger.postings, tuple(events), halted, risk.carry if use_mandate else None
+    )
+
+
+def run_synthetic_session(
+    observations: Iterable[MarketObservation],
+    *,
+    hypothesis: Hypothesis,
+    account: CashAccount,
+    symbol: str,
+    simulator: SubsequentMinuteSimulator,
+    limits: EntryLimits | None = None,
+    entry_cap: Decimal | None = None,
+    fee_per_fill: Decimal | None = None,
+    arm: Arm = "strategy",
+    carry: RiskCarry | None = None,
+    profit_stop: bool = False,
+) -> ReplayResult:
+    return _run_session(
+        observations,
+        hypothesis=hypothesis,
+        account=account,
+        symbol=symbol,
+        feed="synthetic",
+        simulator=simulator,
+        limits=limits,
+        entry_cap=entry_cap,
+        fee_per_fill=fee_per_fill,
+        arm=arm,
+        carry=carry,
+        profit_stop=profit_stop,
+    )
+
+
+def run_synthetic_mandate(
+    sessions: Iterable[tuple[date, Iterable[MarketObservation]]],
+    *,
+    hypothesis: Hypothesis,
+    simulator: SubsequentMinuteSimulator,
+    arm: Arm = "strategy",
+    profit_stop: bool = False,
+) -> tuple[ReplayResult, ...]:
+    return _run_mandate(
+        sessions,
+        hypothesis=hypothesis,
+        simulator=simulator,
+        arm=arm,
+        profit_stop=profit_stop,
+        feed="synthetic",
+    )
+
+
+def _run_mandate(
+    sessions: Iterable[tuple[date, Iterable[MarketObservation]]],
+    *,
+    hypothesis: Hypothesis,
+    simulator: SubsequentMinuteSimulator,
+    arm: Arm,
+    profit_stop: bool,
+    feed: str,
+) -> tuple[ReplayResult, ...]:
+    """Start an independent $1,000 account and carry settlement and risk forward."""
+    results = []
+    for session_date, observations in sessions:
+        if results:
+            previous = results[-1]
+            if session_date <= previous.account.session_date:
+                raise ValueError("sessions must be strictly chronological")
+            account = previous.account.advance(session_date)
+            carry = previous.risk_carry
+        else:
+            account = CashAccount(session_date=session_date, settled_cash=Decimal(1000))
+            carry = None
+        result = _run_session(
+            observations,
+            hypothesis=hypothesis,
+            account=account,
+            symbol="XLF",
+            feed=feed,
+            simulator=simulator,
+            arm=arm,
+            carry=carry,
+            profit_stop=profit_stop,
+        )
+        results.append(result)
+        if result.halted:
+            break
+    return tuple(results)

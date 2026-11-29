@@ -1,0 +1,46 @@
+review_date: '2026-11-21'
+notebook: research/working-notebook.md
+scope: Partial review of public primary sources for the lesson on market data
+source_count: 6
+reviewer: Codex
+rights_review:
+  model_training: not approved
+  experiment_use: not approved
+sources:
+  - source_id: alpaca-market-data-faq
+    source_url: https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated
+    pages_or_sections_read: [Stock bar aggregation]
+    notebook_entry: E22
+    evidence: Trade timestamps are assigned to minute buckets labelled by their start time.
+    limitations: Bar construction does not establish the client's original receipt time.
+  - source_id: alpaca-historical-quotes
+    source_url: https://docs.alpaca.markets/us/reference/stockquotes-1
+    pages_or_sections_read: [Pagination overview, limit, asof, start and end bounds]
+    notebook_entry: E23
+    evidence: A short response page may still have a continuation token.
+    limitations: Documentation does not establish this account's data entitlements.
+  - source_id: sec-soxx-2026-split-supplement
+    source_url: https://www.sec.gov/Archives/edgar/data/1100663/000119312526361162/d133118d497.htm
+    source_version_or_hash: EDGAR accession 0001193125-26-361162
+    pages_or_sections_read: [August 21 split supplement]
+    notebook_entry: E21
+    evidence: The filing announced a 3-for-1 SOXX split with split-adjusted trading scheduled for November 5, 2026.
+    limitations: This filing documents one event and its schedule.
+  - source_id: nasdaq-daily-list
+    source_url: https://www.nasdaqtrader.com/trader.aspx?id=DailyListPD
+    pages_or_sections_read: [Overview, benefits and features, access options]
+    notebook_entry: E24
+    evidence: Nasdaq's product covers additions, delistings, name and symbol changes, and splits.
+    limitations: The subscription archive was not acquired or reviewed.
+  - source_id: nyse-corporate-actions
+    source_url: https://www.nyse.com/market-data/corporate-actions
+    pages_or_sections_read: [Corporate Actions for NYSE Group Listings, NYSE Group Listing Notices]
+    notebook_entry: E24
+    evidence: The described listings data includes new listings, suspensions, and delistings.
+    limitations: The historical exchange event archive was not acquired or reviewed.
+  - source_id: sec-exchange-delistings
+    source_url: https://www.sec.gov/rules-regulations/exchange-delistings
+    pages_or_sections_read: [EDGAR search paths for Form 25 and 25-NSE]
+    notebook_entry: E24
+    evidence: Delisting notices can be searched using the issuer or exchange filings.
+    limitations: The guidance is a search aid and supplies no candidate-level history.

@@ -178,6 +178,7 @@ def reconcile_splits(
     volume_bad = ~np.isclose(merged.volume_adjusted, merged.volume_raw / factor, rtol=0.001, atol=1)
     return {
         **basic,
+        "adjustment_as_of": adjustment_as_of,
         "split_events": count,
         "future_split_events_not_applied": future_actions,
         "price_factor_mismatches": int(price_bad.sum()),

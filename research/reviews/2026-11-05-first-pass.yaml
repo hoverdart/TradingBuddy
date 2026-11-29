@@ -1,0 +1,221 @@
+review_date: '2026-11-05'
+notebook: research/working-notebook.md
+scope: Concepts and research methods only; immutable source corpus unchanged
+source_count: 10
+sources:
+- source_id: mit-finance1-notes-36e9a0000769
+  source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/6445d784e4bacb5a5b0fee96716bc084_MIT15_401F08_lec01.pdf
+  source_title: MIT 15.401 Finance Theory I (2008) — Introduction and Course Overview
+    Slides 1–20
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 5714ee5e4925f83fed349bcda93ccef33bd355b44680b47fbb108e37c928f65e
+  text_sha256: 3f7d64c1aae4ea801998733e57aa24ebdf9729d09a4174e47315a152fcac3d16
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-finance1-notes-36e9a0000769/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 4-16, 18; textual concepts only
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-finance1-notes-71b0756964dd
+  source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/dd628e151309a7f23962b1a31b9356e5_MIT15_401F08_lec13.pdf
+  source_title: MIT 15.401 Finance Theory I (2008) — Portfolio Theory Slides 1–46
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: a128f3e7c8b7304fe680859750f0d94c7a483111dd65b0105f514aa155337f34
+  text_sha256: 73dbd8861e4f256303b688980fe5dedd41f508c3a4ea4962715b40d158ecbc22
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-finance1-notes-71b0756964dd/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 8-16; conceptual text, no empirical tables or formula reconstruction
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-finance1-notes-919d8279546b
+  source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/637f2121ff813c0385c42c8f7d376761_MIT15_401F08_lec12.pdf
+  source_title: MIT 15.401 Finance Theory I (2008) — Risk and Return Slides 1–35
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 8b28552c599ae2202635a2a59f236455bfb9403804c81c3c339e5327ed5953a2
+  text_sha256: 3743ce549f3b8219ce44e148e3844c3bfe909369c999191cd0a5838516b6cc94
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-finance1-notes-919d8279546b/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-9; definitions only, no empirical table summary
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-finance1-notes-c6e5528b8ee7
+  source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/ce45c66100cf852cb9ac8ce41f931341_MIT15_401F08_lec21.pdf
+  source_title: MIT 15.401 Finance Theory I (2008) — Efficient Market Slides 1–26
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: e0fb9303823e1944b28b730abe54c4fb01021685fc6c1834c5fb1fdb3f4a8d4f
+  text_sha256: 4c992cdb46a0d25b57f45354b93ae73548b554e588f92856d18e11659aea0623
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-finance1-notes-c6e5528b8ee7/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3, 10, 20-22; efficiency, biases, adaptation only
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: mit-finance1-notes-cbb2186d47ed
+  source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/1aea40b063cad5a335e980ecf30d84b7_MIT15_401F08_lec07.pdf
+  source_title: MIT 15.401 Finance Theory I (2008) — Equities Slides 1–23
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 9eb7e4c30ff8a42220d947554d0021fad446fea9c270fd2cca00f82039bba106
+  text_sha256: b3e06f554c78de7e4d341644456df3e9adfb9e50982814b202cfa4fd1cc27139
+  archived_text: data/research_library/20260928T090034Z-9dec8dde/items/mit-finance1-notes-cbb2186d47ed/extracted.txt
+  pages_or_sections_read:
+  - PDF pages 3-4, 7-12; no formula reconstruction
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: CC BY-NC-SA 4.0; retain third-party exceptions
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: investor-bidask
+  source_url: https://www.investor.gov/introduction-investing/investing-basics/glossary/ask-price
+  source_title: Bid/Ask glossary
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: fcf8eb1110ae390d6f1fec147fcd84af9e96e2eea651bd34042c45960f841763
+  text_sha256: fb31fe7343081b25fb1aa94af4d099c38246e8398c66e3699324a05da88450e4
+  archived_text: data/research_library/20260928T085713Z-34019341/items/investor-bidask/extracted.txt
+  pages_or_sections_read:
+  - Main glossary text
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: US federal government authored material; third-party notices
+      still apply
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: investor-diversification
+  source_url: https://www.investor.gov/introduction-investing/getting-started/asset-allocation
+  source_title: Asset Allocation and Diversification
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 4b59fc1f8d94a4602de9e0be7b3b6dcb6d9453f36675abde700fe199ef38d130
+  text_sha256: 1fa3e7c60383858102eae048b1ac8a97ed0e59e579d00b40abffe0dd4e54175e
+  archived_text: data/research_library/20260928T090733Z-70176055/items/investor-diversification/extracted.txt
+  pages_or_sections_read:
+  - Main article text; conceptual allocation and diversification notes
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: US federal government authored material; third-party notices
+      still apply
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: investor-etfs
+  source_url: https://www.investor.gov/introduction-investing/investing-basics/investment-products/mutual-funds-and-exchange-traded-2
+  source_title: Exchange-Traded Funds
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 1863ae1f903ec17b2591343b8ea06d30a8c572ff4651e4e6d4972f3885b1da1e
+  text_sha256: bdc91fd68e69b445abc8648af209ca37dc38b43629231efdde6d3d1aa50cded7
+  archived_text: data/research_library/20260928T090733Z-70176055/items/investor-etfs/extracted.txt
+  pages_or_sections_read:
+  - Definition, diversification, costs, and trading versus NAV sections
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: US federal government authored material; third-party notices
+      still apply
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: investor-execution
+  source_url: https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/executing-order
+  source_title: Executing an Order
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 588f2ebb85f66602c10f5a7ea5f51aec10c2e37eda19f26c1eef84e998de5fc8
+  text_sha256: ef8933e7a0ace059099ab7a0e41be300338bc8d002a4161aadff15d4def9c766
+  archived_text: data/research_library/20260928T085713Z-34019341/items/investor-execution/extracted.txt
+  pages_or_sections_read:
+  - Main article text on routing, quotes and execution timing
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: US federal government authored material; third-party notices
+      still apply
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference
+- source_id: investor-orders
+  source_url: https://www.investor.gov/introduction-investing/investing-basics/how-stock-markets-work/types-orders
+  source_title: Types of Orders
+  reviewer: Codex; AI-assisted conceptual review, not human adjudication
+  reviewed_at: '2026-11-05'
+  source_version_or_hash: 4a1f4d06c1d58fad204f5fe773a5ac2689bdacdb896a1d5ee8eee25e90286451
+  text_sha256: 60e0ebc8c883e8edcac649e92f84df0b55ae3f0e92138752fc8c3dad4175a953
+  archived_text: data/research_library/20260928T085713Z-34019341/items/investor-orders/extracted.txt
+  pages_or_sections_read:
+  - Main article text; also opened live November 5, 2026
+  review_status: ai_first_pass_partial
+  category: mechanics
+  limitations:
+  - Text extraction reviewed; figures and equation images not independently verified
+  - Historical course or archived page; no current legal, tax or broker-policy validation
+  - No empirical performance findings reproduced
+  rights_review:
+    recorded_source_rights: US federal government authored material; third-party notices
+      still apply
+    model_training: not approved
+    experiment_use: not approved
+  proposed_action: retain_reference

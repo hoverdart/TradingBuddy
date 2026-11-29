@@ -8,6 +8,10 @@ links to videos and articles from the organizations that publish them.
 This folder is separate from `data/` and `research/`. Nothing here is fed to a
 trading program, treated as a market signal, or used to choose a strategy.
 
+For the current project review, use the [TradingBuddy study guide](tradingbuddy-field-guide.md).
+It connects four of these lessons to the strategy decisions, source code and
+Monday's supervised paper drill.
+
 ## Your first 45 minutes
 
 1. Read [Lesson 1: money and investments](01-money-and-investments.md) through
@@ -47,11 +51,6 @@ flowchart LR
     E --> H[Shared records, clock, and risk rules]
     G --> H
 ```
-
-**Your role now:** learn the concepts and later review the proposed ETF and date
-split. You do not need to buy anything or place a trade. The market-data
-collector downloads old observations; it does not submit orders. See its
-separate collection report for the current run status.
 
 ## Source and date policy
 

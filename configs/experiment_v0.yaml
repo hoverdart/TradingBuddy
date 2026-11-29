@@ -1,17 +1,17 @@
-version: v0.1.0-unfrozen
+version: v0.1.0
 mode: replay
 live_enabled: false
-phase: collection
-frozen: false
-universe: TBD_BY_SCREEN
+phase: offline_evaluation
+frozen: true
+universe: [XLF]
 context: [SPY]
 bar_interval: 1Min
-research_feed: sip_or_iex_as_entitled
+research_feed: sip
 live_feed: iex
 session_timezone: America/New_York
 entry_window: '10:00-15:30'
 flatten_by: '15:55'
-early_close_policy: null # Resolve before strategy execution.
+early_close_policy: skip
 signal_on: completed_bar
 earliest_fill: subsequent_observation
 direction: long_only
@@ -21,48 +21,51 @@ initial_cash: 1000
 settlement: T+1
 hypotheses:
   H1_opening_range_breakout:
-    frozen: false
+    frozen: true
     opening_range_minutes: 30
     trigger: completed_one_minute_close_crosses_above_opening_range_high
-    volume_filter: null
-    market_filter: null
-    horizon_minutes: null # Starting range 15–30; exact value unresolved.
-    stop_rule: null
+    volume_filter: disabled
+    market_filter: disabled
+    horizon_minutes: 20
+    stop_rule: signal_minute_low
     profit_stop_variant:
       daily_equity_gain_fraction: 0.01
       action: stop_new_entries
   H2_wick_rejection:
-    frozen: false
+    frozen: true
     bar_interval: 5Min
     construction: completed_one_minute_bars_only
     lower_wick_min_body_multiple: 2
     lower_wick_min_range_fraction: 0.60
     close_in_upper_range_fraction: 0.3333333333333333
     low_at_or_below: completed_bar_session_vwap
-    minimum_range_percentile: null
-    range_lookback: null
+    minimum_range_percentile: 50
+    range_lookback: 6
     entry: subsequent_observation
     stop: below_wick_low
-    stop_offset: null
-    horizon_minutes: null # Starting range 15–30; exact value unresolved.
+    stop_offset: 0.01
+    horizon_minutes: 20
     profit_stop_variant:
       daily_equity_gain_fraction: 0.01
       action: stop_new_entries
-primary_daily_profit_stop: null
+primary_daily_profit_stop: disabled
 controls: [no_trade, time_matched_random_entry, buy_and_hold_same_window]
 control_parameters:
-  random_seed: null
+  random_seed: 20261127
+  random_slots_per_30_minute_bucket: 1
   sizing_and_exits: identical_to_registered_hypothesis
 cost_scenarios:
   additional_slippage_bps_per_side: [0, 2, 5, 10]
   quoted_spread: separate
-  broker_and_regulatory_fees: null
-  infrastructure_cost: null
-latency_model: null
+  broker_and_regulatory_fees: alpaca_direct_us_equity_april_2026
+  infrastructure_cost: {baseline_usd: 0, sensitivity_usd_per_month: 99}
+  primary_slippage_bps_per_side: 5
+latency_model: {additional_delay_seconds: 0, execution: strictly_later_minute_adverse_ohlc_bound}
+entry_price_cap: {decision_close_markup_bps: 10, round_down_to_cents: true}
 date_splits:
-  exploration: {start: null, end: null}
-  validation: {start: null, end: null}
-  holdout: {start: null, end: null}
+  exploration: {start: "2024-09-30", end: "2026-01-29"}
+  validation: {start: "2026-01-30", end: "2026-05-29"}
+  holdout: {start: "2026-06-01", end: "2026-09-29"}
 registration:
   hypotheses: [H1_opening_range_breakout, H2_wick_rejection]
   variants_per_hypothesis: 1

@@ -127,7 +127,11 @@ class HistoricalClient:
                     timeout=(10, 60),
                     allow_redirects=False,
                 )
-            except (requests.Timeout, requests.ConnectionError):
+            except (
+                requests.Timeout,
+                requests.ConnectionError,
+                requests.exceptions.ChunkedEncodingError,
+            ):
                 if attempt + 1 == self._attempts:
                     raise FetchError(0, "transport", "bounded network retries exhausted") from None
                 self._sleep(min(2**attempt, 30))

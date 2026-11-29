@@ -67,9 +67,7 @@ class SnapshotReuse:
     ) -> Path:
         key = self.key(kind, params, roles or [])
         if key in self.index:
-            path = self.index[key]
-            verify_snapshot(path)
-            return path
+            return self.index[key]  # read_snapshot verifies before loading.
         path = fetch_snapshot(client, self.root, kind, params, roles=roles)
         self.index[key] = path
         print(f"Collected {kind} for {params['symbols']} ({params.get('feed', '-')})", flush=True)
@@ -217,7 +215,8 @@ def collect(
                 + "\n```\n"
             )
         research = entitlements["research_feed"]
-        feeds = list(dict.fromkeys([research, "iex"]))
+        feed_roles = {research: ["research"]}
+        feed_roles.setdefault("iex", []).append("iex_comparison")
         sessions = schedule(start, end)
         if resume_root is None:
             sessions.reset_index(names="session_date").to_parquet(
@@ -230,12 +229,7 @@ def collect(
         summary["sampled_quote_sessions"] = days
         bars, quote_paths, action_frames, common = {}, {}, {}, None
         for symbol in symbols:
-            for feed in feeds:
-                roles = [
-                    role
-                    for role, actual in (("research", research), ("iex_comparison", "iex"))
-                    if actual == feed
-                ]
+            for feed, roles in feed_roles.items():
                 for adjustment in config["collection"]["adjustments"]:
                     path = snapshots.get(
                         client,
@@ -258,28 +252,6 @@ def collect(
                 if feed == research:
                     observed_days = set(raw.session_date)
                     common = observed_days if common is None else common.intersection(observed_days)
-                quote_paths[symbol, feed] = []
-                if symbol not in config["candidates"]:
-                    continue
-                for day in days:
-                    params = bar_parameters(symbol, feed, day, day)
-                    params.pop("adjustment")
-                    params.pop("timeframe")
-                    try:
-                        path = snapshots.get(client, "quotes", params, roles=roles)
-                    except FetchError as error:
-                        if error.status != 403:
-                            raise
-                        summary["limitations"].append(
-                            f"Quotes unavailable for {symbol}/{feed}: {error}"
-                        )
-                        break
-                    summary["snapshots"].append(str(path))
-                    quote_paths[symbol, feed].append(path / "normalized")
-                    frame = read_snapshot(path)
-                    summary["quality"][f"{symbol}/{feed}/quotes/{day}"] = validate_quotes(
-                        frame[frame.regular_session], day, day
-                    )
             # Query through retrieval day for actions affecting adjusted historical bars.
             params = {
                 "symbols": symbol,
@@ -300,15 +272,52 @@ def collect(
             else:
                 summary["snapshots"].append(str(path))
                 action_frames[symbol] = read_snapshot(path)
-                for feed in feeds:
+                for feed in feed_roles:
+                    split_bars = bars[symbol, feed, "split"]
+                    if split_bars.empty:
+                        summary["quality"][f"{symbol}/{feed}/splits"] = {
+                            "status": "blocked",
+                            "reason": "No regular-session split-adjusted bars to reconcile",
+                        }
+                        continue
+                    # A resumed run can reuse bars retrieved before a later split.
+                    first_page_time = pd.to_datetime(split_bars.retrieval_time.min(), utc=True)
+                    adjustment_as_of = (
+                        first_page_time.tz_convert("America/New_York").date().isoformat()
+                    )
                     summary["quality"][f"{symbol}/{feed}/splits"] = reconcile_splits(
                         bars[symbol, feed, "raw"],
-                        bars[symbol, feed, "split"],
+                        split_bars,
                         action_frames[symbol],
-                        adjustment_as_of=now.date().isoformat(),
+                        adjustment_as_of=adjustment_as_of,
                     )
         splits = propose_splits(sorted(common or []))
         summary["proposed_splits"] = splits
+        # Finish the coverage inputs before starting the much larger quote batch.
+        for symbol in symbols:
+            if symbol not in config["candidates"]:
+                continue
+            for feed, roles in feed_roles.items():
+                quote_paths[symbol, feed] = []
+                for day in days:
+                    params = bar_parameters(symbol, feed, day, day)
+                    params.pop("adjustment")
+                    params.pop("timeframe")
+                    try:
+                        path = snapshots.get(client, "quotes", params, roles=roles)
+                    except FetchError as error:
+                        if error.status != 403:
+                            raise
+                        summary["limitations"].append(
+                            f"Quotes unavailable for {symbol}/{feed}: {error}"
+                        )
+                        break
+                    summary["snapshots"].append(str(path))
+                    quote_paths[symbol, feed].append(path / "normalized")
+                    frame = read_snapshot(path)
+                    summary["quality"][f"{symbol}/{feed}/quotes/{day}"] = validate_quotes(
+                        frame[frame.regular_session], day, day
+                    )
         inputs = {}
         if splits["status"] == "provisional":
             exploration = splits["periods"]["exploration"]
