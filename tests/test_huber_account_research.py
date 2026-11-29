@@ -137,13 +137,33 @@ def test_tape_boundary_and_restart(tmp_path):
         active.collect(tmp_path, now, lambda: client)
 
 
-def test_blind_publication_deterministic_and_hash_bound(tmp_path, monkeypatch):
-    import shutil
+@pytest.fixture
+def synthetic_fit(tmp_path, monkeypatch):
+    """Bind the test model in a temporary registration using the normal verifier."""
+    huber.verify_bindings(huber.REPO, huber.ID)
+    registration = Path("research/registrations") / huber.ID
+    config_path = registration / "config.json"
+    config = json.loads((huber.REPO / config_path).read_bytes())
 
+    fit = tmp_path / "data/v1-forward-huber-quote/fit.json"
+    fit.parent.mkdir(parents=True)
+    # A wide SPY opening range alone is sufficient for this synthetic model to enter.
+    coef = [0] * 10
+    coef[7] = 1
+    model = {"center": [0] * 10, "scale": [1] * 10, "coef": coef, "intercept": -0.05}
+    fit.write_text(json.dumps({"fit": model}))
+    config["fit_sha256"] = huber.sha256(fit)
+    (tmp_path / registration).mkdir(parents=True)
+    (tmp_path / config_path).write_text(json.dumps(config))
+    bindings = {"files": {str(config_path): huber.sha256(tmp_path / config_path)}}
+    (tmp_path / registration / "bindings.json").write_text(json.dumps(bindings))
+    monkeypatch.setattr(huber, "REPO", tmp_path)
+    monkeypatch.setattr(huber, "FIT_SHA256", config["fit_sha256"])
+    return fit
+
+
+def test_blind_publication_deterministic_and_hash_bound(tmp_path, monkeypatch, synthetic_fit):
     cal = schedule("2026-11-30", "2027-06-01")
-    fit = Path("data/v1-forward-huber-quote/fit.json")
-    (tmp_path / fit.parent).mkdir(parents=True)
-    shutil.copy2(fit, tmp_path / fit)
     due = cal.close.iloc[-1] + pd.Timedelta(minutes=20)
 
     def forbidden(*_):
@@ -176,7 +196,7 @@ def test_blind_publication_deterministic_and_hash_bound(tmp_path, monkeypatch):
     hashes["fixture"] = "different"
     with pytest.raises(ValueError, match="Changed inputs"):
         huber.evaluate(tmp_path, due)
-    with (tmp_path / fit).open("ab") as stream:
+    with synthetic_fit.open("ab") as stream:
         stream.write(b" ")
     with pytest.raises(ValueError, match="Changed Huber fit"):
         huber.evaluate(tmp_path, due)
@@ -246,13 +266,8 @@ def test_capped_quote_day_does_not_block_next_session(tmp_path, monkeypatch):
     active.collect(tmp_path, now, lambda: pytest.fail("Unneeded recovery request"))
 
 
-def test_complete_126_session_synthetic_publication(tmp_path, monkeypatch):
-    import shutil
-
+def test_complete_126_session_synthetic_publication(tmp_path, monkeypatch, synthetic_fit):
     cal = schedule("2026-11-30", "2027-06-01")
-    fit = Path("data/v1-forward-huber-quote/fit.json")
-    (tmp_path / fit.parent).mkdir(parents=True)
-    shutil.copy2(fit, tmp_path / fit)
     xlf = bars(cal).reset_index()
     spy = xlf.copy()
     # A wide synthetic SPY opening range selects every eligible day.
