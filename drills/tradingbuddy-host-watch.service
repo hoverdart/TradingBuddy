@@ -1,0 +1,11 @@
+[Unit]
+Description=TradingBuddy Mac host reachability from SV Pi
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/tradingbuddy-host-watch/host_watch.py %h/.local/state/tradingbuddy-host-watch/events.sqlite
+Restart=always
+RestartSec=2
+UMask=0077
+
+[Install]
+WantedBy=default.target
