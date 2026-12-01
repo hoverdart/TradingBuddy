@@ -1,4 +1,4 @@
-"""Capture two opening minutes of Alpaca IEX bar arrivals for a readiness check."""
+"""Capture opening minutes of Alpaca IEX bar arrivals for a readiness check."""
 
 import argparse
 import asyncio
@@ -28,6 +28,8 @@ MINUTE = timedelta(minutes=1)
 FEED = "iex"
 URL = "wss://stream.data.alpaca.markets/v2/iex"
 ARCHIVE = Path("data/quarantine/alpaca-stream-readiness")
+PROBE_MINUTES = 2
+MODEL_MINUTES = 30
 
 
 class StreamError(ValueError):
@@ -84,7 +86,7 @@ async def subscribe(stream, credentials):
         return received
 
 
-def opening_observations(raw, messages, received, opening, session):
+def opening_observations(raw, messages, received, opening, session, *, minutes=PROBE_MINUTES):
     digest = hash_bytes(raw.encode()).hexdigest()
     observations = []
     for message in messages:
@@ -97,9 +99,9 @@ def opening_observations(raw, messages, received, opening, session):
             stamp = stamp.astimezone(UTC)
         except (KeyError, TypeError, ValueError):
             raise StreamError("Bar timestamp was missing or invalid") from None
-        if not opening <= stamp < opening + 2 * MINUTE:
+        if not opening <= stamp < opening + minutes * MINUTE:
             continue
-        if stamp not in (opening, opening + MINUTE):
+        if (stamp - opening) % MINUTE:
             raise StreamError("Bar timestamp was off the opening minute grid")
         ended = stamp + MINUTE
         try:
@@ -148,19 +150,26 @@ def arrival_record(observation):
     }
 
 
-def opening_bounds(session):
+def opening_bounds(session, *, minutes=PROBE_MINUTES):
     calendar = schedule(session.isoformat(), session.isoformat())
     if len(calendar) != 1:
         raise ValueError("The probe requires an exchange session")
     opening = calendar.open.iloc[0].to_pydatetime()
-    return opening, opening + 2 * MINUTE + timedelta(seconds=45)
+    return opening, opening + minutes * MINUTE + timedelta(seconds=45)
+
+
+def opening_archive(root, session, minutes):
+    base = root / ARCHIVE
+    if minutes == MODEL_MINUTES:
+        base /= "full-opening"
+    return base / session.isoformat()
 
 
 def websocket():
     return connect(URL, open_timeout=5, close_timeout=2, max_size=256 * 1024)
 
 
-async def capture(archive, session, opening, deadline, credentials):
+async def capture(archive, session, opening, deadline, credentials, *, minutes=PROBE_MINUTES):
     frames = archive / "frames.jsonl"
     started = datetime.now(UTC)
     subscriptions, interruptions, arrivals = [], [], []
@@ -182,7 +191,9 @@ async def capture(archive, session, opening, deadline, credentials):
                             break
                         if received > deadline:
                             break
-                        selected = opening_observations(raw, messages, received, opening, session)
+                        selected = opening_observations(
+                            raw, messages, received, opening, session, minutes=minutes
+                        )
                         if selected:
                             output.write(
                                 json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n"
@@ -198,7 +209,7 @@ async def capture(archive, session, opening, deadline, credentials):
                 interruptions.append(type(error).__name__)
     counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
     expected = [
-        (symbol, (opening + i * MINUTE).isoformat()) for symbol in SYMBOLS for i in range(2)
+        (symbol, (opening + i * MINUTE).isoformat()) for symbol in SYMBOLS for i in range(minutes)
     ]
     missing = [item for item in expected if counts[item] == 0]
     duplicates = [item for item in expected if counts[item] > 1]
@@ -219,7 +230,7 @@ async def capture(archive, session, opening, deadline, credentials):
             "subscription": {"bars": SYMBOLS},
             "session_date_et": session.isoformat(),
             "first_minute_utc": opening.isoformat(),
-            "last_minute_utc": (opening + MINUTE).isoformat(),
+            "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
             "deadline_utc": deadline.isoformat(),
             "started_at": started.isoformat(),
             "finished_at": finished.isoformat(),
@@ -251,6 +262,9 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--session", type=date.fromisoformat)
     mode.add_argument("--preflight", action="store_true")
+    parser.add_argument(
+        "--minutes", type=int, choices=(PROBE_MINUTES, MODEL_MINUTES), default=PROBE_MINUTES
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     try:
@@ -259,18 +273,20 @@ def main():
             asyncio.run(preflight(credentials))
             return 0
         session = args.session
-        opening, deadline = opening_bounds(session)
+        opening, deadline = opening_bounds(session, minutes=args.minutes)
         if not opening - 2 * MINUTE <= datetime.now(UTC) < deadline:
-            raise ValueError("The probe must start near the first two minutes of the session")
+            raise ValueError("The probe must start during its opening window")
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        parent = root / ARCHIVE / session.isoformat()
+        parent = opening_archive(root, session, args.minutes)
         if _check(parent, collection=True) != parent:
             raise ValueError("The stream archive path contains a symlink")
         archive = parent / f"{FEED}-{uuid4().hex}"
         archive.mkdir(parents=True, exist_ok=False)
-        return asyncio.run(capture(archive, session, opening, deadline, credentials))
+        return asyncio.run(
+            capture(archive, session, opening, deadline, credentials, minutes=args.minutes)
+        )
     except (ValueError, MissingCredentials) as error:
         parser.error(str(error))
     except (OSError, TimeoutError, WebSocketException) as error:

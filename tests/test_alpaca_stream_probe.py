@@ -121,23 +121,25 @@ def test_capture_archives_frames_and_requires_coverage_through_deadline(
     assert json.loads(json.loads(transcript.read_bytes())["raw"]) == bars
 
 
-@pytest.fixture
-def saved_opening(tmp_path):
+def save_opening(tmp_path, minutes, *, omit_final_spy=False):
     session = date(2026, 12, 1)
-    opening, deadline = probe.opening_bounds(session)
+    opening, deadline = probe.opening_bounds(session, minutes=minutes)
     started = opening - probe.MINUTE
     finished = deadline + timedelta(seconds=1)
     arrivals, frames = [], []
-    for minute in range(2):
+    for minute in range(minutes):
         start = opening + minute * probe.MINUTE
         received = start + probe.MINUTE + timedelta(milliseconds=1240)
         messages = [
             {"T": "b", "S": symbol, "t": start.isoformat(), **BAR_VALUES}
             for symbol in probe.SYMBOLS
+            if not (omit_final_spy and minute == minutes - 1 and symbol == "SPY")
         ]
         raw = json.dumps(messages)
         frames.append({"raw": raw, "received_at": received.isoformat()})
-        observations = probe.opening_observations(raw, messages, received, opening, session)
+        observations = probe.opening_observations(
+            raw, messages, received, opening, session, minutes=minutes
+        )
         arrivals.extend(map(probe.arrival_record, observations))
     transcript = tmp_path / "frames.jsonl"
     transcript.write_text("".join(json.dumps(frame) + "\n" for frame in frames))
@@ -148,22 +150,51 @@ def saved_opening(tmp_path):
         "adjustment": "raw_stream",
         "subscription": {"bars": list(probe.SYMBOLS)},
         "first_minute_utc": opening.isoformat(),
-        "last_minute_utc": (opening + probe.MINUTE).isoformat(),
+        "last_minute_utc": (opening + (minutes - 1) * probe.MINUTE).isoformat(),
         "deadline_utc": deadline.isoformat(),
         "started_at": started.isoformat(),
         "finished_at": finished.isoformat(),
         "subscriptions_at": [(opening - timedelta(seconds=30)).isoformat()],
-        "status": "complete",
+        "status": "incomplete" if omit_final_spy else "complete",
         "interruptions": [],
         "arrivals": arrivals,
         "record_count": len(arrivals),
-        "missing": [],
+        "missing": (
+            [["SPY", (opening + (minutes - 1) * probe.MINUTE).isoformat()]]
+            if omit_final_spy
+            else []
+        ),
         "duplicates": [],
         "bar_before_end": False,
         "frames_sha256": sha256(transcript),
     }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     return session, opening, deadline
+
+
+@pytest.fixture
+def saved_opening(tmp_path):
+    return save_opening(tmp_path, probe.PROBE_MINUTES)
+
+
+@pytest.mark.parametrize("omit_final_spy", [False, True])
+def test_model_window_separates_delivery_from_decision_cutoff(tmp_path, omit_final_spy):
+    model_minutes = probe.MODEL_MINUTES
+    bounds = save_opening(tmp_path, model_minutes, omit_final_spy=omit_final_spy)
+    result = verify.verify_attempt(tmp_path, *bounds, minutes=model_minutes)
+    assert result["status"] == ("incomplete" if omit_final_spy else "verified")
+    assert result["record_count"] == 60 - int(omit_final_spy)
+    assert result["replay_visibility_checks"] == (0 if omit_final_spy else 120)
+    at_cutoff = result["model_input_cutoff"]
+    assert at_cutoff["cutoff_at_utc"] == "2026-12-01T15:00:00+00:00"
+    assert at_cutoff["recorded_bars_by_symbol"] == {"XLF": 29, "SPY": 29}
+    assert at_cutoff["missing_at_cutoff"] == [
+        [symbol, "2026-12-01T14:59:00+00:00"] for symbol in probe.SYMBOLS
+    ]
+    assert not at_cutoff["complete_minute_grid_at_cutoff"]
+    assert probe.opening_archive(tmp_path, bounds[0], model_minutes) != probe.opening_archive(
+        tmp_path, bounds[0], probe.PROBE_MINUTES
+    )
 
 
 def test_archived_opening_reconstructs_replay_and_refuses_tampered_frame(tmp_path, saved_opening):

@@ -9,13 +9,15 @@ from pathlib import Path
 
 from check_forward_coverage import DEFAULT_ROOT
 from probe_alpaca_stream import (
-    ARCHIVE,
     FEED,
     MINUTE,
+    MODEL_MINUTES,
+    PROBE_MINUTES,
     SYMBOLS,
     URL,
     arrival_record,
     decode_message,
+    opening_archive,
     opening_bounds,
     opening_observations,
 )
@@ -36,7 +38,7 @@ def parse_utc(value):
     return utc(datetime.fromisoformat(value))
 
 
-def read_attempt(archive, session, opening, deadline):
+def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
     expected_metadata = {
@@ -46,7 +48,7 @@ def read_attempt(archive, session, opening, deadline):
         "session_date_et": session.isoformat(),
         "subscription": {"bars": list(SYMBOLS)},
         "first_minute_utc": opening.isoformat(),
-        "last_minute_utc": (opening + MINUTE).isoformat(),
+        "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
         "deadline_utc": deadline.isoformat(),
     }
     if any(manifest.get(key) != value for key, value in expected_metadata.items()):
@@ -75,7 +77,9 @@ def read_attempt(archive, session, opening, deadline):
             raise ValueError("A frame was recorded before subscription")
         last_received = received
         raw = envelope["raw"]
-        items = opening_observations(raw, decode_message(raw), received, opening, session)
+        items = opening_observations(
+            raw, decode_message(raw), received, opening, session, minutes=minutes
+        )
         if not items:
             raise ValueError("Archived frame contains no scoped opening observation")
         observations.extend(items)
@@ -84,7 +88,7 @@ def read_attempt(archive, session, opening, deadline):
     expected = [
         [symbol, (opening + minute * MINUTE).isoformat()]
         for symbol in SYMBOLS
-        for minute in range(2)
+        for minute in range(minutes)
     ]
     counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
     missing = [item for item in expected if not counts[tuple(item)]]
@@ -132,32 +136,49 @@ def read_attempt(archive, session, opening, deadline):
             (row["receive_delay_ms"] for row in arrivals), default=None
         ),
     }
+    if minutes == MODEL_MINUTES:
+        cutoff = opening + minutes * MINUTE
+        visible = ReplayClock(observations).visible_bars(cutoff)
+        available = {(bar.symbol, bar.event_time.isoformat()) for bar in visible}
+        at_cutoff = [item for item in expected if tuple(item) not in available]
+        result["model_input_cutoff"] = {
+            "cutoff_at_utc": cutoff.isoformat(),
+            "expected_bars_per_symbol": minutes,
+            "recorded_bars_by_symbol": {
+                symbol: sum(row[0] == symbol for row in available) for symbol in SYMBOLS
+            },
+            "missing_at_cutoff": at_cutoff,
+            "complete_minute_grid_at_cutoff": not (blockers or at_cutoff),
+        }
     return result, observations
 
 
-def verify_attempt(archive, session, opening, deadline):
-    result, _ = read_attempt(archive, session, opening, deadline)
+def verify_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
+    result, _ = read_attempt(archive, session, opening, deadline, minutes=minutes)
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=date.fromisoformat, required=True)
+    parser.add_argument(
+        "--minutes", type=int, choices=(PROBE_MINUTES, MODEL_MINUTES), default=PROBE_MINUTES
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     try:
-        opening, deadline = opening_bounds(args.session)
+        opening, deadline = opening_bounds(args.session, minutes=args.minutes)
         if datetime.now(UTC) < deadline:
             raise ValueError("The opening capture window is still pending")
         root = _check(args.root, collection=True)
-        parent = root / ARCHIVE / args.session.isoformat()
+        parent = opening_archive(root, args.session, args.minutes)
         if _check(parent, collection=True) != parent:
             raise ValueError("The stream archive path contains a symlink")
         attempts = sorted(parent.glob(f"{FEED}-*"))
         if len(attempts) != 1:
             raise ValueError(f"Expected one opening capture, found {len(attempts)}")
         (archive,) = attempts
-        result = verify_attempt(archive, args.session, opening, deadline)
+        result = verify_attempt(archive, args.session, opening, deadline, minutes=args.minutes)
         destination = archive / "verification.json"
         if _check(destination, collection=True) != destination:
             raise ValueError("The stream verification path contains a symlink")

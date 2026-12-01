@@ -254,6 +254,23 @@ archive and passed all eight visibility checks. Additional tests
 rejected a changed transcript, a rehashed frame past the deadline,
 an invalid OHLCV record and a disconnected capture.
 
+### First 30 minutes on IEX
+
+The separate December 2 opening probe is scheduled at 6:29 a.m.
+Pacific and captures the 30 minute bars per symbol through
+7:00:45 a.m. The verifier runs at 7:03 a.m. It reports both arrival
+through the capture deadline and the unique completed bars visible
+by 10:00 a.m. Eastern, the registered model input cutoff. In a
+synthetic test, 60 bars arrived by the deadline and verified, while
+only 29 per symbol were visible at the cutoff. A test missing the
+last SPY bar returned an incomplete capture.
+
+The jobs are loaded in the Mac's logged-in launchd domain and
+require the machine to be awake. Their separate archive is
+`data/quarantine/alpaca-stream-readiness/full-opening/2026-12-02/`.
+They check minute delivery and availability. The IEX probe runs
+without evaluating the registered SIP model.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
