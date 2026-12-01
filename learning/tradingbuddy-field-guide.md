@@ -1,6 +1,8 @@
 # What to study before the next TradingBuddy session
 
-**Review date: November 29, 2026.** We can explain why two XLF simulations disagreed and show that a killed executor recovered a fake broker order without buying twice. A strategy that reliably earns money after costs is still an open research question. The two findings require different evidence. [Research decisions](../research/experiment-ledger.md) · [Execution drill](https://github.com/hoverdart/TradingBuddy/blob/0d553cae7d4ad773fdbf13dec4c94e9b1c5aab49/reports/paper-order-recovery.md)
+**Review date: December 1, 2026.** The first forward warm-up session is in the archive. We can explain why two XLF simulations disagreed and show that a killed executor recovered a fake broker order without buying twice. A strategy that reliably earns money after costs is still an open research question. [Research decisions](../research/experiment-ledger.md) · [Execution drill](https://github.com/hoverdart/TradingBuddy/blob/0d553cae7d4ad773fdbf13dec4c94e9b1c5aab49/reports/paper-order-recovery.md)
+
+Start with the observation receipt if you're checking work from the unattended Mac. The 6:40 a.m. Pacific check covers the IEX opening capture and prior due SIP data. The 4:35 p.m. check includes the December 1 SIP archives. A missing capture stays visible even when a scheduled job has an exit code. [Where to find the receipts](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
 ## A 60-minute reading path
 
@@ -26,6 +28,12 @@ Read the verdict beside the question each study actually asked. “Forward” me
 
 For a concrete Huber case, read the April 9, 2025 example in the attribution report. Follow the account from its capped entry to its afternoon protective exit. Then identify the later quote used by the one-share comparison. The two methods assign different exit times and prices to the same opportunity. That explains how their conclusions can diverge even with identical selections. [Worked historical example](../reports/weekend-research-2026-11-28.md)
 
+## Rebuild a fit and replay a strategy
+
+The Huber training command rebuilds ten weights from 472 archived examples and checks them against the frozen fit. An opening feature comes from information that was available by the model's decision time. A later quote can serve as the target the model learns to predict. Keeping those roles separate lets us train on what happened later while using only what was visible at decision time. [Historical training recipe and command](../reports/v1-earlier-calendar-quote-target.md#robust-earlier-only-fit)
+
+The approved XLF replay runs fixed rules on already reserved historical dates and records the replay's events and simulated fills. On December 1 all 32 scenarios and their traces matched the archived runs in each of the exploration and validation splits. This checks that the same inputs reconstruct the same experiment. The forward observation asks how the fixed model behaves on new sessions. [Approved replay](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
 ## Follow one order through the code
 
 1. **What was visible?** In `MarketObservation`, find `event_time` and `available_at`. A minute can begin before a decision while its completed high and low still lie in the future. Trace how `ReplayClock` exposes observations to the strategy. [Event contracts](../src/buddycore/contracts.py) · [Replay clock](../src/buddycore/clock.py)
@@ -34,7 +42,42 @@ For a concrete Huber case, read the April 9, 2025 example in the attribution rep
 
 The recovery links point to the verified Git revision. On the research Mac, the same files are in the sibling worktree named `TradingBuddy-paper-recovery`. The main v0 package still raises on paper submission. The supervised drill uses a deterministic order independent of the Huber model. [v0 paper adapter](../src/tradingbuddy/execution/paper.py)
 
-## What to look for on Monday, November 30
+In the offline halt drill, a worker records a disconnect and then gets killed. Two fresh processes see a healthy feed, reopen the same journal and still block the new decisions. A healthy feed tells you prices are arriving again. Clearing a committed halt needs a separate decision, and the drill keeps the halt in place. [Offline halt rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
 
-- **Supervised Alpaca drill, during the regular session.** A passing record needs an observed partial fill before the kill, lookup by the original client ID after restart, matching orders, fills, shares and cash, and zero duplicate submissions. A full fill or cancellation before a partial fill is observed leaves this scenario inconclusive. The Pi's outage receipt answers a different question about monitoring. Human alert delivery remains unverified. [Supervised runbook and Pi evidence](https://github.com/hoverdart/TradingBuddy/blob/0d553cae7d4ad773fdbf13dec4c94e9b1c5aab49/reports/paper-order-recovery.md)
-- **Huber coverage check, 4:30 p.m. Pacific.** Review the presence of two bar snapshots and three quote windows. November 30 supplies prior-session context. The registered Huber account verdict is due after June 1, 2027's session. At the primary cost, the account must have at least 20 closes, positive net after modeled costs and higher net per close than the always-attempt account. Missing required observations, a terminal risk halt or an unresolved exit can prevent a pass. [Experiment ledger](../research/experiment-ledger.md) · [Account decision rules](../research/registrations/huber-account-v1/protocol.md)
+The latest quote request gave us a real example of why arrival and freshness are separate checks. The Mac received the response on December 1, but both prices had market timestamps from November 30. The gate used the older market timestamp to block the pair. A fast connection can deliver yesterday's data quickly. [Freshness rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+Two read-only checks of the dedicated Alpaca paper account found the same permissions and an empty register of positions, orders, and fills. That gives the supervised drill a known starting state at the time of those checks. The partial-fill exercise still needs a fill to happen before the worker is killed. [Paper account check](../reports/v1-forward-observer-operations.md#read-only-paper-account-check)
+
+## Read the first forward collection
+
+- **What arrived?** November 30 supplied 390 regular-session minutes each for XLF and SPY, plus all three calendar-selected XLF quote windows. Independent coverage verified the artifacts and matched the bar timestamps to the exchange calendar. A checksum tests whether the captured bytes changed. Matching the minute grid tests whether each required time is represented exactly once. Both checks matter. [Observer runbook](../reports/v1-forward-observer-operations.md#coverage-during-the-window)
+- **Why is there no November 30 Huber decision?** The features use the preceding session close from inside the registered window. November 30 supplies that close for December 1, the first decision-eligible session. The rule and its fit are frozen. The full evaluation is due after the June 1, 2027 session. [Account protocol](../research/registrations/huber-account-v1/protocol.md)
+- **What happens if a collector misses its run?** The afternoon recovery job checks coverage, tries the relevant collector once, then checks the archive again. If Alpaca sent 389 of 390 minutes and that snapshot was already published, a separate job saves a second retrieval for review. The registered marker keeps pointing to the original snapshot. [Coverage after a missed session](../reports/v1-forward-observer-operations.md#coverage-after-a-missed-session)
+
+Try this before reading another strategy report. Imagine a job exited successfully and its archived file passed a checksum check. The file contains 390 rows, including two at 10:12 a.m. ET and none at 10:13 a.m. ET. What should the coverage check say? It should flag a duplicate minute and a missing minute. The row count and the checksum each answer a different question.
+
+The same issue shows up with pages of quotes. We fetched six SIP pages from Alpaca and removed the last page from a test copy. Even with a new checksum, the copy failed because its final page still pointed to more data. A complete response with zero quotes gets its own label. [Quote pagination drill](../reports/v1-forward-observer-operations.md#coverage-during-the-window)
+
+After a retry request, launchd may briefly still show the previous run as idle. The watchdog waits for the run count to advance, then checks the files again. In the recovery drill, one new run restored the missing marker in a copied archive. The run count answered whether launchd did the work. The refreshed coverage check answered whether the missing data became usable. [Recovery drill](../reports/v1-forward-observer-operations.md#same-day-collection-retry)
+
+### When was a bar actually usable?
+
+Alpaca accepted our real-time IEX subscription for XLF and SPY. The historical collection uses SIP, and this account was refused access to the real-time SIP stream. IEX covers one exchange. Keep its arrivals in their own archive so the SIP study uses one feed throughout. [Live data probe](../reports/v1-forward-observer-operations.md#live-data-readiness-probe)
+
+On the same 497 full historical sessions, IEX had both symbols' required opening minutes and prior closes on 199 days. SIP had them on 495. XLF can have a usable opening while missing a minute later in the day. That matters because the opening model needs its first half hour, while the account simulator must keep marking the position and checking for an exit. [Historical IEX and SIP coverage](../reports/v1-forward-observer-operations.md#historical-iex-and-sip-coverage)
+
+A minute can contain trades and still have no bar. We rechecked the first missing XLF minute on each of 65 incomplete IEX sessions. Alpaca returned no bars, even though 53 of those minutes contained odd-lot trades. Alpaca counts those trades toward volume, but they supply none of the prices required to publish the bar. The gap stays visible to the replay. [Missing-minute audit](../reports/v1-forward-observer-operations.md#iex-missing-minute-trade-audit)
+
+For a quote-based label, the opening bars are only the inputs. The historical quote also has to be present at each declared mark. Suppose the first quote after the delay is crossed, with the bid above the ask. The rule rejects that mark even if a clean quote arrives shortly afterward. The benchmark chooses one observation rule before checking any dates, so each row faces the same requirement. [Fixed-clock IEX quote coverage](../reports/v1-forward-observer-operations.md#fixed-clock-iex-quote-coverage)
+
+The original 250 ms rule left 187 IEX training dates. The new IEX fit estimated its own weights using those bars and quotes. In validation, the fit selected one date before checking quotes. That date lacked an eligible pair, leaving zero covered selections even though 75 dates had both quotes. That is why we record selections before we know whether the simulated trade can be priced. The candidate stays offline. [IEX validation result](../reports/v1-forward-observer-operations.md#iex-huber-validation)
+
+Suppose a bar starts at 9:30 a.m. ET and the completed message arrives at 9:31:01.240. Its event time is 9:30, its bar end is 9:31 and its earliest use by this process is 9:31:01.240. The extra 1.240 seconds includes delivery and when the Mac read the message. A historical download supplies a market timestamp and a later retrieval time. Measuring this gap requires receiving the message as it arrives.
+
+The independent checker rebuilds each observation from the recorded IEX frame. It looks for that bar on the replay clock one microsecond before availability and again at availability. It should be absent on the first check and present on the second. A reconnect can restore delivery, but even four delivered bars leave that probe incomplete if the connection was interrupted. [Opening verification](../reports/v1-forward-observer-operations.md#live-data-readiness-probe)
+
+The observation receipt also records why it abstained at three cutoffs. In the test, neither first-minute bar was available exactly at the first close. Two bars were available at the second close and all four were present by the capture deadline. Each data hash covers the bars visible at its cutoff. At the deadline, the recorded reason for abstaining is that order submission is disabled. [No-trade trace](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+In a launchd drill, a killed process left a raw frame on disk before it could publish the capture manifest. The status receipt recorded the termination, counted zero usable opening bars and still verified the separate SIP warm-up data. This is why the morning check needs both the archived evidence and the scheduler outcome. [Crash drill](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+For the supervised Alpaca drill, look for an observed partial fill before the kill, lookup by the original client ID after restart, matching orders, fills, shares and cash, and zero duplicate submissions. A full fill or cancellation before a partial fill is observed leaves this scenario inconclusive. The Pi's outage receipt records monitoring, and human alert delivery remains unverified. [Supervised runbook and Pi evidence](https://github.com/hoverdart/TradingBuddy/blob/0d553cae7d4ad773fdbf13dec4c94e9b1c5aab49/reports/paper-order-recovery.md)

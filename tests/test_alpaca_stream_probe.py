@@ -1,0 +1,277 @@
+import asyncio
+import json
+import sys
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from tradingbuddy.data.alpaca import Credentials
+from tradingbuddy.data.snapshots import sha256
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import probe_alpaca_stream as probe  # noqa: E402
+import record_observer_status as status  # noqa: E402
+import verify_alpaca_stream as verify  # noqa: E402
+
+BAR_VALUES = {"o": 50, "h": 51, "l": 49, "c": 50, "v": 100}
+
+
+def test_arrival_respects_bar_end_and_opening_minute_grid():
+    opening = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)
+    session = opening.date()
+    messages = [
+        {"T": "b", "S": "XLF", "t": "2026-12-01T14:29:00Z", **BAR_VALUES},
+        {"T": "b", "S": "XLF", "t": "2026-12-01T14:30:00Z", **BAR_VALUES},
+    ]
+    (observation,) = probe.opening_observations(
+        json.dumps(messages), messages, opening + timedelta(seconds=59), opening, session
+    )
+    arrival = probe.arrival_record(observation)
+    assert arrival["available_at"] == "2026-12-01T14:31:00+00:00"
+    assert arrival["receive_delay_ms"] == -1000
+    assert (
+        observation.session_date == session and observation.availability_basis == "observed_receipt"
+    )
+
+    messages[-1]["t"] = "2026-12-01T14:30:00.000000001Z"
+    with pytest.raises(probe.StreamError, match="off the opening minute grid"):
+        probe.opening_observations(json.dumps(messages), messages, opening, opening, session)
+    messages[-1].update(t="2026-12-01T14:30:00Z", h=48)
+    with pytest.raises(probe.StreamError, match="invalid OHLCV"):
+        probe.opening_observations(json.dumps(messages), messages, opening, opening, session)
+
+
+@pytest.mark.parametrize(
+    ("failure", "connection_count", "interruptions"),
+    [
+        (None, 1, []),
+        ("disconnect", 2, ["OSError"]),
+        ("transport_timeout", 2, ["TimeoutError", "TimeoutError"]),
+        ("late_subscription", 1, []),
+    ],
+)
+def test_capture_archives_frames_and_requires_coverage_through_deadline(
+    tmp_path, monkeypatch, failure, connection_count, interruptions
+):
+    opening = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)
+    deadline = opening + timedelta(minutes=2, seconds=45)
+    subscription = opening + probe.MINUTE if failure == "late_subscription" else opening
+    received = deadline - timedelta(milliseconds=5)
+    bars = [
+        {"T": "b", "S": symbol, "t": (opening + index * probe.MINUTE).isoformat(), **BAR_VALUES}
+        for symbol in probe.SYMBOLS
+        for index in range(2)
+    ]
+    frames = iter(
+        [
+            (opening - probe.MINUTE, [{"T": "success", "msg": "connected"}]),
+            (opening - probe.MINUTE, [{"T": "success", "msg": "authenticated"}]),
+            (subscription, [{"T": "subscription", "bars": list(reversed(probe.SYMBOLS))}]),
+            (received, bars),
+        ]
+    )
+    connections, actions = [], []
+
+    class Clock(datetime):
+        current = opening - probe.MINUTE
+
+        @classmethod
+        def now(cls, _):
+            return cls.current
+
+    class Stream:
+        async def __aenter__(self):
+            connections.append(self)
+            if failure == "disconnect" and len(connections) == 1:
+                raise OSError("injected disconnection")
+            return self
+
+        async def __aexit__(self, exc_type, *_):
+            if exc_type is None:
+                Clock.current = deadline
+
+        async def recv(self):
+            frame = next(frames, None)
+            if frame is not None:
+                Clock.current, payload = frame
+                return json.dumps(payload)
+            if failure == "transport_timeout":
+                raise TimeoutError
+            return await asyncio.Future()
+
+        async def send(self, frame):
+            actions.append(json.loads(frame)["action"])
+
+    monkeypatch.setattr(probe, "websocket", Stream)
+    monkeypatch.setattr(probe, "datetime", Clock)
+    result = asyncio.run(
+        probe.capture(tmp_path, opening.date(), opening, deadline, Credentials("key", "secret"))
+    )
+    assert actions == ["auth", "subscribe"]
+    assert len(connections) == connection_count
+    receipt = json.loads((tmp_path / "manifest.json").read_bytes())
+    transcript = tmp_path / "frames.jsonl"
+    assert receipt["status"] == ("incomplete" if failure else "complete")
+    assert result == int(bool(failure))
+    assert receipt["feed"] == "iex"
+    assert receipt["missing"] == [] and receipt["duplicates"] == []
+    assert receipt["interruptions"] == interruptions
+    assert receipt["record_count"] == 4 and receipt["frames_sha256"] == sha256(transcript)
+    assert json.loads(json.loads(transcript.read_bytes())["raw"]) == bars
+
+
+@pytest.fixture
+def saved_opening(tmp_path):
+    session = date(2026, 12, 1)
+    opening, deadline = probe.opening_bounds(session)
+    started = opening - probe.MINUTE
+    finished = deadline + timedelta(seconds=1)
+    arrivals, frames = [], []
+    for minute in range(2):
+        start = opening + minute * probe.MINUTE
+        received = start + probe.MINUTE + timedelta(milliseconds=1240)
+        messages = [
+            {"T": "b", "S": symbol, "t": start.isoformat(), **BAR_VALUES}
+            for symbol in probe.SYMBOLS
+        ]
+        raw = json.dumps(messages)
+        frames.append({"raw": raw, "received_at": received.isoformat()})
+        observations = probe.opening_observations(raw, messages, received, opening, session)
+        arrivals.extend(map(probe.arrival_record, observations))
+    transcript = tmp_path / "frames.jsonl"
+    transcript.write_text("".join(json.dumps(frame) + "\n" for frame in frames))
+    manifest = {
+        "provider": probe.URL,
+        "feed": probe.FEED,
+        "session_date_et": session.isoformat(),
+        "adjustment": "raw_stream",
+        "subscription": {"bars": list(probe.SYMBOLS)},
+        "first_minute_utc": opening.isoformat(),
+        "last_minute_utc": (opening + probe.MINUTE).isoformat(),
+        "deadline_utc": deadline.isoformat(),
+        "started_at": started.isoformat(),
+        "finished_at": finished.isoformat(),
+        "subscriptions_at": [(opening - timedelta(seconds=30)).isoformat()],
+        "status": "complete",
+        "interruptions": [],
+        "arrivals": arrivals,
+        "record_count": len(arrivals),
+        "missing": [],
+        "duplicates": [],
+        "bar_before_end": False,
+        "frames_sha256": sha256(transcript),
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    return session, opening, deadline
+
+
+def test_archived_opening_reconstructs_replay_and_refuses_tampered_frame(tmp_path, saved_opening):
+    result = verify.verify_attempt(tmp_path, *saved_opening)
+    assert result["status"] == "verified" and result["replay_visibility_checks"] == 8
+    assert result["maximum_local_receipt_delay_ms"] == 1240
+
+    transcript = tmp_path / "frames.jsonl"
+    transcript.write_bytes(transcript.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="Raw frame checksum mismatch"):
+        verify.verify_attempt(tmp_path, *saved_opening)
+
+
+def test_archived_opening_does_not_pass_after_a_disconnect(tmp_path, saved_opening):
+    path = tmp_path / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["interruptions"] = ["ConnectionClosedError"]
+    manifest["status"] = "incomplete"
+    path.write_text(json.dumps(manifest))
+
+    result = verify.verify_attempt(tmp_path, *saved_opening)
+    assert result["record_count"] == 4
+    assert result["status"] == "incomplete" and result["replay_visibility_checks"] == 0
+    assert result["blockers"] == ["capture_incomplete_or_interrupted"]
+
+
+def test_archived_opening_rejects_late_frame_with_matching_checksum(tmp_path, saved_opening):
+    _, _, deadline = saved_opening
+    transcript = tmp_path / "frames.jsonl"
+    frames = [json.loads(line) for line in transcript.read_bytes().splitlines()]
+    frames[-1]["received_at"] = (deadline + timedelta(microseconds=1)).isoformat()
+    transcript.write_text("".join(json.dumps(frame) + "\n" for frame in frames))
+    path = tmp_path / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["frames_sha256"] = sha256(transcript)
+    path.write_text(json.dumps(manifest))
+
+    with pytest.raises(ValueError, match="past the capture deadline"):
+        verify.verify_attempt(tmp_path, *saved_opening)
+
+
+def test_status_checks_due_stream_and_forward_coverage_independently(
+    tmp_path, saved_opening, monkeypatch
+):
+    session, opening, deadline = saved_opening
+    archive = tmp_path / probe.ARCHIVE / session.isoformat() / "iex-fixture"
+    archive.mkdir(parents=True)
+    for name in ("manifest.json", "frames.jsonl"):
+        (tmp_path / name).rename(archive / name)
+    state = {"bars": True, "quotes": True, "active": True}
+    monkeypatch.setattr(status.forward, "archive_status", lambda *_: state)
+    before = status.collect_status(tmp_path, session, opening, archive_only=True)
+    assert before["status"] == "pending"
+    assert before["sip_coverage"]["target_session_due"] is False
+    anchor = opening + timedelta(minutes=10)
+    absent = status.collect_status(tmp_path, session, anchor, archive_only=True)
+    assert absent["status"] == "unverified"
+    assert absent["opening_iex"]["status"] == "unverified"
+    absent_trace = absent["opening_iex"]["offline_no_trade_trace"]
+    assert [row["visible_bar_count"] for row in absent_trace] == [0, 0, 0]
+    assert {row["decision"]["no_trade_reason"] for row in absent_trace} == {
+        "opening_bars_unavailable"
+    }
+
+    proof = verify.verify_attempt(archive, session, opening, deadline)
+    (archive / "verification.json").write_text(json.dumps(proof))
+    morning = status.collect_status(tmp_path, session, anchor, archive_only=True)
+    assert morning["status"] == "verified"
+    assert morning["opening_iex"]["replay_visibility_checks"] == 8
+    assert morning["sip_coverage"]["target_session_due"] is False
+    trace = morning["opening_iex"]["offline_no_trade_trace"]
+    assert [row["visible_bar_count"] for row in trace] == [0, 2, 4]
+    assert [len(row["missing_at_cutoff"]) for row in trace] == [2, 2, 0]
+    assert [row["decision"]["no_trade_reason"] for row in trace] == [
+        "opening_bars_unavailable",
+        "opening_bars_unavailable",
+        "execution_disabled",
+    ]
+    assert {row["decision"]["proposed_side"] for row in trace} == {"none"}
+
+    state["bars"] = False
+    later = status.collect_status(
+        tmp_path, session, opening + timedelta(hours=8), archive_only=True
+    )
+    assert later["phase"] == "after-close" and later["status"] == "unverified"
+    assert later["opening_iex"]["status"] == "verified"
+    assert later["sip_coverage"]["target_session_due"] is True
+
+    proof["record_count"] = 7
+    (archive / "verification.json").write_text(json.dumps(proof))
+    broken = status.opening_status(tmp_path, session, opening, deadline, anchor)
+    assert broken["status"] == "unverified"
+    assert "disagrees" in broken["reason"]
+
+
+def test_abstention_cutoff_hash_ignores_later_bar_payload(tmp_path, saved_opening):
+    session, opening, deadline = saved_opening
+    _, observations = verify.read_attempt(tmp_path, *saved_opening)
+    original = status.trace_abstentions(session, opening, deadline, observations)
+    assert original == status.trace_abstentions(session, opening, deadline, observations)
+    revised = [*observations]
+    last = revised[-1]
+    revised[-1] = last.model_copy(
+        update={"bar": last.bar.model_copy(update={"volume": last.bar.volume + 1})}
+    )
+    altered = status.trace_abstentions(session, opening, deadline, revised)
+    assert original[:2] == altered[:2]
+    assert (
+        original[-1]["decision"]["visible_data_hash"]
+        != altered[-1]["decision"]["visible_data_hash"]
+    )

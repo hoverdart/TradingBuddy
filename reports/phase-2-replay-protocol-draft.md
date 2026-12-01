@@ -122,6 +122,11 @@ uv run python scripts/evaluate_replay.py exploration --output data/replay-explor
 
 The command writes a Markdown scenario comparison and JSON event/fill traces.
 
+On December 1, the approved exploration and validation splits ran again in
+fresh output directories. All 32 scenarios in each split matched their
+archived results, including event and fill traces. The regenerated artifacts
+carry the explicit `v0.1.0` registration label.
+
 ## Frozen v0.1.0 replay results
 
 The exploration and validation reports contain 32 scenarios each and share

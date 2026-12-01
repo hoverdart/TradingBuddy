@@ -1,0 +1,172 @@
+"""Independently verify a captured opening session and replay its availability times."""
+
+import argparse
+import json
+from collections import Counter
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+
+from check_forward_coverage import DEFAULT_ROOT
+from probe_alpaca_stream import (
+    ARCHIVE,
+    FEED,
+    MINUTE,
+    SYMBOLS,
+    URL,
+    arrival_record,
+    decode_message,
+    opening_bounds,
+    opening_observations,
+)
+
+from buddycore.clock import ReplayClock
+from buddycore.contracts import utc
+from tradingbuddy.data.access import _check
+from tradingbuddy.research.registration import publish
+
+
+def safe_read(path: Path) -> bytes:
+    if _check(path, collection=True) != path:
+        raise ValueError("Stream evidence path contains a symlink")
+    return path.read_bytes()
+
+
+def parse_utc(value):
+    return utc(datetime.fromisoformat(value))
+
+
+def read_attempt(archive, session, opening, deadline):
+    manifest_bytes = safe_read(archive / "manifest.json")
+    manifest = json.loads(manifest_bytes)
+    expected_metadata = {
+        "provider": URL,
+        "feed": FEED,
+        "adjustment": "raw_stream",
+        "session_date_et": session.isoformat(),
+        "subscription": {"bars": list(SYMBOLS)},
+        "first_minute_utc": opening.isoformat(),
+        "last_minute_utc": (opening + MINUTE).isoformat(),
+        "deadline_utc": deadline.isoformat(),
+    }
+    if any(manifest.get(key) != value for key, value in expected_metadata.items()):
+        raise ValueError("Unexpected feed, session, or opening window in receipt")
+    started, finished = (parse_utc(manifest[key]) for key in ("started_at", "finished_at"))
+    if not opening - 2 * MINUTE <= started < deadline or finished < started:
+        raise ValueError("Capture timestamps are outside the opening probe window")
+
+    frames = safe_read(archive / "frames.jsonl")
+    frames_digest = sha256(frames).hexdigest()
+    if frames_digest != manifest["frames_sha256"]:
+        raise ValueError("Raw frame checksum mismatch")
+    subscriptions = [parse_utc(stamp) for stamp in manifest["subscriptions_at"]]
+    if subscriptions != sorted(subscriptions) or not all(
+        started <= stamp <= finished for stamp in subscriptions
+    ):
+        raise ValueError("Invalid subscription timestamps")
+    observations = []
+    last_received = started
+    for line in frames.splitlines():
+        envelope = json.loads(line)
+        received = parse_utc(envelope["received_at"])
+        if not last_received <= received <= min(deadline, finished):
+            raise ValueError("Raw frame receipt is out of order or past the capture deadline")
+        if not subscriptions or received < subscriptions[0]:
+            raise ValueError("A frame was recorded before subscription")
+        last_received = received
+        raw = envelope["raw"]
+        items = opening_observations(raw, decode_message(raw), received, opening, session)
+        if not items:
+            raise ValueError("Archived frame contains no scoped opening observation")
+        observations.extend(items)
+
+    arrivals = [arrival_record(item) for item in observations]
+    expected = [
+        [symbol, (opening + minute * MINUTE).isoformat()]
+        for symbol in SYMBOLS
+        for minute in range(2)
+    ]
+    counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
+    missing = [item for item in expected if not counts[tuple(item)]]
+    duplicates = [item for item in expected if counts[tuple(item)] > 1]
+    early = any(row["receive_delay_ms"] < 0 for row in arrivals)
+    derived = {
+        "arrivals": arrivals,
+        "record_count": len(arrivals),
+        "missing": missing,
+        "duplicates": duplicates,
+        "bar_before_end": early,
+    }
+    if any(manifest.get(key) != value for key, value in derived.items()):
+        raise ValueError("Raw frame evidence disagrees with the receipt")
+    blockers = []
+    if missing or duplicates or early:
+        blockers.append("missing_duplicate_or_early_bar")
+    if len(subscriptions) != 1 or subscriptions[0] >= opening + MINUTE:
+        blockers.append("subscription_did_not_cover_first_bar")
+    if finished < deadline:
+        blockers.append("capture_ended_before_deadline")
+    if manifest["status"] != "complete" or manifest["interruptions"]:
+        blockers.append("capture_incomplete_or_interrupted")
+
+    visibility_checks = 0
+    if not blockers:
+        clock = ReplayClock(observations)
+        for item in observations:
+            before = item.available_at - timedelta(microseconds=1)
+            if item in clock.visible_bars(before) or item not in clock.visible_bars(
+                item.available_at
+            ):
+                raise ValueError("Replay visibility disagrees with recorded availability")
+            visibility_checks += 2
+    result = {
+        "session_date_et": session.isoformat(),
+        "feed": FEED,
+        "status": "verified" if not blockers else "incomplete",
+        "blockers": blockers,
+        "record_count": len(arrivals),
+        "manifest_sha256": sha256(manifest_bytes).hexdigest(),
+        "frames_sha256": frames_digest,
+        "replay_visibility_checks": visibility_checks,
+        "maximum_local_receipt_delay_ms": max(
+            (row["receive_delay_ms"] for row in arrivals), default=None
+        ),
+    }
+    return result, observations
+
+
+def verify_attempt(archive, session, opening, deadline):
+    result, _ = read_attempt(archive, session, opening, deadline)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--session", type=date.fromisoformat, required=True)
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    args = parser.parse_args()
+    try:
+        opening, deadline = opening_bounds(args.session)
+        if datetime.now(UTC) < deadline:
+            raise ValueError("The opening capture window is still pending")
+        root = _check(args.root, collection=True)
+        parent = root / ARCHIVE / args.session.isoformat()
+        if _check(parent, collection=True) != parent:
+            raise ValueError("The stream archive path contains a symlink")
+        attempts = sorted(parent.glob(f"{FEED}-*"))
+        if len(attempts) != 1:
+            raise ValueError(f"Expected one opening capture, found {len(attempts)}")
+        (archive,) = attempts
+        result = verify_attempt(archive, args.session, opening, deadline)
+        destination = archive / "verification.json"
+        if _check(destination, collection=True) != destination:
+            raise ValueError("The stream verification path contains a symlink")
+        publish(destination, result)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.error(str(error))
+    print(json.dumps(result, sort_keys=True))
+    return int(result["status"] != "verified")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

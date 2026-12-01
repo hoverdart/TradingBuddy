@@ -112,6 +112,17 @@ forward research, with the registered models unchanged.
 
 Reproduce with `huber.py` in the experiment directory.
 
+On December 1, a training-only rebuild used the frozen fit's hashes
+to verify both historical bar snapshots and the original quote-label
+archive before fitting. It rebuilt all ten coefficients, the intercept,
+feature scaling and Huber transition exactly in 23 iterations from
+472 examples. The command reports the match without opening any
+evaluation windows or publishing a new fit.
+
+```sh
+uv run --no-sync python scripts/rebuild_huber_fit.py
+```
+
 ## Overlap with the existing frozen models
 
 Compare the Huber model with the combined, SPY-only, and

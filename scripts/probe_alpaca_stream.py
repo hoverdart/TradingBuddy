@@ -1,0 +1,281 @@
+"""Capture two opening minutes of Alpaca IEX bar arrivals for a readiness check."""
+
+import argparse
+import asyncio
+import json
+import os
+from collections import Counter
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256 as hash_bytes
+from importlib.metadata import version
+from pathlib import Path
+from uuid import uuid4
+
+import pandas as pd
+from check_forward_coverage import DEFAULT_ROOT
+from pydantic import ValidationError
+from websockets.asyncio.client import connect
+from websockets.exceptions import WebSocketException
+
+from buddycore.contracts import Bar, MarketObservation
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.alpaca import Credentials, MissingCredentials
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.snapshots import sha256, write_json
+
+SYMBOLS = ("XLF", "SPY")
+MINUTE = timedelta(minutes=1)
+FEED = "iex"
+URL = "wss://stream.data.alpaca.markets/v2/iex"
+ARCHIVE = Path("data/quarantine/alpaca-stream-readiness")
+
+
+class StreamError(ValueError):
+    pass
+
+
+def decode_message(raw):
+    try:
+        if not isinstance(raw, str):
+            raise StreamError("Expected a text frame from Alpaca")
+        messages = json.loads(raw)
+        if not isinstance(messages, list) or not messages:
+            raise StreamError("Expected a nonempty Alpaca message array")
+        for message in messages:
+            if not isinstance(message, dict) or not isinstance(message.get("T"), str):
+                raise StreamError("Invalid Alpaca message type")
+            if message["T"] == "error":
+                code = message.get("code")
+                label = code if type(code) is int else "unknown"
+                raise StreamError(f"Alpaca stream error {label}")
+    except json.JSONDecodeError:
+        raise StreamError("Invalid JSON from Alpaca") from None
+    return messages
+
+
+async def receive(stream):
+    raw = await stream.recv()
+    received = datetime.now(UTC)
+    return raw, received, decode_message(raw)
+
+
+async def subscribe(stream, credentials):
+    async with asyncio.timeout(10):
+        _, _, hello = await receive(stream)
+        if hello != [{"T": "success", "msg": "connected"}]:
+            raise StreamError("Alpaca stream did not confirm connection")
+        await stream.send(
+            json.dumps({"action": "auth", "key": credentials.key, "secret": credentials.secret})
+        )
+        _, _, auth = await receive(stream)
+        if auth != [{"T": "success", "msg": "authenticated"}]:
+            raise StreamError("Alpaca stream did not confirm authentication")
+        await stream.send(json.dumps({"action": "subscribe", "bars": SYMBOLS}))
+        _, received, messages = await receive(stream)
+        if len(messages) != 1 or messages[0].get("T") != "subscription":
+            raise StreamError("Alpaca stream did not confirm subscription")
+        bars = messages[0].get("bars")
+        if (
+            not isinstance(bars, list)
+            or len(bars) != len(SYMBOLS)
+            or any(s not in bars for s in SYMBOLS)
+        ):
+            raise StreamError("Alpaca subscription did not contain both requested symbols")
+        return received
+
+
+def opening_observations(raw, messages, received, opening, session):
+    digest = hash_bytes(raw.encode()).hexdigest()
+    observations = []
+    for message in messages:
+        if message["T"] != "b" or message.get("S") not in SYMBOLS:
+            raise StreamError("Unexpected channel or symbol in opening bar stream")
+        try:
+            stamp = pd.Timestamp(message["t"])
+            if stamp.utcoffset() is None:
+                raise ValueError
+            stamp = stamp.astimezone(UTC)
+        except (KeyError, TypeError, ValueError):
+            raise StreamError("Bar timestamp was missing or invalid") from None
+        if not opening <= stamp < opening + 2 * MINUTE:
+            continue
+        if stamp not in (opening, opening + MINUTE):
+            raise StreamError("Bar timestamp was off the opening minute grid")
+        ended = stamp + MINUTE
+        try:
+            bar = Bar(
+                start=stamp,
+                end=ended,
+                open=message["o"],
+                high=message["h"],
+                low=message["l"],
+                close=message["c"],
+                volume=message["v"],
+            )
+        except (KeyError, ValidationError):
+            raise StreamError("Opening bar had invalid OHLCV") from None
+        if bar.volume == 0:
+            raise StreamError("Opening bar had zero volume")
+        observations.append(
+            MarketObservation(
+                event_time=stamp,
+                available_at=max(ended, received),
+                session_date=session,
+                instrument_id=message["S"],
+                symbol=message["S"],
+                feed=FEED,
+                exchange_timestamp=stamp,
+                received_time=received,
+                retrieval_time=received,
+                availability_basis="observed_receipt",
+                vendor_response_hash=digest,
+                adjustment="raw",
+                bar=bar,
+            )
+        )
+    return observations
+
+
+def arrival_record(observation):
+    return {
+        "symbol": observation.symbol,
+        "event_time": observation.event_time.isoformat(),
+        "bar_end": observation.bar.end.isoformat(),
+        "available_at": observation.available_at.isoformat(),
+        "receive_delay_ms": round(
+            (observation.received_time - observation.bar.end).total_seconds() * 1000, 3
+        ),
+    }
+
+
+def opening_bounds(session):
+    calendar = schedule(session.isoformat(), session.isoformat())
+    if len(calendar) != 1:
+        raise ValueError("The probe requires an exchange session")
+    opening = calendar.open.iloc[0].to_pydatetime()
+    return opening, opening + 2 * MINUTE + timedelta(seconds=45)
+
+
+def websocket():
+    return connect(URL, open_timeout=5, close_timeout=2, max_size=256 * 1024)
+
+
+async def capture(archive, session, opening, deadline, credentials):
+    frames = archive / "frames.jsonl"
+    started = datetime.now(UTC)
+    subscriptions, interruptions, arrivals = [], [], []
+    with frames.open("x", encoding="utf-8") as output:
+        for _ in range(2):
+            if datetime.now(UTC) >= deadline:
+                break
+            try:
+                async with websocket() as stream:
+                    subscriptions.append(await subscribe(stream, credentials))
+                    while (remaining := (deadline - datetime.now(UTC)).total_seconds()) > 0:
+                        capture_timeout = asyncio.timeout(remaining)
+                        try:
+                            async with capture_timeout:
+                                raw, received, messages = await receive(stream)
+                        except TimeoutError:
+                            if not capture_timeout.expired():
+                                raise
+                            break
+                        if received > deadline:
+                            break
+                        selected = opening_observations(raw, messages, received, opening, session)
+                        if selected:
+                            output.write(
+                                json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n"
+                            )
+                            output.flush()
+                            os.fsync(output.fileno())
+                            arrivals.extend(map(arrival_record, selected))
+                break
+            except StreamError as error:
+                interruptions.append(str(error))
+                break
+            except (OSError, TimeoutError, WebSocketException) as error:
+                interruptions.append(type(error).__name__)
+    counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
+    expected = [
+        (symbol, (opening + i * MINUTE).isoformat()) for symbol in SYMBOLS for i in range(2)
+    ]
+    missing = [item for item in expected if counts[item] == 0]
+    duplicates = [item for item in expected if counts[item] > 1]
+    early = any(item["receive_delay_ms"] < 0 for item in arrivals)
+    finished = datetime.now(UTC)
+    covered_opening = len(subscriptions) == 1 and subscriptions[0] < opening + MINUTE
+    passed = (
+        not (missing or duplicates or early or interruptions)
+        and covered_opening
+        and finished >= deadline
+    )
+    write_json(
+        archive / "manifest.json",
+        {
+            "status": "complete" if passed else "incomplete",
+            "feed": FEED,
+            "provider": URL,
+            "subscription": {"bars": SYMBOLS},
+            "session_date_et": session.isoformat(),
+            "first_minute_utc": opening.isoformat(),
+            "last_minute_utc": (opening + MINUTE).isoformat(),
+            "deadline_utc": deadline.isoformat(),
+            "started_at": started.isoformat(),
+            "finished_at": finished.isoformat(),
+            "adjustment": "raw_stream",
+            "websockets_version": version("websockets"),
+            "subscriptions_at": [stamp.isoformat() for stamp in subscriptions],
+            "interruptions": interruptions,
+            "record_count": len(arrivals),
+            "missing": missing,
+            "duplicates": duplicates,
+            "bar_before_end": early,
+            "arrivals": arrivals,
+            "frames_sha256": sha256(frames),
+        },
+    )
+    print(f"{len(expected) - len(missing)}/{len(expected)} opening bars observed")
+    print(f"Readiness receipt: {archive / 'manifest.json'}")
+    return int(not passed)
+
+
+async def preflight(credentials):
+    async with websocket() as stream:
+        await subscribe(stream, credentials)
+    print("Alpaca accepted the IEX minute-bar subscription for XLF and SPY.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--session", type=date.fromisoformat)
+    mode.add_argument("--preflight", action="store_true")
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    args = parser.parse_args()
+    try:
+        credentials = Credentials.from_environment()
+        if args.preflight:
+            asyncio.run(preflight(credentials))
+            return 0
+        session = args.session
+        opening, deadline = opening_bounds(session)
+        if not opening - 2 * MINUTE <= datetime.now(UTC) < deadline:
+            raise ValueError("The probe must start near the first two minutes of the session")
+        root = _check(args.root, collection=True)
+        if not root.is_dir():
+            raise ValueError("The private archive root does not exist")
+        parent = root / ARCHIVE / session.isoformat()
+        if _check(parent, collection=True) != parent:
+            raise ValueError("The stream archive path contains a symlink")
+        archive = parent / f"{FEED}-{uuid4().hex}"
+        archive.mkdir(parents=True, exist_ok=False)
+        return asyncio.run(capture(archive, session, opening, deadline, credentials))
+    except (ValueError, MissingCredentials) as error:
+        parser.error(str(error))
+    except (OSError, TimeoutError, WebSocketException) as error:
+        parser.error(f"Alpaca stream transport failed: {type(error).__name__}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

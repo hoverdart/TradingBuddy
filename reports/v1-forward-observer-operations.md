@@ -122,15 +122,32 @@ exited 0 with empty error logs, and remained in the pre-start state.
 
 ## Coverage during the window
 
-From the repository checkout, run
-`uv run --no-sync python scripts/check_forward_coverage.py`.
-It checks every snapshot due at least 20 minutes after session close,
-using the private deployment by default. It verifies snapshot hashes
-and request provenance, compares each recorded regular-bar count to
-the exchange calendar and checks each regular bar timestamp and session
-date against the expected calendar. It returns a nonzero exit code for
-missing, invalid or incomplete snapshots. The command reads no strategy
-scores or portfolio results.
+From the repository checkout, run:
+
+```sh
+uv run --no-sync python scripts/check_forward_health.py
+```
+
+The command uses the private deployment by default and reports the latest
+exchange session due at least 20 minutes after close. It runs the existing bar
+and calendar quote verifiers, checks active-interval manifests and archived
+quote page hashes, and reports launchd status for the bar, calendar quote,
+active-interval, and coverage jobs. For each active interval, it also checks
+the archived page sizes, the scope and order of page boundaries, and that
+the final page closes the pagination. Active intervals start after the warmup
+session and are due only on full sessions. A valid byte-cap marker or a
+complete response with zero quotes is reported separately as an exclusion.
+Missing or invalid archives and scheduler failures produce a nonzero exit.
+For the daily check, run after the 3:30 p.m. Pacific coverage job.
+Use `--root PATH --archive-only` for a scratch or copied archive.
+
+On November 30, the scheduled coverage job and an independent check both
+verified 2/2 due bar snapshots and 3/3 due quote windows. The four reported
+LaunchAgents last exited 0. The active-interval archive was 0/0 due.
+
+Use `scripts/check_forward_coverage.py --include-quotes` for the narrower check
+used by the scheduler. It verifies snapshot hashes and request provenance,
+then matches regular bar timestamps and session dates to the exchange calendar.
 
 The real deployment reported 0 of 0 due before the window opened.
 An isolated fixture verified the close buffer, a 389-of-390 bar
@@ -139,6 +156,293 @@ count, two complete snapshots, and a missing marker.
 A Parquet fixture with 390 rows and one duplicate replacing a missing
 minute was rejected. The same fixture passed after restoring the
 missing minute.
+
+On December 1 a scratch pull for the November 30 warm-up session's
+10:01–10:30 a.m. Eastern interval returned 53,338 XLF SIP quotes
+across six pages. The verifier accepted the exact response. It rejected
+a copy with the last page removed and a newly calculated checksum,
+because the preceding page still advertised a continuation. The raw
+response and drill receipt are in `data/quarantine/alpaca-readiness/`
+inside the private deployment. [Alpaca historical quotes API](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+### Same-day collection retry
+
+On the research Mac, `org.tradingbuddy.forward-collection-recovery`
+checks the private archive at 4:20 p.m. Pacific on weekdays through
+June 1, 2027. It requests one
+launchd run for each collector whose due archive failed verification,
+after confirming that the collector points to the same private
+deployment. A collector already starting or running gets time to
+finish. A newly requested retry must advance the launchd run count
+and return to idle. A transient status failure leaves the same
+job pending. The checker waits up to about three minutes and
+verifies the archives again. It exits nonzero when
+coverage still fails. An unsafe archive path is reported and skipped.
+Starting with the June 1 session, the registered endpoint workflow owns bar retries,
+since the bar runner can also publish an evaluation.
+
+Read the recovery logs in the private deployment:
+
+```sh
+tail -n 40 "$HOME/Library/Application Support/TradingBuddy-forward"/recovery.*.log
+```
+
+Use `scripts/check_forward_health.py` for a read-only status check.
+On the research Mac, pass `--retry-collection` to run the same
+collection recovery immediately. A repeat integrity failure needs
+inspection of the retained snapshot and manifest.
+
+The December 1 installation check ran under launchd and exited 0
+with 2/2 bar snapshots and 3/3 quote windows verified for the only
+session due at the time. Recovery behavior was tested with an
+injected launchd response for a missed collector, a collector still
+starting, a temporarily unavailable status, and a mismatched
+deployment path. A separate real launchd drill used a copied November
+30 archive with the XLF marker removed. The isolated job ran once,
+restored the byte-identical marker and exited 0. Coverage rose from
+1/2 to 2/2 bar snapshots, and all 3 quote windows verified on both
+checks. The private production archive retained its original files.
+
+A fresh Alpaca retrieval on December 1 verified 390/390 raw SIP
+regular-session minutes per symbol for the November 30 warmup.
+The independent snapshots and manifests are in
+`data/quarantine/alpaca-readiness/20261201T103016Z` inside the private
+deployment. The deployed Huber fit matched the original 472-row
+training output exactly. Its XLF and SPY bar snapshots and quote
+labels matched the checksums recorded at training.
+
+## Live data readiness probe
+
+On December 1 the same account authenticated to Alpaca's IEX stream
+and successfully subscribed to XLF and SPY minute bars. Real-time SIP
+authentication returned 409, which Alpaca defines as insufficient
+subscription. The historical SIP collectors use their existing REST
+endpoint and archive. [Alpaca stream errors](https://docs.alpaca.markets/us/docs/streaming-market-data#errors)
+
+The one-session LaunchAgent `org.tradingbuddy.iex-opening-probe`
+starts December 1 at 6:29 a.m. Pacific. It watches the first two regular
+minutes through 6:32:45 a.m. Pacific and archives original response
+frames and local receipt times under
+`data/quarantine/alpaca-stream-readiness/2026-12-01/` in the private
+deployment. It expects four unique bars, two per symbol. A missing,
+duplicate or pre-close observation, or a connection interruption, is
+visible in the receipt and gives the probe a nonzero exit. One
+reconnect is attempted on transport failure. The probe also checks that
+the subscription started before the first minute closed and that the
+capture reached its deadline. A receive timeout before that deadline
+counts as a transport interruption even when all four bars arrived.
+The archive is IEX only and has no role in the registered forward replay.
+
+The output separates the exchange minute start, minute end, local
+receipt and earliest availability. A successful run establishes the
+arrival of these four observations on this Mac. The pre-open
+preflight established subscription access, and an injected transport
+tested archive publication and reconnection. The scheduled market
+receipt is pending.
+
+At 6:35 a.m. Pacific, `org.tradingbuddy.iex-opening-verification`
+rereads the saved frames independently. It checks the file hashes,
+session, positive-volume OHLCV and arrival times. It reconstructs
+four shared market observations and checks each one just before and
+at its recorded availability on the replay clock. A late frame,
+interrupted connection or incomplete capture cannot yield a verified
+receipt. Look for `verification.json` beside the capture manifest
+and `iex-verification.stdout.log` in the private deployment.
+
+The installed verifier ran once under launchd on a separate synthetic
+archive and passed all eight visibility checks. Additional tests
+rejected a changed transcript, a rehashed frame past the deadline,
+an invalid OHLCV record and a disconnected capture.
+
+### Scheduled observation receipts
+
+The December 1 launchd job `org.tradingbuddy.observer-status` is
+scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
+the opening result from the saved IEX frames, compares it with the
+independent verifier receipt, and checks all due SIP archives. The
+morning receipt marks December 1 SIP collection as pending until
+its close buffer expires. The afternoon receipt includes that
+session's coverage. Each receipt also records the launchd states.
+
+Once the opening check is due, `opening_iex.offline_no_trade_trace`
+records three replay-only decisions at the first minute close,
+second minute close, and capture deadline. Each record stores its
+cutoff, the number and hash of visible bars, the missing bar slots,
+and the reason for abstaining. A missing or unverifiable capture
+contributes zero visible bars. A complete capture still produces
+three abstentions under the observation workflow.
+
+Read the dated JSON receipts in
+`data/quarantine/observer-status/2026-12-01/` inside the private
+deployment. The installed job already wrote a pre-open receipt,
+confirming both opening jobs were pending and all prior due SIP
+coverage verified. A separate test of the installed writer used
+copied November 30 SIP data and a synthetic IEX capture. Both
+verified, and changing the saved IEX verification caused the
+writer to exit nonzero while the SIP archive still checked out.
+
+The no-trade trace exercise produced visible counts of 0, 2 and 4
+from a complete synthetic capture. Without its verification
+receipt, the installed writer recorded 0, 0 and 0 and exited
+nonzero. Modifying a later bar in the test changed only the
+deadline digest.
+
+A separate launchd drill killed a process after it flushed one
+synthetic IEX frame and before it published its capture manifest.
+The installed status writer recorded `Killed: 9`, marked the opening
+capture unverified, reported zero visible bars at each cutoff and
+still verified the copied SIP warm-up archives. The drill receipt is
+under `data/quarantine/observer-crash-drills/` in the private deployment.
+
+### Offline halt rehearsal
+
+The offline readiness journal commits a failed health check before
+returning. A committed halt blocks new checks across process restarts
+even if the stream comes back. The journal also rejects duplicate
+decision IDs, a backward clock, and a missing, unreadable or wrong-run
+database. Age limits are provided by each caller. The drill uses
+synthetic examples with explicit test limits.
+
+One process first passed a synthetic health check, committed a
+disconnect halt, and was killed with SIGKILL. Two fresh processes
+opened the same database with healthy data. Both were blocked, and
+the four durable records were ready, halted, blocked and blocked.
+The rehearsal does not run in the observer or call a broker. The
+v0 execution stub remains disabled.
+
+```sh
+uv run pytest tests/test_halt_journal.py
+```
+
+The freshness check uses two clocks. Data has to be available at
+the decision cutoff, and its market event has to be recent. On
+December 1 at 3:12 a.m. Pacific, Alpaca's latest IEX quote request
+returned XLF and SPY events dated November 30. The HTTP receipt
+was current, but the journal blocked the quotes as stale. A fresh
+synthetic input on a reopened journal still returned `halt_latched`.
+The raw response, receipt timestamps, journal and checksums are
+in `data/quarantine/iex-quote-freshness/` inside the private
+deployment. The two-second data limit and five-second heartbeat
+limit are drill inputs, and the HTTP receipt stands in for a
+heartbeat in this exercise. [Alpaca latest quotes endpoint](https://docs.alpaca.markets/us/reference/stocklatestquotes-1)
+
+### Read-only paper account check
+
+On December 1 at 3:15 a.m. Pacific, two consecutive reads matched
+the account pin used by the separate supervised paper drill. Both
+observations showed an active account with all three permission
+flags clear, stable cash and buying-power fields, zero positions,
+and empty order and fill history. The broker reported the regular
+session closed, with a 6:30 a.m. Pacific opening. The checks use
+paper endpoints and retain a redacted receipt in
+`data/quarantine/paper-account-readiness/` under the private
+deployment. [Alpaca paper account](https://docs.alpaca.markets/us/reference/getaccount-1)
+· [Orders](https://docs.alpaca.markets/us/reference/getallorders-1)
+· [Positions](https://docs.alpaca.markets/us/reference/getallopenpositions)
+
+This establishes the account state on those two reads. The
+supervised partial-fill and restart test remains pending. Run the
+read-only check with the existing paper credentials and account pin:
+
+```sh
+uv run --no-sync --env-file .env python scripts/check_paper_account_readiness.py
+```
+
+### Historical IEX and SIP coverage
+
+The project uses IEX for live-data readiness and SIP for the registered
+replay. On December 1 we collected separate raw IEX minute bars for XLF
+and SPY on the original Huber training calendar, September 30, 2022
+through September 27, 2024. The provider pages and manifests verified.
+We compared calendar coverage independently for each feed. Alpaca
+describes IEX as a single exchange and SIP as consolidated U.S. equity
+data. [Alpaca Market Data FAQ](https://docs.alpaca.markets/us/docs/market-data-faq#whats-the-difference-between-iex-and-sip-data)
+
+| Coverage check | SIP | IEX |
+| --- | ---: | ---: |
+| XLF regular minutes | 194,666 / 194,670 | 173,290 / 194,670 |
+| SPY regular minutes | 194,666 / 194,670 | 191,208 / 194,670 |
+| Both symbols have the first 30 minutes and the preceding session close | 495 / 497 full sessions | 199 / 497 full sessions |
+| XLF entire regular session present | 500 / 501 sessions | 2 / 501 sessions |
+
+The 199 matching IEX opening dates meet the bar requirement only.
+The quote model also needs separate IEX targets. The full-session
+account replay requires a complete minute grid for both instruments.
+These counts show why access to an IEX stream alone cannot establish
+readiness to run the registered SIP account strategy. [Account evaluator](../scripts/huber_account.py)
+
+Recheck the archive from the checkout with
+`uv run --no-sync python scripts/check_iex_training_coverage.py`.
+Use `--fetch` with the configured Alpaca environment to collect either
+missing IEX snapshot. The local coverage receipt is
+`data/quarantine/iex-huber-training-overlap/coverage.json`.
+
+### Fixed-clock IEX quote coverage
+
+For the 199 days with both instruments' bar inputs, collect XLF IEX
+quotes independently at 10:02 a.m. and 3:55 p.m. ET. Each request
+covers five seconds. For each mark, examine the first quote at or
+after the declared 250 ms or 1,000 ms delay. It must arrive in the
+historical event record within another 750 ms, have positive depth
+and prices, and lack a conflicting update at the same timestamp.
+The archive records the first quote timestamp or the reason it
+could not be used. These rules match the original quote coverage
+check. No prices are compared across the entry and exit marks.
+
+Run `uv run --no-sync python scripts/check_iex_quote_coverage.py`
+after collection to verify the exact bar-coverage receipt and
+each raw quote snapshot. For an interrupted collection, run
+`uv run --no-sync --env-file .env python scripts/check_iex_quote_coverage.py --fetch`.
+The second command reuses completed quote windows.
+
+Alpaca returned all 398 windows. At 250 ms, 187 of the 199 dates
+had eligible quotes at both marks. At one second, 192 did. Every
+failure was outside the 750 ms wait. The receipt contains the
+exact quote timestamps and snapshot checksums.
+
+The separate IEX Huber training run uses the 187 eligible rows at
+250 ms, with its own IEX bars, quote labels and fitted weights. Its
+fit receipt lives with the IEX archive. Two independent invocations
+reproduced the same ten coefficients and fit receipt in 26 iterations.
+[IEX training protocol](../research/registrations/iex-huber-quote-fit-v1/protocol.md)
+
+### IEX Huber validation
+
+On the separately registered January 30–May 29, 2026 calendar,
+79 of 83 sessions met the bar-input requirement and 75 also had
+both IEX quotes. The frozen fit selected one date before the
+quote check. That date lacked a usable quote pair, leaving zero
+covered selections against the declared minimum of 20. The
+result was inconclusive. Two runs reproduced the exact result.
+The candidate remains offline. [IEX validation protocol](../research/registrations/iex-huber-quote-validation-v1/protocol.md)
+
+The verified receipts are under
+`data/quarantine/iex-huber-quote-validation-v1/`.
+`coverage.json` identifies the bar and quote exclusions.
+`result.json` links that coverage to the frozen fit and records
+selections before checking the later quote.
+
+### IEX missing-minute trade audit
+
+In the same January 30–May 29 archive, 18 of 83 sessions had a
+complete regular XLF minute grid. The other sessions were missing a
+combined 434 minutes. For each of those 65 sessions, we requested the
+first missing minute from Alpaca's historical IEX trade endpoint and
+re-requested the exact one-minute IEX bar. All 65 bar requests were empty.
+[Alpaca historical trades endpoint](https://docs.alpaca.markets/us/reference/stocktrades-1)
+
+Twelve sampled minutes had zero trade reports. The other 53 had
+182 reports in total, all marked `I` for odd lot. Alpaca applies the
+strictest condition on a trade. Odd lots can contribute volume and
+leave every price field unset, so these results are consistent with
+its published bar emission rule. The counts describe the 65 sampled
+minutes. No bars were filled in. [Alpaca market data FAQ](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+`data/quarantine/iex-huber-quote-validation-v1/missing-minute-trades/audit.json`
+links to the checksummed raw trade pages. `bar-recheck.json` in the
+same directory links to all 65 checksummed bar snapshots. Running
+`uv run --no-sync python scripts/audit_iex_missing_minutes.py` rechecks
+the trade archive locally.
 
 ## Research-to-forward feature parity
 
@@ -322,6 +626,21 @@ checksum-valid marker, so this case differs from a missed run.
 If it occurs in the live archive, preserve the original snapshot
 and review a second retrieval before deciding how to handle the
 gap in the registered evaluation.
+
+The separate `org.tradingbuddy.forward-bar-gap-retrieval` job
+checks for this case at 4:25 p.m. Pacific on weekdays through
+June 1, 2027. It verifies the original files and repeats the same
+raw SIP request for an otherwise valid partial session. The
+second snapshot and `review.json` go under
+`data/quarantine/forward-bar-gap-retrievals/` in the private
+deployment. The original marker stays fixed. A completed retry is
+reused, and a complete second grid remains available for review.
+
+The December 1 drill removed one bar from a scratch copy of the
+November 30 XLF series. Alpaca returned 390 of 390 expected
+minutes on the second request. A repeat reused the new snapshot
+without requesting data, and both the scratch and production
+original markers retained their original bytes.
 
 The final account summary now verifies bar coverage at publication
 after the registered end date. If coverage fails, the Markdown

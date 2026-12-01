@@ -1,0 +1,324 @@
+"""Check forward archives and optionally request one collector retry through macOS launchd."""
+
+import argparse
+import gzip
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import zlib
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import collect_huber_active as active
+import pandas as pd
+from check_forward_coverage import ARCHIVE as BAR_ARCHIVE
+from check_forward_coverage import DEFAULT_ROOT, check
+from collect_forward_quotes import ARCHIVE as QUOTE_ARCHIVE
+from collect_forward_quotes import collect as calendar_quotes
+
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.snapshots import sha256
+
+COLLECTORS = (
+    "opening-structure-observer",
+    "forward-calendar-quotes",
+    "huber-account-active",
+)
+JOBS = (*COLLECTORS, "forward-coverage")
+WAIT_SECONDS = 180
+ACTIVE_STATES = {"running", "xpcproxy", "spawn scheduled"}
+
+
+def archive_path(root, relative):
+    path = root / relative
+    if _check(path, collection=True) != path or any(p.is_symlink() for p in path.rglob("*")):
+        raise ValueError(f"Unexpected symlink in {relative}")
+    return path
+
+
+def count_active_quotes(path, page_count, total_bytes, start, end, limit):
+    remaining = total_bytes
+    count = 0
+    previous = start
+    seen = set()
+    with gzip.open(path, "rb") as stream:
+        for index in range(page_count):
+            prefix = stream.read(4)
+            size = int.from_bytes(prefix, "big")
+            if len(prefix) != 4 or not 0 < size <= remaining - 4:
+                raise ValueError("invalid active quote page size")
+            raw = stream.read(size)
+            if len(raw) != size:
+                raise ValueError("truncated active quote page")
+            remaining -= size + 4
+            payload = json.loads(raw)
+            quotes = payload["quotes"]
+            if quotes is None:
+                quotes = {}
+            if not isinstance(quotes, dict) or set(quotes) - {"XLF"}:
+                raise ValueError("unexpected active quote symbols")
+            rows = quotes.get("XLF", [])
+            if not isinstance(rows, list) or len(rows) > limit:
+                raise ValueError("invalid active quote list")
+            if rows:
+                first, last = (pd.Timestamp(rows[i]["t"]) for i in (0, -1))
+                if not previous <= first <= last <= end:
+                    raise ValueError("active quote page timestamps out of request order or range")
+                previous = last
+                count += len(rows)
+            token = payload["next_page_token"]
+            terminal = token in (None, "")
+            if terminal != (index == page_count - 1) or (
+                not terminal and (not isinstance(token, str) or token in seen)
+            ):
+                raise ValueError("incomplete or repeated active quote pagination")
+            if not terminal:
+                seen.add(token)
+        if remaining != 0 or stream.read(1):
+            raise ValueError("active quote page lengths disagree with the manifest")
+    return count
+
+
+def check_active(archive, due):
+    verified = capped = empty = 0
+    for session, timing in due.iterrows():
+        day = session.date().isoformat()
+        folder = archive / day
+        marker, pages = folder / "manifest.json", folder / "pages.gz"
+        if not marker.is_file():
+            detail = " (unpublished pages present)" if pages.is_file() else ""
+            print(f"{day} active interval missing manifest{detail}")
+            continue
+        try:
+            record = json.loads(marker.read_bytes())
+            expected = {
+                "symbols": "XLF",
+                "feed": "sip",
+                "sort": "asc",
+                "limit": 10000,
+                "start": (timing.open + timedelta(minutes=31)).isoformat(),
+                "end": (timing.open + timedelta(minutes=60)).isoformat(),
+            }
+            if record["params"] != expected:
+                raise ValueError("request provenance mismatch")
+            if record.get("status") == "exceeds_limit":
+                if record["limit"] != active.LIMIT or pages.exists():
+                    raise ValueError("inconsistent byte-cap marker")
+                capped += 1
+                print(f"{day} active interval exceeded the byte cap")
+                continue
+            if (
+                type(record["pages"]) is not int
+                or type(record["bytes"]) is not int
+                or not 0 < 4 * record["pages"] < record["bytes"] <= active.LIMIT
+            ):
+                raise ValueError("invalid page metadata")
+            if sha256(pages) != record["sha256"]:
+                raise ValueError("page checksum mismatch")
+            count = count_active_quotes(
+                pages,
+                record["pages"],
+                record["bytes"],
+                pd.Timestamp(expected["start"]),
+                pd.Timestamp(expected["end"]),
+                expected["limit"],
+            )
+        except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
+            print(f"{day} active interval invalid: {error}")
+            continue
+        if count:
+            verified += 1
+        else:
+            empty += 1
+            print(f"{day} active interval returned zero quotes")
+    print(
+        f"Active intervals (optional): {verified}/{len(due)} verified, "
+        f"{capped} over byte cap, {empty} empty"
+    )
+    return int(verified + capped + empty != len(due))
+
+
+def archive_status(root, now):
+    root = _check(root, collection=True)
+    calendar = schedule("2026-11-30", "2027-06-01")
+    if len(calendar) != 126:
+        raise ValueError("Forward calendar no longer matches the registration")
+    due = calendar[calendar.close <= now - timedelta(minutes=20)]
+    latest = "none" if due.empty else due.index[-1].date().isoformat()
+    print(f"Latest due exchange session: {latest} ({len(due)}/{len(calendar)} due)")
+    active_due = due.iloc[1:]
+    active_due = active_due[active_due.close - active_due.open == timedelta(minutes=390)]
+
+    verifiers = {
+        "opening-structure-observer": (BAR_ARCHIVE, lambda _: check(root, now)),
+        "forward-calendar-quotes": (
+            QUOTE_ARCHIVE,
+            lambda path: calendar_quotes(path, now, check_only=True),
+        ),
+        "huber-account-active": (active.ARCHIVE, lambda path: check_active(path, active_due)),
+    }
+    status = {}
+    for job, (relative, verify) in verifiers.items():
+        try:
+            path = archive_path(root, relative)
+        except (OSError, ValueError) as error:
+            print(f"{relative.name} coverage check failed: {error}")
+            status[job] = None
+            continue
+        try:
+            status[job] = not verify(path)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            print(f"{relative.name} coverage check failed: {error}")
+            status[job] = False
+    return status
+
+
+def check_archive(root, now):
+    return int(not all(archive_status(root, now).values()))
+
+
+def launchd_fields(root, job):
+    label = f"org.tradingbuddy.{job}"
+    service = f"gui/{os.getuid()}/{label}"
+    try:
+        result = subprocess.run(
+            ["launchctl", "print", service],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        print(f"{label}: launchd status unavailable")
+        return None
+    fields = dict(re.findall(r"^\t([^\t\n]+?) = ([^\n]+)$", result.stdout, re.MULTILINE))
+    if fields.get("working directory") != str(root.resolve()):
+        print(f"{label}: launchd working directory does not match selected archive")
+        return None
+    return service, fields
+
+
+def run_count(fields):
+    count = fields.get("runs", "")
+    return int(count) if count.isdecimal() else None
+
+
+def retry_collection(root, now, status):
+    final_open = schedule("2027-06-01", "2027-06-01").open.iloc[0]
+    waiting = {}
+    for job in COLLECTORS:
+        if status[job] is not False:
+            continue
+        if job == "opening-structure-observer" and now >= final_open:
+            print(f"{job}: use the registered endpoint workflow for bar recovery")
+            continue
+        info = launchd_fields(root, job)
+        if info is None:
+            continue
+        service, fields = info
+        state, runs = fields.get("state"), run_count(fields)
+        if state in ACTIVE_STATES:
+            waiting[job] = runs
+            continue
+        if state != "not running" or runs is None:
+            print(f"{job}: cannot confirm an idle collector and its run count")
+            continue
+        try:
+            subprocess.run(
+                ["launchctl", "kickstart", service],
+                capture_output=True,
+                timeout=10,
+                check=True,
+            )
+        except (OSError, subprocess.SubprocessError):
+            print(f"{job}: launchd retry request failed")
+            continue
+        print(f"{job}: requested one collection retry")
+        waiting[job] = runs + 1
+
+    if not waiting:
+        return status
+    deadline = time.monotonic() + WAIT_SECONDS
+    while waiting and (remaining := deadline - time.monotonic()) > 0:
+        time.sleep(min(5, remaining))
+        for job, minimum_runs in list(waiting.items()):
+            info = launchd_fields(root, job)
+            if info is None:
+                continue
+            _, fields = info
+            runs = run_count(fields)
+            if (
+                fields.get("state") == "not running"
+                and runs is not None
+                and (minimum_runs is None or runs >= minimum_runs)
+            ):
+                del waiting[job]
+    if waiting:
+        print(f"Collector completion still unconfirmed: {', '.join(waiting)}")
+    print("Rechecking forward archive after collection retry")
+    return archive_status(root, now)
+
+
+def check_launchd(root):
+    if sys.platform != "darwin":
+        print("Scheduler status unavailable outside macOS. Use --archive-only for archive checks.")
+        return 1
+    status = 0
+    for job in JOBS:
+        label = f"org.tradingbuddy.{job}"
+        info = launchd_fields(root, job)
+        if info is None:
+            status = 1
+            continue
+        _, fields = info
+        state = fields.get("state", "unknown state")
+        exit_code = fields.get("last exit code")
+        signal = fields.get("last terminating signal")
+        if signal:
+            outcome = f"last terminating signal {signal}"
+            status = 1
+        elif exit_code is not None and exit_code.lstrip("-").isdigit():
+            outcome = f"last exit {exit_code}"
+            status |= int(exit_code != "0")
+        elif fields.get("runs") == "0" or state in ACTIVE_STATES:
+            outcome = "awaiting first exit"
+        else:
+            outcome = "last exit unavailable"
+            status = 1
+        print(f"{label}: {state}, {outcome}")
+    return status
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="Deployment directory")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--archive-only", action="store_true", help="Skip macOS scheduler checks")
+    mode.add_argument(
+        "--retry-collection", action="store_true", help="Retry failed archive checks via launchd"
+    )
+    args = parser.parse_args()
+    try:
+        root = _check(args.root, collection=True)
+        if not root.is_dir():
+            parser.error(f"deployment directory does not exist: {root}")
+        now = datetime.now(UTC)
+        status = archive_status(root, now)
+        if args.retry_collection:
+            if sys.platform != "darwin":
+                parser.error("collection retries require macOS launchd")
+            status = retry_collection(root, now, status)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    failed = int(not all(status.values()))
+    if not args.archive_only and not args.retry_collection:
+        failed |= check_launchd(root)
+    return failed
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

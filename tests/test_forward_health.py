@@ -1,0 +1,335 @@
+import json
+import subprocess
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from tradingbuddy.data.alpaca import Page
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.collect import bar_parameters
+from tradingbuddy.data.snapshots import fetch_snapshot, verify_snapshot, write_json
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import check_forward_health as health  # noqa: E402
+import collect_forward_quotes as quotes  # noqa: E402
+import collect_huber_active as active  # noqa: E402
+
+
+@pytest.fixture
+def sessions():
+    return schedule("2026-11-30", "2026-12-02")
+
+
+def test_close_buffer_and_missed_sessions(tmp_path, sessions, capsys):
+    first_due = sessions.close.iloc[0] + timedelta(minutes=20)
+    assert health.check_archive(tmp_path, first_due - timedelta(microseconds=1)) == 0
+    assert "Latest due exchange session: none" in capsys.readouterr().out
+
+    second_due = sessions.close.iloc[1] + timedelta(minutes=20)
+    assert health.check_archive(tmp_path, second_due) == 1
+    output = capsys.readouterr().out
+    assert "Latest due exchange session: 2026-12-01 (2/126 due)" in output
+    assert "2026-11-30 XLF missing snapshot marker" in output
+    assert "0/4 due symbol snapshots" in output
+    assert "0/6 due quote windows" in output
+    assert "2026-11-30 active interval missing" not in output
+    assert "2026-12-01 active interval missing manifest" in output
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("problem", "diagnostic"),
+    [
+        ("gap", "389/390 regular minutes recorded"),
+        ("duplicate", "1 missing, 0 extra, 1 duplicates"),
+        (None, "2/2 due symbol snapshots verified"),
+    ],
+)
+def test_bar_coverage_validates_minutes(tmp_path, sessions, capsys, problem, diagnostic):
+    day = "2026-11-30"
+    timing = sessions.iloc[0]
+    minutes = list(pd.date_range(timing.open, timing.close, freq="min", inclusive="left"))
+
+    class Client:
+        def pages(self, kind, params):
+            symbol = params["symbols"]
+            stamps = minutes.copy()
+            if symbol == "XLF" and problem:
+                stamps.pop()
+                if problem == "duplicate":
+                    stamps.append(stamps[-1])
+            bars = [
+                {"t": t.isoformat(), "o": 50, "h": 50, "l": 50, "c": 50, "v": 1} for t in stamps
+            ]
+            payload = {kind: {symbol: bars}}
+            yield Page(json.dumps(payload).encode(), payload, params, timing.close.isoformat())
+
+    for symbol in ("XLF", "SPY"):
+        folder = tmp_path / health.BAR_ARCHIVE / day / symbol
+        snapshot = fetch_snapshot(Client(), folder, "bars", bar_parameters(symbol, "sip", day, day))
+        write_json(
+            folder / "snapshot.json",
+            {
+                "path": str(snapshot.relative_to(tmp_path)),
+                "checksum": verify_snapshot(snapshot)["checksum"],
+            },
+        )
+    now = timing.close + timedelta(minutes=20)
+    assert health.check(tmp_path, now) == int(problem is not None)
+    assert diagnostic in capsys.readouterr().out
+
+
+def test_quote_collector_recovers_interrupt_and_empty_window(
+    tmp_path, sessions, monkeypatch, capsys
+):
+    now = sessions.close.iloc[0] + timedelta(minutes=20)
+    archive = tmp_path / quotes.ARCHIVE
+    attempts = []
+
+    class Client:
+        interrupt = True
+        empty_decision = True
+
+        def pages(self, kind, params):
+            attempts.append(params["start"])
+            rows = [{"t": params["start"], "bp": 49, "ap": 50, "bs": 1, "as": 1}]
+            if self.empty_decision and params["start"].endswith("14:59:00+00:00"):
+                rows = []
+            payload = {kind: {"XLF": rows}}
+            yield Page(json.dumps(payload).encode(), payload, params, now.isoformat())
+            if self.interrupt:
+                raise OSError("interrupted provider response")
+
+    client = Client()
+    monkeypatch.setattr(quotes.Credentials, "from_environment", lambda: object())
+    monkeypatch.setattr(quotes, "HistoricalClient", lambda _: client)
+    with pytest.raises(OSError, match="interrupted"):
+        quotes.collect(archive, now)
+    (partial,) = archive.rglob("manifest.json")
+    assert json.loads(partial.read_bytes())["status"] == "incomplete"
+
+    client.interrupt = False
+    with pytest.raises(ValueError, match="Empty provider quote windows: 2026-11-30 decision"):
+        quotes.collect(archive, now)
+    assert len(attempts) == 4
+    with pytest.raises(ValueError, match="Missing usable quote windows: 2026-11-30 decision"):
+        quotes.collect(archive, now, check_only=True)
+    assert len(attempts) == 4
+
+    client.empty_decision = False
+    quotes.collect(archive, now)
+    assert len(attempts) == 5 and attempts[-1] == attempts[0]
+    published = {p: p.read_bytes() for p in archive.rglob("manifest.json")}
+    capsys.readouterr()
+    quotes.collect(archive, now)
+    quotes.collect(archive, now, check_only=True)
+    assert capsys.readouterr().out.count("3/3 due quote windows verified (0 new)") == 2
+    assert len(attempts) == 5
+    assert {p: p.read_bytes() for p in archive.rglob("manifest.json")} == published
+
+
+def test_active_quotes_preserve_capped_day_and_report_corruption(
+    tmp_path, sessions, monkeypatch, capsys
+):
+    due = sessions.iloc[1:]
+    now = due.close.iloc[-1] + timedelta(minutes=20)
+    monkeypatch.setattr(active, "LIMIT", 100)
+
+    class Client:
+        def pages(self, kind, params):
+            payload = {"quotes": {"XLF": [{"t": params["start"]}]}, "next_page_token": None}
+            body = b"!" * 101 if "12-01" in params["start"] else json.dumps(payload).encode()
+            yield Page(body, payload, params, now.isoformat())
+
+    active.collect(tmp_path, now, Client)
+    archive = tmp_path / active.ARCHIVE
+    assert health.check_active(archive, due) == 0
+    output = capsys.readouterr().out
+    assert "2026-12-01 active interval exceeded the byte cap" in output
+    assert "1/2 verified, 1 over byte cap" in output
+
+    pages = archive / "2026-12-02" / "pages.gz"
+    pages.write_bytes(b"corrupt")
+    assert health.check_active(archive, due) == 1
+    assert "2026-12-02 active interval invalid: page checksum mismatch" in capsys.readouterr().out
+
+    (pages.parent / "manifest.json").unlink()
+    assert health.check_active(archive, due) == 1
+    assert "2026-12-02 active interval missing manifest (unpublished pages present)" in (
+        capsys.readouterr().out
+    )
+
+
+def test_active_quote_retry_reuses_prepublication_pages(tmp_path, sessions, monkeypatch, capsys):
+    due = sessions.iloc[1:2]
+    now = due.close.iloc[0] + timedelta(minutes=20)
+    archive = tmp_path / active.ARCHIVE
+    publish = active.publish
+
+    class Client:
+        def pages(self, kind, params):
+            payload = {kind: {"XLF": []}, "next_page_token": None}
+            yield Page(json.dumps(payload).encode(), payload, params, now.isoformat())
+
+    def interrupted(*_):
+        raise OSError("interrupted manifest write")
+
+    monkeypatch.setattr(active, "publish", interrupted)
+    with pytest.raises(OSError, match="interrupted manifest write"):
+        active.collect(tmp_path, now, Client)
+    (pages,) = archive.rglob("pages.gz")
+    retained = pages.read_bytes()
+    inode = pages.stat().st_ino
+    assert health.check_active(archive, due) == 1
+    assert "missing manifest (unpublished pages present)" in capsys.readouterr().out
+
+    monkeypatch.setattr(active, "publish", publish)
+    active.collect(tmp_path, now, Client)
+    active.collect(tmp_path, now, lambda: pytest.fail("unexpected provider request"))
+    assert pages.read_bytes() == retained and pages.stat().st_ino == inode
+    assert len(list(archive.rglob("manifest.json"))) == 1
+    assert health.check_active(archive, due) == 0
+    output = capsys.readouterr().out
+    assert "2026-12-01 active interval returned zero quotes" in output
+    assert "0/1 verified, 0 over byte cap, 1 empty" in output
+
+
+@pytest.mark.parametrize("terminal", [True, False])
+def test_active_quote_coverage_verifies_terminal_page(tmp_path, sessions, capsys, terminal):
+    due = sessions.iloc[1:2]
+    now = due.close.iloc[0] + timedelta(minutes=20)
+
+    class Client:
+        def pages(self, kind, params):
+            for stamp, token in (
+                (params["start"], "next"),
+                (params["end"], None if terminal else "uncollected"),
+            ):
+                payload = {kind: {"XLF": [{"t": stamp}]}, "next_page_token": token}
+                yield Page(json.dumps(payload).encode(), payload, params, now.isoformat())
+
+    active.collect(tmp_path, now, Client)
+    assert health.check_active(tmp_path / active.ARCHIVE, due) == int(not terminal)
+    output = capsys.readouterr().out
+    if terminal:
+        assert "1/1 verified, 0 over byte cap, 0 empty" in output
+    else:
+        assert "2026-12-01 active interval invalid: incomplete or repeated" in output
+
+
+def test_archive_refuses_holdout_alias(tmp_path, sessions, capsys):
+    holdout = tmp_path / "data" / "holdout"
+    holdout.mkdir(parents=True)
+    quotes_dir = tmp_path / health.QUOTE_ARCHIVE
+    quotes_dir.mkdir(parents=True)
+    (quotes_dir / "2026-11-30").symlink_to(holdout)
+    assert health.check_archive(tmp_path, sessions.close.iloc[0] + timedelta(minutes=20)) == 1
+    output = capsys.readouterr().out
+    assert "Unexpected symlink in data/quarantine/forward-calendar-quotes" in output
+    assert "Active intervals (optional): 0/0 verified" in output
+
+
+def test_launchd_reports_failure_missing_job_and_pending(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(health.sys, "platform", "darwin")
+
+    def run(command, **_):
+        label = command[-1]
+        if label.endswith("huber-account-active"):
+            raise subprocess.CalledProcessError(113, command)
+        output = f"\tstate = not running\n\tworking directory = {tmp_path.resolve()}\n"
+        if label.endswith("forward-coverage"):
+            output += "\truns = 0\n"
+        else:
+            exit_code = 1 if label.endswith("forward-calendar-quotes") else 0
+            output += f"\truns = 2\n\tlast exit code = {exit_code}\n"
+        return subprocess.CompletedProcess(command, 0, output)
+
+    monkeypatch.setattr(health.subprocess, "run", run)
+    assert health.check_launchd(tmp_path) == 1
+    output = capsys.readouterr().out
+    assert "opening-structure-observer: not running, last exit 0" in output
+    assert "forward-calendar-quotes: not running, last exit 1" in output
+    assert "huber-account-active: launchd status unavailable" in output
+    assert "forward-coverage: not running, awaiting first exit" in output
+
+
+def test_retry_starts_only_the_idle_affected_collector(tmp_path, sessions, monkeypatch, capsys):
+    now = sessions.close.iloc[1] + timedelta(minutes=20)
+    bars, calendar, active_quotes = health.COLLECTORS
+    commands = []
+    lookups = []
+    initial = {bars: None, calendar: False, active_quotes: False}
+    recovered = {bars: None, calendar: True, active_quotes: True}
+
+    def fields(root, job):
+        assert root == tmp_path
+        first = job not in lookups
+        state = "xpcproxy" if job == active_quotes and first else "not running"
+        lookups.append(job)
+        return f"test/{job}", {"state": state, "runs": "1" if first else "2"}
+
+    monkeypatch.setattr(health, "launchd_fields", fields)
+    monkeypatch.setattr(health.subprocess, "run", lambda command, **_: commands.append(command))
+    monkeypatch.setattr(health.time, "sleep", lambda _: None)
+    monkeypatch.setattr(health, "archive_status", lambda *_: recovered)
+    assert health.retry_collection(tmp_path, now, initial) == recovered
+    assert commands == [["launchctl", "kickstart", f"test/{calendar}"]]
+    assert lookups == [calendar, active_quotes, calendar, active_quotes]
+    assert "Rechecking forward archive" in capsys.readouterr().out
+
+
+def test_retry_waits_for_the_new_run_through_transient_scheduler_results(
+    tmp_path, sessions, monkeypatch
+):
+    now = sessions.close.iloc[1] + timedelta(minutes=20)
+    bars, calendar, active_quotes = health.COLLECTORS
+    initial = {bars: True, calendar: False, active_quotes: True}
+    recovered = dict.fromkeys(health.COLLECTORS, True)
+    observations = iter(
+        [
+            ("not running", "7"),
+            None,
+            ("not running", "7"),
+            ("xpcproxy", "8"),
+            ("not running", "8"),
+        ]
+    )
+    commands, sleeps = [], []
+
+    def fields(root, job):
+        assert root == tmp_path and job == calendar
+        observation = next(observations)
+        if observation is not None:
+            state, runs = observation
+            return f"test/{job}", {"state": state, "runs": runs}
+        return None
+
+    monkeypatch.setattr(health, "launchd_fields", fields)
+    monkeypatch.setattr(health.subprocess, "run", lambda command, **_: commands.append(command))
+    monkeypatch.setattr(health.time, "sleep", lambda seconds: sleeps.append(seconds))
+    monkeypatch.setattr(health, "archive_status", lambda *_: recovered)
+    assert health.retry_collection(tmp_path, now, initial) == recovered
+    assert commands == [["launchctl", "kickstart", f"test/{calendar}"]]
+    assert len(sleeps) == 4
+
+
+def test_retry_skips_final_bar_job_and_mismatched_workdir(tmp_path, monkeypatch, capsys):
+    now = schedule("2027-06-01", "2027-06-01").open.iloc[0]
+    bars, calendar, active_quotes = health.COLLECTORS
+    status = {bars: False, calendar: False, active_quotes: True}
+
+    def run(command, **_):
+        assert command[:2] == ["launchctl", "print"]
+        assert command[-1].endswith(calendar)
+        return subprocess.CompletedProcess(
+            command, 0, "\tstate = not running\n\tworking directory = /different/archive\n"
+        )
+
+    monkeypatch.setattr(health.subprocess, "run", run)
+    assert health.retry_collection(tmp_path, now, status) == status
+    output = capsys.readouterr().out
+    assert "use the registered endpoint workflow" in output
+    assert "working directory does not match selected archive" in output
