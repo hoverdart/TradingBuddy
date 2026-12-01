@@ -234,11 +234,10 @@ counts as a transport interruption even when all four bars arrived.
 The archive is IEX only and has no role in the registered forward replay.
 
 The output separates the exchange minute start, minute end, local
-receipt and earliest availability. A successful run establishes the
-arrival of these four observations on this Mac. The pre-open
-preflight established subscription access, and an injected transport
-tested archive publication and reconnection. The scheduled market
-receipt is pending.
+receipt and earliest availability. On December 1 the scheduled
+launchd job exited 0 with all four Alpaca IEX bars, no duplicate
+slots and no interruptions. Local receipt was 195.460–292.839 ms
+after the respective minute closed.
 
 At 6:35 a.m. Pacific, `org.tradingbuddy.iex-opening-verification`
 rereads the saved frames independently. It checks the file hashes,
@@ -253,6 +252,11 @@ The installed verifier ran once under launchd on a separate synthetic
 archive and passed all eight visibility checks. Additional tests
 rejected a changed transcript, a rehashed frame past the deadline,
 an invalid OHLCV record and a disconnected capture.
+
+The December 1 scheduled verifier independently hashed the real
+frames and passed all eight visibility checks. Its `verification.json`
+reports four verified IEX bars and the same 292.839 ms maximum local
+receipt delay.
 
 ### First 30 minutes on IEX
 
@@ -299,6 +303,10 @@ bar and SIP checks. The two-second age limit and the HTTP receipt
 used as a heartbeat are rehearsal inputs. The raw response and
 journal live under `data/quarantine/iex-quote-freshness/regular-session/`.
 
+The December 1 job exited 0. Its real quote response contained XLF
+and SPY observations 98.493 ms and 65.728 ms old at local receipt,
+respectively. Both passed the two-second rehearsal check.
+
 Once the opening check is due, `opening_iex.offline_no_trade_trace`
 records three replay-only decisions at the first minute close,
 second minute close, and capture deadline. Each record stores its
@@ -309,11 +317,16 @@ three abstentions under the observation workflow.
 
 Read the dated JSON receipts in
 `data/quarantine/observer-status/2026-12-01/` inside the private
-deployment. The installed job already wrote a pre-open receipt,
-confirming both opening jobs were pending and all prior due SIP
-coverage verified. A separate test of the installed writer used
-copied November 30 SIP data and a synthetic IEX capture. Both
-verified, and changing the saved IEX verification caused the
+deployment. The real `opening-20261201T144003669969Z.json` receipt
+verified the four IEX bars, both regular-session IEX quotes and all
+prior due SIP archives. It recorded zero, two and four visible
+bars at the three cutoffs. The first two checkpoints abstained
+because opening bars were unavailable. The deadline checkpoint
+abstained because execution is disabled. December 1 SIP was still
+pending at the morning check.
+
+In a separate test with copied November 30 SIP data and a synthetic
+IEX capture, changing the saved IEX verification caused the installed
 writer to exit nonzero while the SIP archive still checked out.
 
 The no-trade trace exercise produced visible counts of 0, 2 and 4
@@ -382,6 +395,10 @@ read-only check with the existing paper credentials and account pin:
 ```sh
 uv run --no-sync --env-file .env python scripts/check_paper_account_readiness.py
 ```
+
+The same read-only check repeated at 6:36 a.m. Pacific. The broker
+clock reported the regular session open. Both snapshots again
+matched with clear permission flags and no positions, orders or fills.
 
 ### Historical IEX and SIP coverage
 

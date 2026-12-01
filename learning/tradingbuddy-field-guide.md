@@ -2,9 +2,9 @@
 
 **Review date: December 1, 2026.** The first forward warm-up session is in the archive. We can explain why two XLF simulations disagreed and show that a killed executor recovered a fake broker order without buying twice. A strategy that reliably earns money after costs is still an open research question. [Research decisions](../research/experiment-ledger.md) · [Execution drill](https://github.com/hoverdart/TradingBuddy/blob/0d553cae7d4ad773fdbf13dec4c94e9b1c5aab49/reports/paper-order-recovery.md)
 
-Start with the observation receipt if you're checking work from the unattended Mac. The 6:40 a.m. Pacific check covers the IEX opening capture and prior due SIP data. The 4:35 p.m. check includes the December 1 SIP archives. A missing capture stays visible even when a scheduled job has an exit code. [Where to find the receipts](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+Start with the 6:40 a.m. Pacific observation receipt. It verified all four live IEX opening bars, both fresh IEX quotes and the prior SIP archives. The bars reached the Mac 195–293 ms after their minute closed. December 1 SIP collection is due after the close and the afternoon receipt is scheduled for 4:35 p.m. Pacific. [Where to find the receipts](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
-The Mac's temporary AC-only sleep assertion covers the afternoon receipt through 4:45 p.m. Pacific. The deployed Huber files also passed their hash checks. The dated market receipts are the remaining evidence that the scheduled collection ran on real data. [Power and deployment checks](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+The Mac's temporary AC-only sleep assertion covers the afternoon receipt through 4:45 p.m. Pacific. The deployed Huber files passed their hash checks. [Power and deployment checks](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
 ## A 60-minute reading path
 
@@ -84,7 +84,7 @@ The independent checker rebuilds each observation from the recorded IEX frame. I
 
 The December 2 follow-up checks the whole opening window, including the 9:59 a.m. Eastern bar that closes at the model's 10:00 a.m. cutoff. In rehearsal all 60 expected bars eventually arrived, but only 58 were visible at the cutoff. The missing two were still in transit when the simulated decision clock reached 10:00. [Full opening-window rehearsal](../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex)
 
-The observation receipt also records why it abstained at three cutoffs. In the test, neither first-minute bar was available exactly at the first close. Two bars were available at the second close and all four were present by the capture deadline. Each data hash covers the bars visible at its cutoff. At the deadline, the recorded reason for abstaining is that order submission is disabled. [No-trade trace](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+The real December 1 observation recorded why it abstained at three cutoffs. Neither first-minute bar was available exactly at the first close. Two bars were available at the second close and all four were present by the capture deadline. Each data hash covers the bars visible at its cutoff. At the deadline, the recorded reason for abstaining was that order submission is disabled. [No-trade trace](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
 In a launchd drill, a killed process left a raw frame on disk before it could publish the capture manifest. The status receipt recorded the termination, counted zero usable opening bars and still verified the separate SIP warm-up data. This is why the morning check needs both the archived evidence and the scheduler outcome. [Crash drill](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
