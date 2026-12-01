@@ -4,6 +4,8 @@
 
 Start with the 6:40 a.m. Pacific observation receipt. It verified all four live IEX opening bars, both fresh IEX quotes and the prior SIP archives. The bars reached the Mac 195–293 ms after their minute closed. December 1 SIP collection is due after the close and the afternoon receipt is scheduled for 4:35 p.m. Pacific. [Where to find the receipts](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
+At 7:17 a.m. Pacific, the historical check found all 30 opening minutes and each symbol's prior close on both feeds. The four first-minute and second-minute IEX bars matched the live capture. The historical receipt confirms coverage at retrieval. Use the original live receipt to see when those first four bars could actually be used. [Live and historical opening evidence](../reports/v1-forward-observer-operations.md#live-data-readiness-probe)
+
 The Mac's temporary AC-only sleep assertion covers the afternoon receipt through 4:45 p.m. Pacific. The deployed Huber files passed their hash checks. [Power and deployment checks](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
 ## A 60-minute reading path

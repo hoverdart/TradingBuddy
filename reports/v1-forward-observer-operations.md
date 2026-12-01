@@ -258,6 +258,22 @@ frames and passed all eight visibility checks. Its `verification.json`
 reports four verified IEX bars and the same 292.839 ms maximum local
 receipt delay.
 
+At 7:17 a.m. Pacific, a separate historical check collected all 30
+opening minutes per symbol from IEX and SIP. Each feed also supplied
+the November 30 final minute for both symbols. Comparing the four
+live IEX bars with the later IEX archive found identical open, high,
+low, close and volume for those minutes. The historical request
+establishes input coverage at retrieval. The live frames supply the
+arrival times for the first two minutes. Alpaca can publish updates
+for late trades through a separate stream channel.
+[Alpaca stock data stream](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#updated-bars)
+
+The independent receipt is `opening-window.json` under
+`data/quarantine/alpaca-readiness/first-eligible-opening/` in the
+private deployment. This check collected opening inputs only. The
+full-session SIP archive and registered evaluation retain their
+existing schedules.
+
 ### First 30 minutes on IEX
 
 The separate December 2 opening probe is scheduled at 6:29 a.m.
