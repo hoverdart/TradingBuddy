@@ -388,6 +388,24 @@ Use `--fetch` with the configured Alpaca environment to collect either
 missing IEX snapshot. The local coverage receipt is
 `data/quarantine/iex-huber-training-overlap/coverage.json`.
 
+The feeds also disagree on values when every required timestamp is
+present. Using only the 199 dates with complete opening inputs and
+preceding closes on both feeds and both symbols, we compared 5,970
+opening bars and 199 prior closes per symbol at identical minute ends.
+
+| Matched input | XLF | SPY |
+| --- | ---: | ---: |
+| Exact opening-minute closes | 2,011 / 5,970 | 687 / 5,970 |
+| Median absolute opening-minute close difference | 0.5¢ | 2.5¢ |
+| Median IEX-to-SIP volume ratio per matched opening minute | 2.52% | 1.51% |
+| Exact prior-session closes | 86 / 199 | 22 / 199 |
+
+The comparison uses raw prices and share counts. The dates were selected
+by input coverage. The receipt also records open, high, and low agreement
+and is bound to the existing coverage receipt. Reproduce it with
+`uv run --no-sync python scripts/compare_iex_sip_opening_bars.py`.
+The output is `data/quarantine/iex-huber-training-overlap/bar-value-comparison.json`.
+
 ### Fixed-clock IEX quote coverage
 
 For the 199 days with both instruments' bar inputs, collect XLF IEX
