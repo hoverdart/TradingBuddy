@@ -46,6 +46,8 @@ In the offline halt drill, a worker records a disconnect and then gets killed. T
 
 The latest quote request gave us a real example of why arrival and freshness are separate checks. The Mac received the response on December 1, but both prices had market timestamps from November 30. The gate used the older market timestamp to block the pair. A fast connection can deliver yesterday's data quickly. [Freshness rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
 
+The morning receipt also checks one IEX quote response requested after the open. Compare each quote's market timestamp with the Mac's HTTP receipt to see whether both symbols met the same two-second drill limit. The quote result is separate from the opening bars. [Morning receipt](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
 Two read-only checks of the dedicated Alpaca paper account found the same permissions and an empty register of positions, orders, and fills. That gives the supervised drill a known starting state at the time of those checks. The partial-fill exercise still needs a fill to happen before the worker is killed. [Paper account check](../reports/v1-forward-observer-operations.md#read-only-paper-account-check)
 
 ## Read the first forward collection

@@ -11,6 +11,7 @@ from pathlib import Path
 import check_forward_health as forward
 from probe_alpaca_stream import ARCHIVE as STREAM_ARCHIVE
 from probe_alpaca_stream import FEED, MINUTE, SYMBOLS, opening_bounds
+from probe_iex_quote_freshness import regular_status
 from verify_alpaca_stream import read_attempt, safe_read
 
 from buddycore.clock import ReplayClock
@@ -104,6 +105,7 @@ def scheduler_status(root):
     jobs = {}
     for job in (
         *OPENING_JOBS,
+        "iex-regular-quote-freshness",
         *forward.JOBS,
         "forward-collection-recovery",
         "forward-bar-gap-retrieval",
@@ -147,6 +149,7 @@ def collect_status(root, session, now, *, archive_only=False):
         "checked_at_utc": now.isoformat(),
         "phase": phase,
         "opening_iex": live_capture,
+        "iex_regular_quote_drill": regular_status(root, session, now),
         "sip_coverage": {
             "target_session_due": now >= data_due,
             "target_session_due_at_utc": data_due.isoformat(),

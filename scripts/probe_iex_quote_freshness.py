@@ -3,7 +3,8 @@
 import argparse
 import json
 from dataclasses import asdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256 as hash_bytes
 from importlib.metadata import version
 from pathlib import Path
 from uuid import uuid4
@@ -13,10 +14,11 @@ import pandas as pd
 import requests
 from check_forward_coverage import DEFAULT_ROOT
 
-from buddycore.contracts import Quote
-from buddycore.halt import HaltJournal, HealthSample
+from buddycore.contracts import Quote, utc
+from buddycore.halt import HaltJournal, HealthSample, health_failures
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, MissingCredentials
+from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.snapshots import sha256, write_json
 
 URL = "https://data.alpaca.markets/v2/stocks/quotes/latest"
@@ -24,6 +26,8 @@ SYMBOLS = ("XLF", "SPY")
 PARAMS = {"symbols": ",".join(SYMBOLS), "feed": "iex"}
 ARCHIVE = Path("data/quarantine/iex-quote-freshness")
 EASTERN = ZoneInfo("America/New_York")
+DRILL_DATA_AGE_MS = 2000
+DRILL_HEARTBEAT_AGE_MS = 5000
 
 
 def quote_times(raw: bytes) -> dict[str, datetime]:
@@ -45,7 +49,29 @@ def quote_times(raw: bytes) -> dict[str, datetime]:
     return result
 
 
-def fetch(root: Path, max_data_age: timedelta, max_heartbeat_age: timedelta):
+def quote_sample(stamps, received):
+    future = [stamp for stamp in stamps.values() if stamp > received]
+    event = max(future) if future else min(stamps.values())
+    return HealthSample(received, True, event, received, received)
+
+
+def regular_bounds(session):
+    day = session.isoformat()
+    calendar = schedule(day, day)
+    if len(calendar) != 1:
+        raise ValueError("Quote probe requires an exchange session")
+    opening = calendar.open.iloc[0].to_pydatetime()
+    return opening + timedelta(minutes=6), opening + timedelta(minutes=10)
+
+
+def scoped_archive(root, session):
+    return root / ARCHIVE / "regular-session" / session.isoformat()
+
+
+def fetch(root: Path, max_data_age: timedelta, max_heartbeat_age: timedelta, *, session=None):
+    start, end = regular_bounds(session) if session is not None else (None, None)
+    if session is not None and not start <= datetime.now(UTC) < end:
+        raise ValueError("The regular-session freshness probe is outside its opening window")
     credentials = Credentials.from_environment()
     response = requests.get(
         URL,
@@ -61,7 +87,9 @@ def fetch(root: Path, max_data_age: timedelta, max_heartbeat_age: timedelta):
     received = datetime.now(UTC)
     if response.status_code != 200:
         raise ValueError(f"Alpaca latest IEX quote request returned HTTP {response.status_code}")
-    parent = root / ARCHIVE
+    if session is not None and not start <= received < end:
+        raise ValueError("The quote response arrived outside the regular-session opening window")
+    parent = scoped_archive(root, session) if session is not None else root / ARCHIVE
     if _check(parent, collection=True) != parent:
         raise ValueError("The freshness archive path contains a symlink")
     parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -84,13 +112,10 @@ def fetch(root: Path, max_data_age: timedelta, max_heartbeat_age: timedelta):
         },
     )
     stamps = quote_times(response.content)
-    future = [stamp for stamp in stamps.values() if stamp > received]
-    event = max(future) if future else min(stamps.values())
     limits = {"max_data_age": max_data_age, "max_heartbeat_age": max_heartbeat_age}
     journal_path = folder / "halt.sqlite"
     journal = HaltJournal.initialize(journal_path, folder.name)
-    sample = HealthSample(received, True, event, received, received)
-    result = journal.check("iex-quote-response", sample, **limits)
+    result = journal.check("iex-quote-response", quote_sample(stamps, received), **limits)
     if result.reasons == ("journal_unavailable",):
         raise ValueError("Could not persist the first freshness check")
     recovery = None
@@ -125,14 +150,77 @@ def fetch(root: Path, max_data_age: timedelta, max_heartbeat_age: timedelta):
     print(f"Freshness rehearsal receipt: {destination}")
 
 
+def regular_status(root, session, now):
+    start, end = regular_bounds(session)
+    if now < end:
+        return {"status": "pending", "due_at_utc": end.isoformat()}
+    parent = scoped_archive(root, session)
+    try:
+        if _check(parent, collection=True) != parent:
+            raise ValueError("Quote rehearsal archive contains a symlink")
+        attempts = sorted(parent.glob("iex-*"))
+        if len(attempts) != 1:
+            raise ValueError(f"Expected one regular-session quote attempt, found {len(attempts)}")
+        (folder,) = attempts
+        originals = [folder / name for name in ("manifest.json", "quotes.json", "freshness.json")]
+        if any(_check(path, collection=True) != path for path in originals):
+            raise ValueError("Quote rehearsal evidence contains a symlink")
+        manifest, raw, saved = (path.read_bytes() for path in originals)
+        metadata, receipt = json.loads(manifest), json.loads(saved)
+        received = utc(datetime.fromisoformat(metadata["retrieved_at_utc"]))
+        checksum = hash_bytes(raw).hexdigest()
+        if (
+            metadata["provider"] != "alpaca"
+            or metadata["endpoint"] != URL
+            or metadata["request_parameters"] != PARAMS
+            or not start <= received < end
+            or metadata["checksum"] != checksum
+            or receipt["feed"] != "iex"
+            or receipt["quotes_sha256"] != checksum
+            or receipt["request_received_at_utc"] != received.isoformat()
+            or receipt["synthetic_heartbeat_at_utc"] != received.isoformat()
+            or receipt["fixture_max_data_age_ms"] != DRILL_DATA_AGE_MS
+            or receipt["fixture_max_heartbeat_age_ms"] != DRILL_HEARTBEAT_AGE_MS
+        ):
+            raise ValueError("Regular-session quote receipt provenance mismatch")
+        stamps = quote_times(raw)
+        failures = health_failures(
+            quote_sample(stamps, received),
+            max_data_age=timedelta(milliseconds=DRILL_DATA_AGE_MS),
+            max_heartbeat_age=timedelta(milliseconds=DRILL_HEARTBEAT_AGE_MS),
+        )
+        if receipt["first_check"] != {"allowed": not failures, "reasons": list(failures)}:
+            raise ValueError("Recorded quote gate disagrees with the raw response")
+        return {
+            "status": "verified",
+            "result": "blocked" if failures else "fresh_under_drill_limit",
+            "reasons": list(failures),
+            "received_at_utc": received.isoformat(),
+            "quote_event_times_utc": {
+                symbol: stamp.isoformat() for symbol, stamp in stamps.items()
+            },
+            "receipt": str(originals[2].relative_to(root)),
+        }
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return {"status": "unverified", "reason": str(error)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-data-age-ms", type=int, required=True)
     parser.add_argument("--max-heartbeat-age-ms", type=int, required=True)
+    parser.add_argument(
+        "--session", type=date.fromisoformat, help="Scope to the regular opening drill"
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     if min(args.max_data_age_ms, args.max_heartbeat_age_ms) <= 0:
         parser.error("Age limits must be positive")
+    if args.session is not None and (args.max_data_age_ms, args.max_heartbeat_age_ms) != (
+        DRILL_DATA_AGE_MS,
+        DRILL_HEARTBEAT_AGE_MS,
+    ):
+        parser.error("The regular-session rehearsal uses the previously declared drill limits")
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
@@ -141,6 +229,7 @@ def main():
             root,
             timedelta(milliseconds=args.max_data_age_ms),
             timedelta(milliseconds=args.max_heartbeat_age_ms),
+            session=args.session,
         )
     except requests.RequestException as error:
         parser.error(f"Alpaca data request failed: {type(error).__name__}")

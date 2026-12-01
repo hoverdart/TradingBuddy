@@ -264,6 +264,17 @@ morning receipt marks December 1 SIP collection as pending until
 its close buffer expires. The afternoon receipt includes that
 session's coverage. Each receipt also records the launchd states.
 
+The December 1 `org.tradingbuddy.iex-regular-quote-freshness`
+job makes one read-only request at 6:36 a.m. Pacific. It saves the
+XLF and SPY quote response and runs the same rehearsal gate used
+before the open. At 6:40 a.m. the status writer checks the raw
+response hash and reconstructs the first gate result. The status
+field `iex_regular_quote_drill` reports `fresh_under_drill_limit`,
+`blocked`, or an unverified receipt independently of the opening
+bar and SIP checks. The two-second age limit and the HTTP receipt
+used as a heartbeat are rehearsal inputs. The raw response and
+journal live under `data/quarantine/iex-quote-freshness/regular-session/`.
+
 Once the opening check is due, `opening_iex.offline_no_trade_trace`
 records three replay-only decisions at the first minute close,
 second minute close, and capture deadline. Each record stores its

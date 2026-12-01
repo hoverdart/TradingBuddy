@@ -217,6 +217,7 @@ def test_status_checks_due_stream_and_forward_coverage_independently(
     monkeypatch.setattr(status.forward, "archive_status", lambda *_: state)
     before = status.collect_status(tmp_path, session, opening, archive_only=True)
     assert before["status"] == "pending"
+    assert before["iex_regular_quote_drill"]["status"] == "pending"
     assert before["sip_coverage"]["target_session_due"] is False
     anchor = opening + timedelta(minutes=10)
     absent = status.collect_status(tmp_path, session, anchor, archive_only=True)
@@ -232,6 +233,7 @@ def test_status_checks_due_stream_and_forward_coverage_independently(
     (archive / "verification.json").write_text(json.dumps(proof))
     morning = status.collect_status(tmp_path, session, anchor, archive_only=True)
     assert morning["status"] == "verified"
+    assert morning["iex_regular_quote_drill"]["status"] == "unverified"
     assert morning["opening_iex"]["replay_visibility_checks"] == 8
     assert morning["sip_coverage"]["target_session_due"] is False
     trace = morning["opening_iex"]["offline_no_trade_trace"]
