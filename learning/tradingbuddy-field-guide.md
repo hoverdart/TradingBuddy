@@ -4,6 +4,8 @@
 
 Start with the observation receipt if you're checking work from the unattended Mac. The 6:40 a.m. Pacific check covers the IEX opening capture and prior due SIP data. The 4:35 p.m. check includes the December 1 SIP archives. A missing capture stays visible even when a scheduled job has an exit code. [Where to find the receipts](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
+The Mac's temporary AC-only sleep assertion covers the afternoon receipt through 4:45 p.m. Pacific. The deployed Huber files also passed their hash checks. The dated market receipts are the remaining evidence that the scheduled collection ran on real data. [Power and deployment checks](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
 ## A 60-minute reading path
 
 | Time | Read | Check yourself before moving on |

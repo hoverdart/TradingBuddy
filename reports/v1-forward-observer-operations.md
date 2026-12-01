@@ -281,6 +281,13 @@ morning receipt marks December 1 SIP collection as pending until
 its close buffer expires. The afternoon receipt includes that
 session's coverage. Each receipt also records the launchd states.
 
+The December 1 power check found the Mac on AC with its normal
+one-minute system sleep timer and an assertion that expired before
+the afternoon receipt. A temporary AC-only assertion now covers
+through 4:45 p.m. Pacific. The private receipt is under
+`data/quarantine/power-readiness/`. All 22 registered Huber account
+deployment files also matched their bound hashes on December 1.
+
 The December 1 `org.tradingbuddy.iex-regular-quote-freshness`
 job makes one read-only request at 6:36 a.m. Pacific. It saves the
 XLF and SPY quote response and runs the same rehearsal gate used
