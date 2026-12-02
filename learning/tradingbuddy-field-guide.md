@@ -86,6 +86,8 @@ The independent checker rebuilds each observation from the recorded IEX frame. I
 
 On December 2, all 60 live IEX bars arrived by the capture deadline. At the model's exact 10:00 a.m. Eastern cutoff, only 29 bars per symbol were visible. The final SPY and XLF bars arrived 97 ms and 99 ms later. A replay using observed availability would have skipped the decision at that cutoff. [Full opening-window evidence](../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex)
 
+The cutoff check now writes a separate readiness receipt. It blocks on missing inputs even when the later capture verifies. The December 2 readout records both outcomes against the same archived data. [Cutoff check command](../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex)
+
 The real December 1 observation recorded why it abstained at three cutoffs. Neither first-minute bar was available exactly at the first close. Two bars were available at the second close and all four were present by the capture deadline. Each data hash covers the bars visible at its cutoff. At the deadline, the recorded reason for abstaining was that order submission is disabled. [No-trade trace](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
 
 In a launchd drill, a killed process left a raw frame on disk before it could publish the capture manifest. The status receipt recorded the termination, counted zero usable opening bars and still verified the separate SIP warm-up data. This is why the morning check needs both the archived evidence and the scheduler outcome. [Crash drill](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)

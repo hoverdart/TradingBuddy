@@ -158,14 +158,45 @@ def verify_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES
     return result
 
 
+def record_cutoff_readiness(verification, result):
+    cutoff = result["model_input_cutoff"]
+    if result["status"] != "verified":
+        reason, code = "capture_incomplete", 1
+    elif not cutoff["complete_minute_grid_at_cutoff"]:
+        reason, code = "opening_bars_unavailable_at_cutoff", 3
+    else:
+        reason, code = "opening_minute_grid_available", 0
+    receipt = {
+        "scope": "opening_minute_grid",
+        "session_date_et": result["session_date_et"],
+        "feed": FEED,
+        "status": "ready" if code == 0 else "blocked",
+        "reason": reason,
+        "verification_sha256": sha256(safe_read(verification)).hexdigest(),
+        "model_input_cutoff": cutoff,
+    }
+    destination = verification.with_name("cutoff-readiness.json")
+    if _check(destination, collection=True) != destination:
+        raise ValueError("The cutoff readiness path contains a symlink")
+    publish(destination, receipt)
+    return receipt, code
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=date.fromisoformat, required=True)
     parser.add_argument(
         "--minutes", type=int, choices=(PROBE_MINUTES, MODEL_MINUTES), default=PROBE_MINUTES
     )
+    parser.add_argument(
+        "--require-cutoff",
+        action="store_true",
+        help="For the 30-minute window, publish cutoff readiness and exit 3 on late inputs",
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
+    if args.require_cutoff and args.minutes != MODEL_MINUTES:
+        parser.error("--require-cutoff requires --minutes 30")
     try:
         opening, deadline = opening_bounds(args.session, minutes=args.minutes)
         if datetime.now(UTC) < deadline:
@@ -183,10 +214,14 @@ def main():
         if _check(destination, collection=True) != destination:
             raise ValueError("The stream verification path contains a symlink")
         publish(destination, result)
+        if args.require_cutoff:
+            result, code = record_cutoff_readiness(destination, result)
+        else:
+            code = int(result["status"] != "verified")
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))
-    return int(result["status"] != "verified")
+    return code
 
 
 if __name__ == "__main__":

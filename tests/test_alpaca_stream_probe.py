@@ -121,7 +121,7 @@ def test_capture_archives_frames_and_requires_coverage_through_deadline(
     assert json.loads(json.loads(transcript.read_bytes())["raw"]) == bars
 
 
-def save_opening(tmp_path, minutes, *, omit_final_spy=False):
+def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240):
     session = date(2026, 12, 1)
     opening, deadline = probe.opening_bounds(session, minutes=minutes)
     started = opening - probe.MINUTE
@@ -129,7 +129,8 @@ def save_opening(tmp_path, minutes, *, omit_final_spy=False):
     arrivals, frames = [], []
     for minute in range(minutes):
         start = opening + minute * probe.MINUTE
-        received = start + probe.MINUTE + timedelta(milliseconds=1240)
+        delay = final_delay_ms if minute == minutes - 1 else 1240
+        received = start + probe.MINUTE + timedelta(milliseconds=delay)
         messages = [
             {"T": "b", "S": symbol, "t": start.isoformat(), **BAR_VALUES}
             for symbol in probe.SYMBOLS
@@ -195,6 +196,48 @@ def test_model_window_separates_delivery_from_decision_cutoff(tmp_path, omit_fin
     assert probe.opening_archive(tmp_path, bounds[0], model_minutes) != probe.opening_archive(
         tmp_path, bounds[0], probe.PROBE_MINUTES
     )
+
+
+@pytest.mark.parametrize(
+    ("omit_final", "delay", "code", "reason"),
+    [
+        (False, 0, 0, "opening_minute_grid_available"),
+        (False, 1240, 3, "opening_bars_unavailable_at_cutoff"),
+        (True, 1240, 1, "capture_incomplete"),
+    ],
+)
+def test_full_opening_cutoff_cli_archives_readiness_separately(
+    tmp_path, monkeypatch, capsys, omit_final, delay, code, reason
+):
+    date_et = date(2026, 12, 1)
+    minutes = probe.MODEL_MINUTES
+    archive = probe.opening_archive(tmp_path, date_et, minutes) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, _, deadline = save_opening(archive, minutes, omit_final_spy=omit_final, final_delay_ms=delay)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _):
+            return deadline + timedelta(minutes=1)
+
+    argv = ["verify", "--root", str(tmp_path), "--session", date_et.isoformat(), "--minutes", "30"]
+    monkeypatch.setattr(verify, "datetime", Clock)
+    monkeypatch.setattr(sys, "argv", argv)
+    assert verify.main() == int(omit_final)
+    verification = archive / "verification.json"
+    original = verification.read_bytes()
+    assert not (archive / "cutoff-readiness.json").exists()
+    assert json.loads(capsys.readouterr().out)["status"] == (
+        "incomplete" if omit_final else "verified"
+    )
+    monkeypatch.setattr(sys, "argv", [*argv, "--require-cutoff"])
+    assert verify.main() == code
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["reason"] == reason
+    assert receipt["status"] == ("ready" if code == 0 else "blocked")
+    assert receipt["verification_sha256"] == sha256(verification)
+    assert receipt == json.loads((archive / "cutoff-readiness.json").read_bytes())
+    assert verification.read_bytes() == original
 
 
 def test_archived_opening_reconstructs_replay_and_refuses_tampered_frame(tmp_path, saved_opening):

@@ -315,6 +315,18 @@ became available at 10:00:00.098831 a.m. Eastern on this sample.
 The `verification.json` receipt records both the verified capture and
 the incomplete grid at the model cutoff.
 
+To check opening-minute readiness explicitly, run:
+
+```sh
+uv run --no-sync python scripts/verify_alpaca_stream.py --session 2026-12-02 --minutes 30 --require-cutoff
+```
+
+The command writes `cutoff-readiness.json` beside the verification,
+bound to its SHA-256. Exit 0 means the full IEX opening grid was available
+by the cutoff. Exit 1 identifies an incomplete capture and exit 3 identifies
+a verified capture with input unavailable at the cutoff. The real December 2
+run returned 3. The decision here covers opening-minute availability.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
