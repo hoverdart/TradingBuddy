@@ -1,7 +1,7 @@
 import json
 import subprocess
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -10,12 +10,60 @@ import pytest
 from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.collect import bar_parameters
-from tradingbuddy.data.snapshots import fetch_snapshot, verify_snapshot, write_json
+from tradingbuddy.data.snapshots import fetch_snapshot, sha256, verify_snapshot, write_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import check_forward_health as health  # noqa: E402
 import collect_forward_quotes as quotes  # noqa: E402
 import collect_huber_active as active  # noqa: E402
+
+
+@pytest.mark.parametrize("recovered", [True, False])
+def test_recovery_receipt_preserves_initial_and_final_archive_checks(
+    tmp_path, monkeypatch, capsys, recovered
+):
+    now = datetime(2026, 12, 1, 21, 20, tzinfo=UTC)
+    initial = dict.fromkeys(health.COLLECTORS, True)
+    initial["opening-structure-observer"] = False
+    final = {**initial, "opening-structure-observer": recovered}
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _):
+            return now
+
+    def archive_status(root, cutoff):
+        assert root == tmp_path and cutoff == now
+        print("XLF missing snapshot marker")
+        return initial
+
+    def retry(root, cutoff, checks):
+        assert root == tmp_path and cutoff == now and checks == initial
+        print("requested one collection retry")
+        return final
+
+    monkeypatch.setattr(health, "datetime", Clock)
+    monkeypatch.setattr(health, "archive_status", archive_status)
+    monkeypatch.setattr(health, "retry_collection", retry)
+    monkeypatch.setattr(health.sys, "platform", "darwin")
+    monkeypatch.setattr(
+        sys, "argv", ["check", "--root", str(tmp_path), "--retry-collection", "--write-receipt"]
+    )
+    assert health.main() == int(not recovered)
+    location = tmp_path / health.RECEIPTS / "2026-12-01"
+    (path,) = location.glob("*.json")
+    receipt = json.loads(path.read_bytes())
+    assert receipt["initial_archive_checks"] == initial and receipt["final_archive_checks"] == final
+    assert receipt["session_date_et"] == "2026-12-01" and receipt["due_sessions"] == 2
+    assert receipt["coverage_cutoff_at_utc"] == now.isoformat()
+    assert receipt["status"] == ("verified" if recovered else "failed")
+    assert receipt["scheduler_checks_passed"] is None
+    assert receipt["diagnostics"] == [
+        "XLF missing snapshot marker",
+        "requested one collection retry",
+    ]
+    assert receipt["checker_sha256"] == sha256(Path(health.__file__))
+    assert str(path) in capsys.readouterr().out
 
 
 @pytest.fixture

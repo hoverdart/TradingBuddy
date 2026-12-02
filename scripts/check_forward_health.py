@@ -9,8 +9,11 @@ import subprocess
 import sys
 import time
 import zlib
+from contextlib import nullcontext, redirect_stdout
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 from pathlib import Path
+from uuid import uuid4
 
 import collect_huber_active as active
 import pandas as pd
@@ -21,7 +24,7 @@ from collect_forward_quotes import collect as calendar_quotes
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.data.snapshots import sha256
+from tradingbuddy.data.snapshots import sha256, write_json
 
 COLLECTORS = (
     "opening-structure-observer",
@@ -31,6 +34,8 @@ COLLECTORS = (
 JOBS = (*COLLECTORS, "forward-coverage")
 WAIT_SECONDS = 180
 ACTIVE_STATES = {"running", "xpcproxy", "spawn scheduled"}
+RECEIPTS = Path("data/quarantine/forward-collection-health")
+FORWARD_SESSION_COUNT = 126
 
 
 def archive_path(root, relative):
@@ -142,14 +147,18 @@ def check_active(archive, due):
     return int(verified + capped + empty != len(due))
 
 
+def due_sessions(now):
+    calendar = schedule("2026-11-30", "2027-06-01")
+    if len(calendar) != FORWARD_SESSION_COUNT:
+        raise ValueError("Forward calendar no longer matches the registration")
+    return calendar[calendar.close <= now - timedelta(minutes=20)]
+
+
 def archive_status(root, now):
     root = _check(root, collection=True)
-    calendar = schedule("2026-11-30", "2027-06-01")
-    if len(calendar) != 126:
-        raise ValueError("Forward calendar no longer matches the registration")
-    due = calendar[calendar.close <= now - timedelta(minutes=20)]
+    due = due_sessions(now)
     latest = "none" if due.empty else due.index[-1].date().isoformat()
-    print(f"Latest due exchange session: {latest} ({len(due)}/{len(calendar)} due)")
+    print(f"Latest due exchange session: {latest} ({len(due)}/{FORWARD_SESSION_COUNT} due)")
     active_due = due.iloc[1:]
     active_due = active_due[active_due.close - active_due.open == timedelta(minutes=390)]
 
@@ -293,6 +302,36 @@ def check_launchd(root):
     return status
 
 
+def record_health_receipt(root, cutoff, initial, final, mode, scheduler, diagnostics):
+    due = due_sessions(cutoff)
+    session = due.index[-1].date().isoformat() if len(due) else None
+    parent = root / RECEIPTS / (session or "before-first-session")
+    if _check(parent, collection=True) != parent:
+        raise ValueError("The health receipt directory contains a symlink")
+    parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    finished = datetime.now(UTC)
+    name = f"{finished:%Y%m%dT%H%M%S%fZ}-{uuid4().hex}.json"
+    path = parent / name
+    write_json(
+        path,
+        {
+            "scope": "forward_collection_coverage",
+            "session_date_et": session,
+            "coverage_cutoff_at_utc": cutoff.isoformat(),
+            "completed_at_utc": finished.isoformat(),
+            "due_sessions": len(due),
+            "mode": mode,
+            "initial_archive_checks": initial,
+            "final_archive_checks": final,
+            "scheduler_checks_passed": scheduler,
+            "status": "verified" if all(final.values()) and scheduler is not False else "failed",
+            "diagnostics": diagnostics.splitlines(),
+            "checker_sha256": sha256(Path(__file__)),
+        },
+    )
+    print(f"Forward collection receipt: {path}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT, help="Deployment directory")
@@ -301,23 +340,32 @@ def main():
     mode.add_argument(
         "--retry-collection", action="store_true", help="Retry failed archive checks via launchd"
     )
+    parser.add_argument("--write-receipt", action="store_true", help="Archive the coverage result")
     args = parser.parse_args()
+    if args.retry_collection and sys.platform != "darwin":
+        parser.error("collection retries require macOS launchd")
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             parser.error(f"deployment directory does not exist: {root}")
         now = datetime.now(UTC)
-        status = archive_status(root, now)
-        if args.retry_collection:
-            if sys.platform != "darwin":
-                parser.error("collection retries require macOS launchd")
-            status = retry_collection(root, now, status)
+        buffered = StringIO()
+        scheduler = None
+        with redirect_stdout(buffered) if args.write_receipt else nullcontext():
+            initial = archive_status(root, now)
+            final = retry_collection(root, now, initial) if args.retry_collection else initial
+            if not args.archive_only and not args.retry_collection:
+                scheduler = check_launchd(root) == 0
+        if args.write_receipt:
+            diagnostics = buffered.getvalue()
+            print(diagnostics, end="")
+            kind = "archive-only" if args.archive_only else "archive-and-scheduler"
+            if args.retry_collection:
+                kind = "retry-collection"
+            record_health_receipt(root, now, initial, final, kind, scheduler, diagnostics)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    failed = int(not all(status.values()))
-    if not args.archive_only and not args.retry_collection:
-        failed |= check_launchd(root)
-    return failed
+    return int(not all(final.values()) or scheduler is False)
 
 
 if __name__ == "__main__":

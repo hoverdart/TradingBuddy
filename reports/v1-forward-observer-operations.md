@@ -181,6 +181,14 @@ coverage still fails. An unsafe archive path is reported and skipped.
 Starting with the June 1 session, the registered endpoint workflow owns bar retries,
 since the bar runner can also publish an evaluation.
 
+The daily recovery job also passes `--write-receipt`. Each run
+saves its original and final coverage checks, diagnostics and the
+checker hash under `data/quarantine/forward-collection-health/` in
+the private deployment. Receipts are grouped by the latest due
+Eastern session. A rerun writes a new file. The December 2 morning
+installation test ran under launchd and wrote a verified receipt for
+December 1 without retrying a collector.
+
 Read the recovery logs in the private deployment:
 
 ```sh

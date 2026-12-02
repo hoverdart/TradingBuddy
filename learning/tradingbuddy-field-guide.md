@@ -66,6 +66,8 @@ The same issue shows up with pages of quotes. We fetched six SIP pages from Alpa
 
 After a retry request, launchd may briefly still show the previous run as idle. The watchdog waits for the run count to advance, then checks the files again. In the recovery drill, one new run restored the missing marker in a copied archive. The run count answered whether launchd did the work. The refreshed coverage check answered whether the missing data became usable. [Recovery drill](../reports/v1-forward-observer-operations.md#same-day-collection-retry)
 
+The daily recovery receipt saves both coverage checks and the diagnostic log under the latest due session date. Use it to see whether any archive was missing and whether the retry recovered it. [Daily coverage receipts](../reports/v1-forward-observer-operations.md#same-day-collection-retry)
+
 ### When was a bar actually usable?
 
 Alpaca accepted our real-time IEX subscription for XLF and SPY. The historical collection uses SIP, and this account was refused access to the real-time SIP stream. IEX covers one exchange. Keep its arrivals in their own archive so the SIP study uses one feed throughout. [Live data probe](../reports/v1-forward-observer-operations.md#live-data-readiness-probe)
