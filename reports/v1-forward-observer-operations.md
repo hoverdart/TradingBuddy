@@ -291,6 +291,17 @@ require the machine to be awake. Their separate archive is
 They check minute delivery and availability. The IEX probe runs
 without evaluating the registered SIP model.
 
+A second rehearsal ran the installed capture code under launchd
+with an injected stream. The native process published all 60
+synthetic bars. The separate installed verifier passed 120 visibility
+checks and confirmed that 29 bars per symbol were visible at 10:00
+a.m. Eastern. The receipt is under `data/quarantine/observer-drills/`.
+
+The December 2 follow-up has a temporary AC-only sleep assertion
+through 7:12 a.m. Pacific. At installation on December 1 at 4:37 p.m.,
+the Mac was on battery and the assertion was inactive. The Mac
+needs AC power and an awake, logged-in session for unattended capture.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
