@@ -8,6 +8,15 @@ At 7:17 a.m. Pacific, the historical check found all 30 opening minutes and each
 
 The 4:35 p.m. Pacific receipt verified 390 SIP minute bars for each symbol on December 1, all three daily quote windows and the first active-interval quote archive. The study now has two of its 126 scheduled sessions, including the warm-up. The registered evaluation remains due after the June 1, 2027 session. [After-close evidence](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts) · [Account protocol](../research/registrations/huber-account-v1/protocol.md)
 
+## What gates an automated order?
+
+| Requirement | Evidence as of December 2 |
+|---|---|
+| Reproducible training and historical replay | The frozen SIP Huber fit rebuilt exactly from 472 examples. All 32 approved scenarios matched in each replay split. A later holdout evaluation requires a separately reviewed access path and approval. [Training proof](../reports/v1-earlier-calendar-quote-target.md#robust-earlier-only-fit) · [Replay approval](../reports/phase-1-next-steps.md#phase-2-handoff) |
+| Live inputs at the declared cutoff | The account can receive real-time IEX. At exactly 10:00 a.m. Eastern, its December 2 capture had 29 of 30 required bars per symbol. Recent real-time SIP access was refused. [Live feed and cutoff evidence](../reports/v1-forward-observer-operations.md#live-data-readiness-probe) |
+| Strategy evidence on the proposed feed | The separate IEX fit had zero quote-covered selections in its validation period and remains inconclusive. The frozen SIP account study is still collecting its prospective evidence. [IEX result](../reports/v1-forward-observer-operations.md#iex-huber-validation) · [SIP protocol](../research/registrations/huber-account-v1/protocol.md) |
+| Broker recovery and release | On December 2 the dedicated paper account passed the drill's read-only market checks during an open regular session. The broker partial-fill and restart test needs a foreground operator. v0 submission is disabled and a live pilot requires a separate release review. [Paper account evidence](../reports/v1-forward-observer-operations.md#read-only-paper-account-check) · [Release plan](../TradingBuddy_Implementation_Plan.md#6-phases-deliverables-and-release-gates) |
+
 ## A 60-minute reading path
 
 | Time | Read | Check yourself before moving on |

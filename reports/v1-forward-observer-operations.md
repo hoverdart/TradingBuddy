@@ -471,6 +471,13 @@ The same read-only check repeated at 6:36 a.m. Pacific. The broker
 clock reported the regular session open. Both snapshots again
 matched with clear permission flags and no positions, orders or fills.
 
+On December 2 at 7:11 a.m. Pacific, a GET-only rehearsal used the
+separate supervised drill's market gate with the pinned broker account.
+The gate passed on the open session and the account was still flat
+with empty order and fill history. The private `supervised-preflight-*.json`
+receipt binds the two drill source files by hash. The supervised
+partial-fill recovery still requires an operator during the session.
+
 ### Historical IEX and SIP coverage
 
 The project uses IEX for live-data readiness and SIP for the registered
