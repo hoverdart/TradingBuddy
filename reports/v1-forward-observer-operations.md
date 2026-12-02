@@ -341,6 +341,17 @@ because opening bars were unavailable. The deadline checkpoint
 abstained because execution is disabled. December 1 SIP was still
 pending at the morning check.
 
+The scheduled `after-close-20261202T003506512055Z.json` receipt
+verified December 1 SIP coverage at 4:35 p.m. Pacific. Across the two
+due sessions, all four symbol snapshots and all six calendar quote
+windows verified. December 1 contributed 390 regular minutes each
+for XLF and SPY. The first 30 SIP bars for both symbols matched the
+morning historical snapshots field for field. The first active
+interval contained 67,995 XLF SIP quotes across seven pages and
+passed the pagination check. The collection recovery and gap
+checks exited 0. The registered account evaluator remained pending
+at two of 126 calendar sessions.
+
 In a separate test with copied November 30 SIP data and a synthetic
 IEX capture, changing the saved IEX verification caused the installed
 writer to exit nonzero while the SIP archive still checked out.
