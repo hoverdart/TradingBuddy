@@ -302,6 +302,19 @@ through 7:12 a.m. Pacific. At installation on December 1 at 4:37 p.m.,
 the Mac was on battery and the assertion was inactive. The Mac
 needs AC power and an awake, logged-in session for unattended capture.
 
+The Mac returned to AC before the scheduled run. The real December 2
+capture and verifier each ran once under launchd and exited 0.
+All 60 unique IEX bars arrived by the capture deadline with no
+interruptions. The verifier passed all 120 visibility checks.
+Local receipt delays were 22.452–207.468 ms after the minute ended.
+
+At exactly 10:00 a.m. Eastern, 29 bars per symbol were visible. The
+9:59 a.m. SPY and XLF bars became available 97.173 ms and 98.831 ms
+after that cutoff, respectively. The complete opening grid therefore
+became available at 10:00:00.098831 a.m. Eastern on this sample.
+The `verification.json` receipt records both the verified capture and
+the incomplete grid at the model cutoff.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
