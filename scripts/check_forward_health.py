@@ -36,6 +36,7 @@ WAIT_SECONDS = 180
 ACTIVE_STATES = {"running", "xpcproxy", "spawn scheduled"}
 RECEIPTS = Path("data/quarantine/forward-collection-health")
 FORWARD_SESSION_COUNT = 126
+QUOTE_TIMEZONE = re.compile(r"(?:Z|[+-]\d{2}:\d{2})$")
 
 
 def archive_path(root, relative):
@@ -70,10 +71,17 @@ def count_active_quotes(path, page_count, total_bytes, start, end, limit):
             if not isinstance(rows, list) or len(rows) > limit:
                 raise ValueError("invalid active quote list")
             if rows:
-                first, last = (pd.Timestamp(rows[i]["t"]) for i in (0, -1))
-                if not previous <= first <= last <= end:
+                raw_times = [row.get("t") if isinstance(row, dict) else None for row in rows]
+                if not all(
+                    isinstance(stamp, str) and QUOTE_TIMEZONE.search(stamp) for stamp in raw_times
+                ):
+                    raise ValueError("active quote timestamp missing or without a timezone")
+                stamps = pd.to_datetime(raw_times, format="ISO8601", utc=True)
+                if not (
+                    stamps.is_monotonic_increasing and previous <= stamps[0] <= stamps[-1] <= end
+                ):
                     raise ValueError("active quote page timestamps out of request order or range")
-                previous = last
+                previous = stamps[-1]
                 count += len(rows)
             token = payload["next_page_token"]
             terminal = token in (None, "")

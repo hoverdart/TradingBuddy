@@ -132,11 +132,12 @@ The command uses the private deployment by default and reports the latest
 exchange session due at least 20 minutes after close. It runs the existing bar
 and calendar quote verifiers, checks active-interval manifests and archived
 quote page hashes, and reports launchd status for the bar, calendar quote,
-active-interval, and coverage jobs. For each active interval, it also checks
-the archived page sizes, the scope and order of page boundaries, and that
-the final page closes the pagination. Active intervals start after the warmup
-session and are due only on full sessions. A valid byte-cap marker or a
-complete response with zero quotes is reported separately as an exclusion.
+active-interval, and coverage jobs. For each active interval, it checks the
+archived page sizes and that the final page closes pagination. Every quote
+timestamp must have an explicit timezone, fall within the request bounds,
+and be in nondecreasing order across the archive. Active intervals start
+after the warmup session and are due only on full sessions. A valid byte-cap
+marker or a complete response with zero quotes is reported as an exclusion.
 Missing or invalid archives and scheduler failures produce a nonzero exit.
 For the daily check, run after the 3:30 p.m. Pacific coverage job.
 Use `--root PATH --archive-only` for a scratch or copied archive.

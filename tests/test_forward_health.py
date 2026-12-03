@@ -268,6 +268,42 @@ def test_active_quote_coverage_verifies_terminal_page(tmp_path, sessions, capsys
         assert "2026-12-01 active interval invalid: incomplete or repeated" in output
 
 
+@pytest.mark.parametrize(
+    ("middle", "diagnostic"),
+    [
+        ({"t": "2026-12-01T10:01:00.000000001-05:00"}, None),
+        ({"t": "2026-12-01T15:01:00Z"}, "out of request order or range"),
+        ({"t": "2026-12-01T15:30:00.000000001Z"}, "out of request order or range"),
+        ({"t": "2026-12-01T15:02:00"}, "missing or without a timezone"),
+        ({}, "missing or without a timezone"),
+    ],
+)
+def test_active_quote_coverage_checks_interior_timestamps(
+    tmp_path, sessions, capsys, middle, diagnostic
+):
+    due = sessions.iloc[1:2]
+    now = due.close.iloc[0] + timedelta(minutes=20)
+
+    class Client:
+        def pages(self, kind, params):
+            rows = [
+                {"t": "2026-12-01T15:01:00.000000001Z"},
+                middle,
+                {"t": params["end"]},
+            ]
+            payload = {kind: {"XLF": rows}, "next_page_token": None}
+            yield Page(json.dumps(payload).encode(), payload, params, now.isoformat())
+
+    active.collect(tmp_path, now, Client)
+    assert health.check_active(tmp_path / active.ARCHIVE, due) == int(diagnostic is not None)
+    output = capsys.readouterr().out
+    if diagnostic is None:
+        assert "1/1 verified, 0 over byte cap, 0 empty" in output
+    else:
+        assert "2026-12-01 active interval invalid:" in output
+        assert diagnostic in output
+
+
 def test_archive_refuses_holdout_alias(tmp_path, sessions, capsys):
     holdout = tmp_path / "data" / "holdout"
     holdout.mkdir(parents=True)
