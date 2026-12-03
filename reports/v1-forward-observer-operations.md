@@ -189,6 +189,11 @@ Eastern session. A rerun writes a new file. The December 2 morning
 installation test ran under launchd and wrote a verified receipt for
 December 1 without retrying a collector.
 
+At its next calendar trigger, on December 2 at 4:20 p.m. Pacific, the
+job exited 0 and published the December 2 receipt. It verified six
+symbol snapshots, nine quote windows and two active intervals across
+the three due sessions. Initial and final coverage both passed.
+
 Read the recovery logs in the private deployment:
 
 ```sh

@@ -6,7 +6,7 @@ Start with the December 1 6:40 a.m. Pacific observation receipt. It verified all
 
 At 7:17 a.m. Pacific, the historical check found all 30 opening minutes and each symbol's prior close on both feeds. The four first-minute and second-minute IEX bars matched the live capture. The historical receipt confirms coverage at retrieval. Use the original live receipt to see when those first four bars could actually be used. [Live and historical opening evidence](../reports/v1-forward-observer-operations.md#live-data-readiness-probe)
 
-The 4:35 p.m. Pacific receipt verified 390 SIP minute bars for each symbol on December 1, all three daily quote windows and the first active-interval quote archive. The study now has two of its 126 scheduled sessions, including the warm-up. The registered evaluation remains due after the June 1, 2027 session. [After-close evidence](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts) · [Account protocol](../research/registrations/huber-account-v1/protocol.md)
+The December 1 after-close receipt verified 390 SIP minute bars for each symbol, all three daily quote windows and the first active-interval archive. The December 2 scheduled recovery receipt verified three of 126 sessions, including the warm-up. The registered evaluation remains due after the June 1, 2027 session. [After-close evidence](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts) · [December 2 receipt details](../reports/v1-forward-observer-operations.md#same-day-collection-retry) · [Account protocol](../research/registrations/huber-account-v1/protocol.md)
 
 ## What gates an automated order?
 
