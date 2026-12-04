@@ -35,7 +35,7 @@ def trade(stamp, key, price, *, condition=" "):
     )
 
 
-def close(start, price, *, interval=MINUTE, low=None, volume=10, source="synthetic"):
+def close(start, price, *, interval=MINUTE, low=None, high=None, volume=10, source="synthetic"):
     end = start + interval
     available = end + TICK
     return MarketObservation(
@@ -55,7 +55,7 @@ def close(start, price, *, interval=MINUTE, low=None, volume=10, source="synthet
             start=start,
             end=end,
             open=price,
-            high=price,
+            high=price if high is None else high,
             low=price if low is None else low,
             close=price,
             volume=volume,
@@ -93,6 +93,8 @@ def test_recovery_uses_two_different_references_on_the_same_completed_closes():
     assert result.later.references.excluding_auction.price == 104
     assert result.including_auction_recovered is True
     assert result.excluding_auction_recovered is False
+    assert result.including_auction_frozen_recovered is True
+    assert result.excluding_auction_frozen_recovered is False
 
 
 def test_recovery_requires_a_strictly_lower_first_close_and_allows_a_tied_second_close():
@@ -100,6 +102,59 @@ def test_recovery_requires_a_strictly_lower_first_close_and_allows_a_tied_second
 
     assert result.including_auction_recovered is False
     assert result.excluding_auction_recovered is True
+    assert result.including_auction_frozen_recovered is False
+    assert result.excluding_auction_frozen_recovered is True
+
+
+@pytest.mark.parametrize(
+    (
+        "intervening_price",
+        "later_close",
+        "latest_inclusive",
+        "latest_exclusive",
+        "updated_crossing",
+    ),
+    [(92, 100, "99.6", "99.5", True), (120, 104, "105.2", "106.5", False)],
+)
+@pytest.mark.parametrize("interval", [MINUTE, 5 * MINUTE])
+def test_updated_vwap_and_frozen_vwap_can_disagree_on_both_auction_definitions(
+    intervening_price, later_close, latest_inclusive, latest_exclusive, updated_crossing, interval
+):
+    first_start = OPEN + interval
+    second_start = first_start + interval
+    tape = [
+        *opening_tape(),
+        trade(first_start, 3, 101),
+        trade(first_start + NS, 4, intervening_price),
+        trade(second_start - NS, 5, 101),
+    ]
+    first = close(
+        first_start,
+        101,
+        interval=interval,
+        low=min(101, intervening_price),
+        high=max(101, intervening_price),
+        volume=300,
+    )
+    second = close(second_start, later_close, interval=interval, volume=100)
+    result = rehearse_vwap_recovery(
+        tape,
+        auction(),
+        earlier=first,
+        later=second,
+        earlier_cutoff=first.available_at,
+        later_cutoff=second.available_at,
+    )
+
+    assert result.status == "paired"
+    assert result.earlier.references.including_auction.price == 102
+    assert result.earlier.references.excluding_auction.price == 104
+    assert result.later.references.including_auction.price == Decimal(latest_inclusive)
+    assert result.later.references.excluding_auction.price == Decimal(latest_exclusive)
+    assert result.including_auction_recovered is updated_crossing
+    assert result.excluding_auction_recovered is updated_crossing
+    assert result.including_auction_frozen_recovered is (not updated_crossing)
+    assert result.excluding_auction_frozen_recovered is (not updated_crossing)
 
 
 def test_auction_received_after_the_first_reference_clock_leaves_that_pair_unavailable():
@@ -109,6 +164,34 @@ def test_auction_received_after_the_first_reference_clock_leaves_that_pair_unava
     assert result.later.references.status == "paired"
     assert result.including_auction_recovered is None
     assert result.excluding_auction_recovered is None
+    assert result.including_auction_frozen_recovered is None
+    assert result.excluding_auction_frozen_recovered is None
+
+
+def test_missing_later_reference_leaves_the_matched_comparison_unavailable():
+    cancellation = TradeReceipt(
+        "sip",
+        SECOND,
+        {
+            "T": "x",
+            "S": "XLF",
+            "x": "P",
+            "t": (SECOND - NS).isoformat(),
+            "z": "B",
+            "i": 2,
+            "p": 104,
+            "s": 100,
+            "a": "C",
+        },
+    )
+    result = rehearse([*opening_tape(), cancellation], auction())
+    assert result.status == "reference_pair_unavailable"
+    assert result.earlier.references.status == "paired"
+    assert result.later.references.status == "paired_vwap_unavailable"
+    assert result.including_auction_recovered is None
+    assert result.excluding_auction_recovered is None
+    assert result.including_auction_frozen_recovered is None
+    assert result.excluding_auction_frozen_recovered is None
 
 
 def test_trade_correction_changes_only_the_reference_that_can_see_it():
@@ -138,6 +221,11 @@ def test_trade_correction_changes_only_the_reference_that_can_see_it():
     assert first.including_auction_recovered is False
     assert second.later.references.including_auction.price == 102
     assert second.including_auction_recovered is True
+    assert (
+        first.including_auction_frozen_recovered
+        is second.including_auction_frozen_recovered
+        is True
+    )
 
 
 def test_late_or_zero_volume_close_cannot_be_reused_for_the_earlier_comparison():
@@ -148,6 +236,8 @@ def test_late_or_zero_volume_close_cannot_be_reused_for_the_earlier_comparison()
         assert result.earlier.close is None
         assert result.including_auction_recovered is None
         assert result.excluding_auction_recovered is None
+        assert result.including_auction_frozen_recovered is None
+        assert result.excluding_auction_frozen_recovered is None
     with pytest.raises(ValueError, match="synthetic series"):
         rehearse(opening_tape(), auction(), first=close(FIRST, 101, source="live"))
 

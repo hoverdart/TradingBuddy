@@ -75,6 +75,30 @@ The eventual observation schedule, holding horizon, and exits remain
 open for registration.
 [C1 rehearsal](../../src/tradingbuddy/research/vwap_recovery.py) · [Synthetic cutoff tests](../../tests/test_vwap_recovery.py)
 
+### Frozen and updated references on the same closes
+
+The frozen version keeps the VWAP available at the first bar's
+start for both closes. The updated version uses the VWAP available
+at each bar's own start. Both require the first close to be strictly
+below its reference and the second close to reach its reference.
+The comparison runs only when both closes and both versions of
+each auction definition are available at their respective cutoffs.
+
+| Synthetic closes | Frozen VWAP with / without auction | Updated second VWAP with / without auction | Crossing in both auction definitions |
+| --- | ---: | ---: | --- |
+| 101 to 100 | 102 / 104 | 99.60 / 99.50 | Updated only |
+| 101 to 104 | 102 / 104 | 105.20 / 106.50 | Frozen only |
+
+The first row crosses because the updated references fall below the
+second close. In the second row, the price reaches both frozen
+references while the updated references rise above it. One- and
+five-minute fixtures reproduced both cases. A cancellation visible
+at the second reference cutoff removed the only eligible trade
+outside the auction in another fixture. That left the full
+comparison unavailable even though the frozen references existed.
+The prospective protocol still needs to define which crossing it
+means to test. [Matched VWAP checks](../../tests/test_vwap_recovery.py)
+
 ## Reproduction
 
 Three read-only Alpaca historical endpoints supplied nine snapshots and

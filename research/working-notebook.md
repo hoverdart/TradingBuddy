@@ -2015,3 +2015,13 @@ separate update supplied an inside-range close. The return and
 recovery both became knowable at the update's receipt time. The
 shared receipt selection code reproduced the retained December 4
 IEX verification exactly. [Bar revision rehearsal](reviews/2026-12-04-failed-breakout-path.md#first-published-versus-updated-minute-bars)
+
+### E134. A falling close can cross the updated VWAP
+
+In the synthetic VWAP comparison, a close of 100 followed a close
+of 101. The updated references had fallen below 100, while both
+frozen references stayed above it. A second pair rose to 104 and
+crossed both frozen references, while the updated references had
+risen above 104. The distinction held on one- and five-minute
+fixtures with and without the auction print.
+[Frozen and updated VWAP comparison](reviews/2026-12-04-opening-vwap-definition.md#frozen-and-updated-references-on-the-same-closes)

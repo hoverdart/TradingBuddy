@@ -41,6 +41,8 @@ class RecoveryComparison:
     including_auction_recovered: bool | None = None
     excluding_auction_recovered: bool | None = None
     later_matches_h2_wick_geometry: bool | None = None
+    including_auction_frozen_recovered: bool | None = None
+    excluding_auction_frozen_recovered: bool | None = None
 
 
 def rehearse_vwap_recovery(
@@ -52,7 +54,7 @@ def rehearse_vwap_recovery(
     earlier_cutoff: pd.Timestamp,
     later_cutoff: pd.Timestamp,
 ) -> RecoveryComparison:
-    """Freeze each eligible-trade reference when its candidate bar starts."""
+    """Compare updated and frozen VWAPs on the same pair of completed closes."""
     first_cut, second_cut = map(utc_timestamp, (earlier_cutoff, later_cutoff))
     first, second = earlier.bar, later.bar
     day = earlier.session_date
@@ -109,13 +111,20 @@ def rehearse_vwap_recovery(
     old, new = first_sample.references, second_sample.references
     if old is None or new is None or old.status != "paired" or new.status != "paired":
         return RecoveryComparison("reference_pair_unavailable", first_sample, second_sample)
+    first_close, second_close = first_sample.close, second_sample.close
+    starts_below_inclusive = first_close < old.including_auction.price
+    starts_below_exclusive = first_close < old.excluding_auction.price
     return RecoveryComparison(
         "paired",
         first_sample,
         second_sample,
-        first_sample.close < old.including_auction.price
-        and second_sample.close >= new.including_auction.price,
-        first_sample.close < old.excluding_auction.price
-        and second_sample.close >= new.excluding_auction.price,
-        wick_geometry_matches(second),
+        including_auction_recovered=starts_below_inclusive
+        and second_close >= new.including_auction.price,
+        excluding_auction_recovered=starts_below_exclusive
+        and second_close >= new.excluding_auction.price,
+        later_matches_h2_wick_geometry=wick_geometry_matches(second),
+        including_auction_frozen_recovered=starts_below_inclusive
+        and second_close >= old.including_auction.price,
+        excluding_auction_frozen_recovered=starts_below_exclusive
+        and second_close >= old.excluding_auction.price,
     )
