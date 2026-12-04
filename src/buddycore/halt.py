@@ -112,6 +112,7 @@ class HaltJournal:
         max_data_age: timedelta,
         max_heartbeat_age: timedelta,
         operator_halt: bool = False,
+        exchange_blocker: str | None = None,
     ) -> Readiness:
         if not decision_id.strip():
             raise ValueError("Decision identifier is required")
@@ -152,6 +153,8 @@ class HaltJournal:
                     outcome, reasons = "halted", failures
                 elif duplicate:
                     outcome, reasons = "blocked", ("duplicate_decision",)
+                elif exchange_blocker is not None:
+                    outcome, reasons = "blocked", (exchange_blocker,)
                 else:
                     outcome, reasons = "ready", ()
                 connection.execute(

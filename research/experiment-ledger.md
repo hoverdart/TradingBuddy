@@ -242,3 +242,11 @@ both auction-inclusive and auction-excluded opening references. The
 definition changed which comparison crossed. Both arms remained
 unresolved when auction evidence arrived after the reference freeze.
 [Synthetic recovery comparison](reviews/2026-12-04-opening-vwap-definition.md#synthetic-vwap-recovery-comparison)
+
+## December 4, 2026 exchange status rehearsal
+
+The synthetic journal blocked an exchange halt until a trading-resumption
+receipt arrived. Quotation resumption and a reconnected stream without
+fresh status remained blocked. IEX and delayed SIP both acknowledged
+the SPY and XLF status subscriptions in a read-only preflight.
+[Exchange status rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md)

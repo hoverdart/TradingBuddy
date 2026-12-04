@@ -1347,3 +1347,10 @@ auction-inclusive reference and stayed below the $102 auction-excluded
 reference. The comparison required the same two completed bars and the
 same reference freeze. Late confirmation left both comparisons open.
 [Synthetic recovery comparison](reviews/2026-12-04-opening-vwap-definition.md#synthetic-vwap-recovery-comparison)
+
+### E64. Quoting can resume before trading resumes
+
+The synthetic gate remained blocked when quotations resumed. The
+trading-resumption receipt made a new decision eligible under the
+exchange check. On a new connection, the gate waited for fresh status
+from that subscription. [Exchange status rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md)
