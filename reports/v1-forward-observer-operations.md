@@ -615,6 +615,45 @@ retaining the revision report.
 | Scheduled initial-bar comparison | `5799037b72ec60755ca6a025b11a06da583bf88aef9085c58446a745a1a9d2b4` |
 | Separate revision comparison | `616228946810d753e708d642428c77a674dafe1513195d15d8cd20968edf5e22` |
 
+### Receipt timing for five-minute IEX candles
+
+The candle audit rebuilds each five-minute window from verified
+opening frames. It checks the nominal close, the first time all
+five original minute bars had arrived, and the capture deadline.
+The review keeps the initial candle and the candle with eligible
+updated bars. Equal-time conflicting updates block the revised
+candle for the affected window.
+[Candle receipt audit](../scripts/audit_iex_opening_candles.py)
+
+| IEX session | SPY and XLF candles | Complete at the scheduled close | Complete by the capture deadline | First complete delay, min / median / max |
+| --- | ---: | ---: | ---: | ---: |
+| December 2 | 12 | 0 | 12 | 97.173 / 139.209 / 200.029 ms |
+| December 4 | 12 | 0 | 12 | 52.585 / 200.002 / 228.635 ms |
+
+Each of the 24 candles was missing its final minute at the nominal
+close. The December 4 XLF update to the 9:38 a.m. Eastern minute
+was visible by the first complete receipt for the 9:35–9:40 candle.
+Its volume changed. Its open, high, low, and close stayed equal
+between the initial and updated views. The December 2 capture
+had no updated-bar subscription.
+
+The replay retains the component receipt digest and the time at
+which the candle became available. These are reconstructions
+from local frame receipt times. The archived file's commit clock
+is documented separately in the opening cutoff evidence.
+
+```sh
+uv run --no-sync python scripts/audit_iex_opening_candles.py --session 2026-12-04
+```
+
+The two reports retained under
+`data/quarantine/iex-opening-five-minute-receipts-v1/` used
+`2026-12-04T19:39:18Z` as the archive audit clock. The December 2
+report SHA-256 is
+`ed8a6ce3b376452749853fd2ddc4e6f6ff138cde4eeb881771836be2f1dbee46`.
+The December 4 report SHA-256 is
+`81f5967ba1ea820f2010d542374395abe4f2f99713f06c7199e377342d296c0c`.
+
 ### Direct exchange-status receipts through the opening cutoff
 
 The opening probe can retain trading-status frames on the same IEX

@@ -2328,3 +2328,13 @@ stayed unopened and supplied manifest linkage for the remaining
 4,881 approved bars. The separate, date-bounded SIP recheck
 matched those minutes as well.
 [Original page lineage](../reports/phase-1-approved-replay-clock.md#original-source-page-lineage)
+
+### E165. The final minute determined when each five-minute candle was usable
+
+Across the December 2 and December 4 IEX openings, all 24
+five-minute SPY and XLF candles lacked their last minute at
+the nominal close. The complete input arrived 52.585 to
+228.635 ms later. On December 4, the eligible revision changed
+the volume of XLF's 9:35–9:40 Eastern candle. Its open, high,
+low, and close stayed equal across the two versions.
+[Five-minute IEX receipts](../reports/v1-forward-observer-operations.md#receipt-timing-for-five-minute-iex-candles)

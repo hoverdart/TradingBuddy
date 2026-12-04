@@ -1,4 +1,6 @@
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -6,6 +8,9 @@ from buddycore.contracts import Bar, MarketObservation
 from tradingbuddy.features import FIVE_MINUTES, MINUTE
 from tradingbuddy.research.alpaca_trade_window import DELAYED_SIP_LAG
 from tradingbuddy.research.candle_receipts import assemble_five_minute_receipt
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_iex_opening_candles as opening_candles  # noqa: E402
 
 OPEN = datetime(2026, 12, 4, 14, 30, tzinfo=UTC)
 START = OPEN + FIVE_MINUTES
@@ -83,3 +88,34 @@ def test_future_mixed_series_receipt_is_invisible_until_it_arrives(different):
     assert assemble(rows, CUTOFF).observation is None
     with pytest.raises(ValueError, match="one aligned raw series"):
         assemble(rows, CUTOFF + TICK)
+
+
+def test_opening_candle_clock_keeps_first_receipt_and_later_revision_separate():
+    end = START + FIVE_MINUTES
+    rows = [
+        minute(index, received=START + (index + 1) * MINUTE + TICK, feed="iex")
+        for index in range(5)
+    ]
+    before_close = minute(1, received=end - TICK, volume=12, feed="iex")
+    later = minute(1, received=end + 2 * TICK, volume=15, feed="iex")
+    revised = [before_close, later]
+    at_close = opening_candles.candle_at(rows, revised, OPEN, START, end)
+    assert at_close["initial"]["status"] == at_close["with_updates"]["status"] == "unavailable"
+    assert at_close["initial"]["missing_minute_starts_utc"] == [(end - MINUTE).isoformat()]
+
+    first = opening_candles.candle_at(rows, revised, OPEN, START, end + TICK)
+    assert first["initial"]["delay_from_close_ms"] == 0.001
+    assert first["with_updates"]["changed_fields"] == ["volume"]
+    assert first["with_updates"]["available_at_utc"] == (end + TICK).isoformat()
+    after = opening_candles.candle_at(rows, revised, OPEN, START, end + 2 * TICK)
+    assert after["initial"] == first["initial"]
+    assert after["with_updates"]["available_at_utc"] == (end + 2 * TICK).isoformat()
+    assert after["with_updates"]["component_sha256"] != first["with_updates"]["component_sha256"]
+
+    conflict = minute(1, received=end + 2 * TICK, volume=16, feed="iex")
+    blocked = opening_candles.candle_at(rows, [*revised, conflict], OPEN, START, end + 2 * TICK)
+    assert blocked["initial"] == first["initial"]
+    assert blocked["with_updates"] == {
+        "status": "unresolved_minute_updates",
+        "minute_starts_utc": [(START + MINUTE).isoformat()],
+    }

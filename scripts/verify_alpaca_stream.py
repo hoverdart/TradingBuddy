@@ -299,7 +299,7 @@ def verify_quote_frames(
         return {"status": "invalid", "reason": str(error)}
 
 
-def read_attempt(
+def read_opening_versions(
     archive, session, opening, deadline, *, minutes=PROBE_MINUTES, compare_price_agreement=False
 ):
     manifest_bytes = safe_read(archive / "manifest.json")
@@ -527,6 +527,20 @@ def read_attempt(
                     ("after_opening_range", cutoffs[MODEL_MINUTES:]),
                 )
             }
+    return result, observations, revisions
+
+
+def read_attempt(
+    archive, session, opening, deadline, *, minutes=PROBE_MINUTES, compare_price_agreement=False
+):
+    result, observations, _ = read_opening_versions(
+        archive,
+        session,
+        opening,
+        deadline,
+        minutes=minutes,
+        compare_price_agreement=compare_price_agreement,
+    )
     return result, observations
 
 
