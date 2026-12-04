@@ -51,6 +51,36 @@ uv run --no-sync python scripts/audit_overnight_quote_rollout.py reference
 
 [Quote coverage audit](../../scripts/audit_overnight_quote_rollout.py)
 
+### Exchange codes on the bid and ask
+
+The exchange's operational notice confirms a 9:00 p.m. Eastern
+Sunday start for NYSE Arca and a 4:00 a.m. transition to its
+early session. The launch readout counts the bid and ask
+exchange codes on two-sided quotes in each sampled minute.
+SIP and BOATS retain separate rows. The counts describe the
+venues named on the displayed quote sides in that sample.
+[NYSE Arca operational memo](https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_%28Arca_Equities%29_%2811.10.2026%29.pdf#page=3) · [Alpaca quote schema](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+Alpaca's stock-exchange code table arrived on December 4 at
+20:46:30.050664 UTC. It lists `B` as `NASDAQ OMX BX`. All
+6,703 two-sided quote records in the prelaunch BOATS windows
+carried `B` on both sides. The audit preserves that raw BOATS
+code and applies the stock-exchange labels only to SIP.
+The SIP minute after the reference regular open supplied
+34,866 two-sided SPY records and 5,858 for XLF.
+[Alpaca exchange-code endpoint](https://docs.alpaca.markets/us/reference/stockmetaexchanges-1) · [Alpaca BOATS feed](https://docs.alpaca.markets/us/docs/historical-stock-data-1)
+
+The archived venue report SHA-256 is
+`22f82a1a416da51c937b8490d49eadbef58a6e9c6c5f003d4d6bc5201c4cc767`.
+The launch readout is scheduled for Monday at 9:56 a.m.
+Eastern. It uses the existing historical archives and delayed
+stream frames. The original stream attribution is reported for
+both the delayed cutoff and capture deadline.
+
+```sh
+uv run --no-sync python scripts/audit_overnight_quote_venues.py reference --as-of 2026-12-04T20:47:00Z
+```
+
 ## Delayed SIP receipt observation
 
 Alpaca documents that the overnight extension reaches its

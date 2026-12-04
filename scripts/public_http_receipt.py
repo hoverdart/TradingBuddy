@@ -1,4 +1,4 @@
-"""Capture and verify the original body and clock for a public HTTP request."""
+"""Capture and verify the original body and clock for a read-only HTTP request."""
 
 import base64
 from datetime import UTC, datetime
@@ -17,11 +17,11 @@ def stamp(value):
     return utc(datetime.fromisoformat(value))
 
 
-def request(url):
+def request(url, *, headers=None):
     started = now_utc()
     response, failure = None, None
     try:
-        response = requests.get(url, timeout=(4, 8), allow_redirects=False)
+        response = requests.get(url, headers=headers, timeout=(4, 8), allow_redirects=False)
     except requests.RequestException as error:
         failure = type(error).__name__
     received = now_utc()

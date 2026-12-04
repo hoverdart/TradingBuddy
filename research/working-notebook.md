@@ -2462,3 +2462,12 @@ later matched each minute. Rechecking at the 3:30 p.m. cutoff
 exposed the original opening count while the later snapshot
 remained pending.
 [December 1 comparison](reviews/2026-12-04-c3-price-mark-receipts.md#december-1-opening-snapshot-before-the-late-cutoff)
+
+### E177. Exchange codes need the context of their feed
+
+The prelaunch BOATS archives carried `B` on both sides of all
+6,703 usable quotes. Alpaca's stock-exchange table labels `B`
+as Nasdaq BX. The overnight audit retains raw BOATS codes and
+scopes the table to SIP. The launch readout will count each
+displayed quote side at its own event and receipt clocks.
+[Overnight venue observations](reviews/2026-12-04-overnight-quote-rollout.md#exchange-codes-on-the-bid-and-ask)

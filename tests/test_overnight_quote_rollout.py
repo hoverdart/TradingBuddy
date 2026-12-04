@@ -13,6 +13,7 @@ from tradingbuddy.data.validate import validate_quotes
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_overnight_quote_rollout as rollout  # noqa: E402
+import audit_overnight_quote_venues as venues  # noqa: E402
 import compare_overnight_delayed_quotes as compare  # noqa: E402
 import observe_overnight_delayed_quotes as delayed  # noqa: E402
 
@@ -44,6 +45,66 @@ def quote_archive(path, feed, mark, timestamps):
             }
         )
     )
+
+
+def test_venue_counts_keep_unlabeled_sides_and_half_open_boundary():
+    start, mark, end = delayed.marks()
+    first = {**quote(start), "bx": "P", "ax": "K"}
+    second = {**quote(mark), "bx": " ", "ax": "U"}
+    crossed = {**quote(mark), "bp": 105, "bx": "A", "ax": "B"}
+    rows = [(start, first), (start, first), (mark, second), (mark, crossed), (end, first)]
+    result = venues.summarize_venues(rows, start, mark, end)
+    assert result["before"] == {
+        "quote_updates": 2,
+        "two_sided_updates": 2,
+        "bid_venue_codes": {"P": 2},
+        "ask_venue_codes": {"K": 2},
+        "bid_missing_venue": 0,
+        "ask_missing_venue": 0,
+    }
+    assert result["after"]["quote_updates"] == 2
+    assert result["after"]["two_sided_updates"] == 1
+    assert result["after"]["bid_venue_codes"] == {}
+    assert result["after"]["bid_missing_venue"] == 1
+    assert result["after"]["ask_venue_codes"] == {"U": 1}
+
+
+def test_exchange_labels_stay_hidden_until_the_metadata_receipt(tmp_path):
+    _, mark, _ = delayed.marks()
+    body = json.dumps({"B": "NASDAQ OMX BX"}).encode()
+    path = tmp_path / "exchange-codes.json"
+    path.write_text(
+        json.dumps(
+            {
+                "url": venues.CODES_URL,
+                "requested_at_utc": (mark - timedelta(seconds=1)).isoformat(),
+                "received_at_utc": mark.isoformat(),
+                "http_status": 200,
+                "error": None,
+                "body_sha256": sha256(body).hexdigest(),
+                "body": base64.b64encode(body).decode(),
+            }
+        )
+    )
+    assert venues.exchange_codes(path, mark - timedelta(microseconds=1)) == {
+        "status": "not_observed"
+    }
+    result = venues.exchange_codes(path, mark)
+    assert result["label_scope"] == "sip_stock_exchange_codes"
+    assert result["labels"] == {"B": "NASDAQ OMX BX"}
+
+
+def test_historical_venue_labels_stay_scoped_to_sip(tmp_path):
+    directory = tmp_path / rollout.ARCHIVE / "launch"
+    directory.mkdir(parents=True)
+    _, mark, _ = delayed.marks()
+    quote_archive(directory / "overnight_boundary-boats.json", "boats", mark, [mark])
+    quote_archive(directory / "overnight_boundary-sip.json", "sip", mark, [mark])
+    result = venues.historical_venues(tmp_path, "launch", mark + timedelta(minutes=20))
+    sources = result["overnight_boundary"]
+    assert sources["boats"]["venue_label_scope"] == "raw_feed_codes"
+    assert sources["sip"]["venue_label_scope"] == "sip_stock_exchange_codes"
+    assert sources["boats"]["symbols"]["SPY"]["after"]["bid_missing_venue"] == 1
 
 
 def test_overnight_coverage_does_not_fill_another_feed_or_the_regular_grid(tmp_path):
@@ -177,6 +238,11 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
     assert checkpoints["capture_deadline"]["symbols"]["XLF"]["after"]["quote_updates"] == 1
     assert checkpoints["capture_deadline"]["symbols"]["SPY"]["after"]["quote_updates"] == 1
     assert report["first_post_boundary_quote_received_at_utc"]["XLF"] == (cutoff + tick).isoformat()
+
+    venue_report = venues.delayed_venues(tmp_path, deadline)
+    checkpoints = venue_report["checkpoints"]
+    assert checkpoints["delayed_window_end"]["symbols"]["XLF"]["after"]["quote_updates"] == 0
+    assert checkpoints["capture_deadline"]["symbols"]["XLF"]["after"]["quote_updates"] == 1
 
     historical = tmp_path / rollout.ARCHIVE / "launch"
     historical.mkdir(parents=True)
