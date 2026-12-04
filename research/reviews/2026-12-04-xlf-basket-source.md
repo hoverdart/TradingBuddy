@@ -136,6 +136,35 @@ scripts/audit_xlf_non_equity_units.py --issuer-session 2026-12-04
 --issuer-attempt 20261204T094636172205Z`. The comparison receipt SHA-256
 is `35044004a8e0b3e21984223a0c26bd26f678ed64362088e5f951d7b1853282a1`.
 
+## Can XLF holdings weights recover the money-market NAV?
+
+The September 30 schedule carried 66,088,400 Class G shares at
+$66,088,400. The trust's valuation policy uses the underlying fund's
+published NAV. The Class G prospectus names `SSOXX` and describes a
+stable $1.00 NAV objective. State Street's public page for a separate
+share class displays the transaction NAV and its daily market-based NAV
+as distinct figures. The December workbook identifier still needs a
+direct mapping to Class G and its dated published NAV.
+[XLF annual filing](https://www.sec.gov/Archives/edgar/data/1064641/000119312526486045/d148413dncsr.htm) · [Class G prospectus](https://www.sec.gov/Archives/edgar/data/1107414/000119312526191857/d135660d497k.htm) · [Select Class NAV definitions](https://www.ssga.com/us/en/institutional/cash/state-street-institutional-us-government-money-market-fund-select-class-gvsxx)
+
+The December 2 holdings workbook has weight and quantity columns and
+provides no per-unit NAV. Multiplying its weights by the same-date
+published XLF net assets, then dividing by the disclosed quantities,
+implies $0.995021 per money-market unit and $0.995063 per U.S. dollar
+of cash. The cash line provides a control with known units. If both
+lines are valued at $1 per unit and each weight is rounded to the
+nearest displayed decimal place, the compatible common denominator
+ranges from $53.426485 billion to $53.426754 billion. The published
+net assets are $53.160650 billion. The calculation shows the published
+net assets are unsuitable for recovering the mark from these weights.
+The workbook's weight denominator and Class G NAV for December 2
+remain unverified.
+[State Street holdings workbook](https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx) · [State Street NAV workbook](https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlf.xlsx)
+
+The private `20261204T094636172205Z-weight-denominator.json` comparison
+records both December 4 receipt times, inputs and calculations. Its
+SHA-256 is `a508e68a39b73f52a18e327d571653a58bf427a50ba50c366169194761752d94`.
+
 ## Prospective GBP/USD quote observation
 
 A public Live-Rates preflight on December 4 returned one two-sided

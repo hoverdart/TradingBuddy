@@ -1474,3 +1474,11 @@ orders from the last saved check. A fresh matching exit snapshot
 cleared the flag while the entry halt persisted. A damaged flat
 receipt left the operator flag raised and both quantities unknown.
 [Operator status after restart](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)
+
+### E79. The cash row checks the XLF weight denominator
+
+Applying XLF's December 2 net assets to the workbook weights implied
+about $0.995 per unit for both the money-market line and U.S. dollar
+cash. The cash line exposes the denominator problem. The workbook
+still leaves the money-market NAV unresolved.
+[XLF money-market source check](reviews/2026-12-04-xlf-basket-source.md#can-xlf-holdings-weights-recover-the-money-market-nav)
