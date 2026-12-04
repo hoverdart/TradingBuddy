@@ -7,15 +7,15 @@ import os
 import re
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256 as hash_bytes
-from itertools import pairwise
 from pathlib import Path
 from uuid import uuid4
 
 from audit_employment_quote_window import RELEASE, SYMBOLS, WINDOW, anchor, summarize
 from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import timestamp, usable_quote
+from check_sector_data_pilot import timestamp
 from probe_alpaca_stream import URL, StreamError, decode_message, websocket
+from quote_update_cadence import quote_update_cadence
 from websockets.exceptions import WebSocketException
 
 from buddycore.contracts import utc
@@ -33,8 +33,6 @@ ARCHIVE = Path("data/quarantine/employment-release-stream-v1")
 GRACE = timedelta(seconds=10)
 START_LEAD = timedelta(seconds=90)
 ATTEMPT = re.compile(r"iex-[a-f0-9]{32}")
-SECOND = timedelta(seconds=1)
-MILLISECOND = timedelta(milliseconds=1)
 
 
 async def retain_frame(stream, output):
@@ -165,18 +163,11 @@ def qualified_quotes(frames, start, mark, end, *, status_rows=None, receipt_rows
 
 
 def receipt_cadence(rows, start, end):
-    updates = [(received, event, row) for received, event, row in rows if start <= received < end]
-    qualifying = [received for received, _, row in updates if usable_quote(row)]
-    longest_gap = max(right - left for left, right in pairwise([start, *qualifying, end]))
     return {
-        "quote_updates": len(updates),
-        "two_sided_updates": len(qualifying),
-        "quote_events_before_window": sum(event < start for _, event, _ in updates),
-        "seconds_with_two_sided_update": len(
-            {(received - start) // SECOND for received in qualifying}
+        **quote_update_cadence(((received, row) for received, _, row in rows), start, end),
+        "quote_events_before_window": sum(
+            event < start <= received < end for received, event, _ in rows
         ),
-        "seconds_in_window": (end - start) // SECOND,
-        "longest_gap_milliseconds": round(longest_gap / MILLISECOND, 3),
     }
 
 

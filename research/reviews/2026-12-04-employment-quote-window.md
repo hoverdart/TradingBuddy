@@ -29,6 +29,23 @@ The first actual news-release receipt and the original historical
 market quote receipt times remain unverified. The private schedule observation SHA-256 is
 `00d254326c8fd8cdf4344f21948e732e19c0c97e847a7fb912cb2c076bf20dc2`.
 
+### Collector clock preflight
+
+At 13:15:41 UTC the collector made one read-only SNTP query each to
+NIST and Apple. The table reports the offsets and uncertainty printed
+by the macOS client. These are samples from before the release window.
+The capture and replay use the recorded local receipt clock.
+[NIST Internet Time Service](https://www.nist.gov/pml/time-and-frequency-division/time-distribution/internet-time-service-its)
+
+| Server | Reported offset and uncertainty | Receipt SHA-256 |
+| --- | --- | --- |
+| `time.nist.gov` | +11.432 ± 34.118 ms | `e2786bd149c04ff076c867849b8c8d6d08f19b0b95b594df5428ff8c2f3d8ceb` |
+| `time.apple.com` | +11.559 ± 5.869 ms | `79acc9b3c77a945020b83f0d5b74afd85a19664f266f0b61509f7beac0870de1` |
+
+The private archive stores the original command output and UTC and
+monotonic timing under
+`data/quarantine/employment-collector-clock-v1/2026-12-04`.
+
 ## November 20 reference observations
 
 One fully verified SIP response page supplied both symbols. All of
@@ -55,6 +72,27 @@ uv run --no-sync python scripts/audit_employment_quote_window.py --reference-onl
 ```
 
 [Quote-window audit](../../scripts/audit_employment_quote_window.py) · [Boundary tests](../../tests/test_employment_quote_window.py)
+
+### Event cadence in the November 20 SIP reference
+
+The original SIP archive supplies exchange event times. In each
+minute, the replay counted the one-second intervals with at least
+one usable update and the longest gap between such updates, including
+the window edges. These measurements use the reported event timestamps.
+The original receiver timestamps are unavailable for this download.
+
+| ETF | Seconds with an update before | Longest gap before | Seconds with an update after | Longest gap after |
+| --- | ---: | ---: | ---: | ---: |
+| SPY | 60 of 60 | 0.943 s | 60 of 60 | 0.940 s |
+| XLF | 8 of 60 | 23.120 s | 5 of 60 | 25.733 s |
+
+The event-cadence report SHA-256 is
+`52fb1f825107056cd0a6c1088ccf9874164d043acdd9daef63873eb484268fee`.
+
+```sh
+uv run --no-sync python scripts/audit_employment_quote_window.py \
+  --reference-only --include-event-cadence
+```
 
 ## Live IEX receipt observation
 

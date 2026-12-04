@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -46,6 +47,34 @@ def test_exact_release_quote_counts_after_and_excludes_the_final_boundary():
     }
     assert result["at_end_excluded"] == 1
     assert quotes.summarize([], start, mark, end)["before"]["median_spread_bps"] is None
+
+
+def test_delayed_sip_cadence_uses_nanosecond_exchange_event_boundaries(tmp_path, monkeypatch):
+    day = quotes.reference_session()
+    mark = quotes.anchor(day)
+    end = mark + quotes.WINDOW
+    quote = {"bp": 100, "ap": 101, "as": 2, "bs": 3}
+    xlf = [
+        {**quote, "t": stamp.isoformat()}
+        for stamp in (pd.Timestamp(mark) - pd.Timedelta(nanoseconds=1), mark, end)
+    ]
+    monkeypatch.setattr(
+        quotes,
+        "archived_pages",
+        lambda *args, **kwargs: [{"quotes": {"XLF": xlf}, "next_page_token": None}],
+    )
+    (tmp_path / f"{day}.json").write_text(
+        json.dumps({"pages": [{"retrieved_at_utc": (end + quotes.HISTORICAL_DELAY).isoformat()}]})
+    )
+    standard = quotes.audit(tmp_path, end, reference_only=True)
+    cadence = quotes.audit(tmp_path, end, reference_only=True, include_event_cadence=True)
+    event = cadence["reference"].pop("event_cadence")
+    assert cadence == standard
+    assert cadence["original_quote_receipt_times"] == "unobserved"
+    assert event["XLF"]["before"]["longest_gap_milliseconds"] == 59999.999999
+    assert event["XLF"]["after"]["quote_updates"] == 1
+    assert event["XLF"]["after"]["longest_gap_milliseconds"] == 60000.0
+    assert event["SPY"]["before"]["seconds_with_two_sided_update"] == 0
 
 
 def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp_path):
