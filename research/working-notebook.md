@@ -1058,3 +1058,12 @@ the replay a time when it can know each amount, while keeping the earlier
 view available for comparison. An announcement through a different
 channel could have preceded the first observed response.
 [Distribution timing audit](reviews/2026-12-03-sector-distribution-timing.md)
+
+### E31. An equal-weight target can leave unequal cash behind
+
+Splitting $1,000 into eleven equal sleeves gives each fund about $90.91.
+A share costing more than that cannot be bought inside its sleeve. The
+2019 quote snapshots left nine or ten sleeves funded even though displayed
+depth covered the affordable quantities. The unopened share positions
+and leftover cash would change what the benchmark actually holds.
+[Spread and funding audit](reviews/2026-12-03-sector-spread-and-funding.md)

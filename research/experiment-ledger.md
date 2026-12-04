@@ -54,3 +54,10 @@ issuer observation archives keep the exact receipt time and later
 versions for each December 2026 amount. The baseline covered eleven
 funds with zero December records present. Daily capture is scheduled
 through January 6, 2027. [Distribution timing audit](reviews/2026-12-03-sector-distribution-timing.md)
+
+The same 2019 SIP quote cutoffs produced median spreads of 1.71 to
+1.78 basis points. A $1,000 equal-weight whole-share allocation funded
+nine or ten of its eleven intended sleeves in all 45 complete vectors.
+Displayed ask depth covered all affordable quantities in this diagnostic.
+Fractional funding, comparable exposure and any actual execution still
+need a separate design. [Spread and funding audit](reviews/2026-12-03-sector-spread-and-funding.md)
