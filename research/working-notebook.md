@@ -867,6 +867,10 @@ crossings; changing conditions can invalidate an assumed relationship.
 Do not confuse this trailing price average with the statistical moving-average
 error model in E11. C5 is recorded in [claims.yaml](claims.yaml) and excluded from v0.
 
+The December 4 synthetic rehearsal compares a fixed prior average with one
+updated between the same two closes. The moving level can change the
+crossing label by itself. [C5 timing and comparison design](reviews/2026-12-04-trailing-average-crossing.md)
+
 **Your notes:** What would comparing C5 with H1 help us learn about the opening range?
 
 ### Check your understanding
@@ -1749,3 +1753,19 @@ then reconstructs the 10:00 a.m. view. The December 2 archive still
 showed 29 bars per symbol at the cutoff. A synthetic resumption from
 later in the same completed capture remained outside the 10:00 view.
 [Market context at the cutoff](reviews/2026-12-04-employment-quote-window.md#market-context-at-the-publication-and-entry-cutoffs)
+
+### E108. Publisher releases each have their own receipt clock
+
+Publisher preflights retained prior Michigan, New York Fed and Census
+issues. Each archive can now replay what was available by the publisher's
+scheduled release time and by the study's quote cutoff. The December 11
+DSGE schedule is one hour earlier than the Census release, so their
+cutoffs are checked independently.
+[December 4 publisher receipts](reviews/2026-12-04-employment-quote-window.md#december-4-publisher-receipts-around-1000-am) · [December 11 publisher receipts](reviews/2026-12-04-employment-quote-window.md#december-11-publisher-receipts)
+
+### E109. A rolling reference can cross a falling close
+
+One synthetic pair had a lower second close and an even lower rolling
+reference. It crossed the rolling reference and stayed below the fixed
+reference. Both arms waited for the full lookback to be received.
+[Trailing-average crossing rehearsal](reviews/2026-12-04-trailing-average-crossing.md)
