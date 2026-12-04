@@ -365,3 +365,56 @@ The replayed EDGAR report SHA-256 is
 uv run --no-sync python scripts/audit_xlf_money_market_filings.py verify \
   --attempt 20261204T115003161818Z
 ```
+
+## December futures receipt verification
+
+CME's October 23 sector report identifies one December Financial
+Select Sector contract as `XAFZ6` on Globex and `IXAZ6` in Bloomberg
+symbology. The report summarizes October 19–23. CME's public quote
+service has a minimum ten-minute delay. Direct requests from the
+observer host to the product, fixing, sector report and quote-timing
+pages all timed out at 11:56 UTC on December 4. The indexed CME report
+provides the symbol crosswalk. No decision-time bid or offer was
+observed.
+[CME sector report](https://www.cmegroup.com/reports/cme-equity-sector-products-report.pdf#page=1) · [CME public quote timing](https://www.cmegroup.com/trading/about-quotes.html)
+
+The read-only verifier accepts a local recorder's JSON receipt for
+one `GLBX.MDP3` MBP-1 observation. The envelope identifies version
+`1`, mode `live`, the dataset, and schema `mbp-1`. Its `mapping`
+contains the same subscription's Databento input and output symbol
+types and symbols, `instrument_id`, `start_ts`, `end_ts` and local
+mapping receipt time. Its `book` contains `rtype`, `publisher_id`,
+`instrument_id`, `ts_event`, `ts_recv`, `flags`, the level-zero prices
+and sizes, and local book receipt time. The book fields use the
+Databento CSV column names and integer encodings. Both local receipt
+fields are `local_received_ns`. The envelope's `available_at_ns`
+records when the combined evidence became usable locally. All clocks
+use integer UTC epoch nanoseconds. The report identifies the input
+bytes by SHA-256 and keeps the Eastern session date separately.
+[Databento symbol mappings](https://databento.com/docs/conventions/symbology#symbolmappingmsg) · [MBP-1 fields](https://databento.com/docs/schemas/mbp-1) · [Book flags](https://databento.com/docs/conventions/common-fields-enums-types#flags)
+
+The fixture accepted a two-sided book at the five-second comparison
+limit. A receipt available one nanosecond after the cutoff and a
+quote one nanosecond past the age limit each failed. The verifier also
+rejected the next contract, a continuous input, an expired mapping,
+a missing local timestamp, a flagged book, a crossed market, and a
+zero size. The CLI stays pending until the scheduled cutoff. The
+five-second window is an explicit reproduction parameter for this
+comparison. A future experiment still needs to declare its window.
+[Verifier](../../src/tradingbuddy/research/futures_quote_receipt.py) · [Receipt tests](../../tests/test_futures_quote_receipt.py)
+
+The standalone audit reads `capture.json` under
+`data/quarantine/xlf-futures-receipt-v1/<Eastern session date>/` in
+the private archive. With a receipt in that location, replay the
+December 4 check using the documented contract and age limit.
+
+```sh
+uv run --no-sync python scripts/audit_xlf_futures_receipt.py \
+  --session 2026-12-04 --contract XAFZ6 --max-quote-age-ms 5000
+```
+
+The fixture establishes the verifier's behavior. An entitled capture
+still needs to establish the mapping and book on the same subscription,
+record the local clocks, and retain the stream evidence for how the
+book was selected. The combined basket audit still records the futures
+quote as unobserved.

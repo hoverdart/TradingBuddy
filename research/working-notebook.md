@@ -1648,3 +1648,13 @@ date. The SEC filing list still showed only October money-market filings
 at the check. Those filings describe market-based NAV and leave the
 workbook's identifier and transaction NAV unresolved.
 [Holdings and filing receipts](reviews/2026-12-04-xlf-basket-source.md#pre-cutoff-holdings-refresh-and-the-money-market-filing-clock)
+
+### E97. The futures contract and its availability are separate evidence
+
+The same December contract appears as `IXAZ6` in the issuer workbook
+and `XAFZ6` on Globex. An exact raw symbol mapping establishes the
+instrument in a live subscription. The event, vendor capture, local
+receipt and availability clocks establish whether its top of book
+could be used at a cutoff. The offline fixture verified those checks
+at nanosecond resolution. A decision-time capture remains outstanding.
+[Futures receipt verification](reviews/2026-12-04-xlf-basket-source.md#december-futures-receipt-verification)

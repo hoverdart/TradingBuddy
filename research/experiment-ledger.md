@@ -363,6 +363,15 @@ ten October reports and no November entry in the registrant's recent
 list. The dated transaction NAV remains open.
 [Holdings and filing receipts](reviews/2026-12-04-xlf-basket-source.md#pre-cutoff-holdings-refresh-and-the-money-market-filing-clock)
 
+## December 4, 2026 exact futures quote receipt
+
+CME's sector report confirms the workbook's December futures symbol
+crosswalk. The private receipt verifier checks the exact raw symbol,
+Databento instrument mapping, book conditions, and local availability
+at the cutoff. The fixture passed inside the declared window and failed
+at a one-nanosecond breach. The decision-time quote remains unobserved.
+[Futures receipt verification](reviews/2026-12-04-xlf-basket-source.md#december-futures-receipt-verification)
+
 ## December 4, 2026 employment announcement feasibility
 
 C7 proposes testing an extra liquidity check at the regular-session
