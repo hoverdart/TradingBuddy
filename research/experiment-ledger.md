@@ -120,3 +120,9 @@ still had zero December entries. The sponsor's December 18 regular and
 December 31 conditional ex-dates now have prospective receipt checks.
 The February 1 cutoff will test all twenty closes required for the
 January formation window. [Issuer availability audit](reviews/2026-12-03-spy-issuer-availability.md)
+
+All twelve SPY diagnostic dates had an EFFR observation in the prior-day
+ALFRED vintage. Each same-day vintage added a newer effective date, with
+its exact intraday availability unresolved. This supports a benchmark
+coverage check. The account's actual cash-credit terms remain open.
+[Cash rate vintage audit](reviews/2026-12-03-spy-cash-rate-coverage.md)

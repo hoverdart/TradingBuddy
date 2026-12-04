@@ -1191,3 +1191,11 @@ in all seven fields. The stream still recorded two of them arriving after
 10:00 a.m. Eastern. Use the original receipts to reconstruct which inputs
 were available, including when a historical download reproduces every
 value. [Initial versus later IEX bars](../reports/v1-forward-observer-operations.md#initial-versus-later-iex-bars)
+
+### E45. A cash benchmark has an effective date and a publication date
+
+Every sampled SPY opening had an EFFR observation in the previous day's
+archive. Each opening-day archive added a newer effective date. A daily
+vintage shows the dates under which a value was archived and leaves its
+availability at 9:32 a.m. unresolved. Broker cash credits need their own
+account evidence. [Cash rate vintage audit](reviews/2026-12-03-spy-cash-rate-coverage.md)
