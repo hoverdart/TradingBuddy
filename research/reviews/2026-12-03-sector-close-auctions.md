@@ -56,6 +56,10 @@ price definition in some matched cases, and August 12 shows why a
 complete row alone says little about capture-time availability. There is
 no signal, ranking or strategy result in this audit.
 
+The issuer's current fund pages expose an explicitly labeled official
+close. A separate prospective capture measures when each session's value
+is visible through that interface. [Issuer close observations](2026-12-03-sector-official-close-source.md)
+
 ## Reproduction
 
 The archive uses `GET https://data.alpaca.markets/v2/stocks/auctions`

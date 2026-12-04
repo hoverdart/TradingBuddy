@@ -83,3 +83,9 @@ close by several hours on the documented August 12, 2019 SIP outage date.
 Every formation window had a gap in auction coverage. Official fallback
 prices and original receipt times remain unresolved.
 [Closing-trade reconciliation](reviews/2026-12-03-sector-close-auctions.md)
+
+The official-close source review found an explicit issuer field and two
+historical NYSE source leads. The first issuer capture downloaded all
+eleven official-close displays. Every page was a session behind. Two
+daily checks through January 6 retain the actual receipt times and later
+price versions. [Issuer close observations](reviews/2026-12-03-sector-official-close-source.md)

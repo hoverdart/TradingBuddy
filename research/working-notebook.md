@@ -1098,3 +1098,13 @@ Missing closing auctions can also have an official fallback price. A
 strategy that specifies the official close needs the published price and
 evidence of when it became available.
 [Closing-trade reconciliation](reviews/2026-12-03-sector-close-auctions.md)
+
+### E35. The date on a price is different from its receipt time
+
+State Street's fund pages name the primary exchange's official close
+and date it separately from NAV. A successful download of all eleven
+pages on December 4 still showed December 2 prices. The after-close and
+pre-open checks will show which session was visible at each receipt.
+A corrected value gets its own receipt time, so it cannot replace what
+was known at an earlier cutoff.
+[Issuer close observations](reviews/2026-12-03-sector-official-close-source.md)
