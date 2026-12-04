@@ -16,10 +16,12 @@ from probe_alpaca_stream import (
     SYMBOLS,
     URL,
     arrival_record,
+    check_subscription,
     decode_message,
     opening_archive,
+    opening_bar_events,
     opening_bounds,
-    opening_observations,
+    requested_channels,
 )
 
 from buddycore.clock import ReplayClock
@@ -38,15 +40,55 @@ def parse_utc(value):
     return utc(datetime.fromisoformat(value))
 
 
+def revision_projection(observations, revisions, cutoff):
+    originals = {
+        (item.symbol, item.event_time): item for item in observations if item.available_at <= cutoff
+    }
+    latest, unresolved = {}, set()
+    for item in revisions:
+        if item.available_at > cutoff:
+            continue
+        key = (item.symbol, item.event_time)
+        prior = latest.get(key, originals.get(key))
+        if (
+            prior is None
+            or item.received_time < item.bar.end
+            or item.available_at <= prior.available_at
+        ):
+            unresolved.add(key)
+        else:
+            latest[key] = item
+    return {
+        "cutoff_at_utc": cutoff.isoformat(),
+        "initial_bars_visible": len(originals),
+        "applied_revisions": [
+            {
+                **arrival_record(item),
+                "initial_frame_sha256": originals[key].vendor_response_hash,
+                "revision_frame_sha256": item.vendor_response_hash,
+                "changed_ohlcv_fields": [
+                    field
+                    for field in ("open", "high", "low", "close", "volume")
+                    if getattr(originals[key].bar, field) != getattr(item.bar, field)
+                ],
+            }
+            for key, item in sorted(latest.items())
+            if key not in unresolved
+        ],
+        "unresolved_minutes": [[symbol, stamp.isoformat()] for symbol, stamp in sorted(unresolved)],
+    }
+
+
 def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
+    include_updates = "updatedBars" in manifest["subscription"]
     expected_metadata = {
         "provider": URL,
         "feed": FEED,
         "adjustment": "raw_stream",
         "session_date_et": session.isoformat(),
-        "subscription": {"bars": list(SYMBOLS)},
+        "subscription": requested_channels(include_updates),
         "first_minute_utc": opening.isoformat(),
         "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
         "deadline_utc": deadline.isoformat(),
@@ -66,7 +108,13 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
         started <= stamp <= finished for stamp in subscriptions
     ):
         raise ValueError("Invalid subscription timestamps")
-    observations = []
+    if include_updates:
+        confirmations = manifest["subscription_frames"]
+        if [parse_utc(frame["received_at"]) for frame in confirmations] != subscriptions:
+            raise ValueError("Subscription confirmation frame times disagree")
+        for frame in confirmations:
+            check_subscription(decode_message(frame["raw"]), include_updates)
+    observations, revisions = [], []
     last_received = started
     for line in frames.splitlines():
         envelope = json.loads(line)
@@ -77,12 +125,19 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             raise ValueError("A frame was recorded before subscription")
         last_received = received
         raw = envelope["raw"]
-        items = opening_observations(
-            raw, decode_message(raw), received, opening, session, minutes=minutes
+        items = opening_bar_events(
+            raw,
+            decode_message(raw),
+            received,
+            opening,
+            session,
+            minutes=minutes,
+            include_updates=include_updates,
         )
         if not items:
             raise ValueError("Archived frame contains no scoped opening observation")
-        observations.extend(items)
+        for channel, item in items:
+            (observations if channel == "b" else revisions).append(item)
 
     arrivals = [arrival_record(item) for item in observations]
     expected = [
@@ -101,6 +156,8 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
         "duplicates": duplicates,
         "bar_before_end": early,
     }
+    if include_updates:
+        derived["revision_arrivals"] = [arrival_record(item) for item in revisions]
     if any(manifest.get(key) != value for key, value in derived.items()):
         raise ValueError("Raw frame evidence disagrees with the receipt")
     blockers = []
@@ -149,6 +206,20 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             },
             "missing_at_cutoff": at_cutoff,
             "complete_minute_grid_at_cutoff": not (blockers or at_cutoff),
+        }
+    if include_updates:
+        result["bar_revisions"] = {
+            "received_count": len(revisions),
+            "confirmed_channels": requested_channels(include_updates) if confirmations else {},
+            "receipt_status": "unverified" if blockers else "verified",
+            "cutoffs": (
+                [
+                    revision_projection(observations, revisions, cutoff)
+                    for cutoff in (opening + minutes * MINUTE, deadline)
+                ]
+                if not blockers
+                else []
+            ),
         }
     return result, observations
 

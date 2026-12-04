@@ -273,3 +273,11 @@ open exit just before the fill receipt, then wrote flat-account
 confirmation from a fresh matching snapshot. A late cancellation was
 retained while the dependent exit activation was rejected.
 [Shutdown restart](reviews/2026-12-04-exchange-status-rehearsal.md#restart-with-entry-and-exit-in-one-journal)
+
+## December 4, 2026 IEX updated-bar receipt rehearsal
+
+The deployed preflight confirmed `bars` and `updatedBars` on one IEX
+connection for XLF and SPY. A synthetic revision arrived after the
+cutoff and appeared only in the later report. Five opening captures
+are scheduled to collect the first market-session evidence.
+[Updated-bar receipt timing](../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)

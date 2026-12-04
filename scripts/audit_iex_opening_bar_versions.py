@@ -60,6 +60,8 @@ def captured_rows(frames, availability):
     for line in frames.splitlines():
         raw = json.loads(line)["raw"]
         for row in json.loads(raw, parse_float=Decimal):
+            if row["T"] != "b":
+                continue
             key = (row["S"], timestamp(row))
             if key in availability:
                 if key in rows:

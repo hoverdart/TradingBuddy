@@ -61,7 +61,27 @@ async def receive(stream):
     return raw, received, decode_message(raw)
 
 
-async def subscribe(stream, credentials):
+def requested_channels(include_updates):
+    channels = {"bars": list(SYMBOLS)}
+    if include_updates:
+        channels["updatedBars"] = list(SYMBOLS)
+    return channels
+
+
+def check_subscription(messages, include_updates):
+    if len(messages) != 1 or messages[0].get("T") != "subscription":
+        raise StreamError("Alpaca stream did not confirm subscription")
+    for channel, symbols in requested_channels(include_updates).items():
+        confirmed = messages[0].get(channel)
+        if (
+            not isinstance(confirmed, list)
+            or len(confirmed) != len(symbols)
+            or any(symbol not in confirmed for symbol in symbols)
+        ):
+            raise StreamError(f"Alpaca did not confirm both requested symbols on {channel}")
+
+
+async def subscribe(stream, credentials, *, include_updates=False):
     async with asyncio.timeout(10):
         _, _, hello = await receive(stream)
         if hello != [{"T": "success", "msg": "connected"}]:
@@ -72,25 +92,31 @@ async def subscribe(stream, credentials):
         _, _, auth = await receive(stream)
         if auth != [{"T": "success", "msg": "authenticated"}]:
             raise StreamError("Alpaca stream did not confirm authentication")
-        await stream.send(json.dumps({"action": "subscribe", "bars": SYMBOLS}))
-        _, received, messages = await receive(stream)
-        if len(messages) != 1 or messages[0].get("T") != "subscription":
-            raise StreamError("Alpaca stream did not confirm subscription")
-        bars = messages[0].get("bars")
-        if (
-            not isinstance(bars, list)
-            or len(bars) != len(SYMBOLS)
-            or any(s not in bars for s in SYMBOLS)
-        ):
-            raise StreamError("Alpaca subscription did not contain both requested symbols")
-        return received
+        await stream.send(
+            json.dumps({"action": "subscribe", **requested_channels(include_updates)})
+        )
+        raw, received, messages = await receive(stream)
+        check_subscription(messages, include_updates)
+        return {"received_at": received.isoformat(), "raw": raw}
 
 
 def opening_observations(raw, messages, received, opening, session, *, minutes=PROBE_MINUTES):
+    return [
+        item
+        for _, item in opening_bar_events(
+            raw, messages, received, opening, session, minutes=minutes
+        )
+    ]
+
+
+def opening_bar_events(
+    raw, messages, received, opening, session, *, minutes=PROBE_MINUTES, include_updates=False
+):
     digest = hash_bytes(raw.encode()).hexdigest()
     observations = []
+    allowed = ("b", "u") if include_updates else ("b",)
     for message in messages:
-        if message["T"] != "b" or message.get("S") not in SYMBOLS:
+        if message["T"] not in allowed or message.get("S") not in SYMBOLS:
             raise StreamError("Unexpected channel or symbol in opening bar stream")
         try:
             stamp = pd.Timestamp(message["t"])
@@ -118,23 +144,22 @@ def opening_observations(raw, messages, received, opening, session, *, minutes=P
             raise StreamError("Opening bar had invalid OHLCV") from None
         if bar.volume == 0:
             raise StreamError("Opening bar had zero volume")
-        observations.append(
-            MarketObservation(
-                event_time=stamp,
-                available_at=max(ended, received),
-                session_date=session,
-                instrument_id=message["S"],
-                symbol=message["S"],
-                feed=FEED,
-                exchange_timestamp=stamp,
-                received_time=received,
-                retrieval_time=received,
-                availability_basis="observed_receipt",
-                vendor_response_hash=digest,
-                adjustment="raw",
-                bar=bar,
-            )
+        observation = MarketObservation(
+            event_time=stamp,
+            available_at=max(ended, received),
+            session_date=session,
+            instrument_id=message["S"],
+            symbol=message["S"],
+            feed=FEED,
+            exchange_timestamp=stamp,
+            received_time=received,
+            retrieval_time=received,
+            availability_basis="observed_receipt",
+            vendor_response_hash=digest,
+            adjustment="raw",
+            bar=bar,
         )
+        observations.append((message["T"], observation))
     return observations
 
 
@@ -169,17 +194,28 @@ def websocket():
     return connect(URL, open_timeout=5, close_timeout=2, max_size=256 * 1024)
 
 
-async def capture(archive, session, opening, deadline, credentials, *, minutes=PROBE_MINUTES):
+async def capture(
+    archive,
+    session,
+    opening,
+    deadline,
+    credentials,
+    *,
+    minutes=PROBE_MINUTES,
+    include_updates=False,
+):
     frames = archive / "frames.jsonl"
     started = datetime.now(UTC)
-    subscriptions, interruptions, arrivals = [], [], []
+    subscriptions, interruptions, arrivals, revisions = [], [], [], []
     with frames.open("x", encoding="utf-8") as output:
         for _ in range(2):
             if datetime.now(UTC) >= deadline:
                 break
             try:
                 async with websocket() as stream:
-                    subscriptions.append(await subscribe(stream, credentials))
+                    subscriptions.append(
+                        await subscribe(stream, credentials, include_updates=include_updates)
+                    )
                     while (remaining := (deadline - datetime.now(UTC)).total_seconds()) > 0:
                         capture_timeout = asyncio.timeout(remaining)
                         try:
@@ -191,8 +227,14 @@ async def capture(archive, session, opening, deadline, credentials, *, minutes=P
                             break
                         if received > deadline:
                             break
-                        selected = opening_observations(
-                            raw, messages, received, opening, session, minutes=minutes
+                        selected = opening_bar_events(
+                            raw,
+                            messages,
+                            received,
+                            opening,
+                            session,
+                            minutes=minutes,
+                            include_updates=include_updates,
                         )
                         if selected:
                             output.write(
@@ -200,7 +242,9 @@ async def capture(archive, session, opening, deadline, credentials, *, minutes=P
                             )
                             output.flush()
                             os.fsync(output.fileno())
-                            arrivals.extend(map(arrival_record, selected))
+                            for channel, item in selected:
+                                destination = arrivals if channel == "b" else revisions
+                                destination.append(arrival_record(item))
                 break
             except StreamError as error:
                 interruptions.append(str(error))
@@ -215,7 +259,10 @@ async def capture(archive, session, opening, deadline, credentials, *, minutes=P
     duplicates = [item for item in expected if counts[item] > 1]
     early = any(item["receive_delay_ms"] < 0 for item in arrivals)
     finished = datetime.now(UTC)
-    covered_opening = len(subscriptions) == 1 and subscriptions[0] < opening + MINUTE
+    subscription_times = [receipt["received_at"] for receipt in subscriptions]
+    covered_opening = (
+        len(subscriptions) == 1 and datetime.fromisoformat(subscription_times[0]) < opening + MINUTE
+    )
     passed = (
         not (missing or duplicates or early or interruptions)
         and covered_opening
@@ -227,7 +274,7 @@ async def capture(archive, session, opening, deadline, credentials, *, minutes=P
             "status": "complete" if passed else "incomplete",
             "feed": FEED,
             "provider": URL,
-            "subscription": {"bars": SYMBOLS},
+            "subscription": requested_channels(include_updates),
             "session_date_et": session.isoformat(),
             "first_minute_utc": opening.isoformat(),
             "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
@@ -236,7 +283,7 @@ async def capture(archive, session, opening, deadline, credentials, *, minutes=P
             "finished_at": finished.isoformat(),
             "adjustment": "raw_stream",
             "websockets_version": version("websockets"),
-            "subscriptions_at": [stamp.isoformat() for stamp in subscriptions],
+            "subscriptions_at": subscription_times,
             "interruptions": interruptions,
             "record_count": len(arrivals),
             "missing": missing,
@@ -244,6 +291,11 @@ async def capture(archive, session, opening, deadline, credentials, *, minutes=P
             "bar_before_end": early,
             "arrivals": arrivals,
             "frames_sha256": sha256(frames),
+            **(
+                {"subscription_frames": subscriptions, "revision_arrivals": revisions}
+                if include_updates
+                else {}
+            ),
         },
     )
     print(f"{len(expected) - len(missing)}/{len(expected)} opening bars observed")
@@ -251,10 +303,11 @@ async def capture(archive, session, opening, deadline, credentials, *, minutes=P
     return int(not passed)
 
 
-async def preflight(credentials):
+async def preflight(credentials, *, include_updates=False):
     async with websocket() as stream:
-        await subscribe(stream, credentials)
-    print("Alpaca accepted the IEX minute-bar subscription for XLF and SPY.")
+        await subscribe(stream, credentials, include_updates=include_updates)
+    channels = ", ".join(requested_channels(include_updates))
+    print(f"Alpaca confirmed the IEX channels for XLF and SPY: {channels}")
 
 
 def main():
@@ -266,11 +319,14 @@ def main():
         "--minutes", type=int, choices=(PROBE_MINUTES, MODEL_MINUTES), default=PROBE_MINUTES
     )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument(
+        "--include-updates", action="store_true", help="Capture the updatedBars channel as well"
+    )
     args = parser.parse_args()
     try:
         credentials = Credentials.from_environment()
         if args.preflight:
-            asyncio.run(preflight(credentials))
+            asyncio.run(preflight(credentials, include_updates=args.include_updates))
             return 0
         session = args.session
         opening, deadline = opening_bounds(session, minutes=args.minutes)
@@ -285,7 +341,15 @@ def main():
         archive = parent / f"{FEED}-{uuid4().hex}"
         archive.mkdir(parents=True, exist_ok=False)
         return asyncio.run(
-            capture(archive, session, opening, deadline, credentials, minutes=args.minutes)
+            capture(
+                archive,
+                session,
+                opening,
+                deadline,
+                credentials,
+                minutes=args.minutes,
+                include_updates=args.include_updates,
+            )
         )
     except (ValueError, MissingCredentials) as error:
         parser.error(str(error))

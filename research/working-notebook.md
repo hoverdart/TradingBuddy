@@ -1394,3 +1394,12 @@ continuation sequence and the matching normalized timestamps. All 12
 windows due through December 3 passed. Four otherwise checksummed
 fixtures exposed failures the previous archive check accepted.
 [Forward-observer operations](../reports/v1-forward-observer-operations.md#same-day-collection-retry)
+
+### E70. Initial and revised bars have different receipt times
+
+The IEX probe can now observe both versions on the same connection.
+The verifier exposes a revision only when its original minute and the
+update receipt are both visible. A synthetic change that arrived 20 ms
+after the decision appeared only in the later report. Alpaca confirmed
+both subscriptions for XLF and SPY before the scheduled captures.
+[Updated-bar receipt timing](../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)

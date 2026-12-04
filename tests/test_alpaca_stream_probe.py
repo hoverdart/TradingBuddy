@@ -123,6 +123,107 @@ def test_capture_archives_frames_and_requires_coverage_through_deadline(
     assert json.loads(json.loads(transcript.read_bytes())["raw"]) == bars
 
 
+def test_capture_and_verify_updates_on_same_connection_after_the_decision(tmp_path, monkeypatch):
+    session = date(2026, 12, 1)
+    opening, deadline = probe.opening_bounds(session)
+    decision = opening + 2 * probe.MINUTE
+    first = [
+        {"T": "b", "S": symbol, "t": opening.isoformat(), **BAR_VALUES} for symbol in probe.SYMBOLS
+    ]
+    second = [{**message, "t": (opening + probe.MINUTE).isoformat()} for message in first]
+    update = {**first[0], "T": "u", "c": 51, "v": 105}
+    tied_update = {**first[1], "T": "u", "c": 49, "v": 106}
+    ack = {"T": "subscription", **probe.requested_channels(True)}
+    messages = iter(
+        [
+            (opening - probe.MINUTE, [{"T": "success", "msg": "connected"}]),
+            (opening - probe.MINUTE, [{"T": "success", "msg": "authenticated"}]),
+            (opening, [ack]),
+            (opening + probe.MINUTE, [*first, tied_update]),
+            (decision, second),
+            (decision + timedelta(milliseconds=20), [update]),
+            (deadline + timedelta(milliseconds=1), second),
+        ]
+    )
+    requests = []
+
+    class Clock(datetime):
+        current = opening - probe.MINUTE
+
+        @classmethod
+        def now(cls, _):
+            return cls.current
+
+    class Stream:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            Clock.current = deadline
+
+        async def recv(self):
+            frame = next(messages, None)
+            if frame is None:
+                return await asyncio.Future()
+            Clock.current, payload = frame
+            return json.dumps(payload)
+
+        async def send(self, frame):
+            payload = json.loads(frame)
+            if payload["action"] == "subscribe":
+                requests.append(payload)
+
+    monkeypatch.setattr(probe, "datetime", Clock)
+    monkeypatch.setattr(probe, "websocket", Stream)
+    assert (
+        asyncio.run(
+            probe.capture(
+                tmp_path,
+                session,
+                opening,
+                deadline,
+                Credentials("key", "secret"),
+                include_updates=True,
+            )
+        )
+        == 0
+    )
+    assert requests == [{"action": "subscribe", **probe.requested_channels(True)}]
+    report, original_bars = verify.read_attempt(tmp_path, session, opening, deadline)
+    assert report["status"] == "verified" and report["record_count"] == 4
+    assert len(original_bars) == 4 and original_bars[0].bar.close == 50
+    details = report["bar_revisions"]
+    assert details["receipt_status"] == "verified"
+    assert details["received_count"] == 2 and details[
+        "confirmed_channels"
+    ] == probe.requested_channels(True)
+    before, after = details["cutoffs"]
+    assert before["initial_bars_visible"] == after["initial_bars_visible"] == 4
+    assert before["applied_revisions"] == []
+    assert (
+        before["unresolved_minutes"]
+        == after["unresolved_minutes"]
+        == [["SPY", opening.isoformat()]]
+    )
+    (accepted,) = after["applied_revisions"]
+    assert accepted["symbol"] == "XLF" and accepted["changed_ohlcv_fields"] == ["close", "volume"]
+    assert accepted["available_at"] == (decision + timedelta(milliseconds=20)).isoformat()
+
+    frame_path = tmp_path / "frames.jsonl"
+    availability = {(item.symbol, item.event_time): item.available_at for item in original_bars}
+    assert (
+        versions.captured_rows(frame_path.read_bytes(), availability)[("XLF", opening)]["close"]
+        == 50
+    )
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["subscription_frames"][0]["raw"] = json.dumps([{**ack, "updatedBars": ["SPY"]}])
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="both requested symbols on updatedBars"):
+        verify.read_attempt(tmp_path, session, opening, deadline)
+
+
 def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240):
     session = date(2026, 12, 1)
     opening, deadline = probe.opening_bounds(session, minutes=minutes)

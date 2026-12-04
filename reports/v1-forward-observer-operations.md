@@ -456,6 +456,27 @@ A local LaunchAgent is scheduled for 7:25 a.m. Pacific on December 4, 7,
 one historical IEX opening request for each verified capture. Future
 comparisons are pending their scheduled sessions.
 
+### Receipt timing for updated IEX bars
+
+On December 4 the deployed probe authenticated and Alpaca acknowledged
+both the `bars` and `updatedBars` subscriptions for XLF and SPY on one
+IEX connection. The existing 6:29 a.m. Pacific capture on December 4,
+7, 8, 9 and 10 now requests both channels. The loaded launchd job
+showed all five triggers. The preflight verified the subscription.
+Market-session revision receipts are pending those captures.
+[Alpaca updated bars](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#updated-bars)
+
+The independent verifier reads the saved subscription acknowledgement
+and rebuilds the original and updated bars from the timestamped raw
+frames. It reports the latest unambiguous revision per minute at the
+10:00 a.m. Eastern cutoff and at the end of the capture. A revision
+requires a strictly earlier version of the same minute. The rehearsal
+left an equal-receipt-time update unresolved. A 20 ms late XLF update
+appeared only in the later cutoff report. The original minute-grid
+check and later historical comparison still use the initial messages.
+The December 2 archive reproduced its existing verification and
+comparison receipts with the new code.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
