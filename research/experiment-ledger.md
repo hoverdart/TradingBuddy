@@ -153,3 +153,9 @@ settled-cash constraints. An observed distribution receipt changed what
 the variable arm could buy. In a separate sale, two different targets
 led to the same fill because the available bid showed only two shares.
 [Allocation rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md)
+
+The allocation rehearsal now also replays explicit partial fills and
+cancellation receipts. A partly filled buy retained $303 of reserved
+cash until the cancellation was visible. A cancelled remainder on a
+sale left the completed share sold and its $100 credit pending.
+[SPY partial-fill checks](reviews/2026-12-04-spy-allocation-rehearsal.md#partial-fills-and-cancellation-receipts)

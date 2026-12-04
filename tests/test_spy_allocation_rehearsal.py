@@ -2,13 +2,16 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from buddycore.accounting import CashAccount, CashCredit, Position
-from buddycore.contracts import MarketObservation, Quote
+from buddycore.contracts import Fill, MarketObservation, Quote
 from tradingbuddy.research.distribution_rehearsal import (
     ClosingHolding,
     DistributionNotice,
     DistributionPayment,
 )
+from tradingbuddy.research.limit_rehearsal import OrderUpdate
 from tradingbuddy.research.spy_allocation_rehearsal import (
     SYMBOL,
     AllocationAccount,
@@ -62,7 +65,7 @@ def arm(shares, cash, weight, *, pending=(), distribution=None, decision_at=OPEN
     return AllocationArm(account, target, distribution)
 
 
-def exercise(arms, *, as_of=AFTER_MARK, size=10, later_quote=None):
+def exercise(arms, *, as_of=AFTER_MARK, size=10, later_quote=None, limit_evidence=None):
     before = OPENING - timedelta(seconds=1)
     return rehearse_spy_allocations(
         arms,
@@ -72,6 +75,7 @@ def exercise(arms, *, as_of=AFTER_MARK, size=10, later_quote=None):
         as_of=as_of,
         expires_at=EXPIRY,
         max_quote_age=timedelta(seconds=2),
+        limit_evidence=limit_evidence,
     )
 
 
@@ -167,3 +171,89 @@ def test_late_target_and_unmatched_distribution_each_block_both_arms():
     rejected = exercise({"variable": arm(2, 400, "0.8", distribution=wrong_amount), "fixed": fixed})
     assert {row.status for row in rejected.values()} == {"distribution_unresolved"}
     assert all(row.account.cash.settled_cash == 400 for row in rejected.values())
+
+
+def order_update(name, action, event_ms, receipt_ms):
+    return OrderUpdate(
+        event_id=f"{name}-{action}",
+        client_order_id=f"synthetic-spy:{OPENING.date()}:{name}",
+        action=action,
+        event_time=OPENING + timedelta(milliseconds=event_ms),
+        available_at=OPENING + timedelta(milliseconds=receipt_ms),
+        session_date=OPENING.date(),
+    )
+
+
+def explicit_fill(name, *, shares, remaining, event_ms=300, receipt_ms=400):
+    return Fill(
+        fill_id=f"{name}-fill-{event_ms}",
+        broker_order_id=f"synthetic-spy:{OPENING.date()}:{name}",
+        symbol=SYMBOL,
+        quantity=shares,
+        price=100,
+        fees=0,
+        quote_at_decision=None,
+        quote_at_submission=None,
+        quote_at_fill=None,
+        slippage=None,
+        remaining_quantity=remaining,
+        event_time=OPENING + timedelta(milliseconds=event_ms),
+        available_at=OPENING + timedelta(milliseconds=receipt_ms),
+        session_date=OPENING.date(),
+    )
+
+
+def test_partial_purchase_keeps_its_reservation_until_cancellation_is_visible():
+    arms = {"variable": arm(0, 505, "1"), "fixed": arm(0, 505, "0")}
+    activation = order_update("variable", "activate", 100, 100)
+    fill = explicit_fill("variable", shares=1, remaining=3)
+    cancellation = order_update("variable", "cancel", 2000, 2200)
+    evidence = {"variable": [activation, fill, cancellation, fill], "fixed": []}
+
+    before_fill = exercise(arms, size=4, as_of=fill.event_time, limit_evidence=evidence)
+    open_order = before_fill["variable"]
+    assert open_order.target_shares == 5 and open_order.planned_delta == 4
+    assert open_order.status == "open" and open_order.reserved_cash == 404
+    assert open_order.account.shares == 0 and not open_order.observed_fills
+    assert before_fill["fixed"].status == "target_met"
+
+    before_cancel = exercise(arms, size=4, as_of=cancellation.event_time, limit_evidence=evidence)
+    partial = before_cancel["variable"]
+    assert partial.status == "open" and partial.reserved_cash == 303
+    assert partial.observed_fills == (fill,) and partial.account.cash.settled_cash == 405
+
+    cancelled = exercise(arms, size=4, as_of=cancellation.available_at, limit_evidence=evidence)
+    kept = cancelled["variable"]
+    assert kept.status == "cancelled" and kept.order.remaining == 3
+    assert kept.reserved_cash == 0
+    assert kept.account.shares == 1 and kept.observed_fills == (fill,)
+    assert kept.account.cash.settled_cash == 405
+    assert exercise(arms, size=4, as_of=EXPIRY, limit_evidence=evidence) == cancelled
+
+    late_ack = order_update("variable", "cancel", 2000, 5300)
+    late_evidence = {"variable": [activation, fill, late_ack], "fixed": []}
+    expired = exercise(arms, size=4, as_of=EXPIRY, limit_evidence=late_evidence)
+    assert expired["variable"].status == "open" and expired["variable"].reserved_cash == 303
+    acknowledged = exercise(arms, size=4, as_of=late_ack.available_at, limit_evidence=late_evidence)
+    assert acknowledged == cancelled
+
+
+def test_partial_sale_preserves_pending_proceeds_and_rejects_inconsistent_receipts():
+    arms = {"variable": arm(5, 0, "0"), "fixed": arm(5, 0, "1")}
+    activation = order_update("variable", "activate", 100, 100)
+    fill = explicit_fill("variable", shares=1, remaining=2)
+    cancellation = order_update("variable", "cancel", 2000, 2200)
+    evidence = {"variable": [activation, fill, cancellation], "fixed": []}
+
+    result = exercise(arms, size=3, as_of=EXPIRY, limit_evidence=evidence)
+    sold = result["variable"]
+    assert sold.status == "cancelled" and sold.account.shares == 4
+    assert sold.account.cash.settled_cash == 0
+    assert sold.account.cash.pending == (CashCredit(amount=100, settles_on=SETTLEMENT),)
+    assert result["fixed"].account.shares == 5
+
+    evidence["variable"].append(
+        explicit_fill("variable", shares=1, remaining=1, event_ms=3000, receipt_ms=3100)
+    )
+    with pytest.raises(ValueError, match="Fill disagrees with the active instruction"):
+        exercise(arms, size=3, as_of=EXPIRY, limit_evidence=evidence)

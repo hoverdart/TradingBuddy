@@ -40,7 +40,27 @@ received exactly at the deadline.
 A missing target and a visible unmatched distribution each blocked both
 arms. The tests show why a later comparison needs to retain target shares,
 planned changes and filled shares. Historical eligibility, live account
-terms, partial-fill rules, and the actual strategy targets remain open.
+terms, the choice of partial-fill policy, and the actual strategy targets
+remain open.
+
+## Partial fills and cancellation receipts
+
+The synthetic limit-order path reuses the event rules from the sector
+rehearsal. A four-share buy at a $101 limit originally reserved $404.
+One share filled for $100. Once the fill receipt became visible, $303
+remained reserved for the three open shares. The reservation stayed open
+when the cancellation happened and cleared when the cancellation receipt
+arrived. In a second run it stayed open past the submission deadline
+until that receipt. The account retained the one filled share and $405
+in settled cash. Repeating the fill receipt left the same balance.
+
+In the sale fixture, one share filled before the remaining two were
+cancelled. The account retained four shares and recorded $100 as sale
+proceeds due the next exchange session. A distinct fill after the
+cancellation was reported as inconsistent evidence. The rehearsal uses
+explicit synthetic fill and cancellation receipts to verify accounting.
+The fill model and broker behavior still need their own evidence.
+[Sector partial-fill rehearsal](2026-12-03-sector-partial-fills.md)
 
 ```bash
 uv run pytest tests/test_spy_allocation_rehearsal.py tests/test_distribution_rehearsal.py tests/test_sector_rebalance.py

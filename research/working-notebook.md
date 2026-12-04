@@ -1233,3 +1233,11 @@ the other wanted to cut to one. The bid showed two shares, so both ended
 with three. Record requested holdings, order size and filled holdings
 before interpreting how much the allocation rule changed exposure.
 [SPY allocation rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md)
+
+### E50. The cancellation receipt releases the reservation
+
+After one synthetic SPY share filled, the three open shares still
+reserved $303. A cancellation event and a passed submission deadline
+each left that reservation intact until the cancellation receipt arrived.
+The completed fill remained in the account.
+[SPY partial-fill checks](reviews/2026-12-04-spy-allocation-rehearsal.md#partial-fills-and-cancellation-receipts)

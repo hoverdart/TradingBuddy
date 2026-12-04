@@ -1,9 +1,10 @@
 """Compare supplied synthetic SPY allocations with common cash and quote constraints."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import chain
 from typing import Annotated
 
 from pydantic import Field
@@ -21,6 +22,7 @@ from tradingbuddy.research.distribution_rehearsal import (
     MatchedCredit,
     rehearse_distribution,
 )
+from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
 
 SYMBOL = "SYNTHETIC_SPY"
 ZERO = Decimal(0)
@@ -46,6 +48,10 @@ class AllocationAccount:
     def shares(self) -> int:
         return self.cash.position.shares if self.cash.position else 0
 
+    @property
+    def holdings(self) -> tuple[Position, ...]:
+        return (self.cash.position,) if self.cash.position else ()
+
     def apply_credit(self, credit: MatchedCredit | None) -> "AllocationAccount":
         if credit is None:
             return self
@@ -56,6 +62,9 @@ class AllocationAccount:
             return self
         cash = self.cash.model_copy(update={"settled_cash": self.cash.settled_cash + credit.amount})
         return AllocationAccount(cash, (*self.credits, credit))
+
+    def post(self, intent: OrderIntent, fill: Fill, settlement: date) -> "AllocationAccount":
+        return post_fixture_fill(self, fill, intent.side, settlement)
 
 
 @dataclass(frozen=True)
@@ -72,6 +81,12 @@ class AllocationResult:
     target_shares: int | None = None
     planned_delta: int = 0
     fill: Fill | None = None
+    order: OrderState | None = None
+    observed_fills: tuple[Fill, ...] = ()
+
+    @property
+    def reserved_cash(self) -> Decimal:
+        return self.order.reserved_cash if self.order is not None else ZERO
 
 
 def visible_quote(row, *, session, opened, cutoff, max_age):
@@ -136,6 +151,11 @@ def post_fixture_fill(account, fill, side, settles_on):
     return replace(account, cash=updated)
 
 
+def require_no_visible_events(evidence: Iterable[OrderUpdate | Fill], as_of: datetime) -> None:
+    if any(event.available_at <= as_of for event in evidence):
+        raise ValueError("Visible execution evidence requires an eligible SPY instruction")
+
+
 def rehearse_spy_allocations(
     arms: Mapping[str, AllocationArm],
     *,
@@ -145,6 +165,7 @@ def rehearse_spy_allocations(
     as_of: datetime,
     expires_at: datetime,
     max_quote_age: timedelta,
+    limit_evidence: Mapping[str, Sequence[OrderUpdate | Fill]] | None = None,
 ) -> dict[str, AllocationResult]:
     """Replay independent accounts from their original pre-session cash snapshots."""
     decision_at, as_of, expires_at = map(utc, (decision_at, as_of, expires_at))
@@ -162,6 +183,11 @@ def rehearse_spy_allocations(
         raise ValueError(
             "Require a scheduled synthetic opening decision and valid execution bounds"
         )
+    if limit_evidence is not None and (
+        fill_quote is not None or limit_evidence.keys() != arms.keys()
+    ):
+        raise ValueError("Use one synthetic execution path and supply a receipt stream per arm")
+    evidence = limit_evidence or {}
     for arm in arms.values():
         position = arm.account.cash.position
         if arm.account.cash.session_date >= day or (
@@ -181,15 +207,11 @@ def rehearse_spy_allocations(
     quote = visible_quote(
         decision_quote, session=day, opened=current.open, cutoff=decision_at, max_age=max_quote_age
     )
-    if quote is None or any(
+    missing_inputs = quote is None or any(
         arm.target.available_at > decision_at or arm.target.session_date != day
         for arm in arms.values()
-    ):
-        return {
-            name: AllocationResult(account, "decision_inputs_unavailable")
-            for name, account in accounts.items()
-        }
-    if any(
+    )
+    unresolved_distribution = any(
         state.status
         in {
             "awaiting_notice",
@@ -198,11 +220,11 @@ def rehearse_spy_allocations(
             "credited_terms_changed",
         }
         for state in states.values()
-    ):
-        return {
-            name: AllocationResult(account, "distribution_unresolved")
-            for name, account in accounts.items()
-        }
+    )
+    if missing_inputs or unresolved_distribution:
+        require_no_visible_events(chain.from_iterable(evidence.values()), as_of)
+        status = "decision_inputs_unavailable" if missing_inputs else "distribution_unresolved"
+        return {name: AllocationResult(account, status) for name, account in accounts.items()}
 
     fill_cutoff = (
         fill_quote.available_at
@@ -223,6 +245,7 @@ def rehearse_spy_allocations(
         account = accounts[name]
         desired, delta = size_arm(account, arm.target, states[name].receivable, quote)
         if delta == 0:
+            require_no_visible_events(evidence.get(name, ()), as_of)
             status = "target_met" if account.shares == desired else "no_fundable_change"
             results[name] = AllocationResult(account, status, desired)
             continue
@@ -240,18 +263,33 @@ def rehearse_spy_allocations(
             side=side,
             notional=None,
             quantity=abs(delta),
-            order_type="market",
+            order_type="limit" if limit_evidence is not None else "market",
             price_constraint=quote.ask if side == "buy" else quote.bid,
             status="proposed",
             submission_deadline=expires_at,
         )
+        if limit_evidence is not None:
+            account, (order,), fills = replay_limit_evidence(
+                account,
+                symbols=(SYMBOL,),
+                intents=(intent,),
+                evidence=evidence[name],
+                decision_at=decision_at,
+                as_of=as_of,
+                close_at=current.close,
+                settles_on=following.Index.date(),
+            )
+            results[name] = AllocationResult(
+                account, order.status, desired, delta, order=order, observed_fills=fills
+            )
+            continue
         fill = (
             simulator.fill(intent, fill_quote, as_of=fill_cutoff, fees=ZERO)
             if fill_cutoff
             else None
         )
         if fill is not None:
-            account = post_fixture_fill(account, fill, side, following.Index.date())
+            account = account.post(intent, fill, following.Index.date())
             status = "filled"
         else:
             status = "execution_expired" if as_of >= expires_at else "execution_unavailable"
