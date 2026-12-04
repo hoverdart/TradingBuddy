@@ -116,3 +116,26 @@ entries:
   - Lookback search overfits observations
   - Accidental use of future prices in averaging or normalization
   forward_evidence_shown: false
+- source_url: https://doi.org/10.1016/j.jfineco.2021.04.023
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by Box, Davis, Evans and Lynch
+  claim: 'C6: Ask whether a long-only XLF entry below a conservative value range from its own
+    synchronized holdings has information beyond entering XLF at the same clock time. This is
+    a candidate for separate research. The paper examines the ETF and portfolio price mechanism.'
+  entry_pseudocode: 'NOT EXECUTABLE: require timely preceding-session holdings, same-date fund
+    shares, complete marks and basis accounting. At the registered decision clock, compare the
+    actionable fund ask with the conservative basket value boundary after costs. Evaluate only
+    from a subsequent received quote.'
+  exit_pseudocode: 'UNRESOLVED: preregister horizon, convergence boundary, stop, cutoff and
+    exit precedence with equal assumptions for the unconditional time-matched and cash controls.'
+  conditions:
+  - Later separate experiment only, outside v0 and the registered XLF Huber study
+  - Retain receipt times and feed for each mark, with no interpolation across missing legs
+  - Value futures, currency, the money-market line and other net assets explicitly
+  - Open a fresh prospective sample only after the complete source and cost gates pass
+  expected_failure_modes:
+  - Mismatched holdings and share-count dates create an apparent discount
+  - A stale or halted component, incomplete liabilities or wrong futures basis shifts the reference
+  - The ETF moves ahead of its underlying marks, so the apparent discount signals further repricing
+  - The spread and decision-to-execution delay absorb the apparent price difference
+  forward_evidence_shown: false

@@ -281,3 +281,12 @@ connection for XLF and SPY. A synthetic revision arrived after the
 cutoff and appeared only in the later report. Five opening captures
 are scheduled to collect the first market-session evidence.
 [Updated-bar receipt timing](../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)
+
+## December 4, 2026 XLF basket-source check
+
+Added C6 as a future long-only XLF comparison. One pre-open check found
+December 2 holdings alongside NAV history through December 3. The
+preceding-session holdings requirement failed. A future valuation needs
+marks and basis accounting for cash, FX, the money-market position and
+the sector futures line as well as the equity holdings.
+[XLF basket-source review](reviews/2026-12-04-xlf-basket-source.md)

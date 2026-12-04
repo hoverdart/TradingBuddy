@@ -1403,3 +1403,13 @@ update receipt are both visible. A synthetic change that arrived 20 ms
 after the decision appeared only in the later report. Alpaca confirmed
 both subscriptions for XLF and SPY before the scheduled captures.
 [Updated-bar receipt timing](../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)
+
+### E71. An ETF's holdings and NAV history can have different dates
+
+The XLF workbook received before the December 4 open listed December 2
+holdings. The share history already included December 3. The same-date
+join used December 2 shares and the proposed candidate remained blocked
+on the preceding-session holdings requirement. The file included a
+money-market class, two currencies and a sector futures line, so its
+stock quotes alone would leave part of the valuation unresolved.
+[XLF basket-source review](reviews/2026-12-04-xlf-basket-source.md)
