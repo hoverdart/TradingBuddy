@@ -52,6 +52,41 @@ A December 7–11 observer is loaded to request both sources at
 microsecond after the cutoff and stayed outside the original view.
 [Receipt tests](../../tests/test_c3_mark_receipts.py)
 
+## Historical quote cadence before both checkpoints
+
+The context sample uses the first four December 2026 sessions
+through this audit date. For each session it requests SPY IEX
+quotes in the minute before each C3 checkpoint. The audit completed
+seven windows across eight verified pages with 34,083 records. The
+December 2 opening window required a second page. December 4's
+afternoon window was pending at this check. The endpoint supplies
+market event times and later page receipt times. The original quote
+receipt times remain unknown. [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Cadence audit](../../scripts/audit_c3_quote_cadence.py)
+
+| December 2026 | Checkpoint (Eastern) | Seconds with an unambiguous two-sided update | Longest gap (ms) | Latest event age (ms) |
+| --- | --- | ---: | ---: | ---: |
+| 1 | 10:00 a.m. | 60 of 60 | 643.136 | 3.274 |
+| 1 | 3:30 p.m. | 58 of 60 | 1,511.805 | 160.539 |
+| 2 | 10:00 a.m. | 60 of 60 | 494.962 | 5.637 |
+| 2 | 3:30 p.m. | 60 of 60 | 1,026.296 | 239.276 |
+| 3 | 10:00 a.m. | 60 of 60 | 397.018 | 264.365 |
+| 3 | 3:30 p.m. | 59 of 60 | 1,781.820 | 172.375, conflicting books |
+| 4 | 10:00 a.m. | 60 of 60 | 681.863 | 240.903 |
+
+The gap includes both ends of the minute. Duplicate copies of one
+book at the same timestamp count once. A timestamp with competing
+books does not count as an unambiguous update. At the December 3
+afternoon boundary, the latest records disagreed on the full book
+but agreed on the bid and ask. The audit retains both outcomes and
+leaves the C3 price-mark policy open. [Cadence tests](../../tests/test_c3_mark_receipts.py)
+
+On December 4, the latest historical opening event was 240.903 ms
+old at 10:00 a.m. The original REST snapshot was 1,626.326 ms old
+at the same checkpoint. The historical event occurred about 1.326
+seconds after that snapshot response had already arrived. The
+difference shows the effect of sampling before the checkpoint. The
+historical event's live arrival time remains unknown.
+
 ## Trade count at the opening cutoff
 
 The paper screened historical SPY sessions using the full-day TAQ

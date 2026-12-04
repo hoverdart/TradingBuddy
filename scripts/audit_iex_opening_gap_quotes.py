@@ -4,35 +4,20 @@ import argparse
 import json
 from collections import Counter
 from hashlib import sha256
-from itertools import groupby
 from pathlib import Path
 
 import pandas as pd
-from audit_iex_opening_gap_trades import ARCHIVE, MINUTE, minute_parameters, read_pages
+from audit_iex_opening_gap_trades import ARCHIVE, minute_parameters, read_pages
+from audit_iex_opening_gap_trades import MINUTE as MINUTE
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import usable_quote
-from opening_quote_clock import BOOK_FIELDS
+from opening_quote_clock import event_books
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
 from tradingbuddy.research.registration import publish
 
 TRADE_REPORT_SHA256 = "49beb04572172841473d17bccb5a2c6d781b7018d3aca3f48180e446cbf518a5"
-
-
-def event_books(rows, minute):
-    previous = minute
-    for stamp, events in groupby(rows, key=lambda event: event[0]):
-        if not previous <= stamp < minute + MINUTE:
-            raise ValueError("Quote record outside the ordered, half-open IEX minute")
-        previous = stamp
-        books = {}
-        for _, event in events:
-            if usable_quote(event) and (event.get("bx"), event.get("ax")) != ("V", "V"):
-                raise ValueError("Two-sided quote disagrees with the requested IEX venue")
-            key = tuple(event.get(field) for field in BOOK_FIELDS)
-            books[key] = event
-        yield stamp, books
 
 
 def quote_availability(rows, minute):

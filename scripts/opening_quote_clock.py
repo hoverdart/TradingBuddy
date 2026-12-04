@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
 from io import BytesIO
+from itertools import groupby
 
 import pandas as pd
 from check_sector_data_pilot import timestamp, usable_quote
@@ -14,6 +15,21 @@ from tradingbuddy.research.quote_price_agreement import price_agreement
 
 BOOK_FIELDS = ("bx", "bp", "bs", "ax", "ap", "as")
 MINUTE_NS = pd.Timedelta(MINUTE).value
+
+
+def event_books(rows, minute):
+    previous = minute
+    for stamp, events in groupby(rows, key=lambda event: event[0]):
+        if not previous <= stamp < minute + MINUTE:
+            raise ValueError("Quote record outside the ordered, half-open IEX minute")
+        previous = stamp
+        books = {}
+        for _, event in events:
+            if usable_quote(event) and (event.get("bx"), event.get("ax")) != ("V", "V"):
+                raise ValueError("Two-sided quote disagrees with the requested IEX venue")
+            key = tuple(event.get(field) for field in BOOK_FIELDS)
+            books[key] = event
+        yield stamp, books
 
 
 @dataclass

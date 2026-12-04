@@ -7,11 +7,16 @@ from hashlib import sha256
 from pathlib import Path
 
 from audit_approved_feed_coverage import ARCHIVE
-from audit_iex_opening_gap_quotes import event_books
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import usable_quote
 from compare_iex_opening_quotes import history_rows
-from opening_quote_clock import BOOK_FIELDS, LatestBook, boundary_state, price_only_state
+from opening_quote_clock import (
+    BOOK_FIELDS,
+    LatestBook,
+    boundary_state,
+    event_books,
+    price_only_state,
+)
 from probe_alpaca_stream import MINUTE, MODEL_MINUTES, SYMBOLS
 from verify_alpaca_stream import safe_read
 

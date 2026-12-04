@@ -5,10 +5,12 @@ from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_c3_mark_receipts as c3  # noqa: E402
+import audit_c3_quote_cadence as cadence  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
 
@@ -121,6 +123,55 @@ def test_late_window_quote_keeps_session_membership_separate_from_age_and_receip
     assert report["response_margin_to_cutoff_ns"] == -1_000
     assert report["quote_event_at_utc"] is None
     assert report["quote_age_at_cutoff_ns"] is None
+
+
+def test_historical_cadence_counts_unique_books_and_keeps_the_latest_conflict_visible():
+    cutoff = pd.Timestamp("2026-12-04T15:00:00Z")
+    start = cutoff - c3.MINUTE
+    second = start + pd.Timedelta(seconds=2, nanoseconds=4)
+    tick = pd.Timedelta(nanoseconds=1)
+    row = {"bp": 100, "ap": 101, "bx": "V", "ax": "V", "bs": 1, "as": 1}
+    rows = [
+        (start, row),
+        (start, row),
+        (second, row),
+        (cutoff - tick, row),
+        (cutoff - tick, {**row, "as": 2}),
+    ]
+    report = cadence.checkpoint_cadence(rows, cutoff)
+    assert report["records"] == 5
+    assert report["conflicting_timestamps"] == 1
+    assert report["unambiguous_two_sided_timestamps"] == 2
+    assert report["seconds_with_unambiguous_two_sided_update"] == 2
+    assert report["max_gap_including_window_edges_ms"] == 57_999.999996
+    assert report["latest_event"]["status"] == "conflicting_quotes"
+    assert report["latest_event"]["event_age_ns"] == 1
+    assert report["latest_event_price_agreement"]["status"] == "two_sided_quote"
+    assert "first_receipt_at_utc" not in report["latest_event"]
+    with pytest.raises(ValueError, match="half-open"):
+        cadence.checkpoint_cadence([*rows, (cutoff, row)], cutoff)
+
+
+def test_historical_cadence_keeps_future_windows_out_of_the_fetch(tmp_path, monkeypatch):
+    cutoff = pd.Timestamp("2026-12-04T20:30:00Z")
+    fetched = []
+
+    def retained_window(path, symbol, start, end, finished, client):
+        assert symbol == "SPY"
+        assert start == end - c3.MINUTE
+        assert end == finished < cutoff
+        assert path.is_relative_to(tmp_path / c3.ARCHIVE)
+        fetched.append(end)
+        return [], {"page_receipts_utc": [(end + pd.Timedelta(seconds=1)).isoformat()]}
+
+    monkeypatch.setattr(cadence, "history_rows", retained_window)
+    report = cadence.audit(tmp_path, object(), cutoff)
+    assert report["original_quote_receipt_times"] == "unobserved"
+    assert len(fetched) == 7
+    assert report["sessions"]["2026-12-04"]["late_window_start"]["status"] == "pending"
+    assert report["sessions"]["2026-12-04"]["opening_end"]["latest_event"] == {
+        "status": "no_visible_quote"
+    }
 
 
 def vendor_snapshot(path, session, pages):

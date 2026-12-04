@@ -2138,3 +2138,14 @@ audit now shows both ages and the receipt margin. It uses the
 scheduled open for both checkpoints, so an older afternoon quote
 keeps its session label and its age. The cutoff age limit is open.
 [Quote age and receipt margin](reviews/2026-12-04-c3-price-mark-receipts.md#quote-age-and-receipt-margin)
+
+### E147. Historical quote cadence differed between the two checkpoints
+
+Seven SPY IEX minutes supplied 34,083 historical quote records.
+On December 1–3, each afternoon minute had a longer gap between
+unambiguous two-sided updates than the same morning. The latest
+December 3 afternoon records agreed on bid and ask while their full
+books differed. December 4's latest historical opening event occurred
+after the original snapshot had already arrived. The historical archive
+leaves that event's live receipt time unknown.
+[Historical quote cadence](reviews/2026-12-04-c3-price-mark-receipts.md#historical-quote-cadence-before-both-checkpoints)
