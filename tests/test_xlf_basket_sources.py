@@ -13,6 +13,7 @@ from tradingbuddy.data.alpaca import Page
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_xlf_basket_quotes as quote_audit  # noqa: E402
 import audit_xlf_basket_sources as audit  # noqa: E402
+import audit_xlf_non_equity_units as non_equity  # noqa: E402
 
 SESSION = date(2026, 12, 4)
 CUTOFF = datetime(2026, 12, 4, 15, tzinfo=UTC)
@@ -180,3 +181,38 @@ def test_basket_quote_coverage_rejects_bad_clock_or_unresolved_security():
     records[0]["C"] = "different contract"
     with pytest.raises(ValueError, match="Unresolved equity identity"):
         quote_audit.equity_tickers(records)
+
+
+def test_official_money_market_ids_require_the_class_g_row_and_document_date():
+    page = (
+        "As of 30 November 2026\n"
+        "State Street Institutional U.S. Government Money Market Fund - Premier Class "
+        "2682 GVMXX 857492706\n"
+        "State Street Institutional U.S. Government Money Market Fund - G Class "
+        "5422 SSOXX 857492466\n"
+    )
+    assert non_equity.class_g_ids(page) == {
+        "document_as_of": "30 November 2026",
+        "ticker": "SSOXX",
+        "cusip": "857492466",
+    }
+    with pytest.raises(ValueError, match="one dated government fund Class G row"):
+        non_equity.class_g_ids(page.replace("- G Class", "- Select Class"))
+
+
+def test_futures_scale_match_does_not_confirm_current_position_or_money_market_class():
+    symbol, identifier, name = quote_audit.FUTURE
+    later_date = date(2026, 12, 2)
+    reporting = non_equity.compare_units(
+        later_date,
+        [
+            {"A": name, "B": symbol, "C": identifier, "E": "-0.005", "G": "113750"},
+            {"A": "Government money market", "B": "-", "C": non_equity.MONEY_MARKET_ID},
+        ],
+        {"ticker": "SSOXX", "cusip": "857492466"},
+    )
+    assert reporting["futures"]["issuer_weight_sign"] == -1
+    assert reporting["futures"]["reference_side"] == "long"
+    assert reporting["futures"]["quantity_matches_reference_contracts_times_multiplier"]
+    assert not reporting["futures"]["reference_position_matches_holdings_date"]
+    assert not reporting["money_market"]["public_identifier_matches_workbook"]

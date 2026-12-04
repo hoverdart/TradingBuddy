@@ -1422,3 +1422,12 @@ one minute accounted for the four missing SIP names and all but one IEX
 name. The archive gives exchange-event times. The original local quote
 receipt times and the other basket inputs remain open.
 [Historical equity coverage](reviews/2026-12-04-xlf-basket-source.md#historical-equity-quote-coverage)
+
+### E73. A derivative quantity and weight need separate interpretation
+
+The December workbook's 113,750 units match the September filing's
+455 contracts times CME's $250-per-index-point multiplier. The dates
+leave the current count and direction unverified. The money-market
+identifier also differed from the public Class G CUSIP. The basket
+still needs those identities and mark times before it can be valued.
+[Non-equity source check](reviews/2026-12-04-xlf-basket-source.md#non-equity-identifiers-and-valuation-units)

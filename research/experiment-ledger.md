@@ -296,3 +296,10 @@ and 38 on IEX in five seconds, and 76 and 75 in the full preceding
 minute. The archive leaves original local receipt times and non-equity
 inputs unresolved.
 [Historical equity coverage](reviews/2026-12-04-xlf-basket-source.md#historical-equity-quote-coverage)
+
+CME maps the workbook's December futures symbol, and the workbook
+quantity agrees numerically with the prior filing's contract count
+times its multiplier. The comparison leaves the December position and
+money-market class mapping open. Published daily FX references lack
+the required decision-time quote.
+[Non-equity source check](reviews/2026-12-04-xlf-basket-source.md#non-equity-identifiers-and-valuation-units)

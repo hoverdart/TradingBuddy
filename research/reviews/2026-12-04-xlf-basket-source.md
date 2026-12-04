@@ -99,3 +99,39 @@ the full minute. The results have SHA-256 hashes
 and `f4b8a1f5f87862c520f3e39029694928cd1accf42679794a6d1a4f5e3f3aca16`
 respectively. The clock and freshness policies for a future experiment
 remain open.
+
+## Non-equity identifiers and valuation units
+
+CME's product report maps the workbook ticker `IXAZ6` to `XAFZ6`.
+It specifies a $250 multiplier per index point. XLF's September 30
+schedule reported 455 long contracts expiring December 18, 2026. The
+December 2 workbook quantity of 113,750 exactly matches 455 × 250. This
+supports a scaled-quantity interpretation. The position direction and
+contract count for December 2 still need same-date evidence. The daily
+file's negative weight supplies insufficient evidence of direction. The
+filing accounts for broker cash and variation margin separately from
+contract exposure, so the basket also needs the dated margin and cash
+balances. [XLF annual filing](https://www.sec.gov/Archives/edgar/data/1064641/000119312526486045/d148413dncsr.htm) · [CME symbol mapping](https://www.cmegroup.com/reports/cme-equity-sector-products-report.pdf) · [CME contract multiplier](https://www.cmegroup.com/trading/equity-index/e-mini-s-and-p-select-sector-futures-faq.html)
+
+State Street's November 30 class table puts `SSOXX` and CUSIP
+`857492466` on the Government Money Market Fund Class G row. The
+December 2 XLF workbook uses `924QSGII3` and gives the holding no
+ticker. The annual filing reports a Class G position in September.
+The December identifier mapping and applicable NAV remain unresolved.
+[State Street class table](https://www.ssga.com/library-content/products/fund-docs/cash/us/related/supplemental-document/combined-stt-and-ssga-qii-2026-us-en-cash.pdf)
+
+The Federal Reserve's daily GBP/USD observation reflects noon New York
+and appears in a later weekly release. The Bank of England says its
+dealer inputs arrive in the late afternoon in London and are published
+on a later business day. Both are daily references. A synchronized
+GBP/USD mark and a contemporaneous `XAFZ6` mark remain open for the
+10:00 a.m. Eastern calculation.
+[Federal Reserve H.10 methodology](https://www.federalreserve.gov/Releases/H10/hist/) · [Bank of England publication timing](https://www.bankofengland.co.uk/statistics/faqs)
+
+The private `xlf-basket-non-equity-v1` archive preserves the class-table
+PDF and its retrieval receipt. The unit comparison uses the retained
+December 2 workbook and the dated filing and CME figures transcribed
+with source links. Reproduce the check with `uv run --no-sync python
+scripts/audit_xlf_non_equity_units.py --issuer-session 2026-12-04
+--issuer-attempt 20261204T094636172205Z`. The comparison receipt SHA-256
+is `35044004a8e0b3e21984223a0c26bd26f678ed64362088e5f951d7b1853282a1`.
