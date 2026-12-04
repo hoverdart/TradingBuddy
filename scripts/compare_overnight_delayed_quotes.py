@@ -14,37 +14,11 @@ import observe_overnight_delayed_quotes as delayed
 from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import archived_pages, market_rows
+from quote_record_identity import compare_quote_records, quote_key
 
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
-
-QUOTE_FIELDS = ("bp", "ap", "bs", "as", "bx", "ax", "z")
-
-
-def quote_key(event, row):
-    conditions = row.get("c")
-    if conditions is not None and (
-        not isinstance(conditions, list) or not all(isinstance(item, str) for item in conditions)
-    ):
-        raise ValueError("Unexpected SIP quote conditions")
-    return (
-        event,
-        *(row.get(field) for field in QUOTE_FIELDS),
-        tuple(conditions) if conditions is not None else None,
-    )
-
-
-def compare_quote_records(stream, historical):
-    stream_only = stream - historical
-    historical_only = historical - stream
-    conflicting_events = {key[0] for key in stream_only} & {key[0] for key in historical_only}
-    return {
-        "exact_matches": (stream & historical).total(),
-        "stream_only": stream_only.total(),
-        "historical_only": historical_only.total(),
-        "timestamps_with_unmatched_quotes_in_both_sources": len(conflicting_events),
-    }
 
 
 def compare(root, at):

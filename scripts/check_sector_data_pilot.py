@@ -141,7 +141,7 @@ def action_status(payloads):
     return rows
 
 
-def archived_pages(path, kind, parameters, client, *, parse_float=float):
+def archived_response_bytes(path, kind, parameters, client):
     if not path.exists():
         if client is None:
             raise ValueError(f"Missing {path.name}. Use --fetch to collect the pilot.")
@@ -155,26 +155,34 @@ def archived_pages(path, kind, parameters, client, *, parse_float=float):
             for page in client.pages(kind, parameters)
         ]
         publish(path, {"kind": kind, "request": parameters, "pages": pages})
-    capture = json.loads(path.read_bytes())
+    return path.read_bytes()
+
+
+def decode_archived_pages(capture, source_name, kind, parameters, *, parse_float=float):
     if capture["kind"] != kind or capture["request"] != parameters or not capture["pages"]:
-        raise ValueError(f"Wrong request or no pages in {path.name}")
+        raise ValueError(f"Wrong request or no pages in {source_name}")
     request = parameters
     seen = set()
     for index, page in enumerate(capture["pages"]):
         body = base64.b64decode(page["body"], validate=True)
         if page["request"] != request or hashlib.sha256(body).hexdigest() != page["sha256"]:
-            raise ValueError(f"Changed request or response in {path.name}")
+            raise ValueError(f"Changed request or response in {source_name}")
         payload = json.loads(body, parse_float=parse_float)
         token = payload.get("next_page_token")
         final = index == len(capture["pages"]) - 1
         if final != (token in (None, "")) or (
             not final and (not isinstance(token, str) or token in seen)
         ):
-            raise ValueError(f"Incomplete or repeated pagination in {path.name}")
+            raise ValueError(f"Incomplete or repeated pagination in {source_name}")
         if not final:
             seen.add(token)
             request = {**parameters, "page_token": token}
         yield payload
+
+
+def archived_pages(path, kind, parameters, client, *, parse_float=float):
+    capture = json.loads(archived_response_bytes(path, kind, parameters, client))
+    yield from decode_archived_pages(capture, path.name, kind, parameters, parse_float=parse_float)
 
 
 def audit(root, client=None):

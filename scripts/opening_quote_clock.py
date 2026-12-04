@@ -47,7 +47,7 @@ def boundary_state(book, boundary):
     return {
         **result,
         "status": "two_sided_quote" if usable else "unusable_quote",
-        "first_receipt_at_utc": received.isoformat(),
+        **({"first_receipt_at_utc": received.isoformat()} if received is not None else {}),
     }
 
 

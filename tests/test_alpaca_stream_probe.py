@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
+import compare_iex_opening_quotes as quote_reconciliation  # noqa: E402
 import opening_quote_clock  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
@@ -472,6 +473,75 @@ def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_lat
     assert before["symbols"]["XLF"]["status"] == "two_sided_quote"
     assert after["symbols"]["XLF"]["status"] == "conflicting_quotes"
     assert after["symbols"]["SPY"]["status"] == "no_visible_quote"
+
+
+def test_quote_history_distinguishes_a_late_receipt_a_missing_record_and_a_duplicate():
+    opening = pd.Timestamp("2026-12-04T14:30:00Z")
+    cutoff = opening + probe.MINUTE
+    before = cutoff - pd.Timedelta(seconds=1)
+    newest = cutoff - pd.Timedelta(nanoseconds=1)
+    late_receipt = cutoff + pd.Timedelta(microseconds=1)
+    old_book = {
+        "T": "q",
+        "S": "XLF",
+        "t": before.isoformat(),
+        "c": ["R"],
+        "z": "B",
+        "bx": "V",
+        "bp": 101,
+        "bs": 1,
+        "ax": "V",
+        "ap": 102,
+        "as": 2,
+    }
+    late_book = {**old_book, "t": newest.isoformat(), "bs": 2}
+    absent_book = {**late_book, "S": "SPY"}
+    raw = b"".join(
+        (
+            json.dumps({"received_at": received.isoformat(), "raw": json.dumps(books)}) + "\n"
+        ).encode()
+        for received, books in ((before, [old_book, old_book]), (late_receipt, [late_book]))
+    )
+    proof = opening_quote_clock.quote_clock(
+        raw,
+        opening=opening,
+        minutes=1,
+        started=opening,
+        finished=late_receipt,
+        subscriptions=[opening],
+        continuous=True,
+        allowed_channels={"q"},
+        mixed_frames=(),
+        expected_frame_count=2,
+    )
+    result = quote_reconciliation.compare_window(
+        raw,
+        [
+            ("XLF", before, old_book, None),
+            ("XLF", newest, late_book, None),
+            ("SPY", newest, absent_book, None),
+        ],
+        opening,
+        1,
+        proof,
+    )
+    assert result["quote_record_comparison"]["XLF"] == {
+        "exact_matches": 2,
+        "stream_only": 1,
+        "historical_only": 0,
+        "timestamps_with_unmatched_quotes_in_both_sources": 0,
+        "extra_stream_copies_of_historical_identities": 1,
+        "extra_historical_copies_of_stream_identities": 0,
+    }
+    assert (
+        result["cutoffs"][0]["symbols"]["SPY"]["status"] == "historical_newer_unmatched_in_capture"
+    )
+    xlf = result["cutoffs"][0]["symbols"]["XLF"]
+    assert xlf["status"] == "historical_newer_received_after_boundary"
+    assert xlf["matched_late_receipt_at_utc"] == late_receipt.isoformat()
+    assert xlf["receipt_visible"]["event_age_ns"] == 1_000_000_000
+    assert xlf["historical_event_only"]["event_age_ns"] == 1
+    assert "first_receipt_at_utc" not in xlf["historical_event_only"]
 
 
 def test_first_complete_grid_commit_keeps_the_separate_fsync_boundary():

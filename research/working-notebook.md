@@ -1905,3 +1905,13 @@ were 88.052 ms and 75.851 ms before the boundary, respectively.
 The scheduled December 7–10 captures extend this check to all 30
 opening minute boundaries.
 [IEX quote receipt verification](../reports/v1-forward-observer-operations.md#iex-quote-receipts-at-opening-minute-boundaries)
+
+### E123. Historical quote agreement can coexist with repeated stream messages
+
+The later IEX archive reproduced the receipt-visible quote for each
+ETF at 11:11 a.m. Eastern. It matched 11,527 records across the two
+symbols. The 47 extra stream messages repeated identities already
+present in history. The synthetic comparison separately identified
+a late receipt and a historical book absent from the capture. The
+December 7–10 follow-up will compare all 30 opening boundaries.
+[Same-feed reconciliation](../reports/v1-forward-observer-operations.md#comparing-original-receipts-with-later-iex-quote-history)

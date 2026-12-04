@@ -680,6 +680,37 @@ Eastern start for the remaining December 7–10 observations. The
 verifier and status report remain scheduled for 10:03 and 10:08
 a.m. Eastern. Full-opening quote coverage awaits those captures.
 
+#### Comparing original receipts with later IEX quote history
+
+The reconciliation queries the same symbols, feed, and half-open
+event window as the stream evidence. It checks the retained stream
+verification and rebuilds the receipt-visible book at each boundary.
+It compares this with the latest book on the historical event
+clock. For historical winners that were newer, it distinguishes a
+matching stream receipt after the boundary from a book absent from
+the capture. Both sources retain their original clocks.
+[Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Reconciliation script](../scripts/compare_iex_opening_quotes.py)
+
+At 11:11 a.m. Eastern on December 4, both sources identified the same
+timestamp and book for each ETF. The historical response matched
+10,065 SPY records and 1,462 XLF records from the stream. The stream
+carried 46 additional copies for SPY and one for XLF. Each extra copy
+matched a record present in history. There were zero historical-only
+records in this minute. The reconciliation receipt SHA-256 is
+`0c4ae295434974f3ef6bc3b354c491a8edf49cb96c926f23bd3974d8d43dde16`.
+
+A synthetic fixture distinguished a historical quote received
+after cutoff from a historical quote never observed by the
+collector. A separate 30-minute fixture compared both symbols
+across 60 boundary checks with 360,000 matching quote records in
+5.77 seconds. These checks cover the comparison procedure and local
+runtime. The scheduled market-opening comparison will run at
+10:29 a.m. Eastern on December 7–10, after the original verification.
+
+```sh
+uv run --no-sync python scripts/compare_iex_opening_quotes.py --preflight
+```
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is

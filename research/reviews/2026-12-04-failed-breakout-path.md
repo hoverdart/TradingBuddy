@@ -99,3 +99,11 @@ quotes at one actual minute boundary, with original local receipt
 times and nanosecond event clocks. The next four scheduled opening
 captures will measure the entire 30-minute grid on the same feed.
 [Opening quote receipt checks](../../reports/v1-forward-observer-operations.md#iex-quote-receipts-at-opening-minute-boundaries)
+
+The historical IEX comparison selected the same two books as the
+live receipt cutoff on December 4. The comparison tracks repeated
+records, late matching receipts, and historical books absent from
+the stream separately. This lets the full-opening follow-up check
+whether the historical event clock would have supplied a different
+input at any scheduled boundary.
+[Same-feed reconciliation](../../reports/v1-forward-observer-operations.md#comparing-original-receipts-with-later-iex-quote-history)
