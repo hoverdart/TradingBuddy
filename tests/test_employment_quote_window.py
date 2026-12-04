@@ -98,6 +98,19 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
     assert xlf["event_window"]["after"]["quote_updates"] == 2
     assert xlf["received_by_window_end"]["before"]["quote_updates"] == 1
     assert xlf["received_by_window_end"]["after"]["quote_updates"] == 1
+    assert "receipt_cadence" not in report
+
+    cadence = stream.verify(tmp_path, include_receipt_cadence=True)["receipt_cadence"]
+    assert cadence["status"] == "verified"
+    assert cadence["symbols"]["XLF"]["before"]["two_sided_updates"] == 0
+    assert cadence["symbols"]["XLF"]["after"] == {
+        "quote_updates": 2,
+        "two_sided_updates": 2,
+        "quote_events_before_window": 2,
+        "seconds_with_two_sided_update": 1,
+        "seconds_in_window": 60,
+        "longest_gap_milliseconds": 59999.999,
+    }
 
     parent = tmp_path / stream.ARCHIVE / quotes.RELEASE.isoformat()
     archive(hello, directory=parent / f"iex-{'a' * 32}", mode="preflight")
@@ -120,9 +133,37 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
     lost = stream.verify(tmp_path)
     assert not lost["transport_complete"]
     assert lost["symbols"] == report["symbols"]
+    assert stream.verify(tmp_path, include_receipt_cadence=True)["receipt_cadence"] == {
+        "status": "transport_incomplete",
+    }
     (tmp_path / "frames.jsonl").write_text("{}\n")
     with pytest.raises(ValueError, match="provenance disagrees"):
         stream.verify(tmp_path)
+
+
+def test_receipt_cadence_counts_bursts_and_skips_unusable_quotes():
+    start = quotes.anchor(quotes.RELEASE)
+    end = start + timedelta(seconds=3)
+    quote = {"bp": 100, "ap": 101, "bs": 2, "as": 1}
+    result = stream.receipt_cadence(
+        [
+            (start, start, quote),
+            (start + timedelta(milliseconds=240), start, quote),
+            (start + timedelta(seconds=1), start, {**quote, "as": 0}),
+            (start + timedelta(seconds=2), start, quote),
+            (end, end, quote),
+        ],
+        start,
+        end,
+    )
+    assert result == {
+        "quote_updates": 4,
+        "two_sided_updates": 3,
+        "quote_events_before_window": 0,
+        "seconds_with_two_sided_update": 2,
+        "seconds_in_window": 3,
+        "longest_gap_milliseconds": 1760.0,
+    }
 
 
 def test_mixed_iex_frames_keep_status_receipt_clocks_separate_from_quote_coverage(tmp_path):

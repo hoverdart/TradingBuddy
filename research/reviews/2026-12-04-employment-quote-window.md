@@ -88,6 +88,26 @@ uv run --no-sync python scripts/observe_employment_iex_quotes.py verify \
 
 [IEX observer](../../scripts/observe_employment_iex_quotes.py)
 
+### Local quote receipt cadence
+
+An optional replay of a completed IEX market capture also reports the
+number of one-second intervals with at least one usable two-sided quote
+update and the longest gap between such receipts, including the minute
+boundaries. A burst of two quotes in the same second contributes one
+interval. The replay groups updates by local receipt minute and counts
+those carrying an exchange timestamp from before that minute. It
+describes the arrival of new messages and leaves quote
+freshness limits open. A partial connection makes the cadence report
+unavailable.
+
+```sh
+uv run --no-sync python scripts/observe_employment_iex_quotes.py verify \
+  --include-receipt-cadence --attempt ATTEMPT_ID
+```
+
+The additional report ties back to the original frames checksum and is
+retained separately from the standard capture report.
+
 ### Trading-status receipts on the quote connection
 
 The observer can request SPY and XLF status messages on the same IEX

@@ -7,13 +7,14 @@ import os
 import re
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256 as hash_bytes
+from itertools import pairwise
 from pathlib import Path
 from uuid import uuid4
 
 from audit_employment_quote_window import RELEASE, SYMBOLS, WINDOW, anchor, summarize
 from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import timestamp
+from check_sector_data_pilot import timestamp, usable_quote
 from probe_alpaca_stream import URL, StreamError, decode_message, websocket
 from websockets.exceptions import WebSocketException
 
@@ -32,6 +33,8 @@ ARCHIVE = Path("data/quarantine/employment-release-stream-v1")
 GRACE = timedelta(seconds=10)
 START_LEAD = timedelta(seconds=90)
 ATTEMPT = re.compile(r"iex-[a-f0-9]{32}")
+SECOND = timedelta(seconds=1)
+MILLISECOND = timedelta(milliseconds=1)
 
 
 async def retain_frame(stream, output):
@@ -132,7 +135,7 @@ def parse_inbound(frames, started, finished):
         yield received, record["raw"]
 
 
-def qualified_quotes(frames, start, mark, end, *, status_rows=None):
+def qualified_quotes(frames, start, mark, end, *, status_rows=None, receipt_rows=None):
     observed = {symbol: [] for symbol in SYMBOLS}
     visible = {symbol: [] for symbol in SYMBOLS}
     for received, raw in frames:
@@ -146,6 +149,8 @@ def qualified_quotes(frames, start, mark, end, *, status_rows=None):
             event = timestamp(row)
             if event > received:
                 raise ValueError("IEX quote event is dated after receipt")
+            if receipt_rows is not None and start <= received < end:
+                receipt_rows[symbol].append((received, event, row))
             if start <= event < end:
                 observed[symbol].append((event, row))
                 if received <= (mark if event < mark else end):
@@ -156,6 +161,22 @@ def qualified_quotes(frames, start, mark, end, *, status_rows=None):
             "received_by_window_end": summarize(visible[symbol], start, mark, end),
         }
         for symbol in SYMBOLS
+    }
+
+
+def receipt_cadence(rows, start, end):
+    updates = [(received, event, row) for received, event, row in rows if start <= received < end]
+    qualifying = [received for received, _, row in updates if usable_quote(row)]
+    longest_gap = max(right - left for left, right in pairwise([start, *qualifying, end]))
+    return {
+        "quote_updates": len(updates),
+        "two_sided_updates": len(qualifying),
+        "quote_events_before_window": sum(event < start for _, event, _ in updates),
+        "seconds_with_two_sided_update": len(
+            {(received - start) // SECOND for received in qualifying}
+        ),
+        "seconds_in_window": (end - start) // SECOND,
+        "longest_gap_milliseconds": round(longest_gap / MILLISECOND, 3),
     }
 
 
@@ -205,7 +226,7 @@ def replay_subscription(frames):
     return third[0], check_subscription(decode_message(third[1]))
 
 
-def verify(attempt):
+def verify(attempt, *, include_receipt_cadence=False):
     manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
     raw_frames = safe_path(attempt / "frames.jsonl").read_bytes()
     requested_statuses = manifest.get("requested_statuses", [])
@@ -252,6 +273,8 @@ def verify(attempt):
     }
     if requested_statuses:
         report["status_subscription"] = {"acknowledged_symbols": list(acknowledged)}
+    if include_receipt_cadence:
+        report["receipt_cadence"] = {"status": "capture_required"}
     if manifest["mode"] == "capture":
         deadline = end + GRACE
         report["transport_complete"] = (
@@ -271,14 +294,36 @@ def verify(attempt):
                     raise
         observed = (frame for frame in quotes if frame[0] <= deadline)
         status_rows = [] if requested_statuses else None
+        receipt_rows = (
+            {symbol: [] for symbol in SYMBOLS}
+            if include_receipt_cadence and report["transport_complete"]
+            else None
+        )
         report["symbols"] = (
-            qualified_quotes(observed, start, mark, end, status_rows=status_rows)
+            qualified_quotes(
+                observed, start, mark, end, status_rows=status_rows, receipt_rows=receipt_rows
+            )
             if subscribed
             else None
         )
         if status_rows is not None:
             report["status_observations"] = status_checkpoints(
                 status_rows, acknowledged, subscribed, mark, end
+            )
+        if include_receipt_cadence:
+            report["receipt_cadence"] = (
+                {
+                    "status": "verified",
+                    "symbols": {
+                        symbol: {
+                            "before": receipt_cadence(rows, start, mark),
+                            "after": receipt_cadence(rows, mark, end),
+                        }
+                        for symbol, rows in receipt_rows.items()
+                    },
+                }
+                if receipt_rows is not None
+                else {"status": "transport_incomplete"}
             )
     return report
 
@@ -289,6 +334,7 @@ def main():
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--attempt", help="Replay one named preflight or market attempt")
     parser.add_argument("--include-status", action="store_true")
+    parser.add_argument("--include-receipt-cadence", action="store_true")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
@@ -309,6 +355,8 @@ def main():
         else:
             if args.attempt:
                 raise ValueError("An attempt identifier is only used when verifying")
+            if args.include_receipt_cadence:
+                raise ValueError("Receipt cadence is only available in verify mode")
             attempt = parent / f"iex-{uuid4().hex}"
             asyncio.run(
                 capture(
@@ -318,8 +366,9 @@ def main():
                     include_status=args.include_status,
                 )
             )
-        result = verify(safe_path(attempt))
-        publish(safe_path(attempt / "report.json"), result)
+        result = verify(safe_path(attempt), include_receipt_cadence=args.include_receipt_cadence)
+        filename = "receipt-cadence.json" if args.include_receipt_cadence else "report.json"
+        publish(safe_path(attempt / filename), result)
     except (*INCOMPLETE, MissingCredentials) as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))
