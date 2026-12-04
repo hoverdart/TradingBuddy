@@ -365,3 +365,42 @@ uv run --no-sync python scripts/audit_iex_gap_session_quote_grid.py
 
 The retained `opening-gap-quote-boundaries.json` has SHA-256
 `22e12650a913dec2a6fc9a120a6cafe4105572ea41be05b3420505d62587e879`.
+
+## Independent SIP retrieval on the approved replay dates
+
+The December 4 recheck requested raw one-minute SIP bars for XLF
+and SPY on the exact approved exploration and validation dates.
+Each of the four requests began at the first session's open and
+ended immediately before the last session's close. The audit
+checks the complete pagination chain, rebuilds each normalized
+page from the retained response bytes, and compares the
+regular-session open, high, low, close, and volume at each exact
+UTC minute. XLF uses the frozen approval manifest. The SPY context
+uses the bound local preparation record.
+[Historical bars endpoint](https://docs.alpaca.markets/us/reference/stockbars) · [SIP recheck audit](../scripts/audit_approved_sip_recheck.py)
+
+| Split | Symbol | Response pages | Paired regular minutes | Missing regular minutes | OHLCV changes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Exploration | XLF | 18 | 129,360 | 0 | 0 |
+| Exploration | SPY | 28 | 129,360 | 0 | 0 |
+| Validation | XLF | 5 | 32,370 | 0 | 0 |
+| Validation | SPY | 8 | 32,370 | 0 | 0 |
+| Total | | 59 | 323,460 | 0 | 0 |
+
+The responses also contained 254,400 bars outside regular-session
+minutes within the requested date spans. The audit retained those
+provider pages and excluded those rows from the minute comparison.
+The earliest response arrived at 19:31:07.298037 UTC and the
+last at 19:32:13.248204 UTC. The comparison establishes agreement
+between the two historical copies on those fields. Original market
+receipt times remain unknown.
+
+```sh
+uv run --no-sync python scripts/audit_approved_sip_recheck.py
+```
+
+The private archive is `data/quarantine/approved-sip-recheck-v1/`
+under the forward runtime. Its `both.json` receipt records all
+four manifests, exact requests, and retrieval bounds. The receipt
+SHA-256 is
+`28cc8250d71d10107c9a13c9e5f61e1e64f403b2785a9db6763927dc02d7e394`.

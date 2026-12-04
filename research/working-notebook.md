@@ -2307,3 +2307,14 @@ and missing futures, fund position, money-market NAV, and cash and
 margin evidence. A futures quote supplies separate evidence from
 the fund's position and balances.
 [Combined futures audit](reviews/2026-12-04-xlf-basket-source.md#futures-evidence-in-the-combined-audit)
+
+### E163. Fresh SIP history reproduced the frozen minute bars
+
+An independent historical SIP retrieval matched all 323,460
+regular-session XLF and SPY bars on the approved exploration and
+validation dates, with zero missing minutes and zero differences
+in open, high, low, close, or volume. The audit rebuilt the
+normalized data from all 59 retained response pages. The
+agreement verifies historical reproducibility. The original
+market receipt clocks remain unknown.
+[SIP replay data recheck](../reports/phase-1-approved-replay-clock.md#independent-sip-retrieval-on-the-approved-replay-dates)

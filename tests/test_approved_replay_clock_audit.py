@@ -1,21 +1,26 @@
 import json
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
 from buddycore.contracts import Bar, MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
+from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.approved_replay import check_historical_bar_clock
 from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.collect import bar_parameters
+from tradingbuddy.data.snapshots import fetch_snapshot
 from tradingbuddy.strategies import synthetic_runner
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_replay_clock as audit  # noqa: E402
+import audit_approved_sip_recheck as recheck  # noqa: E402
 
 
 def test_normalized_fields_preserve_assumed_availability_and_new_york_session():
@@ -77,6 +82,86 @@ def test_visibility_audit_covers_exact_cutoffs_without_accepting_late_data():
     bars[-1] = bars[-1].model_copy(update={"available_at": closing + timedelta(microseconds=1)})
     with pytest.raises(ValueError, match="Wrong replay clock prefix at 2024-11-29T18:00:00"):
         audit.check_session(bars, opening, closing)
+
+
+def test_sip_recheck_rebuilds_paginated_raw_bars_and_checks_the_retained_copy(tmp_path):
+    day = "2024-11-29"
+    request = bar_parameters("XLF", "sip", day, day)
+    opening = pd.Timestamp(request["start"])
+    root = tmp_path / "quarantine"
+    root.mkdir()
+
+    def pages(kind, received_request):
+        assert kind == "bars" and received_request == request
+        for offset, token in enumerate(("next", None)):
+            event = (opening + offset * audit.MINUTE).isoformat()
+            bar = {"t": event, "o": 10, "h": 11, "l": 9, "c": 10, "v": offset + 1}
+            payload = {"bars": {"XLF": [bar]}, "next_page_token": token}
+            parameters = request if offset == 0 else {**request, "page_token": "next"}
+            received = datetime.now(UTC).isoformat()
+            yield Page(json.dumps(payload).encode(), payload, parameters, received)
+
+    snapshot = fetch_snapshot(
+        SimpleNamespace(pages=pages), root, "bars", request, roles=recheck.ROLES
+    )
+    frame, proof = recheck.replay_snapshot(snapshot, request)
+    assert frame.volume.tolist() == [1, 2]
+    assert proof["page_count"] == 2
+    with pytest.raises(ValueError, match="approved range request"):
+        recheck.replay_snapshot(snapshot, {**request, "feed": "iex"})
+
+    page = snapshot / "normalized/000001.parquet"
+    pd.read_parquet(page).assign(volume=99).to_parquet(page, index=False)
+    manifest_path = snapshot / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["checksums"]["normalized/000001.parquet"] = sha256(page.read_bytes()).hexdigest()
+    manifest["checksum"] = sha256(
+        json.dumps(manifest["checksums"], sort_keys=True).encode()
+    ).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="normalized page disagrees"):
+        recheck.replay_snapshot(snapshot, request)
+
+
+def test_sip_recheck_keeps_missing_minutes_and_field_changes_separate():
+    day = "2024-11-29"
+    opening, _, _ = fixture_session(day)
+    starts = pd.date_range(opening, periods=210, freq="min")
+    frozen = pd.DataFrame(
+        {
+            "event_time": starts,
+            "bar_start": starts,
+            "bar_end": starts + audit.MINUTE,
+            "available_at": starts + audit.MINUTE,
+            "session_date": day,
+            "regular_session": True,
+            "availability_basis": "historical_bar_end_assumption",
+            "received_time": None,
+            "open": 10,
+            "high": 11,
+            "low": 9,
+            "close": 10,
+            "volume": 1,
+        }
+    )
+    returned = frozen.drop(index=0).copy()
+    returned.loc[1, ["close", "volume"]] = [11, 2]
+    returned.loc[2, "volume"] = 0
+    result = recheck.compare_bars(frozen, returned, day, day)
+    assert result["missing_regular_minutes_in_recheck"] == 1
+    assert result["identical_ohlcv_minutes"] == 207
+    assert result["changed_ohlcv_minutes"] == 2
+    assert result["changed_ohlcv_sessions"] == 1
+    assert result["changed_minutes_by_field"] == {
+        "open": 0,
+        "high": 0,
+        "low": 0,
+        "close": 1,
+        "volume": 2,
+    }
+    assert result["recheck_zero_volume_minutes"] == 1
+    with pytest.raises(ValueError, match="unambiguous new bars"):
+        recheck.compare_bars(frozen, pd.concat([returned, returned.tail(1)]), day, day)
 
 
 def test_market_context_must_match_availability_grid():
