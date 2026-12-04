@@ -391,14 +391,18 @@ evidence that an ETF candle exposes stop locations or participants' intentions.
 ### R7. Different times of day are different hypotheses
 
 Gao, Han, Li, and Zhou's *Market Intraday Momentum* examines the relationship
-between the first and last half-hour in an S&P 500 ETF sample spanning
-1993–2013. Only the indexed abstract/metadata were reviewed. Its opening measure
-includes the prior close; that is different from simply measuring 9:30–10:00.
-[Author paper record](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2440866).
+between the first and last half-hour using SPY trades from the TAQ database.
+Section 2 of the June 2017 manuscript defines the opening comparison from
+the previous session's 4:00 p.m. Eastern price to today's 10:00 a.m. price.
+The closing interval runs from 3:30 to 4:00 p.m. The market-timing example
+allows long and short positions and closes at the end of the session.
+[Published article](https://www.sciencedirect.com/science/article/abs/pii/S0304405X18301351) · [June 2017 manuscript](https://studylib.net/doc/29012270/ssrn-2440866)
 
-**Our implication:** this suggests a distinct timing question for a later
-experiment. It cannot be inserted into the present entry window, which ends
-at 15:30 Eastern, as an unnoticed parameter change.
+TradingBuddy's existing XLF screen adapted that question into a long-or-cash
+rule with a later entry bar and an exit before the close. v0 stops accepting
+entries at 3:30 p.m. Eastern and requires the account flat by 3:55 p.m. The
+source's timing and closing price therefore belong to a separate protocol.
+[Existing XLF screen](../reports/v1-fixed-window-research.md) · [v0 session policy](../TradingBuddy_Implementation_Plan.md#01-v0-scope-card-phases-02-only)
 
 ## 6. Ideas that could challenge H1 and H2 later
 
@@ -411,13 +415,12 @@ by inspecting outcomes across candidates.
 |---|---|---|---|
 | C1: VWAP recovery without a wick requirement | Does price recovering above an earlier session reference matter without the special candle shape? | Could isolate whether H2 adds anything beyond a simpler recovery condition | VWAP construction, recovery boundary, horizon and exit undefined; the reference may keep moving |
 | C2: failed-breakout recovery | After dropping back inside a previously broken range, does a later recovery above its high behave differently? | Separates an initial H1 crossing from a failed move followed by recovery | Extra conditions create more opportunities to overfit; sequence, reset and repeat-entry rules undefined |
-| C3: opening information and late-day direction | Does information from the opening period help formulate a late-day decision? | Changes the timing question rather than adding another candle name | R7 is only partially reviewed; prior-close data, exact horizon, and a separate session policy needed |
+| C3: opening information and late-day direction | Does information from the opening period help formulate a late-day decision? | Separates the timing question from candle shape | The XLF adaptation has frozen clocks. A source-aligned protocol would require eligible point-in-time prices and a separate session policy |
 | C4: scheduled diversified rebalancing | What if a longer-horizon system follows a simple allocation schedule rather than candle patterns? | Challenges the need for an active FinanceBuddy agent at all | Requires a separate multi-asset, daily-data protocol; outside intraday v0 |
 
-C1 and C2 are **our synthesized ideas**, motivated by isolating existing
-conditions. They are not rules prescribed by a cited paper. C3 is a literature
-lead requiring full-method review. C4 comes from the allocation lesson and is a
-FinanceBuddy baseline candidate rather than a direct intraday comparison.
+C1 and C2 are TradingBuddy comparisons designed to isolate existing conditions.
+The existing XLF screen adapts C3 with its own timing and price assumptions.
+C4 comes from the allocation lesson as a FinanceBuddy baseline candidate.
 
 Before promoting any candidate, write its exact entry/exit pseudocode, necessary
 data, causal availability, failure modes, parameter-attempt budget, and controls.
@@ -1550,3 +1553,22 @@ projected core trading at 12:53 p.m. Eastern on December 24, postmarket at
 1:00 p.m., and a December 25 closure. The verifier checks a current timestamp
 against its request window and a projected timestamp against the requested time.
 [Paper market calendar evidence](reviews/2026-12-04-exchange-status-rehearsal.md#comparison-with-alpacas-paper-market-calendar)
+
+### E88. The close can be a reference price or a separate execution event
+
+The June 2017 manuscript checks its 3:30 p.m. Eastern entry using the
+median quote in that second, or the nearest previous quote second if
+none exists. A point-in-time reconstruction has to check when those
+quotes reached the decision process as well as when they occurred. Its
+end-of-day sample filter excludes sessions with fewer than 500 trades.
+A complete-session trade count can describe a historical sample. Any
+eligibility check made at 3:30 p.m. needs a rule based on the observations
+available by then.
+[June 2017 manuscript, sections 2 and 4](https://studylib.net/doc/29012270/ssrn-2440866)
+
+XLF lists on NYSE Arca, where the regular closing freeze begins at 3:59 p.m.
+Eastern, a minute before the auction. The closing print can identify an
+evaluation price. Any simulated auction fill also needs timely order
+eligibility and a separate fill rule. The existing XLF screen models an
+exit during continuous trading using a pre-close bar.
+[XLF listing](https://www.ssga.com/us/en/individual/etfs/state-street-financial-select-sector-spdr-etf-xlf) · [NYSE Arca auction rules](https://www.nyse.com/trade/auctions) · [Existing XLF screen](../reports/v1-fixed-window-research.md)

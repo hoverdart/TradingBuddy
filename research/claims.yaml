@@ -56,18 +56,20 @@ entries:
 - source_url: https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2440866
   date: '2026-11-05'
   creator: Gao, Han, Li and Zhou; C3 research question adapted by TradingBuddy
-  claim: 'C3: Investigate whether opening-period information can inform a late-day decision. Indexed
-    abstract links the first and last half-hour, using an opening measure including the prior close.
-    Full methods not reviewed; no empirical outcome is reproduced.'
-  entry_pseudocode: 'NOT EXECUTABLE: review full protocol; define prior-close/opening measure and
-    late-day decision time; preregister a long-or-cash rule using only available observations.'
-  exit_pseudocode: 'UNRESOLVED: define late-session horizon, closing execution assumptions and early-close
-    behavior in a separate experiment.'
+  claim: 'C3: Investigate whether opening-period information can inform a late-day decision.
+    December 4 methods review ties the source measure to the prior close and 10:00 Eastern,
+    and the source timing example to 15:30 through the market close.'
+  entry_pseudocode: 'Research reference only. The existing XLF screen uses a prior-close comparison
+    and a 15:32–15:33 Eastern entry bar. A source-aligned protocol would need point-in-time
+    quotes and its own session policy.'
+  exit_pseudocode: 'The existing XLF screen uses a 15:54–15:55 Eastern exit bar. Auction
+    eligibility and an auction fill rule remain unresolved for a source-aligned protocol.'
   conditions:
   - Later separately registered experiment only; excluded from v0
   - All thresholds, dates, costs and controls must be registered before evaluation
   - Requires a distinct session policy; v0 entries end at 15:30 ET
   - Prior-close availability and corporate-action consistency require review
+  - The source uses total session trade count to screen historical days; an intraday eligibility rule must use observations available by its decision clock
   expected_failure_modes:
   - Accidentally excluding overnight information changes the source measure
   - Unrealistic closing fills
