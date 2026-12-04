@@ -1017,3 +1017,12 @@ still leaves open when all eleven would have been visible to the software.
 A live batch gives the whole response one observed receipt time while
 preserving the event time of each quote.
 [Sector quote-clock checks](reviews/2026-12-03-sector-quote-clock.md)
+
+### E27. Waiting can make a quote too old
+
+On March 1, 2019, the XLRE quote qualified two seconds after the opening
+mark. At three and four seconds it was too old. A later update made it
+usable again at five seconds. Across the twelve-month sample, each fixed
+cutoff missed at least two months. A strategy and its controls would
+need the same rule for carrying positions when a shared observation fails.
+[2019 sector data coverage](reviews/2026-12-03-sector-monthly-coverage.md)

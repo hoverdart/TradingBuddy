@@ -27,3 +27,11 @@ all eleven funds from the two-second cutoff onward. Conflicting simultaneous
 XLY records blocked the one-second cutoff. Original receipt times remain
 unknown. The separate December 4 IEX batch is scheduled to measure local
 availability on a regular session. [Quote-clock checks](reviews/2026-12-03-sector-quote-clock.md)
+
+The 2019 extension checked every first session of the month. All 198
+formation marks were present. Exact 9:32 a.m. SIP bars verified on
+131 of 132 observations. The best coverage among the five declared
+quote cutoffs was ten complete months out of twelve, with different
+months missing at different cutoffs. That leaves joint quote
+availability and the no-rebalance rule open.
+[Full-year data audit](reviews/2026-12-03-sector-monthly-coverage.md)
