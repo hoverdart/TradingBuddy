@@ -2510,3 +2510,13 @@ were 89.256 ms apart, and their prices matched each other and State
 Street's dated closing price. The SIP request happened the next day,
 so original exchange-feed delivery times remain unknown.
 [SPY exchange and issuer close comparison](reviews/2026-12-04-c3-price-mark-receipts.md#exchange-close-messages-and-the-issuer-field)
+
+### E182. Matching quote prices can conceal a size conflict
+
+C11 asks whether the balance of displayed bid and ask size on one
+venue adds information about the next midquote move there. The IEX
+SPY receipt pilot found an unambiguous book at 59 of 60 one-second
+boundaries. At 3:29:25 p.m. Eastern, two quotes at the latest visible
+event time had matching prices and different size pairs. A price-only
+input had agreement at that boundary. The proposed size input was
+unresolved. [Displayed-size receipt pilot](reviews/2026-12-04-iex-displayed-size.md)

@@ -16,11 +16,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_c3_historical_trade_counts as historical_counts  # noqa: E402
 import audit_c3_mark_receipts as c3  # noqa: E402
 import audit_c3_quote_cadence as cadence  # noqa: E402
+import audit_iex_queue_coverage as queues  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
 import observe_c3_late_iex_quotes as late_stream  # noqa: E402
 import observe_c3_opening_counts as opening_counts  # noqa: E402
 import reconcile_c3_late_quotes as reconciliation  # noqa: E402
+
+
+def test_queue_size_coverage_uses_only_quotes_visible_at_each_second_boundary():
+    start = pd.Timestamp("2026-12-04T20:29:00Z")
+    book = {"bp": 100, "bs": 20, "bx": "V", "ap": 101, "as": 15, "ax": "V"}
+
+    def record(event_ms, receipt_ms, **changes):
+        return (
+            start + pd.Timedelta(milliseconds=event_ms),
+            {**book, **changes},
+            (start + pd.Timedelta(milliseconds=receipt_ms)).to_pydatetime(),
+        )
+
+    records = [
+        record(750, 1000),
+        record(1000, 1000, ap=100),
+        record(2100, 2200),
+        record(2100, 2900, bs=40),
+        record(3500, 3600),
+        record(4600, 5001),
+    ]
+    result = queues.queue_coverage(records, start, start + pd.Timedelta(seconds=5))
+    assert result["quote_receipts_by_minute_cutoff"] == 5
+    assert result["boundary_status_counts"] == {
+        "current_second": 2,
+        "earlier_second": 1,
+        "unusable_quote": 1,
+        "conflicting_quotes": 1,
+    }
+    assert result["largest_usable_event_age_ns"] == 1_500_000_000
 
 
 def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monkeypatch):

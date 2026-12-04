@@ -235,3 +235,26 @@ entries:
   - A historical venue quote is mistaken for the consolidation or local receipt state
   - Sparse early or final minute samples make the medians incomparable
   forward_evidence_shown: false
+- source_url: https://arxiv.org/abs/1512.03492
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by Gould and Bonart
+  claim: 'C11 asks whether the balance of displayed bid and ask size on one venue adds
+    information about the direction of that venue’s next midquote change. The source studied
+    Nasdaq order-book data. TradingBuddy has a separate IEX receipt-coverage pilot.'
+  entry_pseudocode: 'Future test only. Freeze a decision grid and one feed. At each boundary,
+    use the latest complete book received by the cutoff. Compare otherwise identical models
+    with and without the normalized difference between displayed bid and ask size.'
+  exit_pseudocode: 'The proposed research label is the first later distinct midquote on the
+    same venue. The label horizon and trading exits remain unresolved.'
+  conditions:
+  - Outside v0 and existing XLF registrations
+  - Select times on a fixed clock without using later midquote moves to select observations
+  - Require positive size on both sides and one unambiguous latest book
+  - Separate venue-specific quotes, consolidated quotes, and realized execution evidence
+  - Group evaluation chronologically by session once separately authorized
+  expected_failure_modes:
+  - Identical price pairs can arrive with conflicting sizes for the same event
+  - Snapshot sampling can miss intermediate quote revisions
+  - Market data and order arrival clocks are different
+  - Displayed size can change before an order reaches the venue
+  forward_evidence_shown: false
