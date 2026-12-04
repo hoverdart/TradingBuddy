@@ -454,6 +454,26 @@ The respective clock receipt hashes are
 `a8b801e8bc54a5575c6de7ce6d43c0d13209e69a18c10d633b7ee473eaa90faa`
 and `7e43268d8aff5d46f11aa37bf3ef7688c15748a5ec02bc551aa31c5095d01490`.
 
+The December 4 capture finished at 15:00:45.081969 UTC with all 30
+original bars per symbol. Both the receive-time replay and the
+committed prefix held 29 SPY and 29 XLF bars at 15:00:00 UTC. The
+two 14:59 exchange-minute bars arrived together at 15:00:00.224659
+UTC. The live checkpoint was observed at 15:00:00.000897 UTC and
+bound the 11,953-byte prefix last synced at 14:59:00.142750 UTC.
+The market-data input was blocked at the cutoff.
+
+The continuous IEX subscription returned zero exchange status messages.
+Direct trading status remained unverified in both the received and
+committed views. One XLF revision changed the close and volume of
+the 14:38 UTC bar when it arrived at 14:39:30.067207 UTC.
+
+| December 4 opening artifact | SHA-256 |
+| --- | --- |
+| Live cutoff receipt | `e6f318418898d4a80dfe75226db0bdc77b3511a98a40ec001ef816fdd569a124` |
+| Committed frame prefix | `f504df7580c5479a7cd8eadf18425cb38b0917ae3a0b829d8274559d755fb540` |
+| Complete raw frames | `4bb08f5c0d739c5938b7b875e23c290a1b4d77347e0e45eac9a54746041a64d2` |
+| Complete manifest | `96644011b5cb9f21c28fcabde03489e39c20637e89afbcfbe5e520b19c9445ea` |
+
 Each trace retains the scheduled checkpoint in `as_of`. Its
 `available_at` records when the archive audit produced the trace. A
 later recovery writes a separate audit run. This is a retrospective

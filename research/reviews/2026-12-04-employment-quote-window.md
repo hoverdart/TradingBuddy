@@ -449,6 +449,19 @@ pending and reproduced the existing premarket audit.
 uv run --no-sync python scripts/audit_shared_xlf_quote.py --retain
 ```
 
+### December 4 regular-session quote receipt
+
+The paired IEX request started at 14:59:58.150140 UTC and returned
+HTTP 200 at 14:59:58.433422 UTC. Both quotes were two-sided at the
+15:00 cutoff. The receipt SHA-256 is
+`608c09cf6b42e20af7bab7019802fbbd88d372b4dfe49af9858b186c789ddbde`.
+The December 11 comparison is pending.
+
+| ETF | Quote event UTC | Age at cutoff | Quoted spread |
+| --- | --- | --- | --- |
+| SPY | 14:59:58.373673981 | 1,626.326 ms | 4.643667 bp |
+| XLF | 14:59:58.267196065 | 1,732.804 ms | 3.517411 bp |
+
 ### Other scheduled announcements at the entry cutoff
 
 The December 4 calendar check found scheduled releases at the 10:00 a.m.
@@ -531,6 +544,25 @@ October reference month and November vintage.
 | --- | --- | --- |
 | Michigan refresh notice | 14:58:06.331841 | `5fa68d807fbc905a096a7ea2c97edc262e50c63749adc2de36c30caebffabbf1` |
 | New York Fed previous issue | 14:58:06.627353 | `10346984633c4c8d25b5ad54743286aab66bbf0447f449e3a45e180d598190d8` |
+
+The first Michigan December preliminary results arrived at
+15:00:02.171188 UTC. The New York Fed still served its previous
+issue at 15:00:02.182870 UTC. Neither target issue was observable
+at the 15:00:00 UTC quote cutoff from the retained receipts.
+
+| Source | Issue observed in the 10:00 a.m. poll | Receipt SHA-256 |
+| --- | --- | --- |
+| Michigan | December 2026 preliminary | `0ff3c253c783e2a54840cd786a08e0c14e71322a5c10bc2d8d7d70f80c52a7ca` |
+| New York Fed | October reference month, November vintage | `0946cc061990d0d7ba400d33d06f4b43eda2a38b072ea365d22a2e96c8fda302` |
+
+The first New York Fed November reference month in the December vintage
+arrived at 15:01:06.126965 UTC. The CSV switched from Excel serial
+column labels and four-digit reference years to calendar column
+labels and two-digit reference years. The updated parser verifies both
+formats and resolves the short reference years using the newest
+four-digit vintage year. The retained response SHA-256 is
+`bb14f5454e72d8ce664fc5b8aeb7525d5612d1b5ca0fb996be6128ab533316b6`.
+[Publisher replay](../../scripts/observe_entry_cutoff_releases.py)
 
 The date-specific observer is scheduled for 9:58, 10:00, 10:01, 10:05, and
 10:15 a.m. Eastern on December 4. The study uses these receipts as
@@ -654,5 +686,15 @@ All four existing audit triggers are loaded with the market-context
 view. The private preflight reproduced 22 Nasdaq notices and recorded
 the regular-entry opening capture as pending. Its receipt SHA-256 is
 `a4d67042e46785f79b97fe2344fe1b2ba02cf90b71ae56505997e450445ed278`.
+
+The 10:02 a.m. audit verified the completed IEX archive and kept the
+opening bar input blocked at 10:00. Six public Nasdaq halt-board
+snapshots were visible by the cutoff, with no matching notices for
+SPY or XLF. Direct exchange status remained unverified. The scheduled
+report SHA-256 is
+`92ecbded65a9ec73120ef6309246daa697ca7880b5e14b360b9e1125a78a1f7b`.
+The original parser reproduced that report. The updated checkout
+replay recognized the Michigan notice and the new New York Fed format.
+The quote, market context, payroll and DOL evidence reproduced exactly.
 
 [Cutoff audit](../../scripts/audit_employment_cutoffs.py) · [Receipt tests](../../tests/test_employment_quote_window.py)

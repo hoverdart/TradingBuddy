@@ -21,6 +21,7 @@ OLD_MICHIGAN = b"<h1>Final Results for November 2026</h1><td>Index of Consumer S
 TARGET_MICHIGAN = OLD_MICHIGAN.replace(b"Final", b"Preliminary").replace(b"November", b"December")
 WAITING_MICHIGAN = b'<div id="waiting">Please refresh your browser at 10:00 AM Eastern</div>'
 TARGET_FED = b"Date,46327,46357\n31-Oct-2026,1,2\n30-Nov-2026,,3\n"
+TARGET_FED_SHORT = b"Date,11/1/2026,12/1/2026\n30-Sep-97,1,2\n31-Oct-26,1,2\n30-Nov-26,,3\n"
 TARGET_CENSUS = (
     b"<h4>FOR IMMEDIATE RELEASE: Friday, December 11, 2026</h4>"
     b"<span>Business Applications for November 2026, adjusted for seasonal variation</span>"
@@ -113,6 +114,24 @@ def test_receipt_clock_and_source_failures_are_independent(tmp_path):
     assert (
         after[FED]["first_target_observation"]["received_at_utc"] == (MARK + 2 * SECOND).isoformat()
     )
+
+
+def test_new_york_fed_export_can_use_calendar_vintages_and_short_reference_years(tmp_path):
+    assert observer.supply_chain_issue(TARGET_FED_SHORT) == observer.supply_chain_issue(TARGET_FED)
+    with pytest.raises(ValueError, match="increasing month ends"):
+        observer.supply_chain_issue(TARGET_FED_SHORT.replace(b"31-Oct-26", b"31-Oct-96"))
+    with pytest.raises(ValueError):
+        observer.supply_chain_issue(TARGET_FED_SHORT.replace(b"11/1/2026", b"46327"))
+
+    retain(
+        tmp_path,
+        FED,
+        response(observer.NEW_YORK_FED, MARK, MARK + SECOND, TARGET_FED_SHORT),
+    )
+    assert observer.audit_source(tmp_path, FED, MARK)["first_target_observation"] is None
+    audit = observer.audit_source(tmp_path, FED, MARK + SECOND)
+    assert audit["first_target_observation"]["received_at_utc"] == (MARK + SECOND).isoformat()
+    assert audit["invalid_attempts"] == []
 
 
 def test_michigan_publication_notice_is_visible_after_receipt_and_carries_no_issue(tmp_path):

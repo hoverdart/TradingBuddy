@@ -80,12 +80,19 @@ def supply_chain_issue(body):
     header = next(rows, [])
     if len(header) < 2 or header[0] != "Date":
         raise ValueError("Expected New York Fed dates and vintage columns")
-    vintages = [date(1899, 12, 30) + timedelta(days=int(value)) for value in header[1:]]
+    labels = header[1:]
+    use_excel_dates = all(label.isdecimal() for label in labels)
+    if use_excel_dates:
+        vintages = [date(1899, 12, 30) + timedelta(days=int(label)) for label in labels]
+    else:
+        vintages = [datetime.strptime(label, "%m/%d/%Y").date() for label in labels]
     if any(day.day != 1 for day in vintages) or any(
         first >= second for first, second in pairwise(vintages)
     ):
         raise ValueError("New York Fed vintage labels must be increasing month starts")
 
+    newest_vintage = vintages[-1]
+    reference_format = "%d-%b-%Y" if use_excel_dates else "%d-%b-%y"
     last_reference = None
     last_row = []
     for row in rows:
@@ -93,7 +100,11 @@ def supply_chain_issue(body):
             continue
         if len(row) != len(header):
             raise ValueError("New York Fed export row and header widths disagree")
-        reference = datetime.strptime(row[0], "%d-%b-%Y").date()
+        reference = datetime.strptime(row[0], reference_format).date()
+        if not use_excel_dates:
+            # Use the century implied by the newest full-year column label.
+            years_back = (newest_vintage.year - reference.year) % 100
+            reference = reference.replace(year=newest_vintage.year - years_back)
         if (reference + timedelta(days=1)).day != 1 or (
             last_reference is not None and reference <= last_reference
         ):
@@ -104,7 +115,7 @@ def supply_chain_issue(body):
         raise ValueError("New York Fed export lacks a current vintage observation")
     return {
         "reference_month": str(last_reference.replace(day=1)),
-        "vintage_label": str(vintages[-1]),
+        "vintage_label": str(newest_vintage),
     }
 
 
