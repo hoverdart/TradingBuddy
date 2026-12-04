@@ -1166,3 +1166,12 @@ input. State Street's calendar also names a conditional December 31
 distribution. An empty amount history alone cannot establish whether
 that distribution occurred.
 [SPY issuer availability audit](reviews/2026-12-03-spy-issuer-availability.md)
+
+### E42. Validate the clock fields where replay loads the data
+
+A complete minute grid can still contain a bar whose labeled event time
+disagrees with its start. The replay loader now requires both labels to
+agree and checks that the historical availability assumption has its stated
+fields. The approved loader checks the resolved manifest path before
+opening it, including when the approved folder contains a symbolic link.
+[Replay entry-point checks](../reports/phase-1-approved-replay-clock.md#checks-at-the-replay-entry-point)

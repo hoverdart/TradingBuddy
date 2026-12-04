@@ -210,10 +210,12 @@ otherwise the criterion is unknown. Do not invent evidence to complete the table
   defines the XLF hypotheses, exits, costs, controls, and risk rules. Its
   [approval](configs/replay_approval_v1.yaml) binds the configurations and XLF
   manifests for exploration and validation. Live and paper submission are disabled.
-- `tradingbuddy.data.replay.load_replay_session` accepts only a
+- `tradingbuddy.data.approved_replay.load_replay_session` accepts only a
   checksum-verified raw-bar snapshot under `data/approved/exploration/` or
   `data/approved/validation/`. It rejects incomplete sessions and returns a
   `ReplayClock` that exposes each completed bar at its recorded `available_at`.
+  It checks the historical clock fields and the resolved manifest path before
+  passing any observations to the clock.
 
 See [AGENTS.md](AGENTS.md), [source inventory](research/sources.md), and
 [offline implementation report](reports/phase-0.md).

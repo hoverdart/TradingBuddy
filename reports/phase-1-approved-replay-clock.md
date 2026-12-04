@@ -39,3 +39,25 @@ approved split. The combined receipt SHA-256 is
 `614624158278285e272228b0ad6082a3c964cd83094dc76aac57d1cc5a693a0e`.
 The audit reports data and clock checks without running the strategy
 evaluator.
+
+## Checks at the replay entry point
+
+The normal historical loader now checks clock fields before constructing
+observations. It rejects an event time that disagrees with the minute start,
+an availability timestamp that disagrees with the recorded bar end, and a
+populated original receipt time in a snapshot labeled with the historical
+bar-end assumption. It also checks UTC timestamp types and the New York
+session-date labels. These checks apply to both the single-session replay
+loader and the data loader used by the frozen XLF evaluator. The current
+entry point is `tradingbuddy.data.approved_replay.load_replay_session`. The
+archived XLF attribution study retains its registered loader and file hashes.
+
+The approved replay loader checks the resolved manifest path before opening it.
+A synthetic approved-path fixture linked its manifest into a directory
+named `holdout`. The replay loader rejected the path before the read hook
+ran. Three more synthetic cases confirmed rejection of mismatched minute
+labels, a delayed timestamp labeled as bar-end availability, and a populated
+original receipt field. Actual approved SPY context data also passed the
+single-session entry point on the first and last sessions of each split.
+Each of those four sessions exposed zero bars at the open and 390 at the
+close. [Phase 1 handoff](phase-1-next-steps.md)

@@ -6,10 +6,9 @@ from collections import Counter
 from datetime import timedelta
 from pathlib import Path
 
-import pandas as pd
-
 from buddycore.clock import ReplayClock
 from tradingbuddy.data.access import _check
+from tradingbuddy.data.approved_replay import HISTORICAL_BAR_AVAILABILITY
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.replay import _session_bars
 from tradingbuddy.evaluation import load_approved_replay_inputs
@@ -18,36 +17,7 @@ from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/approved-replay-clock-v1")
 SPLITS = ("exploration", "validation")
-AVAILABILITY_BASIS = "historical_bar_end_assumption"
 BEFORE = timedelta(microseconds=1)
-
-
-def check_timestamp_fields(frame):
-    for name in ("event_time", "bar_start", "bar_end", "available_at"):
-        values = frame[name]
-        if (
-            not isinstance(values.dtype, pd.DatetimeTZDtype)
-            or str(values.dtype.tz) != "UTC"
-            or values.hasnans
-        ):
-            raise ValueError(f"Approved replay {name} must contain timezone-aware UTC timestamps")
-    if not frame.event_time.equals(frame.bar_start) or not frame.bar_end.equals(
-        frame.bar_start + MINUTE
-    ):
-        raise ValueError("Approved replay bars must have aligned one-minute event and end times")
-    if (
-        not frame.available_at.equals(frame.bar_end)
-        or set(frame.availability_basis) != {AVAILABILITY_BASIS}
-        or frame.received_time.notna().any()
-    ):
-        raise ValueError(
-            "Approved replay must preserve the historical bar-end availability assumption"
-        )
-    if not frame.regular_session.notna().all() or not frame.regular_session.eq(True).all():
-        raise ValueError("Approved replay snapshot has rows outside the regular session")
-    local_dates = frame.bar_start.dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
-    if not frame.session_date.equals(local_dates):
-        raise ValueError("Approved replay timestamp and New York session date disagree")
 
 
 def check_session(observations, opening, closing):
@@ -80,7 +50,6 @@ def check_session(observations, opening, closing):
 
 def audit_split(split, *, config_dir=Path("configs"), data_dir=Path("data")):
     inputs = load_approved_replay_inputs(split, config_dir=config_dir, data_dir=data_dir)
-    check_timestamp_fields(inputs.frame)
     if len(inputs.frame) != inputs.manifest["record_count"]:
         raise ValueError("Approved bars disagree with their manifest record count")
     calendar = schedule(str(inputs.start), str(inputs.end))
@@ -121,7 +90,7 @@ def main():
             raise ValueError("Visibility receipt must reside in its quarantine directory")
         report = {
             "scope": "approved_historical_visibility",
-            "availability_basis": AVAILABILITY_BASIS,
+            "availability_basis": HISTORICAL_BAR_AVAILABILITY,
             "receipt_latency": "unknown",
             "splits": {split: audit_split(split) for split in selected},
         }

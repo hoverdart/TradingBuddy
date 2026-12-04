@@ -14,8 +14,9 @@ from buddycore.contracts import MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
 from tradingbuddy.config import read_config, unresolved_fields
 from tradingbuddy.data.access import _check
+from tradingbuddy.data.approved_replay import load_approved_bars
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.data.replay import _load_approved_bars, _session_bars
+from tradingbuddy.data.replay import _session_bars
 from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.strategies.mandate import Arm, cash_equity
 from tradingbuddy.strategies.replay import Hypothesis
@@ -210,7 +211,7 @@ def load_approved_replay_inputs(
         or sha256(manifest_path) != approval["snapshot_manifests"][split]
     ):
         raise ValueError("snapshot manifest does not match the frozen approval")
-    frame, manifest = _load_approved_bars(snapshot, symbol="XLF", feed="sip")
+    frame, manifest = load_approved_bars(snapshot, symbol="XLF", feed="sip")
     if manifest.get("split") != split or manifest.get("date_bounds") != {
         "start": str(start),
         "end": str(end),

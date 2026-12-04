@@ -18,6 +18,12 @@ bars. Each minute close was checked under the historical clock
 assumption, with separate tests around feature input boundaries and a
 synthetic delayed receipt. [Approved replay visibility](phase-1-approved-replay-clock.md)
 
+The replay loader itself now applies the historical timestamp checks before
+constructing observations. This loader also rejects a manifest
+symlink into holdout before reading the manifest. The same loader verified
+the first and last approved SPY context sessions in both splits.
+[Replay entry-point checks](phase-1-approved-replay-clock.md#checks-at-the-replay-entry-point)
+
 The November 30 session supplies context for the registered Huber account
 observation. Decision eligibility and active-interval quote collection began
 December 1. The December 3 scheduled receipt verified all four due sessions,

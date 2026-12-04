@@ -8,6 +8,7 @@ import pytest
 
 from buddycore.contracts import Bar, MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
+from tradingbuddy.data.approved_replay import check_historical_bar_clock
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.strategies import synthetic_runner
 
@@ -30,15 +31,15 @@ def test_normalized_fields_preserve_assumed_availability_and_new_york_session():
             "session_date": "2024-11-29",
         }
     )
-    audit.check_timestamp_fields(frame)
+    check_historical_bar_clock(frame)
     with pytest.raises(ValueError, match="historical bar-end availability assumption"):
-        audit.check_timestamp_fields(frame.assign(received_time=end))
+        check_historical_bar_clock(frame.assign(received_time=end))
     with pytest.raises(ValueError, match="historical bar-end availability assumption"):
-        audit.check_timestamp_fields(frame.assign(available_at=end + timedelta(microseconds=1)))
+        check_historical_bar_clock(frame.assign(available_at=end + timedelta(microseconds=1)))
     with pytest.raises(ValueError, match="session date disagree"):
-        audit.check_timestamp_fields(frame.assign(session_date="2024-11-30"))
+        check_historical_bar_clock(frame.assign(session_date="2024-11-30"))
     with pytest.raises(ValueError, match="timezone-aware UTC"):
-        audit.check_timestamp_fields(frame.assign(event_time=start.tz_convert("America/New_York")))
+        check_historical_bar_clock(frame.assign(event_time=start.tz_convert("America/New_York")))
 
 
 def fixture_session(day):

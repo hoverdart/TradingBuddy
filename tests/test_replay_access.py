@@ -3,8 +3,9 @@ from datetime import timedelta
 import pandas as pd
 import pytest
 
+from tradingbuddy.data.access import RestrictedDataError
+from tradingbuddy.data.approved_replay import load_replay_session
 from tradingbuddy.data.calendar import expected_minutes
-from tradingbuddy.data.replay import load_replay_session
 
 
 def session_frame():
@@ -26,6 +27,7 @@ def session_frame():
             "close": 100,
             "volume": 100,
             "retrieval_time": starts[-1] + pd.Timedelta(days=1),
+            "received_time": None,
             "availability_basis": "historical_bar_end_assumption",
             "vendor_response_hash": "fixture",
         }
@@ -63,13 +65,50 @@ def test_replay_rejects_holdout_before_read(tmp_path, monkeypatch):
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
 
+def test_replay_rejects_manifest_symlink_into_holdout(tmp_path, monkeypatch):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    snapshot.mkdir(parents=True)
+    (snapshot / "manifest.json").symlink_to(tmp_path / "holdout" / "manifest.json")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("holdout manifest was opened")
+
+    monkeypatch.setattr(type(snapshot), "read_text", unexpected)
+    with pytest.raises(RestrictedDataError, match="Restricted dataset path"):
+        load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
+
+
+@pytest.mark.parametrize("change", ["late_assumption", "explicit_receipt", "mismatched_bar_start"])
+def test_replay_rejects_inconsistent_historical_clock_before_exposing_bars(
+    tmp_path, monkeypatch, change
+):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    snapshot.mkdir(parents=True)
+    frame = session_frame()
+    if change == "late_assumption":
+        frame.loc[0, "available_at"] += pd.Timedelta(microseconds=1)
+    elif change == "explicit_receipt":
+        frame.loc[0, "received_time"] = frame.loc[0, "available_at"]
+    else:
+        fields = ["bar_start", "bar_end", "available_at"]
+        frame.loc[[0, 1], fields] = frame.loc[[1, 0], fields].set_axis([0, 1])
+
+    monkeypatch.setattr(
+        "tradingbuddy.data.replay.verify_snapshot",
+        lambda _: {"symbol": "TEST", "feed": "iex", "adjustment": "raw"},
+    )
+    monkeypatch.setattr("tradingbuddy.data.replay.load_analysis", lambda _: frame)
+    with pytest.raises(ValueError, match="historical bar-end|aligned one-minute"):
+        load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
+
+
 def test_evaluator_rejects_unfrozen_config_before_loading_data(tmp_path, monkeypatch):
     from tradingbuddy.evaluation import evaluate_approved
 
     def unexpected(*args, **kwargs):
         pytest.fail("evaluator read data before checking the protocol")
 
-    monkeypatch.setattr("tradingbuddy.evaluation._load_approved_bars", unexpected)
+    monkeypatch.setattr("tradingbuddy.evaluation.load_approved_bars", unexpected)
     (tmp_path / "experiment_v0.yaml").write_text("frozen: false\n")
     (tmp_path / "risk_v0.yaml").write_text("frozen: false\n")
     with pytest.raises(RuntimeError, match="frozen offline protocol"):
@@ -84,7 +123,6 @@ def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
 
     import yaml
 
-    from tradingbuddy.data.access import RestrictedDataError
     from tradingbuddy.data.snapshots import sha256
     from tradingbuddy.evaluation import (
         evaluate_approved,
