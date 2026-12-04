@@ -69,6 +69,35 @@ class SessionResult:
     arms: Mapping[str, ArmResult]
 
 
+@dataclass(frozen=True)
+class SectorSession:
+    date: date
+    open_at: datetime
+    close_at: datetime
+    settles_on: date
+    scheduled: bool
+
+
+def sector_session(cutoff: datetime) -> SectorSession:
+    session = utc(cutoff).astimezone(EASTERN).date()
+    calendar = schedule(
+        session.replace(day=1).isoformat(), (session + timedelta(days=14)).isoformat()
+    )
+    day = session.isoformat()
+    if day not in calendar.index:
+        raise ValueError("The rehearsal cutoff must be on an exchange session")
+    timing = calendar.loc[day]
+    if not timing.open <= cutoff < timing.close:
+        raise ValueError("The rehearsal cutoff must fall inside the regular session")
+    return SectorSession(
+        session,
+        timing.open,
+        timing.close,
+        calendar[calendar.index.date > session].index[0].date(),
+        session == calendar.index[0].date(),
+    )
+
+
 def synthetic_quote(row: MarketObservation, session: date) -> bool:
     return (
         row.feed == "synthetic"
@@ -155,36 +184,26 @@ def rehearse_session(
     execution_cutoff: datetime,
 ) -> SessionResult:
     cutoff = utc(cutoff)
-    session = cutoff.astimezone(EASTERN).date()
-    calendar = schedule(
-        session.replace(day=1).isoformat(), (session + timedelta(days=14)).isoformat()
-    )
-    day = session.isoformat()
-    if day not in calendar.index:
-        raise ValueError("The rehearsal cutoff must be on an exchange session")
-    timing = calendar.loc[day]
-    if not timing.open <= cutoff < timing.close:
-        raise ValueError("The rehearsal cutoff must fall inside the regular session")
-    first_session = calendar.index[0].date()
-    if session == first_session and any(
-        wallet.cash.session_date >= session for wallet in wallets.values()
+    clock = sector_session(cutoff)
+    session = clock.date
+    if clock.scheduled and any(
+        wallet.cash.session_date >= clock.date for wallet in wallets.values()
     ):
         raise ValueError("A scheduled rehearsal requires the original pre-session wallets")
     advanced = {arm: wallet.advance(session) for arm, wallet in wallets.items()}
-    if session != first_session:
+    if not clock.scheduled:
         arms = {arm: ArmResult(wallet, "unscheduled") for arm, wallet in advanced.items()}
         return SessionResult(session, cutoff, "unscheduled", {}, arms)
-    failures = quote_failures(decision_quotes, session, timing.open, cutoff)
+    failures = quote_failures(decision_quotes, session, clock.open_at, cutoff)
     if failures:
         arms = {arm: ArmResult(wallet, "quotes_blocked") for arm, wallet in advanced.items()}
         return SessionResult(session, cutoff, "quotes_blocked", failures, arms)
     execution_cutoff = utc(execution_cutoff)
-    if not cutoff < execution_cutoff < timing.close or set(plans) != set(advanced):
+    if not cutoff < execution_cutoff < clock.close_at or set(plans) != set(advanced):
         raise ValueError("Each eligible arm needs a plan and a later regular-session fill cutoff")
-    settlement = calendar[calendar.index.date > session].index[0].date()
     arms = {
         arm: _apply_fixture(
-            wallet, plans[arm], execution_quotes, cutoff, execution_cutoff, settlement
+            wallet, plans[arm], execution_quotes, cutoff, execution_cutoff, clock.settles_on
         )
         for arm, wallet in advanced.items()
     }

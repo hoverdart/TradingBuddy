@@ -1037,3 +1037,14 @@ cash was due on the next exchange session. The fixture kept the shares
 and denied the whole batch. A real execution policy would have to account
 for the separate possibility that a sale fills before a buy can be funded.
 [Carry and settlement rehearsal](reviews/2026-12-03-sector-rebalance-rehearsal.md)
+
+### E29. Cancelling the remainder leaves completed fills in place
+
+In the synthetic rehearsal, three shares were offered for sale. One filled
+before the other two were cancelled. The account still held four of its five
+original shares, and the proceeds for the share sold remained pending until
+settlement. In a separate purchase, cancelling the open two shares released
+their reserved buying cash. The share that had already filled stayed in
+the account. This is why a rebalance needs separate records for what was
+planned, what filled, what is still open and what cash will settle later.
+[Partial-fill and cancellation rehearsal](reviews/2026-12-03-sector-partial-fills.md)

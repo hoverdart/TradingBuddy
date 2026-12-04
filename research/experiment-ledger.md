@@ -42,3 +42,9 @@ shared failed-clock decision and settled due credits. The July cash
 check prevented the ranked arm from funding a purchase with same-day
 sale proceeds. The other two arms had enough settled cash.
 [Carry and settlement rehearsal](reviews/2026-12-03-sector-rebalance-rehearsal.md)
+
+The partial-fill follow-up preserved a completed sale when its replacement
+purchase was denied. A separate buy retained a reservation for open shares
+and released it on cancellation. Replaying the synthetic event log
+reconstructed the balances and rejected conflicting events.
+[Partial-fill and cancellation rehearsal](reviews/2026-12-03-sector-partial-fills.md)
