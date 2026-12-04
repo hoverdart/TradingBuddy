@@ -1144,3 +1144,14 @@ last required bar arrived 98.831 ms after the cutoff. Verify completeness
 against the whole capture, then check which records were available at
 the decision time. Both answers can be recovered from the saved frames.
 [IEX opening evidence](../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex)
+
+### E40. A cap makes the volatility scale part of the rule
+
+A monthly inverse-variance mix puts less in SPY after a more variable month.
+With a 100% cap, the scale determines which months hit the ceiling and how
+much cash the others hold. A fixed mix matched on intended development
+exposure would help distinguish changes in timing from simply holding less
+SPY. The twelve-month input check found every daily close, baseline and
+opening mark it requested. It also showed why a distribution's ex-date and
+the date its cash becomes spendable belong in separate fields.
+[SPY volatility-sizing input audit](reviews/2026-12-03-spy-volatility-inputs.md)

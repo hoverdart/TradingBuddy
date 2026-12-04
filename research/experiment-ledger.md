@@ -103,3 +103,13 @@ issuers alone accounted for 52.40% of XLC's June net assets while
 also held by XLK or XLY. The overlap matters for interpreting an
 equal-sector control during the transition.
 [Sector mandate audit](reviews/2026-12-03-sector-mandate-change.md)
+
+## December 3, 2026 SPY volatility-sizing feasibility
+
+A monthly SPY/cash proposal has all 251 vendor daily closes in each
+adjustment series and all 12 sampled minute bars and first quotes. Five cash
+distributions matched the issuer's ex-dates and amounts, and the issuer
+supplied the payable dates. The proposed control is a fixed SPY/cash mix
+matched on intended development exposure. Official-close provenance,
+point-in-time availability, cash terms and the allocation rule remain open.
+[SPY input audit](reviews/2026-12-03-spy-volatility-inputs.md)

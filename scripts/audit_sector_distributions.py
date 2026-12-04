@@ -22,7 +22,7 @@ def issuer_request(symbol):
     return dict(country="us", language="en", role="intermediary", product="etfs", ticker=symbol)
 
 
-def issuer_payments(symbol, path, fetch):
+def issuer_payments(symbol, path, fetch, *, start=START, end=END):
     request = issuer_request(symbol)
     if not path.exists():
         if not fetch:
@@ -48,7 +48,7 @@ def issuer_payments(symbol, path, fetch):
         or hashlib.sha256(body).hexdigest() != capture["sha256"]
     ):
         raise ValueError(f"Changed issuer history for {symbol}")
-    return parse_issuer_payments(body, symbol, START, END)
+    return parse_issuer_payments(body, symbol, start, end)
 
 
 def parse_issuer_payments(body, symbol, start, end):

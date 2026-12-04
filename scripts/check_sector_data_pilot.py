@@ -74,13 +74,13 @@ def usable_quote(row):
     )
 
 
-def market_rows(payloads, kind):
+def market_rows(payloads, kind, *, symbols=SYMBOLS):
     rows = defaultdict(list)
     for payload in payloads:
         batch = payload[kind]
         if batch is None:
             continue
-        if not isinstance(batch, dict) or set(batch) - set(SYMBOLS):
+        if not isinstance(batch, dict) or set(batch) - set(symbols):
             raise ValueError(f"Unexpected symbols or response shape in {kind}")
         for symbol, items in batch.items():
             rows[symbol].extend((timestamp(item), item) for item in items)
@@ -140,7 +140,7 @@ def action_status(payloads):
     return rows
 
 
-def archived_pages(path, kind, parameters, client):
+def archived_pages(path, kind, parameters, client, *, parse_float=float):
     if not path.exists():
         if client is None:
             raise ValueError(f"Missing {path.name}. Use --fetch to collect the pilot.")
@@ -163,7 +163,7 @@ def archived_pages(path, kind, parameters, client):
         body = base64.b64decode(page["body"], validate=True)
         if page["request"] != request or hashlib.sha256(body).hexdigest() != page["sha256"]:
             raise ValueError(f"Changed request or response in {path.name}")
-        payload = json.loads(body)
+        payload = json.loads(body, parse_float=parse_float)
         token = payload.get("next_page_token")
         final = index == len(capture["pages"]) - 1
         if final != (token in (None, "")) or (
