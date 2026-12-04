@@ -46,6 +46,16 @@ The private archive stores the original command output and UTC and
 monotonic timing under
 `data/quarantine/employment-collector-clock-v1/2026-12-04`.
 
+The same check bracketing the IEX capture returned +12.856 ± 33.558 ms
+from NIST and +13.394 ± 6.662 ms from Apple at 13:27:04 UTC. After
+capture it returned +13.721 ± 34.156 ms and +13.894 ± 5.185 ms
+respectively at 13:31:39 UTC.
+
+| Check | NIST receipt SHA-256 | Apple receipt SHA-256 |
+| --- | --- | --- |
+| Before capture | `5c3a8079105b52b021e96321def35e0b9e86e596470110dd39e0242e2af82f96` | `dc2583023aea99c9a9cf48a8c4ffae915df46eb3cf5e544a8aabd039458eb916` |
+| After capture | `c1cbf841bdab142c52ba248218d2eabfbbcddda000f79afc3ffaa6044e90ebc6` | `54d6ec515048c07ae0d4f6aec73cde563b5a68818bedbbf90565c6b2cba32136` |
+
 ## November 20 reference observations
 
 One fully verified SIP response page supplied both symbols. All of
@@ -146,6 +156,34 @@ uv run --no-sync python scripts/observe_employment_iex_quotes.py verify \
 The additional report ties back to the original frames checksum and is
 retained separately from the standard capture report.
 
+#### Observed December 4 premarket IEX quotes
+
+The scheduled observer subscribed at 13:28:06.628537 UTC and completed
+without interruption at 13:31:10.073618 UTC. The table uses quote
+messages received during each local minute. Longest gaps include
+the minute boundaries.
+
+| ETF | Before quote updates | Before seconds with a usable update | Before longest gap | After quote updates | After seconds with a usable update | After longest gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SPY | 93 | 21 of 60 | 30.919 s | 1,170 | 54 of 60 | 5.540 s |
+| XLF | 0 | 0 of 60 | 60.000 s | 8 | 1 of 60 | 39.433 s |
+
+Two of the eight XLF updates after 8:30 were usable and arrived in
+the same second. Their median quoted spread was 37.563 basis points.
+SPY had 88 usable updates received before 8:30 and 945 received after,
+with median quoted spreads of 2.448 and 2.986 basis points respectively.
+Two further SPY events stamped in the after minute were received after
+its boundary. Both status subscriptions were acknowledged. The capture
+contained zero status messages for either symbol, leaving the exchange
+status at the two cutoffs unverified.
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| Original IEX frames | `92a2b67f10170a9b9f41d2023613e207c8dc6001952936d1d8e761e7426a1307` |
+| Capture manifest | `07a5803e41dd12b7e773c6464ddeff6085ee9d2af81438e125b7ee1bc9b9d97e` |
+| Standard report | `834bddfcfcc4f11ef0701b61e0b0107f371c13f77317e93a8f71cace6baeffb3` |
+| Receipt cadence report | `8855390e852f4f687780125f7583eba0c5ab323f62ff23716edb9383c4008b58` |
+
 ### Trading-status receipts on the quote connection
 
 The observer can request SPY and XLF status messages on the same IEX
@@ -203,6 +241,14 @@ raw observations. The two preflight receipt SHA-256 hashes are
 and `accf29cb2ced510aa37c2c2e452513610ea9312c6fa6defdc3f8cdf3c9cb8a33` for FRED.
 [Payroll receipt observer](../../scripts/observe_employment_release.py)
 
+The scheduled 8:29 a.m. Eastern BLS API attempt returned HTTP 503.
+The 8:31 attempt returned the November series point at 13:31:07.739645
+UTC. The FRED response at 13:31:06.352104 UTC still ended in October.
+The first BLS target response SHA-256 is
+`f13ee3be3c2694031185ec996c5c1e2cddd670a5192c7729aa3ac0ca81d31fd0`.
+The 8:31 FRED receipt SHA-256 is
+`8d27c1565a30f45e151942047a04a46c9c3499715633708666307493d5529b1a`.
+
 ### Employment Situation feed preflight
 
 The production Employment Situation RSS URL returned HTTP 403 at
@@ -237,6 +283,15 @@ The PDF reached the observer at 12:22:51.566371 UTC. The retained
 attempt SHA-256 is
 `efd839228f45df93cc8af9e7fd4d157836ea54149c2fe7fe2a077c630feebed7`.
 [November 6 PDF at DOL](https://www.dol.gov/newsroom/economicdata/empsit_11062026.pdf#page=1)
+
+The 13:30:06.530784 UTC index receipt linked to the December 4 issue.
+The linked PDF returned HTTP 404 at 13:30:06.679318 UTC. The scheduled
+retry received the PDF at 13:31:07.240289 UTC and verified the November
+2026 issue `USDL-26-1747` and its 13:30 UTC embargo. Replay at 13:31
+UTC still showed the failed retrieval and no verified November copy.
+The first successful copy receipt SHA-256 is
+`556542fdf7621a225805c87539d5f754f7632b841f11ec5c841477dd5991ae33`.
+[December 4 PDF at DOL](https://www.dol.gov/newsroom/economicdata/empsit_12042026.pdf#page=1)
 
 In the synthetic replay, the new link was visible at the scheduled
 release cutoff, while the PDF arrived one second later. The earlier
@@ -429,6 +484,17 @@ preflight reported all four new issues pending. Its receipt SHA-256 is
 `f98a6e03c777a020184fd42ffcc0dae3fa6c3fe5cd5b50cc290912398027575f`.
 
 ## Replaying the evidence at each cutoff
+
+The scheduled 8:32 a.m. Eastern audit successfully verified the live
+IEX capture. Its reconstruction at 8:30 and 8:31 showed no target
+receipt from DOL, the BLS API or FRED. The later audit view included
+the DOL copy and the BLS November point. The original BLS news-page
+receipt remains unverified. The Nasdaq board replay found no matching
+SPY or XLF notices in the retained snapshots. The December 4 delayed
+SIP report and both regular-session quote cutoffs were still pending.
+
+The checkout replay matched the scheduled report with SHA-256
+`5f76f4c6c9c90f78cf64ab713393ab29674ddd4bbc4a707cbef53efe48fb113d`.
 
 The audit reconstructs BLS and FRED availability at 8:30, 8:31 and
 10:00 a.m. Eastern on December 4, plus the time of the audit. Each

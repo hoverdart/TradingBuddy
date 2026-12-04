@@ -1769,3 +1769,14 @@ One synthetic pair had a lower second close and an even lower rolling
 reference. It crossed the rolling reference and stayed below the fixed
 reference. Both arms waited for the full lookback to be received.
 [Trailing-average crossing rehearsal](reviews/2026-12-04-trailing-average-crossing.md)
+
+### E110. The news link, document and series arrived on separate clocks
+
+During the December 4 collection, DOL's index listed the new issue
+within seven seconds of the embargo time. The linked PDF initially
+returned 404. The PDF and the BLS payroll series were both first
+verified after the 8:31 a.m. Eastern quote boundary. The verified IEX
+capture for XLF supplied two usable updates within a single second
+of the after minute. This observation records source availability and
+quote coverage across the clock boundary.
+[December 4 employment evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)
