@@ -126,3 +126,37 @@ The paired receipt is stored under
 Its SHA-256 is
 `cda66aaea2c27d57c234ac8a76fb18137530ccbb59a2fc631682db1bb021412f`.
 SPY and XLF remain separate symbol series throughout the check.
+
+## IEX coverage on the approved SIP calendar
+
+The IEX comparison uses raw XLF and SPY bars on the exact approved
+exploration and validation dates. It verifies the first 30 minutes
+used by H1's opening range, the first 35 minutes needed for H2's
+first eligible five-minute window, the scheduled closing minute,
+and the full session. A qualifying minute has a valid bar with
+positive volume. The paired result requires coverage for both ETFs
+on the same feed. [Alpaca historical bar fields](https://docs.alpaca.markets/us/reference/stockbars) · [Coverage audit](../scripts/audit_approved_feed_coverage.py)
+
+| Approved split and feed | Sessions | First 30 | First 35 | Closing minute | Complete session |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exploration SIP | 334 | 334 | 334 | 334 | 334 |
+| Exploration IEX | 334 | 290 | 288 | 332 | 15 |
+| Validation SIP | 83 | 83 | 83 | 83 | 83 |
+| Validation IEX | 83 | 80 | 80 | 83 | 17 |
+
+Among the 329 full-length exploration sessions, IEX had both first-30
+inputs on 288 sessions and both first-35 inputs on 286. Across the
+exploration dates, 6,833 regular-session minutes lacked a usable bar
+for at least one ETF on IEX. There were 463 such minutes in validation.
+These checks describe historical input coverage. Original IEX receipt
+times remain unobserved.
+
+Two new IEX exploration snapshots completed on December 4. Validation
+reused the two exact provider requests from the existing IEX archive
+and checked their bound manifest evidence. The comparison's retained
+report SHA-256 is
+`f0f9cef7fbb4aae9af6996e7cf339e28ba81ea3bcfe58f373e22157b1aba4d00`.
+
+```sh
+uv run --no-sync python scripts/audit_approved_feed_coverage.py
+```

@@ -32,6 +32,13 @@ XLF splits and the corresponding SPY context loaded with all 161,730
 minute and availability rows paired.
 [Replay byte binding](phase-1-approved-replay-clock.md#binding-the-bytes-used-in-replay)
 
+The historical IEX comparison used the frozen SIP dates. The first
+35 minutes were complete for both ETFs on 288 of 334 exploration
+sessions and 80 of 83 validation sessions. The full-session counts
+were 15 and 17 respectively. This is coverage evidence for porting
+the opening inputs to IEX.
+[Paired historical feed coverage](phase-1-approved-replay-clock.md#iex-coverage-on-the-approved-sip-calendar)
+
 The November 30 session supplies context for the registered Huber account
 observation. Decision eligibility and active-interval quote collection began
 December 1. The December 3 scheduled receipt verified all four due sessions,

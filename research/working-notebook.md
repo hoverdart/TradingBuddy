@@ -1865,3 +1865,12 @@ archived loader. The current approved loader checks the exact bytes it
 passes to Parquet and rejects that replacement. Approval now also
 hashes the bytes used to parse the frozen experiment and risk files.
 [Replay input binding](../reports/phase-1-approved-replay-clock.md#binding-the-bytes-used-in-replay)
+
+### E119. Opening coverage and full-session coverage can differ on the same feed
+
+On the approved exploration dates, IEX supplied both ETFs' first 30
+minutes on 290 of 334 sessions and both full sessions on 15 dates.
+SIP supplied both full sessions on all 334 dates. Later strategies
+that need an opening signal and a timely exit have separate input
+requirements.
+[Same-calendar feed coverage](../reports/phase-1-approved-replay-clock.md#iex-coverage-on-the-approved-sip-calendar)
