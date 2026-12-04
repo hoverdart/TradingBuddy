@@ -418,3 +418,19 @@ still needs to establish the mapping and book on the same subscription,
 record the local clocks, and retain the stream evidence for how the
 book was selected. The combined basket audit still records the futures
 quote as unobserved.
+
+The deployment's market data configuration has Alpaca credentials.
+Alpaca documents equities, options, and crypto through its market data
+SDK. Databento's `XAF` catalog entry confirms the product and MBP-1
+schema under `GLBX.MDP3`. No Databento credential is configured in the
+checkout or the private observer runtime.
+[Alpaca market data SDK](https://alpaca.markets/sdks/python/market_data.html) · [Databento XAF catalog](https://databento.com/catalog/cme/GLBX.MDP3/futures/XAF)
+
+Databento's public 513-byte MBP-1 test vector decoded with
+`databento-dbn` 0.76.0. The metadata reported `GLBX.MDP3`. Both
+records had type `1`, publisher `1`, flag `128`, an ordered pair of
+vendor clocks, and a two-sided book. The records carried no local
+clock. This checks the decoder and field layout independently of the
+local fixture. The input SHA-256 is
+`b6ea8469368c6e3c1e857ea6e7efebac7be5079473ca7176c870eb888ba4e9e0`.
+[Databento DBN test vector](https://github.com/databento/dbn/blob/main/tests/data/test_data.mbp-1.dbn)
