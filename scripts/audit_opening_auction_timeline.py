@@ -52,10 +52,10 @@ def inspect_auction(root, session, poll, cutoff, as_of):
         return {"status": "unverified", "error": str(error)}, {}
 
 
-def inspect_stream(root, session, as_of, deadline):
+def inspect_stream(root, session, as_of, deadline, *, opening_minutes=stream.OPENING_MINUTES):
     if as_of < deadline:
         return {"status": "pending"}, {}
-    parent = root / stream.ARCHIVE / session.isoformat()
+    parent = stream.opening_archive_parent(root, session, opening_minutes)
     try:
         if _check(parent, collection=True) != parent:
             raise ValueError("Symlink in delayed SIP session archive")
@@ -76,6 +76,7 @@ def inspect_stream(root, session, as_of, deadline):
         if (
             report["manifest_sha256"] != expected_digest
             or report["session_date_et"] != session.isoformat()
+            or report.get("opening_minutes", stream.OPENING_MINUTES) != opening_minutes
         ):
             raise ValueError("Delayed SIP manifest disagrees with the observed capture")
         evidence = {
@@ -84,6 +85,8 @@ def inspect_stream(root, session, as_of, deadline):
             "frames_sha256": report["frames_sha256"],
             "blockers": report["blockers"],
         }
+        if opening_minutes != stream.OPENING_MINUTES:
+            evidence["reference_receipt_checkpoints"] = report["reference_receipt_checkpoints"]
         return evidence, (
             verified_trade_receipts(attempt, report)
             if report["status"] == "verified_capture"
@@ -166,12 +169,64 @@ def audit(root, session, as_of):
     }
 
 
+def audit_reference_clocks(root, session, as_of):
+    opened = stream.opening_time(session)
+    clocks = stream.reference_clocks(opened)
+    deadline = clocks[stream.REFERENCE_MINUTES[-1]][1] + stream.CAPTURE_GRACE
+    capture, receipts = inspect_stream(
+        root, session, as_of, deadline, opening_minutes=stream.REFERENCE_MINUTES[-1]
+    )
+    checkpoints = {}
+    poll = "after_first_minute_delay"
+    for length, (event_stop, cutoff) in clocks.items():
+        row = {
+            "reference_event_cutoff_utc": event_stop.isoformat(),
+            "delayed_receipt_cutoff_utc": cutoff.isoformat(),
+            "poll": poll,
+        }
+        checkpoints[str(length)] = row
+        if cutoff > as_of:
+            row["status"] = "pending"
+            continue
+        evidence, symbols = inspect_auction(root, session, poll, cutoff, as_of)
+        row["auction"] = evidence
+        if evidence["status"] != "verified" or capture["status"] != "verified_capture":
+            row["status"] = "identity_unverified"
+            continue
+        row["status"] = "compared"
+        coverage = capture["reference_receipt_checkpoints"][str(length)]["symbols"]
+        row["symbols"] = {
+            symbol: {
+                "trade_receipt_coverage": coverage[symbol],
+                "auction_trade_identity": match_identity(
+                    receipts[symbol],
+                    symbol,
+                    opened,
+                    event_stop,
+                    cutoff,
+                    result["opening_trade_terms"],
+                ),
+            }
+            for symbol, result in symbols.items()
+        }
+    return {
+        "scope": "opening_vwap_reference_input_receipts_only",
+        "session_date_et": session.isoformat(),
+        "as_of_utc": as_of.isoformat(),
+        "auction_feed": "sip",
+        "trade_feed": stream.FEED,
+        "stream_capture": capture,
+        "checkpoints": checkpoints,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", required=True, type=date.fromisoformat)
     parser.add_argument("--as-of", type=parse_utc)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
+    parser.add_argument("--reference-clocks", action="store_true")
     args = parser.parse_args()
     now = datetime.now(UTC)
     as_of = args.as_of or now
@@ -179,13 +234,17 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir() or as_of > now:
             raise ValueError("Expected an existing archive and a cutoff no later than now")
-        report = audit(root, args.session, as_of)
+        selected_audit = audit_reference_clocks if args.reference_clocks else audit
+        report = selected_audit(root, args.session, as_of)
         if args.retain:
             available = datetime.now(UTC)
             if available < now:
                 raise ValueError("Local clock regressed during the opening auction audit")
             report["audit_available_at_utc"] = available.isoformat()
-            path = root / ARCHIVE / args.session.isoformat() / f"{available:%Y%m%dT%H%M%S%fZ}.json"
+            archive = root / ARCHIVE
+            if args.reference_clocks:
+                archive /= f"reference-{stream.REFERENCE_MINUTES[-1]}m"
+            path = archive / args.session.isoformat() / f"{available:%Y%m%dT%H%M%S%fZ}.json"
             if _check(path, collection=True) != path:
                 raise ValueError("Symlink in opening auction timeline archive")
             publish(path, report)

@@ -335,3 +335,35 @@ time. Missing and zero-volume minutes also left the pair unavailable.
 The rehearsal exercises the definition and clock with synthetic
 observations. The eventual horizon, order rules and eligible session
 sample still need a registered protocol. [Rehearsal tests](../../tests/test_opening_reference_recovery.py)
+
+## Receipt coverage at two five-minute reference boundaries
+
+The December 4 two-minute capture and auction timeline reproduced
+from their original archives. They reach the 9:32 a.m. Eastern
+event boundary on the delayed clock. The longer observer records
+the same trade channel through the first ten regular minutes.
+[Trade receipt observer](../../scripts/probe_delayed_sip_trades.py) · [Auction identity audit](../../scripts/audit_opening_auction_timeline.py)
+
+| Exchange reference cutoff | Delayed receipt cutoff |
+| --- | --- |
+| 9:35 a.m. Eastern | 9:50 a.m. Eastern |
+| 9:40 a.m. Eastern | 9:55 a.m. Eastern |
+
+The observer counts trade messages from before each exchange
+boundary that reached the collector by its delayed cutoff. It
+reports minutes with no observed trade and compares the primary
+auction identity against a separately received SIP auction
+response. A synthetic XLF trade received one microsecond after the
+9:50 cutoff left its minute absent in that view and appeared in
+the 9:55 view. The separate two-minute archive stayed outside this
+check.
+
+The local jobs are loaded for December 7–10. The delayed trade
+stream starts at 9:44 a.m. Eastern, the auction poll targets
+9:46:05 a.m., and the archive audit runs at 10:05 a.m. A December 4
+preflight acknowledged both trade symbols. It supplied no
+correction or cancellation channel acknowledgement. Those messages
+will be retained if delivered. The four sessions are pending.
+This study measures receipt coverage on the delayed clock.
+Real-time SIP receipt coverage remains open.
+[Alpaca stock stream feed definition](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)

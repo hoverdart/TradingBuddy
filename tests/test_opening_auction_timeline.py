@@ -60,8 +60,9 @@ def archive_poll(root, name, *, status=200, prices=None, received_at=None):
     )
 
 
-def archive_stream(root):
-    directory = root / stream.ARCHIVE / SESSION.isoformat() / "attempt-fixture"
+def archive_stream(root, *, minutes=stream.OPENING_MINUTES):
+    directory = stream.opening_archive_parent(root, SESSION, minutes) / "attempt-fixture"
+    deadline = OPENED + minutes * stream.MINUTE + stream.DELAY + stream.CAPTURE_GRACE
     directory.mkdir(parents=True)
     opening = {
         "T": "t",
@@ -104,13 +105,14 @@ def archive_stream(root):
                 "feed": stream.FEED,
                 "session_date_et": SESSION.isoformat(),
                 "started_at": (DELAYED_OPEN - stream.MINUTE).isoformat(),
-                "finished_at": DEADLINE.isoformat(),
+                "finished_at": deadline.isoformat(),
                 "subscription": {
                     "received_at": (DELAYED_OPEN - timedelta(seconds=40)).isoformat(),
                     "raw": json.dumps([{"T": "subscription", "trades": ["SPY", "XLF"]}]),
                 },
                 "interruption": None,
                 "frames_sha256": sha256(body).hexdigest(),
+                **({"opening_minutes": minutes} if minutes != stream.OPENING_MINUTES else {}),
             }
         )
     )
@@ -148,3 +150,31 @@ def test_late_auction_receipt_does_not_supply_identity_at_the_deadline(tmp_path)
     actual = timeline.audit(tmp_path, SESSION, after)["checkpoints"]["capture_deadline"]
     assert actual["auction"]["status"] == "received_after_checkpoint"
     assert "symbols" not in actual
+
+
+def test_reference_audit_requires_the_ten_minute_capture_and_retains_minute_gaps(tmp_path):
+    archive_poll(tmp_path, "after_first_minute_delay", prices={"SPY": 100, "XLF": 48})
+    archive_stream(tmp_path)
+    deadline = OPENED + 10 * stream.MINUTE + stream.DELAY + stream.CAPTURE_GRACE
+    assert timeline.audit_reference_clocks(tmp_path, SESSION, deadline)["stream_capture"] == {
+        "status": "not_observed"
+    }
+    archive_stream(tmp_path, minutes=10)
+
+    report = timeline.audit_reference_clocks(tmp_path, SESSION, deadline)
+    assert report["scope"] == "opening_vwap_reference_input_receipts_only"
+    assert report["stream_capture"]["status"] == "verified_capture"
+    assert (
+        report["checkpoints"]["5"]["reference_event_cutoff_utc"]
+        == (OPENED + 5 * stream.MINUTE).isoformat()
+    )
+    for length in (5, 10):
+        checkpoint = report["checkpoints"][str(length)]
+        evidence = checkpoint["symbols"]["SPY"]
+        assert evidence["auction_trade_identity"] == {"status": "matched", "original_trade_id": 1}
+        assert evidence["trade_receipt_coverage"] == {
+            "trade_messages_received": 1,
+            "missing_minute_starts_utc": [
+                (OPENED + offset * stream.MINUTE).isoformat() for offset in range(1, length)
+            ],
+        }

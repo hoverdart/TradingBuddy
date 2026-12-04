@@ -713,6 +713,13 @@ uv run --no-sync python scripts/compare_iex_opening_quotes.py --preflight
 
 ### Scheduled observation receipts
 
+For December 7–10, the separate delayed SIP tape starts at
+9:44 a.m. Eastern. It records the first ten exchange minutes and
+the auction poll targets 9:46:05 a.m. The 10:05 a.m. audit
+reconstructs the receipts available at the 9:50 and 9:55 delayed
+cutoffs. Its archive has a separate ten-minute path.
+[VWAP reference receipt checks](../research/reviews/2026-12-04-opening-vwap-definition.md#receipt-coverage-at-two-five-minute-reference-boundaries)
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the

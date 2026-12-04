@@ -1974,3 +1974,13 @@ geometry and left both recovery checks the same. Each reference
 froze at its own bar's start. A trade correction received one
 nanosecond later left that reference intact.
 [Synthetic recovery and wick comparison](reviews/2026-12-04-opening-vwap-definition.md#synthetic-recovery-and-wick-comparison)
+
+### E130. The five-minute VWAP references need independent receipt clocks
+
+The original December 4 archive verified the auction match at
+the delayed two-minute cutoff. The December 7–10 observer will
+measure the first five- and ten-minute trade windows separately.
+The synthetic fixture kept an XLF trade arriving one microsecond
+late out of the earlier count and admitted it at the next cutoff.
+The auction poll remains a separate receipt.
+[Five-minute reference receipt coverage](reviews/2026-12-04-opening-vwap-definition.md#receipt-coverage-at-two-five-minute-reference-boundaries)

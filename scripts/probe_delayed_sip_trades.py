@@ -28,6 +28,8 @@ ARCHIVE = Path("data/quarantine/alpaca-delayed-sip-opening-trades")
 MINUTE = timedelta(minutes=1)
 DELAY = 15 * MINUTE
 OPENING_LENGTH = 2 * MINUTE
+OPENING_MINUTES = OPENING_LENGTH // MINUTE
+REFERENCE_MINUTES = (5, 10)
 CAPTURE_GRACE = timedelta(seconds=45)
 TRADE_CHANNELS = ("trades", "corrections", "cancelErrors")
 
@@ -37,6 +39,26 @@ def opening_time(session: date) -> datetime:
     if len(calendar) != 1:
         raise ValueError("The delayed trade probe requires an XNYS session")
     return calendar.open.iloc[0].to_pydatetime()
+
+
+def validate_opening_minutes(minutes):
+    if type(minutes) is not int or minutes not in (OPENING_MINUTES, REFERENCE_MINUTES[-1]):
+        raise ValueError("Expected the two-minute or ten-minute opening observation")
+    return minutes
+
+
+def opening_archive_parent(root, session, minutes=OPENING_MINUTES):
+    base = root / ARCHIVE
+    if validate_opening_minutes(minutes) != OPENING_MINUTES:
+        base /= f"reference-{minutes}m"
+    return base / session.isoformat()
+
+
+def reference_clocks(opened):
+    return {
+        length: (opened + length * MINUTE, opened + length * MINUTE + DELAY)
+        for length in REFERENCE_MINUTES
+    }
 
 
 def acknowledged_channels(raw: str) -> dict[str, list[str] | None]:
@@ -71,8 +93,8 @@ def connection():
     return connect(URL, open_timeout=5, close_timeout=2, max_size=4 * 1024 * 1024)
 
 
-async def capture(attempt, session, opened, credentials):
-    deadline = opened + OPENING_LENGTH + DELAY + CAPTURE_GRACE
+async def capture(attempt, session, opened, credentials, *, minutes=OPENING_MINUTES):
+    deadline = opened + validate_opening_minutes(minutes) * MINUTE + DELAY + CAPTURE_GRACE
     started = datetime.now(UTC)
     subscription = interruption = None
     frames = attempt / "frames.jsonl"
@@ -109,6 +131,7 @@ async def capture(attempt, session, opened, credentials):
             "subscription": subscription,
             "interruption": interruption,
             "frames_sha256": sha256(frames),
+            **({"opening_minutes": minutes} if minutes != OPENING_MINUTES else {}),
         },
     )
 
@@ -125,7 +148,8 @@ def verify(attempt):
         raise ValueError("Unexpected provider or feed in delayed SIP receipt")
     session = date.fromisoformat(manifest["session_date_et"])
     opened = opening_time(session)
-    event_end = opened + OPENING_LENGTH
+    minutes = validate_opening_minutes(manifest.get("opening_minutes", OPENING_MINUTES))
+    event_end = opened + minutes * MINUTE
     cutoff = event_end + DELAY
     deadline = cutoff + CAPTURE_GRACE
     started, finished = (parse_utc(manifest[name]) for name in ("started_at", "finished_at"))
@@ -147,6 +171,8 @@ def verify(attempt):
 
     types, opening_trades, at_delayed_cutoff = Counter(), Counter(), Counter()
     first_opening_receipt = {}
+    clocks = reference_clocks(opened) if minutes != OPENING_MINUTES else {}
+    reference_counts = {length: Counter() for length in clocks}
     tapes = set()
     previous = subscribed
     for line in frames.splitlines():
@@ -169,9 +195,12 @@ def verify(attempt):
                 first_opening_receipt.setdefault(symbol, received.isoformat())
                 if received <= cutoff:
                     at_delayed_cutoff[symbol] += 1
+                for length, (event_stop, receipt_cutoff) in clocks.items():
+                    if event < event_stop and received <= receipt_cutoff:
+                        reference_counts[length][symbol, (event - opened) // MINUTE] += 1
     if not all(opening_trades[symbol] for symbol in SYMBOLS):
         blockers.append("opening_trade_unobserved")
-    return {
+    result = {
         "status": "verified_capture" if not blockers else "incomplete_capture",
         "blockers": blockers,
         "feed": FEED,
@@ -191,6 +220,29 @@ def verify(attempt):
         "manifest_sha256": hash_bytes(manifest_bytes).hexdigest(),
         "frames_sha256": digest,
     }
+    if clocks:
+        result["opening_minutes"] = minutes
+        result["reference_receipt_checkpoints"] = {
+            str(length): {
+                "reference_event_cutoff_utc": event_stop.isoformat(),
+                "delayed_receipt_cutoff_utc": receipt_cutoff.isoformat(),
+                "symbols": {
+                    symbol: {
+                        "trade_messages_received": sum(
+                            reference_counts[length][symbol, offset] for offset in range(length)
+                        ),
+                        "missing_minute_starts_utc": [
+                            (opened + offset * MINUTE).isoformat()
+                            for offset in range(length)
+                            if not reference_counts[length][symbol, offset]
+                        ],
+                    }
+                    for symbol in SYMBOLS
+                },
+            }
+            for length, (event_stop, receipt_cutoff) in clocks.items()
+        }
+    return result
 
 
 def main():
@@ -199,6 +251,12 @@ def main():
     mode.add_argument("--session", type=date.fromisoformat)
     mode.add_argument("--verify", type=Path)
     mode.add_argument("--preflight", action="store_true")
+    parser.add_argument(
+        "--opening-minutes",
+        type=int,
+        choices=(OPENING_MINUTES, REFERENCE_MINUTES[-1]),
+        default=OPENING_MINUTES,
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     try:
@@ -211,12 +269,20 @@ def main():
             if not opened + DELAY - 2 * MINUTE <= datetime.now(UTC) < opened + DELAY:
                 raise ValueError("Start the capture before the expected delayed open")
             root = _check(args.root, collection=True)
-            parent = root / ARCHIVE / args.session.isoformat()
+            parent = opening_archive_parent(root, args.session, args.opening_minutes)
             if not root.is_dir() or _check(parent, collection=True) != parent:
                 raise ValueError("Invalid private delayed SIP archive root")
             attempt = parent / f"attempt-{uuid4().hex}"
             attempt.mkdir(mode=0o700, parents=True)
-            asyncio.run(capture(attempt, args.session, opened, Credentials.from_environment()))
+            asyncio.run(
+                capture(
+                    attempt,
+                    args.session,
+                    opened,
+                    Credentials.from_environment(),
+                    minutes=args.opening_minutes,
+                )
+            )
         else:
             attempt = _check(args.verify, collection=True)
         report = verify(attempt)

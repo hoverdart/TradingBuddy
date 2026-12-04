@@ -75,3 +75,54 @@ def test_capture_interruption_and_frame_damage_have_distinct_outcomes(tmp_path):
     frames.write_text(frames.read_text() + "\n")
     with pytest.raises(ValueError, match="frame checksum mismatch"):
         probe.verify(tmp_path)
+
+
+def test_reference_receipt_counts_keep_a_late_fifth_minute_out_of_the_first_cutoff(tmp_path):
+    opening_fixture(tmp_path)
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    opened = probe.opening_time(date.fromisoformat(manifest["session_date_et"]))
+    first_event, first_cutoff = probe.reference_clocks(opened)[5]
+    _, second_cutoff = probe.reference_clocks(opened)[10]
+    frames = []
+    for offset in range(10):
+        stamp = opened + offset * probe.MINUTE + timedelta(seconds=2)
+        for symbol in probe.SYMBOLS:
+            received = stamp + probe.DELAY
+            if offset == 4 and symbol == "XLF":
+                received = first_cutoff + timedelta(microseconds=1)
+            quote = {"T": "t", "S": symbol, "z": "B", "t": stamp.isoformat()}
+            frames.append((received, quote))
+    frame_path = tmp_path / "frames.jsonl"
+    frame_path.write_text(
+        "".join(
+            json.dumps({"received_at": received.isoformat(), "raw": json.dumps([trade])}) + "\n"
+            for received, trade in sorted(frames, key=lambda pair: pair[0])
+        )
+    )
+    manifest_path.write_text(
+        json.dumps(
+            {
+                **manifest,
+                "opening_minutes": 10,
+                "finished_at": (second_cutoff + probe.CAPTURE_GRACE).isoformat(),
+                "frames_sha256": sha256(frame_path),
+            }
+        )
+    )
+
+    report = probe.verify(tmp_path)
+    checkpoints = report["reference_receipt_checkpoints"]
+    fifth = checkpoints["5"]["symbols"]["XLF"]
+    tenth = checkpoints["10"]["symbols"]["XLF"]
+
+    assert report["status"] == "verified_capture"
+    assert fifth["trade_messages_received"] == 4
+    assert fifth["missing_minute_starts_utc"] == [(first_event - probe.MINUTE).isoformat()]
+    assert tenth == {"trade_messages_received": 10, "missing_minute_starts_utc": []}
+    assert (
+        probe.opening_archive_parent(tmp_path, date(2026, 12, 4)).parent.name == probe.ARCHIVE.name
+    )
+    assert (
+        probe.opening_archive_parent(tmp_path, date(2026, 12, 4), 10).parent.name == "reference-10m"
+    )
