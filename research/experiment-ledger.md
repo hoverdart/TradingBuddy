@@ -61,3 +61,9 @@ nine or ten of its eleven intended sleeves in all 45 complete vectors.
 Displayed ask depth covered all affordable quantities in this diagnostic.
 Fractional funding, comparable exposure and any actual execution still
 need a separate design. [Spread and funding audit](reviews/2026-12-03-sector-spread-and-funding.md)
+
+The exposure audit enumerated all 165 three-fund subsets in each of 45
+complete snapshots. Matching invested dollars alone left a median
+10-cent funding gap. Requiring every control sleeve to hold a share
+left a $1.02 median gap and still produced substantial deviations from
+the equal-sleeve target. [Whole-share exposure matching](reviews/2026-12-03-sector-exposure-matching.md)

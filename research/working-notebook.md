@@ -1067,3 +1067,13 @@ A share costing more than that cannot be bought inside its sleeve. The
 depth covered the affordable quantities. The unopened share positions
 and leftover cash would change what the benchmark actually holds.
 [Spread and funding audit](reviews/2026-12-03-sector-spread-and-funding.md)
+
+### E32. Matching dollars can still change sector exposure
+
+Rounding sleeve quantities up selectively made the eleven-fund control
+invest almost the same total dollars as most three-fund baskets. That
+calculation often left a control sleeve empty. Requiring a share in every
+sleeve kept all eleven funds represented, but the largest sleeve
+deviation was still about half an equal sleeve in the median case. Measure
+both the invested dollars and their allocation when comparing portfolios.
+[Whole-share exposure matching](reviews/2026-12-03-sector-exposure-matching.md)

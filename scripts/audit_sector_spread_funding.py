@@ -23,7 +23,7 @@ CASH = 1000
 SHARES_PER_LOT = 100
 
 
-def quote_evidence(rows, mark, known_cutoffs):
+def selected_quotes(rows, mark, known_cutoffs):
     if quote_checks(rows, mark) != known_cutoffs:
         raise ValueError("Quote tape disagrees with the bound monthly coverage")
     evidence = {}
@@ -34,8 +34,15 @@ def quote_evidence(rows, mark, known_cutoffs):
                 continue
             stamp = pd.Timestamp(item["event_at_utc"])
             quotes[symbol] = next(row for event, row in rows[symbol] if event == stamp)
-        evidence[second] = describe_snapshot(quotes)
+        evidence[second] = quotes
     return evidence
+
+
+def quote_evidence(rows, mark, known_cutoffs):
+    return {
+        second: describe_snapshot(quotes)
+        for second, quotes in selected_quotes(rows, mark, known_cutoffs).items()
+    }
 
 
 def describe_snapshot(quotes):
@@ -105,7 +112,7 @@ def summarize(sessions):
     return result
 
 
-def audit(monthly, pilot):
+def verified_quote_windows(monthly, pilot):
     monthly, pilot = (_check(root, collection=True) for root in (monthly, pilot))
     receipt = checked_path(monthly / "coverage.json")
     if sha256(receipt) != COVERAGE_HASH:
@@ -114,7 +121,6 @@ def audit(monthly, pilot):
     clocks = monthly_clocks()
     if set(clocks) != set(coverage["decisions"]):
         raise ValueError("Calendar disagrees with the bound monthly coverage")
-    result = {}
     for day, (mark, _) in clocks.items():
         source = coverage["source_hashes"][f"{day}-opening-quotes"]
         path = (
@@ -129,7 +135,14 @@ def audit(monthly, pilot):
             item for item in requests_for((), mark) if item[0] == "opening-quotes"
         )
         rows = market_rows(archived_pages(path, kind, request, None), kind)
-        result[day] = quote_evidence(rows, mark, coverage["decisions"][day]["quote_cutoffs"])
+        yield day, selected_quotes(rows, mark, coverage["decisions"][day]["quote_cutoffs"])
+
+
+def audit(monthly, pilot):
+    result = {
+        day: {second: describe_snapshot(quotes) for second, quotes in windows.items()}
+        for day, windows in verified_quote_windows(monthly, pilot)
+    }
     return {
         "feed": "sip",
         "historical_receipt_times": "unknown",
