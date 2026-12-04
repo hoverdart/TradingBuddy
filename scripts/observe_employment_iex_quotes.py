@@ -17,6 +17,7 @@ from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp, usable_quote
 from probe_alpaca_stream import URL, StreamError, decode_message, websocket
+from quote_second_spreads import received_second_spreads
 from quote_update_cadence import quote_update_cadence
 from websockets.exceptions import WebSocketException
 
@@ -167,9 +168,16 @@ def parse_inbound(frames, started, finished, source="IEX"):
         yield received, record["raw"]
 
 
-def qualified_quotes(frames, start, mark, end, *, status_rows=None, receipt_rows=None):
+def qualified_quotes(
+    frames, start, mark, end, *, status_rows=None, receipt_rows=None, include_second_spreads=False
+):
     observed = {symbol: [] for symbol in SYMBOLS}
     visible = {symbol: [] for symbol in SYMBOLS}
+    event_receipts = (
+        {symbol: {"before": [], "after": []} for symbol in SYMBOLS}
+        if include_second_spreads
+        else None
+    )
     for received, raw in frames:
         for row in decode_message(raw):
             if status_rows is not None and row["T"] == "s":
@@ -187,13 +195,23 @@ def qualified_quotes(frames, start, mark, end, *, status_rows=None, receipt_rows
                 observed[symbol].append((event, row))
                 if received <= (mark if event < mark else end):
                     visible[symbol].append((event, row))
-    return {
+                if event_receipts is not None:
+                    side = "before" if event < mark else "after"
+                    event_receipts[symbol][side].append((event, row, received))
+    result = {
         symbol: {
             "event_window": summarize(observed[symbol], start, mark, end),
             "received_by_window_end": summarize(visible[symbol], start, mark, end),
         }
         for symbol in SYMBOLS
     }
+    if event_receipts is not None:
+        for symbol, rows in event_receipts.items():
+            result[symbol]["received_by_event_second_end"] = {
+                "before": received_second_spreads(rows["before"], start, "iex"),
+                "after": received_second_spreads(rows["after"], mark, "iex"),
+            }
+    return result
 
 
 def receipt_cadence(rows, start, end, *, include_quote_age=False):
@@ -276,6 +294,7 @@ def verify_quote_window(
     *,
     include_receipt_cadence=False,
     include_quote_age=False,
+    include_second_spreads=False,
     not_before=None,
 ):
     manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
@@ -358,7 +377,13 @@ def verify_quote_window(
         )
         report["symbols"] = (
             qualified_quotes(
-                observed, start, mark, end, status_rows=status_rows, receipt_rows=receipt_rows
+                observed,
+                start,
+                mark,
+                end,
+                status_rows=status_rows,
+                receipt_rows=receipt_rows,
+                include_second_spreads=include_second_spreads and report["transport_complete"],
             )
             if subscribed
             else None

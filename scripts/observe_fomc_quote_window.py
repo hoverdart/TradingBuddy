@@ -167,6 +167,7 @@ def verify(root, attempt, session, checkpoint, *, comparison=False):
         mark,
         include_receipt_cadence=True,
         include_quote_age=True,
+        include_second_spreads=True,
         not_before=bound_at,
     )
     if report["mode"] != "capture":

@@ -2240,3 +2240,13 @@ calendar separately identifies morning releases on the comparison
 date. The records will support a same-clock description, and the
 live comparison is pending.
 [December 16 comparison](reviews/2026-12-04-fomc-quote-calendar.md#december-16-prospective-comparison)
+
+### E157. A late copy cannot change the spread for its event second
+
+The two live FOMC dates will report spreads using receipts known
+by the end of each event second. Replaying the December 4
+employment stream gave 50 eligible SPY samples in the minute after
+the checkpoint and identified 44 SPY records that arrived after
+their own second ended. XLF had no eligible second samples in
+that minute. The report preserves these missing samples.
+[Live spread samples](reviews/2026-12-04-fomc-quote-calendar.md#live-spread-samples-at-each-seconds-cutoff)

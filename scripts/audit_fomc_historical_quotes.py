@@ -5,17 +5,15 @@ import json
 from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
-from statistics import median
 
 import audit_fomc_quote_calendar as fed
 import observe_fomc_quote_window as windows
 import pandas as pd
 from audit_employment_quote_window import SYMBOLS, WINDOW, summarize
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import usable_quote
 from compare_iex_opening_quotes import history_rows
-from opening_quote_clock import checkpoint_cadence, event_books
-from quote_update_cadence import SECOND
+from opening_quote_clock import checkpoint_cadence
+from quote_second_spreads import spread_sampling
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
@@ -28,31 +26,6 @@ MEETINGS = (date(2026, 3, 18), date(2026, 4, 29), date(2026, 10, 28))
 
 def matched_clock(session, mark):
     return pd.Timestamp(windows.clock_on_session(session, mark))
-
-
-def spread_sampling(rows, start, feed):
-    event_spreads = []
-    last_by_second = {}
-    for timestamp, books in event_books(rows, start, feed=feed):
-        spread = None
-        if len(books) == 1:
-            (quote,) = books.values()
-            if usable_quote(quote):
-                bid, ask = quote["bp"], quote["ap"]
-                spread = float(20_000 * (ask - bid) / (ask + bid))
-                event_spreads.append(spread)
-        last_by_second[(timestamp - start) // SECOND] = spread
-    second_spreads = [spread for spread in last_by_second.values() if spread is not None]
-    return {
-        "unambiguous_timestamp_count": len(event_spreads),
-        "median_by_unambiguous_timestamp_bps": round(median(event_spreads), 6)
-        if event_spreads
-        else None,
-        "sampled_seconds": len(second_spreads),
-        "seconds_without_update": WINDOW // SECOND - len(last_by_second),
-        "seconds_with_unusable_or_conflicting_latest": len(last_by_second) - len(second_spreads),
-        "median_by_second_bps": round(median(second_spreads), 6) if second_spreads else None,
-    }
 
 
 def window_metrics(rows, mark, *, feed="iex"):

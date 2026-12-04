@@ -13,6 +13,7 @@ import audit_fomc_historical_quotes as history  # noqa: E402
 import audit_fomc_quote_calendar as fed  # noqa: E402
 import observe_fomc_publication as publication  # noqa: E402
 import observe_fomc_quote_window as observer  # noqa: E402
+from quote_second_spreads import received_second_spreads  # noqa: E402
 
 SESSION = date(2026, 12, 9)
 RECEIVED = datetime(2026, 12, 4, 18, 0, tzinfo=UTC)
@@ -171,6 +172,26 @@ def test_equal_second_sampling_leaves_gaps_and_rejects_the_latest_conflicting_bo
     }
 
 
+def test_quote_at_second_end_qualifies_and_later_conflicting_copy_cannot_change_it():
+    start = pd.Timestamp("2026-03-18T18:00:00Z")
+    end_second = start + pd.Timedelta(seconds=1)
+    tick = pd.Timedelta(nanoseconds=1)
+    tight = {"bp": 100, "ap": 100, "bs": 1, "as": 1, "bx": "V", "ax": "V"}
+    wide = {**tight, "bp": 99, "ap": 101}
+    records = [
+        (end_second - tick, tight, end_second),
+        (end_second - tick, wide, end_second + tick),
+        (end_second, wide, end_second + 2 * tick),
+    ]
+    report = received_second_spreads(records, start, "iex")
+    assert report["median_by_second_bps"] == 100
+    assert report["sampled_seconds"] == 2
+    assert report["seconds_without_update"] == 58
+    assert report["records_received_after_second_end"] == 1
+    assert report["seconds_with_only_late_updates"] == 0
+    assert report["seconds_with_unusable_or_conflicting_latest"] == 0
+
+
 @pytest.mark.parametrize("comparison", [False, True])
 def test_quote_window_replays_calendar_binding_and_two_receipt_views(tmp_path, comparison):
     observed = date(2026, 12, 16) if comparison else SESSION
@@ -208,7 +229,7 @@ def test_quote_window_replays_calendar_binding_and_two_receipt_views(tmp_path, c
         )
     )
     start, finish = mark - observer.stream.WINDOW, mark + observer.stream.WINDOW
-    quote = {"T": "q", "S": "XLF", "bp": 100, "ap": 101, "bs": 2, "as": 1}
+    quote = {"T": "q", "S": "XLF", "bp": 100, "ap": 101, "bs": 2, "as": 1, "bx": "V", "ax": "V"}
     frames = [
         (bound_at, {"T": "success", "msg": "connected"}),
         (bound_at + tick, {"T": "success", "msg": "authenticated"}),
@@ -248,6 +269,10 @@ def test_quote_window_replays_calendar_binding_and_two_receipt_views(tmp_path, c
     after = result["receipt_cadence"]["symbols"]["XLF"]["after"]
     assert after["quote_events_before_window"] == 1
     assert after["median_two_sided_quote_age_at_receipt_ms"] == 0.002
+    per_second = xlf["received_by_event_second_end"]
+    assert per_second["before"]["sampled_seconds"] == 0
+    assert per_second["before"]["seconds_with_only_late_updates"] == 2
+    assert per_second["after"]["sampled_seconds"] == 1
     source.write_text(json.dumps({**manifest, "started_at": (bound_at - tick).isoformat()}))
     with pytest.raises(ValueError, match="before its calendar receipt"):
         observer.verify(tmp_path, attempt, SESSION, "press_conference", comparison=comparison)

@@ -205,3 +205,22 @@ The Fed lists industrial production at 9:15 a.m., and BLS lists
 employer compensation costs at 10:00 a.m. The date is a weekday
 and clock match. The study leaves other news and market conditions
 uncontrolled. [Census release schedule](https://www.census.gov/economic-indicators/calendar-listview-2026.html) · [Fed December calendar](https://www.federalreserve.gov/newsevents/2026-december.htm) · [BLS December schedule](https://www.bls.gov/schedule/2026/12_sched_list.htm)
+
+## Live spread samples at each second's cutoff
+
+The December 9 and December 16 reports apply the same per-second
+sampling rule to verified live IEX frames. Each provider event is
+assigned to its own second. The verifier takes the latest event
+received by that second's end and samples its spread when the book
+is unambiguous and two-sided. A receipt at the boundary qualifies.
+A later copy is counted as late and cannot change that sample. The report
+also counts seconds with only late updates. [Sampling code](../../scripts/quote_second_spreads.py) · [Receipt tests](../../tests/test_fomc_quote_calendar.py)
+
+Replaying the retained December 4 employment-release IEX capture
+verified this report with provider data. SPY had 50 eligible
+samples in the 60 seconds after the scheduled release. Forty-four
+SPY records arrived after their own second ended. XLF had no
+eligible second samples in that minute, even though two individual
+timestamps supplied unambiguous two-sided books. The final update
+within each second governs eligibility for this measure.
+[December 4 employment quote capture](2026-12-04-employment-quote-window.md)
