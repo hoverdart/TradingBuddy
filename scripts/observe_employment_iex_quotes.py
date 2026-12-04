@@ -7,6 +7,7 @@ import os
 import re
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256 as hash_bytes
+from importlib.metadata import version
 from pathlib import Path
 from uuid import uuid4
 
@@ -77,8 +78,22 @@ async def subscribe(stream, credentials, output, *, include_status=False, source
 
 
 async def capture(attempt, credentials, *, preflight=False, include_status=False):
+    mark = anchor(RELEASE)
+    await capture_quote_window(
+        attempt,
+        credentials,
+        RELEASE,
+        mark - WINDOW,
+        mark + WINDOW,
+        preflight=preflight,
+        include_status=include_status,
+    )
+
+
+async def capture_quote_window(
+    attempt, credentials, session, start, end, *, preflight=False, include_status=False
+):
     started = datetime.now(UTC)
-    start, end = anchor(RELEASE) - WINDOW, anchor(RELEASE) + WINDOW
     deadline = end + GRACE
     if not preflight and not start - START_LEAD <= started < start:
         raise ValueError("Start the IEX capture before the first observation minute")
@@ -87,7 +102,7 @@ async def capture(attempt, credentials, *, preflight=False, include_status=False
     publish(
         attempt / CAPTURE_START_FILE,
         {
-            "session_date_et": RELEASE.isoformat(),
+            "session_date_et": session.isoformat(),
             "feed": "iex",
             "mode": mode,
             "started_at": started.isoformat(),
@@ -116,6 +131,9 @@ async def capture(attempt, credentials, *, preflight=False, include_status=False
             interruption = type(error).__name__
         output.flush()
         os.fsync(output.fileno())
+    finished = datetime.now(UTC)
+    with frames.open("rb") as received:
+        frame_count = sum(1 for _ in received)
     publish(
         attempt / "manifest.json",
         {
@@ -123,11 +141,15 @@ async def capture(attempt, credentials, *, preflight=False, include_status=False
             "feed": "iex",
             "requested_quotes": SYMBOLS,
             **({"requested_statuses": SYMBOLS} if include_status else {}),
-            "session_date_et": RELEASE.isoformat(),
+            "session_date_et": session.isoformat(),
             "mode": mode,
             "started_at": started.isoformat(),
-            "finished_at": datetime.now(UTC).isoformat(),
+            "finished_at": finished.isoformat(),
+            "window_start_at": start.isoformat(),
+            "window_end_at": end.isoformat(),
+            "websockets_version": version("websockets"),
             "interruption": interruption,
+            "frame_count": frame_count,
             "frames_sha256": sha256(frames),
         },
     )

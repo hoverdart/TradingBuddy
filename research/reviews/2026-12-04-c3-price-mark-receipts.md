@@ -169,3 +169,22 @@ a regular-session event while retaining its full age. A separate
 response one microsecond after cutoff stayed outside the historical
 decision view. The later audit reported the missed receipt deadline.
 [Receipt tests](../../tests/test_c3_mark_receipts.py)
+
+## Live receipt pilot at the late checkpoint
+
+The December 4 pilot opens one IEX market-data WebSocket at
+3:28 p.m. Eastern and observes the interval from 3:29 through
+3:30 p.m. It subscribes to SPY and XLF, the same pair as the REST
+snapshot. The report is for SPY. The stream stays open for ten
+seconds after the cutoff to count late arrivals. The existing REST
+request provides a separate local receipt from the same feed.
+[Alpaca WebSocket limits](https://docs.alpaca.markets/us/docs/streaming-market-data) · [Late-checkpoint observer](../../scripts/observe_c3_late_iex_quotes.py)
+
+The collector retains original inbound frames, local receipt times
+and a manifest. A quote event must occur before 3:30 p.m. and its
+frame must arrive by 3:30 p.m. to appear in the cutoff view. The
+report requires a verified subscription covering the full minute
+and the observation period after it. A synthetic quote received
+exactly at the cutoff qualified. A newer event received one
+microsecond later only increased the late count. The scheduled
+provider run is pending. [Receipt tests](../../tests/test_c3_mark_receipts.py)

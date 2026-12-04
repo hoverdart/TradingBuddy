@@ -2149,3 +2149,12 @@ books differed. December 4's latest historical opening event occurred
 after the original snapshot had already arrived. The historical archive
 leaves that event's live receipt time unknown.
 [Historical quote cadence](reviews/2026-12-04-c3-price-mark-receipts.md#historical-quote-cadence-before-both-checkpoints)
+
+### E148. A live stream can record what arrived by 3:30
+
+The December 4 pilot is timed for 3:29–3:30 p.m. Eastern, with
+ten seconds afterward to count late arrivals. The separate REST
+snapshot remains useful as a single real observation. Synthetic
+frames verified that a late receipt cannot replace the latest quote
+visible by the cutoff. The scheduled provider run is pending.
+[Live receipt pilot](reviews/2026-12-04-c3-price-mark-receipts.md#live-receipt-pilot-at-the-late-checkpoint)

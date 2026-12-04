@@ -13,6 +13,7 @@ import audit_c3_mark_receipts as c3  # noqa: E402
 import audit_c3_quote_cadence as cadence  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
+import observe_c3_late_iex_quotes as late_stream  # noqa: E402
 
 
 def test_prior_close_selects_previous_exchange_session_and_only_visible_versions():
@@ -172,6 +173,59 @@ def test_historical_cadence_keeps_future_windows_out_of_the_fetch(tmp_path, monk
     assert report["sessions"]["2026-12-04"]["opening_end"]["latest_event"] == {
         "status": "no_visible_quote"
     }
+
+
+def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tmp_path):
+    day = date(2026, 12, 4)
+    start, cutoff = late_stream.bounds(day)
+    tick = timedelta(microseconds=1)
+    began = start - timedelta(minutes=1)
+    finished = cutoff + late_stream.transport.GRACE
+    book = {"T": "q", "S": "SPY", "bx": "V", "ax": "V", "bp": 100, "ap": 101, "bs": 1, "as": 1}
+    incoming = [
+        (began, {"T": "success", "msg": "connected"}),
+        (began + tick, {"T": "success", "msg": "authenticated"}),
+        (start, {"T": "subscription", "quotes": list(late_stream.SYMBOLS)}),
+        (cutoff - 5 * tick, {**book, "t": (cutoff - 4 * tick).isoformat()}),
+        (cutoff, {**book, "t": (cutoff - 3 * tick).isoformat()}),
+        (cutoff, {**book, "t": cutoff.isoformat()}),
+        (cutoff + tick, {**book, "t": (cutoff - tick).isoformat()}),
+    ]
+    raw = "".join(
+        json.dumps({"received_at": at.isoformat(), "raw": json.dumps([message])}) + "\n"
+        for at, message in incoming
+    ).encode()
+    (tmp_path / "frames.jsonl").write_bytes(raw)
+    manifest = {
+        "endpoint": late_stream.URL,
+        "feed": late_stream.FEED,
+        "session_date_et": day.isoformat(),
+        "requested_quotes": list(late_stream.SYMBOLS),
+        "mode": "capture",
+        "started_at": began.isoformat(),
+        "finished_at": finished.isoformat(),
+        "window_start_at": start.isoformat(),
+        "window_end_at": cutoff.isoformat(),
+        "websockets_version": "fixture",
+        "frame_count": len(incoming),
+        "frames_sha256": sha256(raw).hexdigest(),
+        "interruption": None,
+    }
+    source = tmp_path / "manifest.json"
+    source.write_text(json.dumps(manifest))
+    result = late_stream.verify(tmp_path, day, start, cutoff)
+    assert result["transport_status"] == "verified"
+    assert result["in_window_records_received_after_cutoff"] == 1
+    assert result["in_window_event_after_receipt_conflicts"] == 1
+    visible = result["received_by_cutoff"]
+    assert visible["records"] == 1
+    assert visible["first_receipt_of_latest_event_at_utc"] == cutoff.isoformat()
+    assert visible["latest_event"]["event_age_ns"] == 3000
+
+    source.write_text(json.dumps({**manifest, "interruption": "ConnectionClosedError"}))
+    interrupted = late_stream.verify(tmp_path, day, start, cutoff)
+    assert interrupted["transport_status"] == "incomplete"
+    assert "received_by_cutoff" not in interrupted
 
 
 def vendor_snapshot(path, session, pages):
