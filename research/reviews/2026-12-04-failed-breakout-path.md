@@ -53,3 +53,13 @@ was run on synthetic bars only.
 
 The checked stream verification SHA-256 is
 `15c1b1c6c92b8427284b24f321dab9dc28da23695edf9f3d8bb1bfeb90871d56`.
+
+On the frozen historical dates, IEX supplied the first 30 minutes for
+both XLF and SPY on 290 of 334 exploration sessions and 80 of 83
+validation sessions. The March 10, 2025, recheck returned no IEX
+bars for either ETF even though IEX historical trades included
+regular sales at the open. Under the C2 path rehearsal's input
+contract, that date has an incomplete opening range. A trade- or
+quote-defined path would require its own preregistered rules and
+observable clock.
+[Historical opening coverage and gap rechecks](../../reports/phase-1-approved-replay-clock.md#trade-evidence-at-missing-iex-opening-minutes)

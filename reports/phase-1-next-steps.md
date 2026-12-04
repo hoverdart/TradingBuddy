@@ -39,6 +39,13 @@ were 15 and 17 respectively. This is coverage evidence for porting
 the opening inputs to IEX.
 [Paired historical feed coverage](phase-1-approved-replay-clock.md#iex-coverage-on-the-approved-sip-calendar)
 
+The first IEX opening gap per affected ETF and session was consistent
+with absent or exclusively odd-lot trade records in 51 of 53 cases.
+The remaining two were the same March 10, 2025, opening minute.
+Fresh full-session requests reproduced the absence of IEX bars for
+both ETFs on that date despite regular-sale records at the open.
+[Missing opening minutes](phase-1-approved-replay-clock.md#trade-evidence-at-missing-iex-opening-minutes)
+
 The November 30 session supplies context for the registered Huber account
 observation. Decision eligibility and active-interval quote collection began
 December 1. The December 3 scheduled receipt verified all four due sessions,

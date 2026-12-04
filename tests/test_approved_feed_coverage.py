@@ -1,13 +1,19 @@
+import json
 import sys
+from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
+from tradingbuddy.data.alpaca import Credentials
 from tradingbuddy.data.calendar import expected_minutes, schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_feed_coverage as audit  # noqa: E402
+import audit_iex_opening_gap_trades as gaps  # noqa: E402
+import compare_delayed_sip_trades as trade_history  # noqa: E402
 
 
 def test_feed_coverage_keeps_opening_and_closing_gaps_separate():
@@ -52,7 +58,118 @@ def test_feed_coverage_keeps_opening_and_closing_gaps_separate():
         "closing_minute": False,
         "complete_session": False,
     }
+    assert gaps.first_unusable_each_day(iex_xlf, calendar) == [(day, minutes[32], True)]
+    assert gaps.first_unusable_each_day(bars.iloc[:-1], calendar) == []
 
     feeds["iex"]["XLF"] = iex_xlf.assign(available_at=end + pd.Timedelta(microseconds=1))
     with pytest.raises(ValueError, match="historical bar-end availability assumption"):
         audit.compare_coverage(calendar, feeds, day, day)
+
+
+def test_trade_classification_keeps_a_half_open_iex_minute():
+    minute = pd.Timestamp("2026-05-29T13:30:00Z")
+    odd = {"x": "V", "c": ["@", "I"]}
+    other = {"x": "V", "c": ["@"]}
+    assert gaps.trade_conditions([], minute) == ("no_trades", 0, 0)
+    assert gaps.trade_conditions([(minute, odd)], minute) == ("odd_lot_only", 1, 0)
+    assert gaps.trade_conditions([(minute, odd), (minute, other)], minute) == (
+        "other_conditions_present",
+        1,
+        1,
+    )
+    with pytest.raises(ValueError, match="IEX opening-minute request"):
+        gaps.trade_conditions([(minute + gaps.MINUTE, odd)], minute)
+    with pytest.raises(ValueError, match="IEX opening-minute request"):
+        gaps.trade_conditions([(minute, {**odd, "x": "P"})], minute)
+
+
+def test_opening_trade_transport_stays_on_the_requested_iex_minute(monkeypatch):
+    request = {
+        "symbols": "SPY",
+        "feed": "iex",
+        "start": "2026-05-29T13:30:00+00:00",
+        "end": "2026-05-29T13:30:59.999999999+00:00",
+        "asof": "-",
+        "sort": "asc",
+        "limit": 10000,
+    }
+    calls = []
+
+    class Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def mount(self, *args):
+            pass
+
+        def get(self, url, *, params, headers, allow_redirects, timeout):
+            calls.append((url, params, allow_redirects))
+            token = "second" if len(calls) == 1 else None
+            payload = {"trades": {}, "next_page_token": token}
+            return SimpleNamespace(status_code=200, json=lambda: payload, content=b"{}")
+
+    monkeypatch.setattr(trade_history.requests, "Session", Session)
+    monkeypatch.setattr(trade_history.time, "sleep", lambda _: None)
+    history = gaps.IexOpeningTradeHistory(Credentials("unused-key", "unused-secret"))
+    pages = list(history.pages("trades", request))
+
+    endpoint = "https://data.alpaca.markets/v2/stocks/trades"
+    assert calls == [
+        (endpoint, request, False),
+        (endpoint, {**request, "page_token": "second"}, False),
+    ]
+    assert [page.parameters for page in pages] == [request, {**request, "page_token": "second"}]
+    with pytest.raises(ValueError, match="single exact UTC minute"):
+        list(history.pages("trades", {**request, "end": "2026-05-29T13:31:00+00:00"}))
+    with pytest.raises(ValueError, match="historical IEX trades request"):
+        list(history.pages("trades", {**request, "feed": "sip"}))
+
+
+def test_session_rechecks_stay_inside_the_approved_split(tmp_path, monkeypatch):
+    days = ("2025-03-10", "2025-03-11", "2025-03-12")
+    sessions = {
+        day: {"expected_minutes": 390, "missing_usable_minutes": 390 if day == days[0] else 0}
+        for day in days
+    }
+    coverage = {
+        "splits": {
+            "exploration": {
+                "coverage": {
+                    "iex": {label: {"sessions": sessions} for label in ("XLF", "SPY", "paired")}
+                }
+            }
+        }
+    }
+    raw = json.dumps(coverage).encode()
+    (tmp_path / "both.json").write_bytes(raw)
+    receipt = {
+        "session_date_et": days[0],
+        "other_trade_records": 1,
+        "bar_recheck": {"positive_volume_bar": False},
+    }
+    report = {
+        "coverage_report_sha256": sha256(raw).hexdigest(),
+        "splits": {"exploration": {"XLF": {"receipts": [receipt]}, "SPY": {"receipts": []}}},
+    }
+    report_path = tmp_path / "opening-gap-trades.json"
+    report_path.write_text(json.dumps(report))
+    calls = []
+
+    def read_pages(path, kind, request, client):
+        calls.append((path.parent.name, kind, request["symbols"], request["feed"]))
+        return [], {}
+
+    monkeypatch.setattr(gaps, "read_pages", read_pages)
+    result = gaps.full_day_rechecks(tmp_path, report, report_path, None)
+
+    assert len(result["cases"]) == 1
+    assert list(result["cases"][0]["sessions"]) == list(days[:2])
+    assert calls == [(day, "bars", symbol, "iex") for day in days[:2] for symbol in ("XLF", "SPY")]
+    assert result["cases"][0]["sessions"][days[1]]["SPY"] == {
+        "positive_volume_bar_count": 0,
+        "record_count": 0,
+        "usable_minutes_in_original_snapshot": 390,
+    }

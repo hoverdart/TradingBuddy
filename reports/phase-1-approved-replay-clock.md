@@ -160,3 +160,53 @@ report SHA-256 is
 ```sh
 uv run --no-sync python scripts/audit_approved_feed_coverage.py
 ```
+
+## Trade evidence at missing IEX opening minutes
+
+For each ETF and approved session with an IEX gap in the first 35
+minutes, the audit took the first unavailable minute. It queried
+historical IEX trades for that exact UTC minute. All 53 sampled
+minutes were absent from the original bar snapshots.
+
+| Approved split | Symbol | Sampled minutes | No trades returned | Odd-lot trades only | Other trades present |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Exploration | XLF | 38 | 9 | 28 | 1 |
+| Exploration | SPY | 12 | 0 | 11 | 1 |
+| Validation | XLF | 3 | 1 | 2 | 0 |
+| Validation | SPY | 0 | 0 | 0 | 0 |
+| Total | | 53 | 10 | 41 | 2 |
+
+The 51 minutes with no returned trades or only odd-lot trades are
+consistent with Alpaca's published aggregation rules. Odd-lot trades
+can contribute volume without setting prices needed to emit a bar.
+The historical response documents what the endpoint returned on
+December 4, 2026. Original receipt times remain unknown.
+[Alpaca aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+The two exceptions were both at 9:30 a.m. Eastern on March 10, 2025.
+XLF had 72 trade records, 43 without an odd-lot flag. SPY had 358
+records, 75 without that flag. Both included the regular-sale
+condition. Exact-minute bar requests returned zero bars.
+
+The archived IEX series were missing all 390 regular-session minutes
+for both ETFs that day. Fresh requests for the entire regular session
+returned zero IEX bars for either ETF. Requests for the preceding
+session returned 390 positive-volume XLF bars and 385 SPY bars.
+Requests for the following session returned 390 for each. All six
+counts matched the original IEX archive. The separate SIP archive had
+all 390 minutes for each ETF on March 10. The cause of the IEX bar
+gap remains unresolved. The exchange's HIST page reported that direct
+historical packet downloads were unavailable.
+[IEX HIST download](https://iextrading.com/trading/market-data/#hist-download)
+
+```sh
+uv run --no-sync python scripts/audit_iex_opening_gap_trades.py --recheck-sessions
+```
+
+The command reproduces two receipts under
+`data/quarantine/approved-feed-coverage-v1/`.
+
+| Receipt | SHA-256 |
+| --- | --- |
+| `opening-gap-trades.json` | `49beb04572172841473d17bccb5a2c6d781b7018d3aca3f48180e446cbf518a5` |
+| `opening-gap-session-rechecks.json` | `cfdeb5735ef733f755f0688e381c39bfee4270f00a5377f00e614bbbd3d07546` |

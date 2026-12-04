@@ -1874,3 +1874,13 @@ SIP supplied both full sessions on all 334 dates. Later strategies
 that need an opening signal and a timely exit have separate input
 requirements.
 [Same-calendar feed coverage](../reports/phase-1-approved-replay-clock.md#iex-coverage-on-the-approved-sip-calendar)
+
+### E120. The historical trades and bars endpoints can disagree
+
+Among 53 first missing IEX opening minutes, 41 contained only odd-lot
+trades and 10 returned no trades. Both exceptions came from the
+March 10, 2025, open. Historical IEX trades included regular sales
+for both XLF and SPY. The bar endpoint returned zero bars for the
+entire regular session for either ETF on recheck. The adjacent
+sessions reproduced the original counts. The cause remains open.
+[Opening minute trade and bar evidence](../reports/phase-1-approved-replay-clock.md#trade-evidence-at-missing-iex-opening-minutes)

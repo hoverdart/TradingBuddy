@@ -31,7 +31,9 @@ from tradingbuddy.research.registration import publish
 HISTORY_URL = "https://data.alpaca.markets/v2/stocks/trades"
 
 
-class SipTradeHistory:
+class StockTradeHistory:
+    feed: str
+
     def __init__(self, credentials: Credentials):
         self.headers = {
             "APCA-API-KEY-ID": credentials.key,
@@ -40,8 +42,8 @@ class SipTradeHistory:
         }
 
     def pages(self, kind, parameters):
-        if kind != "trades" or parameters.get("feed") != "sip":
-            raise ValueError("Expected the historical SIP trades request")
+        if kind != "trades" or parameters.get("feed") != self.feed:
+            raise ValueError(f"Expected a historical {self.feed.upper()} trades request")
         request, seen = dict(parameters), set()
         with requests.Session() as session:
             retries = Retry(total=3, status_forcelist=(429, 500, 502, 503, 504), backoff_factor=0.5)
@@ -57,10 +59,12 @@ class SipTradeHistory:
                 )
                 received = datetime.now(UTC).isoformat()
                 if response.status_code != 200:
-                    raise ValueError(f"Historical SIP trades returned HTTP {response.status_code}")
+                    raise ValueError(
+                        f"{self.feed.upper()} trade history returned HTTP {response.status_code}"
+                    )
                 payload = response.json()
                 if not isinstance(payload, dict) or "trades" not in payload:
-                    raise ValueError("Unexpected historical SIP trades response")
+                    raise ValueError(f"Unexpected historical {self.feed.upper()} trades response")
                 yield Page(response.content, payload, request, received)
                 token = payload["next_page_token"]
                 if token is None or token == "":
@@ -69,6 +73,10 @@ class SipTradeHistory:
                     raise ValueError("Invalid historical SIP pagination token")
                 seen.add(token)
                 request = {**parameters, "page_token": token}
+
+
+class SipTradeHistory(StockTradeHistory):
+    feed = "sip"
 
 
 def history_request(start, end):

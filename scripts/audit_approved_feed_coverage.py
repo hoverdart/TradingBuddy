@@ -114,22 +114,8 @@ def compare_coverage(calendar, series, start, end):
     return reports
 
 
-def audit_split(repo, archive, split, *, fetch=False):
-    approved = load_approved_replay_inputs(
-        split, config_dir=repo / "configs", data_dir=repo / "data"
-    )
-    start, end = str(approved.start), str(approved.end)
-    bounds = {"start": start, "end": end}
-    spy, _, spy_evidence = context_snapshot(repo / "data", split, bounds)
-    matched = check_context_grid(approved.frame, spy)
-    sources = {"sip": {"XLF": approved.frame, "SPY": spy}, "iex": {}}
-    evidence = {
-        "sip": {
-            "XLF": {"manifest_sha256": approved.approval["snapshot_manifests"][split]},
-            "SPY": spy_evidence,
-        },
-        "iex": {},
-    }
+def scoped_iex_frames(repo, archive, split, start, end, *, fetch=False):
+    frames, evidence = {}, {}
     if split == "exploration":
         folder = _check(archive / split, collection=True)
         if folder.parent != archive:
@@ -148,9 +134,27 @@ def audit_split(repo, archive, split, *, fetch=False):
                 folder.mkdir(parents=True, exist_ok=True)
                 client = HistoricalClient(Credentials.from_environment())
                 path = store.get(client, "bars", request, roles=ROLES)
-        frame, source = read_iex(path, request, bound_checksum=checksum)
-        sources["iex"][symbol] = frame
-        evidence["iex"][symbol] = source
+        frames[symbol], evidence[symbol] = read_iex(path, request, bound_checksum=checksum)
+    return frames, evidence
+
+
+def audit_split(repo, archive, split, *, fetch=False):
+    approved = load_approved_replay_inputs(
+        split, config_dir=repo / "configs", data_dir=repo / "data"
+    )
+    start, end = str(approved.start), str(approved.end)
+    bounds = {"start": start, "end": end}
+    spy, _, spy_evidence = context_snapshot(repo / "data", split, bounds)
+    matched = check_context_grid(approved.frame, spy)
+    frames, iex_evidence = scoped_iex_frames(repo, archive, split, start, end, fetch=fetch)
+    sources = {"sip": {"XLF": approved.frame, "SPY": spy}, "iex": frames}
+    evidence = {
+        "sip": {
+            "XLF": {"manifest_sha256": approved.approval["snapshot_manifests"][split]},
+            "SPY": spy_evidence,
+        },
+        "iex": iex_evidence,
+    }
     calendar = schedule(start, end)
     return {
         "approved_dates": bounds,
