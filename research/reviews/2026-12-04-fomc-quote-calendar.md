@@ -41,3 +41,31 @@ quote study needs to keep venue conditions distinct from the
 consolidated market. Same-clock comparison dates, attribution when
 announcements overlap, and any freshness or spread cutoff remain
 open. No trading decision has been made for the December 9 meeting.
+
+## December 9 IEX quote capture
+
+The two read-only captures use the SPY and XLF pair on IEX and one
+minute on either side of each scheduled slot. The connection opens
+a minute before observation begins. Each capture stays connected
+for ten extra seconds to record quotes delivered after the second
+minute. The two windows are far enough apart to use one connection
+at a time. [Alpaca WebSocket documentation](https://docs.alpaca.markets/us/docs/streaming-market-data) · [FOMC quote observer](../../scripts/observe_fomc_quote_window.py)
+
+| December 9 event | Launch Eastern | First observation minute | Second observation minute |
+| --- | --- | --- | --- |
+| Statement schedule reference | 1:58 p.m. | 1:59–2:00 p.m. | 2:00–2:01 p.m. |
+| Press conference schedule reference | 2:28 p.m. | 2:29–2:30 p.m. | 2:30–2:31 p.m. |
+
+Each launch refreshes the public calendar and binds the archive
+receipt used for the slot before opening a connection. An observed
+slot change stops the connection. If the refresh is incomplete,
+the report retains its receipt and identifies the earlier verified
+calendar that supplied the schedule. A synthetic replay checked
+those receipt boundaries and the revised-slot case.
+
+The report counts quote events and the events actually available by
+each minute's cutoff. It also measures quoted spreads, local update
+gaps and the age of two-sided quotes when received. These windows
+describe the scheduled clocks. Establishing the actual statement
+receipt or conference start requires separate observations. Both
+market-data runs are pending. [Capture tests](../../tests/test_fomc_quote_calendar.py)

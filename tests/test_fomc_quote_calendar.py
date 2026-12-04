@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_fomc_quote_calendar as fed  # noqa: E402
+import observe_fomc_quote_window as observer  # noqa: E402
 
 SESSION = date(2026, 12, 9)
 RECEIVED = datetime(2026, 12, 4, 18, 0, tzinfo=UTC)
@@ -45,23 +46,27 @@ def archived_page(url, content):
     }
 
 
-def test_fed_public_schedule_distinguishes_slots_from_a_stale_broadcast_and_receipt_time():
+def calendar_receipt(monthly):
     annual = (
         '<div class="panel"><div class="panel-heading"><h4>2026 FOMC Meetings</h4></div>'
         '<div class="fomc-meeting"><div class="fomc-meeting__month">December</div>'
         '<div class="fomc-meeting__date">8-9*</div></div></div>'
     )
     pages = {
-        "monthly": monthly_page(),
+        "monthly": monthly,
         "annual": annual,
         "broadcast": "<h3>FOMC Press Conference</h3><p>October 28, 2026</p>",
     }
-    raw = json.dumps(
+    return json.dumps(
         {name: archived_page(url, pages[name]) for name, url in fed.urls(SESSION).items()}
     ).encode()
+
+
+def test_fed_public_schedule_distinguishes_slots_from_a_stale_broadcast_and_receipt_time():
+    raw = calendar_receipt(monthly_page())
     prior = fed.replay(raw, SESSION, RECEIVED - timedelta(microseconds=1))
     assert prior["status"] == "calendar_unverified"
-    assert prior["sources"] == {name: {"status": "not_observed"} for name in pages}
+    assert prior["sources"] == {name: {"status": "not_observed"} for name in fed.urls(SESSION)}
     report = fed.replay(raw, SESSION, RECEIVED)
     assert report["status"] == "calendar_verified"
     assert report["sources"]["monthly"]["meeting_slot"] == "2026-12-09T19:00:00+00:00"
@@ -78,3 +83,99 @@ def test_duplicate_conference_slot_and_wrong_calendar_month_are_rejected():
         fed.monthly_slots(duplicate, SESSION)
     with pytest.raises(ValueError, match="wrong month"):
         fed.monthly_slots(monthly_page().replace("December 2026", "November 2026"), SESSION)
+
+
+def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_views(tmp_path):
+    mark = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
+    tick = timedelta(microseconds=1)
+    bound_at = mark - timedelta(minutes=2)
+    source = tmp_path / fed.ARCHIVE / str(SESSION) / "calendar.json"
+    source.parent.mkdir(parents=True)
+    raw = calendar_receipt(monthly_page())
+    source.write_bytes(raw)
+    plan = observer.plan(tmp_path, SESSION, "press_conference", bound_at)
+    assert plan["planned_launch_utc"] == bound_at.isoformat()
+    assert plan["scheduled_mark_utc"] == mark.isoformat()
+
+    attempt = tmp_path / observer.ARCHIVE / str(SESSION) / "press_conference"
+    stream_path = attempt / "stream"
+    stream_path.mkdir(parents=True)
+    digest = sha256(raw).hexdigest()
+    (attempt / "calendar-binding.json").write_text(
+        json.dumps(
+            {
+                "session_date_et": str(SESSION),
+                "checkpoint": "press_conference",
+                "calendar_receipt_file": source.name,
+                "calendar_receipt_sha256": digest,
+                "refresh_receipt_file": source.name,
+                "refresh_receipt_sha256": digest,
+                "refresh_status": "calendar_verified",
+                "bound_at_utc": bound_at.isoformat(),
+                "scheduled_mark_utc": mark.isoformat(),
+            }
+        )
+    )
+    start, finish = mark - observer.stream.WINDOW, mark + observer.stream.WINDOW
+    quote = {"T": "q", "S": "XLF", "bp": 100, "ap": 101, "bs": 2, "as": 1}
+    frames = [
+        (bound_at, {"T": "success", "msg": "connected"}),
+        (bound_at + tick, {"T": "success", "msg": "authenticated"}),
+        (start, {"T": "subscription", "quotes": list(observer.stream.SYMBOLS)}),
+        (mark - tick, {**quote, "t": start.isoformat()}),
+        (mark + tick, {**quote, "t": (mark - tick).isoformat()}),
+        (mark + 2 * tick, {**quote, "t": mark.isoformat()}),
+    ]
+    raw_frames = "".join(
+        json.dumps({"received_at": at.isoformat(), "raw": json.dumps([row])}) + "\n"
+        for at, row in frames
+    ).encode()
+    (stream_path / "frames.jsonl").write_bytes(raw_frames)
+    manifest = {
+        "endpoint": observer.stream.URL,
+        "feed": "iex",
+        "requested_quotes": list(observer.stream.SYMBOLS),
+        "session_date_et": str(SESSION),
+        "mode": "capture",
+        "started_at": bound_at.isoformat(),
+        "finished_at": (finish + observer.stream.GRACE).isoformat(),
+        "window_start_at": start.isoformat(),
+        "window_end_at": finish.isoformat(),
+        "frames_sha256": sha256(raw_frames).hexdigest(),
+        "frame_count": len(frames),
+        "interruption": None,
+    }
+    source = stream_path / "manifest.json"
+    source.write_text(json.dumps(manifest))
+    result = observer.verify(tmp_path, attempt, SESSION, "press_conference")
+    assert result["transport_complete"] is True
+    assert result["actual_event_clock"] == "unmeasured"
+    xlf = result["symbols"]["XLF"]
+    assert xlf["event_window"]["before"]["two_sided_updates"] == 2
+    assert xlf["received_by_window_end"]["before"]["two_sided_updates"] == 1
+    after = result["receipt_cadence"]["symbols"]["XLF"]["after"]
+    assert after["quote_events_before_window"] == 1
+    assert after["median_two_sided_quote_age_at_receipt_ms"] == 0.002
+    source.write_text(json.dumps({**manifest, "started_at": (bound_at - tick).isoformat()}))
+    with pytest.raises(ValueError, match="before its calendar receipt"):
+        observer.verify(tmp_path, attempt, SESSION, "press_conference")
+
+
+def test_calendar_refresh_that_moves_slot_stops_before_connecting(tmp_path, monkeypatch):
+    expected = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
+    folder = tmp_path / fed.ARCHIVE / str(SESSION)
+    folder.mkdir(parents=True)
+    original = folder / "old.json"
+    original.write_bytes(calendar_receipt(monthly_page()))
+
+    def refresh(directory, session):
+        path = directory / "updated.json"
+        path.write_bytes(calendar_receipt(monthly_page().replace("2:30 p.m.", "2:35 p.m.")))
+        return path
+
+    monkeypatch.setattr(fed, "capture", refresh)
+    monkeypatch.setattr(observer, "now_utc", lambda: expected - timedelta(minutes=2))
+    attempt = tmp_path / observer.ARCHIVE / str(SESSION) / "press_conference"
+    with pytest.raises(ValueError, match="moved the scheduled slot"):
+        observer.capture(tmp_path, attempt, SESSION, "press_conference", expected)
+    assert not attempt.exists()

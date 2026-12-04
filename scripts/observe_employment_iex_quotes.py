@@ -9,12 +9,13 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256 as hash_bytes
 from importlib.metadata import version
 from pathlib import Path
+from statistics import median
 from uuid import uuid4
 
 from audit_employment_quote_window import RELEASE, SYMBOLS, WINDOW, anchor, summarize
 from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import timestamp
+from check_sector_data_pilot import timestamp, usable_quote
 from probe_alpaca_stream import URL, StreamError, decode_message, websocket
 from quote_update_cadence import quote_update_cadence
 from websockets.exceptions import WebSocketException
@@ -195,16 +196,27 @@ def qualified_quotes(frames, start, mark, end, *, status_rows=None, receipt_rows
     }
 
 
-def receipt_cadence(rows, start, end):
-    return {
+def receipt_cadence(rows, start, end, *, include_quote_age=False):
+    report = {
         **quote_update_cadence(((received, row) for received, _, row in rows), start, end),
         "quote_events_before_window": sum(
             event < start <= received < end for received, event, _ in rows
         ),
     }
+    if include_quote_age:
+        ages = [
+            (received - event) / timedelta(milliseconds=1)
+            for received, event, row in rows
+            if start <= received < end and usable_quote(row)
+        ]
+        report["median_two_sided_quote_age_at_receipt_ms"] = (
+            round(median(ages), 6) if ages else None
+        )
+        report["max_two_sided_quote_age_at_receipt_ms"] = round(max(ages), 6) if ages else None
+    return report
 
 
-def status_checkpoints(receipts, acknowledged, subscribed, mark, end):
+def status_checkpoints(receipts, acknowledged, subscribed, mark, end, *, session=RELEASE):
     results = {}
     for symbol in SYMBOLS:
         if symbol not in acknowledged:
@@ -220,7 +232,7 @@ def status_checkpoints(receipts, acknowledged, subscribed, mark, end):
                     rows,
                     feed="iex",
                     symbol=symbol,
-                    session=RELEASE,
+                    session=session,
                     subscribed_at=subscribed,
                     as_of=cutoff,
                 )
@@ -251,6 +263,21 @@ def replay_subscription(frames, source="IEX"):
 
 
 def verify(attempt, *, include_receipt_cadence=False):
+    report = verify_quote_window(
+        attempt, RELEASE, anchor(RELEASE), include_receipt_cadence=include_receipt_cadence
+    )
+    return {**report, "scope": "premarket_iex_receipt_coverage_only"}
+
+
+def verify_quote_window(
+    attempt,
+    session,
+    mark,
+    *,
+    include_receipt_cadence=False,
+    include_quote_age=False,
+    not_before=None,
+):
     manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
     raw_frames = safe_path(attempt / "frames.jsonl").read_bytes()
     requested_statuses = manifest.get("requested_statuses", [])
@@ -259,7 +286,7 @@ def verify(attempt, *, include_receipt_cadence=False):
         or manifest["feed"] != "iex"
         or manifest["requested_quotes"] != list(SYMBOLS)
         or requested_statuses not in ([], list(SYMBOLS))
-        or manifest["session_date_et"] != RELEASE.isoformat()
+        or manifest["session_date_et"] != session.isoformat()
         or manifest["frames_sha256"] != hash_bytes(raw_frames).hexdigest()
         or manifest["mode"] not in {"preflight", "capture"}
     ):
@@ -267,13 +294,19 @@ def verify(attempt, *, include_receipt_cadence=False):
     started, finished = (
         utc(datetime.fromisoformat(manifest[key])) for key in ("started_at", "finished_at")
     )
-    mark = anchor(RELEASE)
     start, end = mark - WINDOW, mark + WINDOW
+    for key, bound in (("window_start_at", start), ("window_end_at", end)):
+        if key in manifest and utc(datetime.fromisoformat(manifest[key])) != bound:
+            raise ValueError("IEX quote observation window disagrees with its scheduled checkpoint")
     if finished < started or (
         manifest["mode"] == "capture" and not start - START_LEAD <= started < start
     ):
         raise ValueError("IEX release observation timestamps disagree")
+    if not_before is not None and started < not_before:
+        raise ValueError("IEX quote capture started before its calendar receipt was bound")
     frames = list(parse_inbound(raw_frames, started, finished))
+    if "frame_count" in manifest and manifest["frame_count"] != len(frames):
+        raise ValueError("IEX quote observation frame count disagrees")
     subscribed, acknowledged = None, ()
     interruption = manifest["interruption"]
     if len(frames) >= 3:
@@ -286,10 +319,10 @@ def verify(attempt, *, include_receipt_cadence=False):
         raise ValueError("Incomplete IEX handshake without a recorded interruption")
 
     report = {
-        "scope": "premarket_iex_receipt_coverage_only",
+        "scope": "iex_quote_window_receipt_coverage",
         "mode": manifest["mode"],
         "feed": "iex",
-        "session_date_et": RELEASE.isoformat(),
+        "session_date_et": session.isoformat(),
         "scheduled_release_utc": mark.isoformat(),
         "subscribed_at_utc": subscribed.isoformat() if subscribed else None,
         "interruption": interruption,
@@ -332,7 +365,7 @@ def verify(attempt, *, include_receipt_cadence=False):
         )
         if status_rows is not None:
             report["status_observations"] = status_checkpoints(
-                status_rows, acknowledged, subscribed, mark, end
+                status_rows, acknowledged, subscribed, mark, end, session=session
             )
         if include_receipt_cadence:
             report["receipt_cadence"] = (
@@ -340,8 +373,12 @@ def verify(attempt, *, include_receipt_cadence=False):
                     "status": "verified",
                     "symbols": {
                         symbol: {
-                            "before": receipt_cadence(rows, start, mark),
-                            "after": receipt_cadence(rows, mark, end),
+                            "before": receipt_cadence(
+                                rows, start, mark, include_quote_age=include_quote_age
+                            ),
+                            "after": receipt_cadence(
+                                rows, mark, end, include_quote_age=include_quote_age
+                            ),
                         }
                         for symbol, rows in receipt_rows.items()
                     },

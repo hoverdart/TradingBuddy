@@ -151,6 +151,15 @@ def replay(raw, session, checked_at):
     }
 
 
+def capture(folder, session):
+    sources = urls(session)
+    with ThreadPoolExecutor() as pool:
+        records = dict(zip(sources, pool.map(request, sources.values()), strict=True))
+    path = folder / f"{now_utc():%Y%m%dT%H%M%S%fZ}.json"
+    publish(path, records)
+    return path
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", required=True, type=date.fromisoformat)
@@ -163,11 +172,7 @@ def main():
         if not root.is_dir() or _check(folder, collection=True) != folder:
             raise ValueError("Expected a private nonsymlinked Fed receipt archive")
         if args.fetch:
-            sources = urls(args.session)
-            with ThreadPoolExecutor() as pool:
-                records = dict(zip(sources, pool.map(request, sources.values()), strict=True))
-            path = folder / f"{now_utc():%Y%m%dT%H%M%S%fZ}.json"
-            publish(path, records)
+            path = capture(folder, args.session)
         else:
             paths = sorted(folder.glob("*.json"))
             if not paths:

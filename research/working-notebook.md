@@ -2179,3 +2179,13 @@ the conference. The scheduled slots are supported by the archived
 calendar. The actual statement receipt and conference start remain
 open.
 [FOMC quote calendar](reviews/2026-12-04-fomc-quote-calendar.md)
+
+### E151. A scheduled window can retain both event time and receipt time
+
+The December 9 FOMC captures are scheduled for one minute before
+and after each Fed slot, using IEX quotes for SPY and XLF. Each
+launch refreshes and records its calendar evidence. Synthetic
+replay retained an older event received after the cutoff in the
+later view, and a calendar change stopped a scheduled capture.
+The live runs are pending.
+[FOMC quote capture](reviews/2026-12-04-fomc-quote-calendar.md#december-9-iex-quote-capture)
