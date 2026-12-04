@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_employment_cutoffs as cutoffs  # noqa: E402
 import audit_employment_quote_window as quotes  # noqa: E402
 import observe_employment_entry_quotes as entry_quotes  # noqa: E402
 import observe_employment_iex_quotes as stream  # noqa: E402
@@ -65,20 +66,21 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
         (end + late, {**example, "t": (end - late).isoformat()}),
     ]
 
-    def archive(rows, failure=None):
+    def archive(rows, failure=None, *, directory=tmp_path, mode="capture"):
+        directory.mkdir(parents=True, exist_ok=True)
         raw = "".join(
             json.dumps({"received_at": receipt.isoformat(), "raw": json.dumps([message])}) + "\n"
             for receipt, message in rows
         ).encode()
-        (tmp_path / "frames.jsonl").write_bytes(raw)
-        (tmp_path / "manifest.json").write_text(
+        (directory / "frames.jsonl").write_bytes(raw)
+        (directory / "manifest.json").write_text(
             json.dumps(
                 {
                     "endpoint": stream.URL,
                     "feed": "iex",
                     "requested_quotes": quotes.SYMBOLS,
                     "session_date_et": quotes.RELEASE.isoformat(),
-                    "mode": "capture",
+                    "mode": mode,
                     "started_at": started.isoformat(),
                     "finished_at": finished.isoformat(),
                     "interruption": failure,
@@ -97,6 +99,23 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
     assert xlf["received_by_window_end"]["before"]["quote_updates"] == 1
     assert xlf["received_by_window_end"]["after"]["quote_updates"] == 1
 
+    parent = tmp_path / stream.ARCHIVE / quotes.RELEASE.isoformat()
+    archive(hello, directory=parent / f"iex-{'a' * 32}", mode="preflight")
+    before = cutoffs.audit(tmp_path, finished - late)
+    assert before["premarket_live_iex"]["status"] == "pending"
+    with_preflight = cutoffs.audit(tmp_path, finished)
+    assert with_preflight["premarket_live_iex"]["status"] == "not_observed"
+    assert with_preflight["premarket_historical_sip"]["release_date"]["status"] == "pending"
+    archive([*hello, *events], directory=parent / f"iex-{'b' * 32}")
+    observed = cutoffs.audit(tmp_path, finished)["premarket_live_iex"]
+    assert observed["status"] == "verified"
+    assert observed["report"] == report
+
+    archive([*hello, *events], directory=parent / f"iex-{'c' * 32}")
+    ambiguous = cutoffs.audit(tmp_path, finished)["premarket_live_iex"]
+    assert ambiguous["status"] == "unverified"
+    assert "Multiple IEX market captures" in ambiguous["detail"]
+
     archive([*hello, *events, (finished, {"T": "error", "code": 407})], "Alpaca stream error 407")
     lost = stream.verify(tmp_path)
     assert not lost["transport_complete"]
@@ -109,6 +128,8 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
 def test_payroll_receipts_keep_source_arrivals_and_revisions_visible_on_their_own_clocks(tmp_path):
     mark = quotes.anchor(quotes.RELEASE)
     one_second = timedelta(seconds=1)
+    directory = tmp_path / payroll.ARCHIVE / quotes.RELEASE.isoformat()
+    directory.mkdir(parents=True)
 
     def bls_payload(november=None):
         series = [{"year": "2026", "period": "M10", "value": "100"}]
@@ -123,7 +144,7 @@ def test_payroll_receipts_keep_source_arrivals_and_revisions_visible_on_their_ow
 
     def save(source, received, body, *, status=200):
         endpoint, params = payroll.SOURCES[source]
-        path = tmp_path / f"{received:%Y%m%dT%H%M%S%fZ}-{source}.json"
+        path = directory / f"{received:%Y%m%dT%H%M%S%fZ}-{source}.json"
         path.write_text(
             json.dumps(
                 {
@@ -150,13 +171,13 @@ def test_payroll_receipts_keep_source_arrivals_and_revisions_visible_on_their_ow
     save("bls", mark + 3 * one_second, bls_payload("102"))
     save("fred", mark + 4 * one_second, fred_october.replace(b"2026-11-01,.", b"2026-11-01,102"))
 
-    initial = payroll.audit(tmp_path, mark)["sources"]
+    initial = payroll.audit(directory, mark)["sources"]
     assert all(source["first_response_with_target"] is None for source in initial.values())
-    at_boundary = payroll.audit(tmp_path, mark + one_second)["sources"]
+    at_boundary = payroll.audit(directory, mark + one_second)["sources"]
     assert at_boundary["bls"]["first_response_with_target"]["target_value"] == "101"
     assert at_boundary["fred"]["first_response_with_target"] is None
 
-    result = payroll.audit(tmp_path, mark + 4 * one_second)
+    result = payroll.audit(directory, mark + 4 * one_second)
     assert result["actual_bls_news_release_receipt"] == "unverified"
     bls, fred = (result["sources"][name] for name in ("bls", "fred"))
     assert [row["target_value"] for row in bls["target_value_changes"]] == ["101", "102"]
@@ -168,6 +189,16 @@ def test_payroll_receipts_keep_source_arrivals_and_revisions_visible_on_their_ow
     assert (
         fred["first_response_with_target"]["received_at_utc"] == (mark + 4 * one_second).isoformat()
     )
+    audit = cutoffs.audit(tmp_path, mark + 3 * one_second)
+    boundaries = audit["payroll_local_receipts"]
+    assert audit["actual_bls_news_release_receipt"] == "unverified"
+    scheduled = boundaries["at_scheduled_release"]["sources"]
+    assert all(source["first_response_with_target"] is None for source in scheduled.values())
+    assert boundaries["at_end_of_release_window"]["status"] == "pending"
+    current = boundaries["at_audit"]["sources"]
+    assert current["bls"]["first_response_with_target"]["target_value"] == "101"
+    assert current["bls"]["latest_response"]["target_value"] == "102"
+    assert current["fred"]["first_response_with_target"] is None
 
 
 def test_payroll_csv_refuses_wrong_identity_and_duplicate_months():
@@ -193,7 +224,8 @@ def test_regular_entry_quote_observer_requires_the_response_by_the_cutoff(tmp_pa
         "body_sha256": sha256(body).hexdigest(),
         "body": base64.b64encode(body).decode(),
     }
-    path = tmp_path / "capture.json"
+    path = tmp_path / entry_quotes.ARCHIVE / session.isoformat() / "capture.json"
+    path.parent.mkdir(parents=True)
     path.write_text(json.dumps(source))
     report = entry_quotes.replay(path, session)
     assert report["response_received_by_cutoff"]
@@ -212,6 +244,14 @@ def test_regular_entry_quote_observer_requires_the_response_by_the_cutoff(tmp_pa
     assert report["symbols"] == {
         symbol: {"status": "response_after_cutoff"} for symbol in quotes.SYMBOLS
     }
+    before_receipt = cutoffs.audit(tmp_path, cutoff)
+    assert before_receipt["regular_entry_iex"][session.isoformat()]["status"] == "not_observed"
+    assert before_receipt["premarket_historical_sip"]["release_date"]["status"] == "not_observed"
+    at_receipt = cutoffs.audit(tmp_path, cutoff + timedelta(microseconds=1))
+    assert at_receipt["regular_entry_iex"][session.isoformat()]["status"] == "late"
+    assert (
+        at_receipt["regular_entry_iex"][entry_quotes.COMPARISON.isoformat()]["status"] == "pending"
+    )
 
     source["body"] = base64.b64encode(body + b" ").decode()
     path.write_text(json.dumps(source))

@@ -384,6 +384,12 @@ can characterize quoting conditions. Isolating the Employment Situation
 would require a protocol that accounts for the coincident releases.
 [Comparison calendar evidence](reviews/2026-12-04-employment-quote-window.md#other-scheduled-announcements-at-the-entry-cutoff)
 
+The combined cutoff audit reproduced the November 20 historical SIP
+reference and both October-only payroll receipts. The scheduled
+December 4 and 11 collections were pending at the audit time. Four
+read-only follow-up audits are loaded to verify the collected artifacts.
+[Cutoff replay evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the

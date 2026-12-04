@@ -1609,3 +1609,13 @@ The Census release was visible on its publisher's calendar. If quotes
 differ across the two Fridays, these schedules leave several plausible
 explanations. Capture timing can be evaluated on both dates.
 [Comparison calendar evidence](reviews/2026-12-04-employment-quote-window.md#other-scheduled-announcements-at-the-entry-cutoff)
+
+### E93. One report can preserve several receipt clocks
+
+The cutoff audit replays original live quote receipts, historical page
+retrievals, and payroll series receipts. In the pre-release run, both
+payroll sources still ended in October and the November 20 reference
+already verified. The report withheld evidence for future market
+captures. An archived stream handshake did not count as a market
+observation.
+[Cutoff replay evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)

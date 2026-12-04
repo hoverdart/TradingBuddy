@@ -215,3 +215,38 @@ the archived New York Fed December calendar.
 | University of Michigan | `d771c6c4ce5461d47a185b99b40f70804b0e92a0de27053de40706ae5980df32` |
 | U.S. Census Bureau | `06881d9303c949aa4765366a79f9d00aca9bdb3aad8107551fd1078da42d9ebd` |
 | BLS request | `f683619b8119e6a3e5f7f48cb5e2ec2ae4fe41ad98f56f93976b8f4a9ffe6809` |
+
+## Replaying the evidence at each cutoff
+
+The audit reconstructs BLS and FRED availability at 8:30, 8:31 and
+10:00 a.m. Eastern on December 4, plus the time of the audit. Each
+series keeps its own first local November receipt. The audit also
+replays the completed IEX stream and its original frame receipt times,
+the fully paginated historical SIP requests, and the two regular-session
+IEX responses. Historical SIP page retrieval times leave the original
+market quote receipt times unknown. Payroll-series visibility leaves
+the original BLS news-release receipt unverified.
+
+The report shows pending evidence and captures due without a visible
+receipt. It flags an interrupted IEX capture and declines to choose
+among multiple completed market attempts. The archived handshake
+preflight does not qualify as the release-window capture. Each source
+keeps its own proof and failures.
+
+The deployed audit at `2026-12-04T11:35:47.061427Z` verified one
+October-ending receipt each from BLS and FRED and one page of historical
+SIP for the November 20 reference. The December 4 market captures and
+the December 11 regular-session capture were pending. Replaying that
+cutoff reproduced the saved JSON report with SHA-256
+`578a357010e1f9c7514b1abcc01d2e5d5ee42ad001364f2c6f4e9e466e4f2695`.
+
+The private scheduler has audit triggers at 8:32, 8:50 and 10:02 a.m.
+Eastern on December 4 and 10:02 a.m. on December 11. These jobs read
+the existing archives and retain new reports by UTC audit time.
+
+```sh
+uv run --no-sync python scripts/audit_employment_cutoffs.py \
+  --as-of 2026-12-04T11:35:47.061427Z
+```
+
+[Cutoff audit](../../scripts/audit_employment_cutoffs.py) · [Receipt tests](../../tests/test_employment_quote_window.py)
