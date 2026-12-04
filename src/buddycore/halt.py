@@ -104,6 +104,58 @@ class HaltJournal:
             raise
         return connection
 
+    def _require_identity(self, connection: sqlite3.Connection) -> None:
+        identity = connection.execute("SELECT run_id FROM identity WHERE singleton = 1").fetchone()
+        if identity != (self.run_id,):
+            raise ValueError("Journal run identity disagrees")
+
+    def _shutdown_record(self, connection, shutdown_id):
+        rows = connection.execute(
+            "SELECT checked_at, outcome, reasons FROM checks WHERE decision_id = ?",
+            (f"shutdown:{shutdown_id}",),
+        ).fetchall()
+        if not rows:
+            return None
+        if (
+            len(rows) != 1
+            or rows[0][1] != "halted"
+            or "session_shutdown" not in json.loads(rows[0][2])
+        ):
+            raise ValueError("Conflicting shutdown identifier")
+        return utc(datetime.fromisoformat(rows[0][0])), tuple(json.loads(rows[0][2]))
+
+    def record_shutdown(self, shutdown_id: str, *, at: datetime) -> datetime:
+        """Latch the run before inspecting any order or account evidence."""
+        now = utc(at)
+        if not shutdown_id.strip():
+            raise ValueError("Shutdown identifier is required")
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._require_identity(connection)
+            existing = self._shutdown_record(connection, shutdown_id)
+            if existing is not None:
+                return existing[0]
+            last = connection.execute(
+                "SELECT checked_at FROM checks ORDER BY sequence DESC LIMIT 1"
+            ).fetchone()
+            reasons = ["session_shutdown"]
+            if last and now < utc(datetime.fromisoformat(last[0])):
+                reasons.append("clock_regressed")
+            connection.execute(
+                "INSERT INTO checks (decision_id, checked_at, outcome, reasons) "
+                "VALUES (?, ?, ?, ?)",
+                (f"shutdown:{shutdown_id}", now.isoformat(), "halted", json.dumps(reasons)),
+            )
+        return now
+
+    def shutdown_evidence(self, shutdown_id: str) -> tuple[datetime, tuple[str, ...]] | None:
+        """Retrieve the committed shutdown event for this run and identifier."""
+        if not shutdown_id.strip():
+            raise ValueError("Shutdown identifier is required")
+        with closing(sqlite3.connect(f"{self.path.as_uri()}?mode=ro", uri=True)) as connection:
+            self._require_identity(connection)
+            return self._shutdown_record(connection, shutdown_id)
+
     def check(
         self,
         decision_id: str,
@@ -117,6 +169,8 @@ class HaltJournal:
     ) -> Readiness:
         if not decision_id.strip():
             raise ValueError("Decision identifier is required")
+        if decision_id.startswith("shutdown:"):
+            raise ValueError("Use record_shutdown for shutdown identifiers")
         try:
             now = utc(sample.at)
         except ValueError:

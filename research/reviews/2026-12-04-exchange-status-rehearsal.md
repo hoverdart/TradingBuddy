@@ -76,3 +76,20 @@ copy of the same resume message preserved the earlier receipt time. The
 already blocked decision stayed blocked, and a subsequent operator
 halt withheld the confirmed balance from new decisions.
 [Integrated rehearsal tests](../../tests/test_synthetic_order_journal.py)
+
+## Shutdown and flat-account confirmation
+
+The offline shutdown procedure commits an entry halt before it reads
+account evidence. A retry of the same shutdown ID returns the original
+halt timestamp. If the clock has regressed, the entry halt persists
+and the shutdown observation records the clock problem. A final account
+check requires a snapshot made after the stop. [Halt journal](../../src/buddycore/halt.py),
+[Shutdown check](../../src/tradingbuddy/research/synthetic_shutdown.py)
+
+In the entry-cancellation fixture, the confirmed snapshot showed
+zero open orders and one share still held. The shutdown remained
+unresolved. With no snapshot, the result left holdings unknown. In a
+separate fixture with a recorded synthetic exit, a fresh matching
+snapshot showed zero held shares and zero open orders while sale cash
+remained pending. The rehearsal retained an immutable flat-account
+receipt for that fixture. [Shutdown tests](../../tests/test_synthetic_order_journal.py)

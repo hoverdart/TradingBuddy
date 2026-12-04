@@ -37,6 +37,7 @@ from tradingbuddy.research.synthetic_order_reconciliation import (
     reconcile_recovered_order,
 )
 from tradingbuddy.research.synthetic_resume_readiness import check_synthetic_resume
+from tradingbuddy.research.synthetic_shutdown import check_synthetic_shutdown
 
 DECISION = datetime(2027, 2, 1, 14, 32, tzinfo=UTC)
 ORDER_ID = "synthetic-spy:2027-02-01:variable"
@@ -627,3 +628,110 @@ def test_receipts_stay_fixed_through_the_durable_readiness_write(tmp_path, openi
     )
     assert check.reasons == ("snapshot_unavailable",)
     assert orders.append(update("activate", 100, 100))
+
+
+def test_shutdown_cancellation_leaves_a_confirmed_position_unresolved(
+    tmp_path, opening, partial_fill
+):
+    orders_path = tmp_path / "orders.sqlite3"
+    halt_path = tmp_path / "halt.sqlite3"
+    orders = SyntheticOrderJournal.initialize(orders_path, RUN, opening)
+    halt = HaltJournal.initialize(halt_path, RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    at = DECISION + timedelta(milliseconds=800)
+    assert halt.record_shutdown("daily", at=at) == at
+    reopened = HaltJournal(halt_path, RUN)
+    assert reopened.record_shutdown("daily", at=at + timedelta(milliseconds=100)) == at
+    healthy = HealthSample(at, True, at, at, at)
+    assert reopened.check(
+        "new-buy",
+        healthy,
+        max_data_age=timedelta(seconds=2),
+        max_heartbeat_age=timedelta(seconds=2),
+    ).reasons == ("halt_latched",)
+
+    stale = independent_snapshot(at)
+    before = check_synthetic_shutdown(
+        reopened,
+        orders,
+        "daily",
+        stale,
+        as_of=stale.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+    )
+    assert before.reasons == ("snapshot_precedes_shutdown",)
+    missing = check_synthetic_shutdown(
+        reopened,
+        orders,
+        "daily",
+        None,
+        as_of=stale.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+    )
+    assert missing.state == "account_unverified" and missing.held_shares is None
+
+    cancellation = update("cancel", 1500, 1600)
+    assert orders.append(cancellation)
+    after_cancel = independent_snapshot(cancellation.available_at, reserved=0, orders=())
+    evidence = tmp_path / "after-cancellation.json"
+    result = check_synthetic_shutdown(
+        reopened,
+        orders,
+        "daily",
+        after_cancel,
+        as_of=after_cancel.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+        receipt_path=evidence,
+    )
+    assert result.state == "exposure_unresolved"
+    assert result.held_shares == 1 and result.open_order_count == 0
+    assert result.reasons == ("position_still_held",)
+    assert json.loads(evidence.read_bytes())["state"] == "exposure_unresolved"
+
+
+def test_shutdown_can_confirm_flat_after_a_documented_synthetic_exit(
+    tmp_path, opening, partial_fill
+):
+    cash = CashAccount(
+        session_date=DECISION.date(), settled_cash=0, position=Position(symbol=SYMBOL, shares=1)
+    )
+    sell = opening.intent.model_copy(
+        update={"side": "sell", "quantity": Decimal(1), "price_constraint": Decimal(99)}
+    )
+    fixture = opening.model_copy(update={"opening": AllocationAccount(cash), "intent": sell})
+    orders = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, fixture)
+    halt = HaltJournal.initialize(tmp_path / "halt.sqlite3", RUN)
+    beginning = DECISION + timedelta(milliseconds=50)
+    assert halt.record_shutdown("daily", at=beginning) == beginning
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill.model_copy(update={"remaining_quantity": Decimal(0)}))
+    pending_cash = (CashCredit(settles_on=fixture.settles_on, amount=100),)
+    snapshot = independent_snapshot(
+        partial_fill.available_at, held=0, cash=0, reserved=0, orders=()
+    ).model_copy(update={"pending_sale_credits": pending_cash})
+    evidence = tmp_path / "confirmed-flat.json"
+    result = check_synthetic_shutdown(
+        halt,
+        orders,
+        "daily",
+        snapshot,
+        as_of=snapshot.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+        receipt_path=evidence,
+    )
+    assert result.state == "confirmed_flat"
+    assert result.held_shares == result.open_order_count == 0
+    assert json.loads(evidence.read_bytes())["halted_at"] == str(beginning)
+    assert (
+        check_synthetic_shutdown(
+            halt,
+            orders,
+            "daily",
+            snapshot,
+            as_of=snapshot.available_at,
+            max_snapshot_age=timedelta(seconds=2),
+            receipt_path=evidence,
+        )
+        == result
+    )

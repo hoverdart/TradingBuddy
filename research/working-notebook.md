@@ -1370,3 +1370,11 @@ A later snapshot with no open shares also arrived before the second
 resume receipt. The combined check cleared only after a fresh snapshot
 matched the already-resumed exchange state.
 [Combined restart readiness](reviews/2026-12-04-exchange-status-rehearsal.md#restart-readiness-after-a-trading-resumption)
+
+### E67. Shutdown has separate order and position checks
+
+A durable halt stopped new entries. The cancellation snapshot showed
+zero open orders and one share held. The separate exit fixture needed
+an actual synthetic fill and a fresh matching snapshot to confirm
+that holdings and open orders were both zero.
+[Shutdown confirmation](reviews/2026-12-04-exchange-status-rehearsal.md#shutdown-and-flat-account-confirmation)

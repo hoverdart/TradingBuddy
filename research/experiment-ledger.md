@@ -261,3 +261,8 @@ matching account snapshot. An open remainder and an otherwise matching
 pre-resume snapshot each blocked a decision. A fresh snapshot supplied
 the confirmed cash only after both checks passed.
 [Combined restart readiness](reviews/2026-12-04-exchange-status-rehearsal.md#restart-readiness-after-a-trading-resumption)
+
+The shutdown rehearsal committed an entry halt and then checked account
+evidence. An entry cancellation left one share held. A separate exit
+fixture supplied a matching snapshot and a flat-account receipt.
+[Shutdown confirmation](reviews/2026-12-04-exchange-status-rehearsal.md#shutdown-and-flat-account-confirmation)

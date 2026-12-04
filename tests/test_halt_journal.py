@@ -86,6 +86,21 @@ def test_backward_clock_latches_halt_across_reopening(tmp_path):
     assert HaltJournal(path, "drill").check("c", healthy, **LIMITS).reasons == ("halt_latched",)
 
 
+def test_regressed_shutdown_still_latches_and_retains_the_clock_failure(tmp_path):
+    journal = HaltJournal.initialize(tmp_path / "halt.sqlite", "drill")
+    healthy = HealthSample(NOW, True, NOW, NOW, NOW)
+    assert journal.check("initial", healthy, **LIMITS).allowed
+    shutdown_at = NOW - timedelta(seconds=1)
+    assert journal.record_shutdown("daily", at=shutdown_at) == shutdown_at
+    assert journal.shutdown_evidence("daily") == (
+        shutdown_at,
+        ("session_shutdown", "clock_regressed"),
+    )
+    assert journal.check("next", healthy, **LIMITS).reasons == ("halt_latched",)
+    with pytest.raises(ValueError, match="Use record_shutdown"):
+        journal.check("shutdown:daily", healthy, **LIMITS)
+
+
 @pytest.mark.skipif(not hasattr(signal, "SIGKILL"), reason="requires a process-kill signal")
 def test_committed_disconnect_halt_survives_sigkill_and_two_restarts(tmp_path):
     path = tmp_path / "halt.sqlite"
