@@ -132,3 +132,10 @@ points on the 2019 opening quotes. At $100,000, the displayed size covered
 all affordable whole shares on seven of twelve dates. Both limits matter
 when matching the fixed and variable SPY exposures.
 [Whole-share sizing audit](reviews/2026-12-03-spy-whole-share-sizing.md)
+
+The prospective EFFR sampler now records actual receipts before and
+after the usual release and revision times. Its two overnight checks on
+December 4 both saw December 2 as the latest effective date. It will
+audit the 39 opening cutoffs through February 1 alongside the issuer
+price observations.
+[Timestamped EFFR observations](reviews/2026-12-03-spy-cash-rate-coverage.md#timestamped-new-york-fed-observations)

@@ -64,3 +64,38 @@ The receipt binds 25 archived responses. Its SHA-256 is
 `5cfe87cbd3b5edac9928a33a3c3d8a69d8ed4fcf236bf9e83ed4671882d3010c`.
 The `--fetch` option retrieves missing sources. This audit reports dates,
 coverage, and equality checks.
+
+## Timestamped New York Fed observations
+
+The prospective sampler archives the New York Fed response body, its hash,
+and separate UTC request and receipt times. It keeps HTTP `Date` and `Age`
+headers when present. Each response requests the preceding fourteen
+calendar days. If a rate changes, or disappears from a successful response
+while its effective date remains within the request window, the audit records
+the change at that receipt. Failed responses preserve evidence of the missed
+check. An identical response preserves the original receipt for that version.
+[New York Fed Markets Data API](https://markets.newyorkfed.org/static/docs/markets-api.html)
+
+`org.tradingbuddy.spy-effr-observer-202612` is loaded for **8:50 a.m.,
+9:27 a.m., and 2:45 p.m. Eastern** on the 42 weekdays from December 4, 2026
+through February 1, 2027. The three times bracket the usual morning release
+and afternoon revision. The schedule includes weekday holidays to observe
+whether the endpoint advances. The audit checks the 39 trading sessions in
+the same window as the SPY official-close sampler. For each 9:32 a.m.
+Eastern cutoff it reports the newest eligible effective date, its age,
+and the count of same-day responses received by the cutoff. The report
+retains the actual local observation time even if a job runs late.
+[New York Fed publication schedule](https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates) · [SPY issuer availability audit](2026-12-03-spy-issuer-availability.md)
+
+The December 4 manual capture at `07:55:07.601558Z` and the LaunchAgent
+trial at `07:56:27.584554Z` both found December 2 as the latest effective
+date. The installed audit retained the first receipt and counted two
+successful responses. The first scheduled cutoff has yet to pass. Future
+samples can bound the publication visible to this collector. The first
+publisher timestamp, the eventual cash convention, and account credits
+remain separate questions.
+
+```bash
+uv run --no-sync python scripts/observe_spy_cash_rates.py audit
+uv run --no-sync python scripts/observe_spy_cash_rates.py audit --as-of 2026-12-04T07:55:07.601558Z
+```

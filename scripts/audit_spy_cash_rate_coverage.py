@@ -12,13 +12,13 @@ from pathlib import Path
 
 import requests
 from audit_sector_monthly_coverage import monthly_clocks
+from effr_source import NY_FED, current_rows
 from probe_sector_quote_clock import checked_path
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/spy-cash-rate-coverage-v1")
-NY_FED = "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json"
 ALFRED = "https://alfred.stlouisfed.org/graph/alfredgraph.csv"
 OBSERVATION_LOOKBACK = timedelta(days=14)
 
@@ -69,24 +69,6 @@ def vintage_rows(body, *, vintage, start, end):
             raise ValueError(f"Invalid ALFRED observation on {day} for vintage {vintage}")
         values[effective] = rate
     return values
-
-
-def current_rows(body, start, end):
-    rates = {}
-    for row in json.loads(body, parse_float=Decimal)["refRates"]:
-        effective = date.fromisoformat(row["effectiveDate"])
-        rate = Decimal(str(row["percentRate"]))
-        if (
-            row["type"] != "EFFR"
-            or effective in rates
-            or not start <= effective <= end
-            or not rate.is_finite()
-        ):
-            raise ValueError(f"Invalid or duplicate New York Fed EFFR record on {effective}")
-        rates[effective] = (rate, row["revisionIndicator"])
-    if not rates:
-        raise ValueError("New York Fed returned no EFFR records")
-    return rates
 
 
 def coverage_for_date(prior, same_day, current, earlier_date, decision):

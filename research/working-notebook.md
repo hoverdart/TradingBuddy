@@ -1208,3 +1208,12 @@ one hundredth as large, and displayed depth fell short of the full-budget
 quantity on five of twelve dates. Measure both limits before comparing a
 variable allocation with a fixed mix.
 [SPY whole-share sizing audit](reviews/2026-12-03-spy-whole-share-sizing.md)
+
+### E47. A later rate revision has its own receipt time
+
+The new EFFR sampler checks before the usual morning release, before the
+SPY opening cutoff, and after the usual afternoon revision. Both first
+responses showed December 2 as the latest effective date. A revised
+observation enters the rate history when the collector receives it, so
+the earlier opening can be reconstructed from the version it had.
+[Timestamped New York Fed observations](reviews/2026-12-03-spy-cash-rate-coverage.md#timestamped-new-york-fed-observations)
