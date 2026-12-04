@@ -274,6 +274,11 @@ confirmation from a fresh matching snapshot. A late cancellation was
 retained while the dependent exit activation was rejected.
 [Shutdown restart](reviews/2026-12-04-exchange-status-rehearsal.md#restart-with-entry-and-exit-in-one-journal)
 
+After a restart, the operator status recovered the saved one-share
+position and zero open orders. A matching exit snapshot cleared the
+flag. A corrupted flat receipt raised it again, with quantities left
+unknown. [Operator status](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)
+
 ## December 4, 2026 IEX updated-bar receipt rehearsal
 
 The deployed preflight confirmed `bars` and `updatedBars` on one IEX

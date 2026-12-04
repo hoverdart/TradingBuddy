@@ -1466,3 +1466,11 @@ cutoff while the disk sync finished a microsecond later. The replay
 counted 30 bars per symbol. The committed grid counted 29 and the
 cutoff stayed blocked.
 [Live cutoff receipt](../reports/v1-forward-observer-operations.md#live-receipt-for-the-committed-opening-grid)
+
+### E78. A restart can recover the outstanding shutdown issue
+
+The offline status command recovered one held share and zero open
+orders from the last saved check. A fresh matching exit snapshot
+cleared the flag while the entry halt persisted. A damaged flat
+receipt left the operator flag raised and both quantities unknown.
+[Operator status after restart](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)

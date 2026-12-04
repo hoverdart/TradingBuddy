@@ -1,9 +1,15 @@
 """Confirm synthetic shutdown state after a durable stop on new entries."""
 
+import hashlib
+import json
+import os
 import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal
+
+from pydantic import TypeAdapter
 
 from buddycore.contracts import utc
 from buddycore.halt import HaltJournal
@@ -22,10 +28,77 @@ class SyntheticShutdownCheck:
     shutdown_id: str
     checked_at: datetime
     halted_at: datetime | None
-    state: str
+    state: Literal[
+        "shutdown_unverified", "account_unverified", "exposure_unresolved", "confirmed_flat"
+    ]
     reasons: tuple[str, ...] = ()
     held_shares: int | None = None
     open_order_count: int | None = None
+
+
+def _receipt_prefix(run_id: str, shutdown_id: str) -> str:
+    scope = json.dumps([run_id, shutdown_id], ensure_ascii=True).encode()
+    return f"shutdown-{hashlib.sha256(scope).hexdigest()}-"
+
+
+def _receipt_name(run_id: str, shutdown_id: str, checked_at: datetime) -> str:
+    timestamp = utc(checked_at).isoformat(timespec="microseconds").replace(":", "")
+    return f"{_receipt_prefix(run_id, shutdown_id)}{timestamp}.json"
+
+
+def _retain_receipt(path: Path, report: SyntheticShutdownCheck, *, sync_directory: bool) -> None:
+    try:
+        if sync_directory:
+            path.parent.mkdir(mode=0o700, exist_ok=True)
+        publish(path, asdict(report))
+        if sync_directory:
+            for directory in (path.parent, path.parent.parent):
+                descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    os.fsync(descriptor)
+                finally:
+                    os.close(descriptor)
+    except OSError as error:
+        raise ValueError("Could not retain the synthetic shutdown receipt") from error
+
+
+def latest_synthetic_shutdown_check(
+    halt_journal: HaltJournal, shutdown_id: str, receipt_directory: Path
+) -> SyntheticShutdownCheck | None:
+    """Read the latest archived check for the operator, ordered by its fixture cutoff."""
+    root = _check(receipt_directory, collection=True)
+    prefix = _receipt_prefix(halt_journal.run_id, shutdown_id)
+    # iterdir surfaces inaccessible directories instead of treating them as empty.
+    try:
+        paths = [path for path in root.iterdir() if path.match(f"{prefix}*.json")]
+    except FileNotFoundError:
+        return None
+    if not paths:
+        return None
+    path = max(paths)
+    if _check(path, collection=True) != path or path.is_symlink() or not path.is_file():
+        raise ValueError("Unexpected shutdown receipt path")
+    report = TypeAdapter(SyntheticShutdownCheck).validate_json(path.read_bytes(), strict=True)
+    if (
+        report.run_id != halt_journal.run_id
+        or report.shutdown_id != shutdown_id
+        or path.name != _receipt_name(report.run_id, report.shutdown_id, report.checked_at)
+    ):
+        raise ValueError("Shutdown receipt identity disagrees")
+    if report.state == "confirmed_flat":
+        _check(halt_journal.path, collection=True)
+        halt = halt_journal.shutdown_evidence(shutdown_id)
+        if (
+            halt is None
+            or report.halted_at != halt[0]
+            or halt[0] >= report.checked_at
+            or "clock_regressed" in halt[1]
+            or report.reasons
+            or report.held_shares != 0
+            or report.open_order_count != 0
+        ):
+            raise ValueError("Flat-account receipt disagrees with shutdown evidence")
+    return report
 
 
 def check_synthetic_shutdown(
@@ -37,15 +110,24 @@ def check_synthetic_shutdown(
     as_of: datetime,
     max_snapshot_age: timedelta,
     receipt_path: Path | None = None,
+    receipt_directory: Path | None = None,
 ) -> SyntheticShutdownCheck:
     """Read committed shutdown and snapshot evidence at a shared cutoff."""
     cutoff = utc(as_of)
+    halt_path = _check(halt_journal.path, collection=True)
     if max_snapshot_age <= timedelta(0):
         raise ValueError("The synthetic snapshot age limit must be positive")
     receipt = None
+    if receipt_directory is not None:
+        if receipt_path is not None:
+            raise ValueError("Choose one shutdown receipt destination")
+        root = _check(receipt_directory, collection=True)
+        receipt_path = root / _receipt_name(halt_journal.run_id, shutdown_id, cutoff)
     if receipt_path is not None:
         receipt = _check(receipt_path, collection=True)
-        if receipt == order_journal.path or receipt == halt_journal.path.resolve():
+        if receipt_directory is not None and (receipt != receipt_path or receipt_path.is_symlink()):
+            raise ValueError("Unexpected shutdown receipt path")
+        if receipt in (order_journal.path, halt_path):
             raise ValueError("Shutdown receipt requires a separate evidence path")
 
     def result(state, reasons=(), *, halted_at=None, held_shares=None, open_order_count=None):
@@ -60,16 +142,10 @@ def check_synthetic_shutdown(
             open_order_count,
         )
         if receipt is not None:
-            try:
-                publish(receipt, asdict(report))
-            except OSError as error:
-                raise ValueError("Could not retain the synthetic shutdown receipt") from error
+            _retain_receipt(receipt, report, sync_directory=receipt_directory is not None)
         return report
 
-    if (
-        order_journal.run_id != halt_journal.run_id
-        or order_journal.path == halt_journal.path.resolve()
-    ):
+    if order_journal.run_id != halt_journal.run_id or order_journal.path == halt_path:
         return result("shutdown_unverified", ("shutdown_journal_scope_mismatch",))
     try:
         recorded = halt_journal.shutdown_evidence(shutdown_id)

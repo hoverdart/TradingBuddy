@@ -10,6 +10,7 @@ from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -37,7 +38,10 @@ from tradingbuddy.research.synthetic_order_reconciliation import (
     reconcile_recovered_order,
 )
 from tradingbuddy.research.synthetic_resume_readiness import check_synthetic_resume
-from tradingbuddy.research.synthetic_shutdown import check_synthetic_shutdown
+from tradingbuddy.research.synthetic_shutdown import (
+    check_synthetic_shutdown,
+    latest_synthetic_shutdown_check,
+)
 
 DECISION = datetime(2027, 2, 1, 14, 32, tzinfo=UTC)
 ORDER_ID = "synthetic-spy:2027-02-01:variable"
@@ -758,13 +762,27 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
 ):
     orders_path = tmp_path / "orders.sqlite3"
     halt_path = tmp_path / "halt.sqlite3"
-    receipt_path = tmp_path / "flat.json"
+    receipts = tmp_path / "shutdown-receipts"
     orders = SyntheticOrderJournal.initialize(orders_path, RUN, closing_fixture)
     halt = HaltJournal.initialize(halt_path, RUN)
     assert orders.append(update("activate", 100, 100))
     assert orders.append(partial_fill)
     halted_at = DECISION + timedelta(milliseconds=800)
     assert halt.record_shutdown("daily", at=halted_at) == halted_at
+    assert latest_synthetic_shutdown_check(halt, "daily", receipts) is None
+    missing_at = halted_at + timedelta(milliseconds=1)
+    missing = check_synthetic_shutdown(
+        halt,
+        orders,
+        "daily",
+        None,
+        as_of=missing_at,
+        max_snapshot_age=timedelta(seconds=2),
+        receipt_directory=receipts,
+    )
+    assert latest_synthetic_shutdown_check(halt, "daily", receipts) == missing
+    assert missing.reasons == ("snapshot_unavailable",)
+    assert missing.held_shares is None and missing.open_order_count is None
     cancellation = update("cancel", 1500, 1600)
     assert orders.append(cancellation)
 
@@ -776,12 +794,31 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
         after_cancel,
         as_of=after_cancel.available_at,
         max_snapshot_age=timedelta(seconds=2),
+        receipt_directory=receipts,
     )
     assert (unresolved.state, unresolved.held_shares, unresolved.open_order_count) == (
         "exposure_unresolved",
         1,
         0,
     )
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "scripts/check_synthetic_shutdown_status.py"),
+        "--halt-journal",
+        str(halt_path),
+        "--receipt-directory",
+        str(receipts),
+        "--run-id",
+        RUN,
+        "--shutdown-id",
+        "daily",
+    ]
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stderr
+    alert = json.loads(status.stdout)
+    assert alert["operator_attention_required"] is True
+    assert alert["reasons"] == ["position_still_held"]
+    assert (alert["held_shares"], alert["open_order_count"]) == (1, 0)
     premature = check_synthetic_shutdown(
         halt,
         orders,
@@ -791,6 +828,16 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
         max_snapshot_age=timedelta(seconds=2),
     )
     assert premature.reasons == ("holdings_mismatch",)
+    with pytest.raises(ValueError, match="Changed inputs or result"):
+        check_synthetic_shutdown(
+            halt,
+            orders,
+            "daily",
+            after_cancel.model_copy(update={"held_shares": 0}),
+            as_of=after_cancel.available_at,
+            max_snapshot_age=timedelta(seconds=2),
+            receipt_directory=receipts,
+        )
 
     exit_id = closing_fixture.exit_intent.client_order_id
     exit_activation = update("activate", 2100, 2100).model_copy(
@@ -828,25 +875,34 @@ from pathlib import Path
 from buddycore.halt import HaltJournal
 from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
 from tradingbuddy.research.synthetic_order_reconciliation import SyntheticAccountSnapshot
-from tradingbuddy.research.synthetic_shutdown import check_synthetic_shutdown
+from tradingbuddy.research.synthetic_shutdown import (
+    check_synthetic_shutdown, latest_synthetic_shutdown_check,
+)
 
-order_path, halt_path, receipt_path, run_id = sys.argv[1:]
+order_path, halt_path, receipt_directory, run_id = sys.argv[1:]
+halt = HaltJournal(Path(halt_path), run_id)
+receipts = Path(receipt_directory)
 orders = SyntheticOrderJournal(Path(order_path), run_id)
 snapshot = SyntheticAccountSnapshot.model_validate_json(sys.stdin.read())
+unresolved = latest_synthetic_shutdown_check(halt, 'daily', receipts)
+assert (unresolved.state, unresolved.held_shares, unresolved.open_order_count) == (
+    'exposure_unresolved', 1, 0,
+)
 before_fill = snapshot.event_time - timedelta(milliseconds=1)
 prior, final = orders.replay_at(before_fill, snapshot.event_time)
 assert (prior[0].shares, tuple(order.status for order in prior[1])) == (1, ('cancelled', 'open'))
 assert (final[0].shares, tuple(order.status for order in final[1])) == (0, ('cancelled', 'filled'))
 assert len(final[2]) == 2
-check_synthetic_shutdown(
-    HaltJournal(Path(halt_path), run_id), orders, 'daily', snapshot,
+report = check_synthetic_shutdown(
+    halt, orders, 'daily', snapshot,
     as_of=snapshot.available_at, max_snapshot_age=timedelta(seconds=2),
-    receipt_path=Path(receipt_path),
+    receipt_directory=receipts,
 )
+assert latest_synthetic_shutdown_check(halt, 'daily', receipts) == report
 """,
             str(orders_path),
             str(halt_path),
-            str(receipt_path),
+            str(receipts),
             RUN,
         ],
         input=snapshot.model_dump_json(),
@@ -855,10 +911,42 @@ check_synthetic_shutdown(
         timeout=10,
     )
     assert reader.returncode == 0, reader.stderr
-    receipt = json.loads(receipt_path.read_bytes())
-    assert receipt["state"] == "confirmed_flat"
-    assert receipt["halted_at"] == str(halted_at)
-    assert receipt["held_shares"] == receipt["open_order_count"] == 0
+    confirmed = latest_synthetic_shutdown_check(halt, "daily", receipts)
+    assert confirmed.state == "confirmed_flat"
+    assert confirmed.halted_at == halted_at == halt.shutdown_evidence("daily")[0]
+    assert confirmed.held_shares == confirmed.open_order_count == 0
+    # A newly recorded check with an older fixture cutoff leaves the latest receipt in place.
+    check_synthetic_shutdown(
+        halt,
+        orders,
+        "daily",
+        None,
+        as_of=missing_at + timedelta(milliseconds=1),
+        max_snapshot_age=timedelta(seconds=2),
+        receipt_directory=receipts,
+    )
+    assert latest_synthetic_shutdown_check(halt, "daily", receipts) == confirmed
+    assert latest_synthetic_shutdown_check(halt, "different", receipts) is None
+
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 0, status.stderr
+    assert json.loads(status.stdout)["operator_attention_required"] is False
+
+    # A receipt cannot independently clear a shutdown whose journal is unavailable.
+    absent_halt = HaltJournal(tmp_path / "missing-halt.sqlite3", RUN)
+    with pytest.raises(sqlite3.Error):
+        latest_synthetic_shutdown_check(absent_halt, "daily", receipts)
+    assert not absent_halt.path.exists()
+
+    newest = max(receipts.glob("*.json"))
+    payload = json.loads(newest.read_bytes())
+    newest.write_text(json.dumps({**payload, "held_shares": 1}))
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stderr
+    alert = json.loads(status.stdout)
+    assert alert["operator_attention_required"] is True
+    assert alert["reasons"] == ["shutdown_receipt_unverifiable"]
+    assert alert["held_shares"] is None and alert["open_order_count"] is None
 
 
 def test_exit_rejects_cancellation_received_after_its_decision(

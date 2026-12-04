@@ -113,3 +113,31 @@ still unsettled. The process wrote an immutable confirmation tied to
 the original shutdown timestamp. Broker-side shutdown remains
 unverified. [Order journal](../../src/tradingbuddy/research/synthetic_order_journal.py),
 [Restart evidence](../../tests/test_synthetic_order_journal.py)
+
+## Operator status after restart
+
+For an offline rehearsal, pass `receipt_directory` to the shutdown
+check to retain one immutable record per run, shutdown ID and UTC
+cutoff. Use a directory under an existing scratch or private data
+directory. A retry at the same cutoff must agree with the original
+record. The read-only status command reports the latest fixture cutoff.
+
+```sh
+uv run python scripts/check_synthetic_shutdown_status.py \
+  --halt-journal /path/to/halt.sqlite3 \
+  --receipt-directory /path/to/shutdown-receipts \
+  --run-id synthetic-restart --shutdown-id daily
+```
+
+Exit status 3 flags missing or unverifiable evidence, an unverified
+account, or unresolved exposure. Unknown quantities appear as null.
+Exit status 0 requires a flat receipt tied to the original halt in the
+journal. The status command reads local rehearsal files, and the entry
+halt persists after a flat confirmation.
+
+In the fixture, a fresh process saw one held share with zero open
+orders. Only the reconciled exit cleared the flag. A subsequent check
+filed under an older cutoff preserved the newer result, and a corrupted
+flat receipt raised the flag again. This tests local operator visibility.
+Broker-side alerts and shutdown remain unverified.
+[Status command](../../scripts/check_synthetic_shutdown_status.py)
