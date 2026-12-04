@@ -266,3 +266,10 @@ The shutdown rehearsal committed an entry halt and then checked account
 evidence. An entry cancellation left one share held. A separate exit
 fixture supplied a matching snapshot and a flat-account receipt.
 [Shutdown confirmation](reviews/2026-12-04-exchange-status-rehearsal.md#shutdown-and-flat-account-confirmation)
+
+A single synthetic history now covers the partial entry, durable halt,
+cancellation and exit. A separate process recovered the held share and
+open exit just before the fill receipt, then wrote flat-account
+confirmation from a fresh matching snapshot. A late cancellation was
+retained while the dependent exit activation was rejected.
+[Shutdown restart](reviews/2026-12-04-exchange-status-rehearsal.md#restart-with-entry-and-exit-in-one-journal)

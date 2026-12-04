@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+from collections.abc import Sequence
 from contextlib import closing, contextmanager
 from datetime import date, datetime
 from hashlib import sha256
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from buddycore.contracts import Fill, OrderIntent, UTCDateTime, utc
 from tradingbuddy.data.access import _check
-from tradingbuddy.research.limit_rehearsal import OrderUpdate, replay_limit_evidence
+from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
 from tradingbuddy.research.spy_allocation_rehearsal import SYMBOL, AllocationAccount
 
 Receipt = Fill | OrderUpdate
@@ -24,8 +25,29 @@ class SyntheticLimitFixture(BaseModel):
     intent: OrderIntent
     close_at: UTCDateTime
     settles_on: date
+    exit_intent: OrderIntent | None = None
 
-    def replay(self, evidence: tuple[Receipt, ...], as_of: datetime):
+    def _replay_order(
+        self,
+        wallet: AllocationAccount,
+        intent: OrderIntent,
+        evidence: Sequence[Receipt],
+        cutoff: datetime,
+    ) -> tuple[AllocationAccount, tuple[OrderState, ...], tuple[Fill, ...]]:
+        return replay_limit_evidence(
+            wallet,
+            symbols=(SYMBOL,),
+            intents=(intent,),
+            evidence=evidence,
+            decision_at=intent.available_at,
+            as_of=cutoff,
+            close_at=self.close_at,
+            settles_on=self.settles_on,
+        )
+
+    def replay(
+        self, evidence: tuple[Receipt, ...], as_of: datetime
+    ) -> tuple[AllocationAccount, tuple[OrderState, ...], tuple[Fill, ...]]:
         cutoff = utc(as_of)
         account, decision = self.opening.cash, self.intent.available_at
         if (
@@ -34,16 +56,47 @@ class SyntheticLimitFixture(BaseModel):
             or (account.position is not None and account.position.symbol != SYMBOL)
         ):
             raise ValueError("Invalid synthetic opening balance, cutoff, or settlement date")
-        return replay_limit_evidence(
-            self.opening,
-            symbols=(SYMBOL,),
-            intents=(self.intent,),
-            evidence=evidence,
-            decision_at=decision,
-            as_of=cutoff,
-            close_at=self.close_at,
-            settles_on=self.settles_on,
+        exit_intent = self.exit_intent
+        if exit_intent is None:
+            return self._replay_order(self.opening, self.intent, evidence, cutoff)
+
+        exit_at = exit_intent.available_at
+        if (
+            self.intent.side != "buy"
+            or exit_intent.side != "sell"
+            or exit_intent.client_order_id == self.intent.client_order_id
+            or exit_at <= decision
+        ):
+            raise ValueError("Synthetic exit requires a distinct sell instruction after the entry")
+        self._replay_order(self.opening, exit_intent, (), exit_at)
+
+        entry_receipts, exit_receipts = [], []
+        for event in evidence:
+            if event.available_at > cutoff:
+                continue
+            order_id = event.broker_order_id if isinstance(event, Fill) else event.client_order_id
+            if order_id == exit_intent.client_order_id:
+                exit_receipts.append(event)
+            else:
+                entry_receipts.append(event)
+
+        entry = self._replay_order(self.opening, self.intent, entry_receipts, cutoff)
+        wallet, (entry_order,), entry_fills = entry
+        # The terminal entry and resulting holdings must be knowable at the exit decision.
+        if (
+            cutoff < exit_at
+            or entry_order.status not in ("cancelled", "filled")
+            or not wallet.shares
+            or any(event.available_at > exit_at for event in entry_receipts)
+        ):
+            if exit_receipts:
+                raise ValueError("Synthetic exit requires a resolved entry and visible holdings")
+            return entry
+
+        wallet, exit_orders, exit_fills = self._replay_order(
+            wallet, exit_intent, exit_receipts, cutoff
         )
+        return wallet, (entry_order, *exit_orders), (*entry_fills, *exit_fills)
 
 
 def digest(payload: str) -> str:
@@ -87,7 +140,9 @@ class SyntheticOrderJournal:
                     UNIQUE (kind, event_id)
                 )"""
             )
-            payload = fixture.model_dump_json()
+            payload = fixture.model_dump_json(
+                exclude={"exit_intent"} if fixture.exit_intent is None else None
+            )
             connection.execute(
                 "INSERT INTO fixture VALUES (1, ?, ?, ?)", (run_id, payload, digest(payload))
             )

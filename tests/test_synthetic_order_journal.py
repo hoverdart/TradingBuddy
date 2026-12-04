@@ -735,3 +735,148 @@ def test_shutdown_can_confirm_flat_after_a_documented_synthetic_exit(
         )
         == result
     )
+
+
+@pytest.fixture
+def closing_fixture(opening):
+    exit_at = DECISION + timedelta(seconds=2)
+    exit_intent = opening.intent.model_copy(
+        update={
+            "client_order_id": "fixture-closeout",
+            "side": "sell",
+            "quantity": Decimal(1),
+            "price_constraint": Decimal(99),
+            "event_time": exit_at,
+            "available_at": exit_at,
+        }
+    )
+    return opening.model_copy(update={"exit_intent": exit_intent})
+
+
+def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
+    tmp_path, closing_fixture, partial_fill
+):
+    orders_path = tmp_path / "orders.sqlite3"
+    halt_path = tmp_path / "halt.sqlite3"
+    receipt_path = tmp_path / "flat.json"
+    orders = SyntheticOrderJournal.initialize(orders_path, RUN, closing_fixture)
+    halt = HaltJournal.initialize(halt_path, RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    halted_at = DECISION + timedelta(milliseconds=800)
+    assert halt.record_shutdown("daily", at=halted_at) == halted_at
+    cancellation = update("cancel", 1500, 1600)
+    assert orders.append(cancellation)
+
+    after_cancel = independent_snapshot(cancellation.available_at, reserved=0, orders=())
+    unresolved = check_synthetic_shutdown(
+        halt,
+        orders,
+        "daily",
+        after_cancel,
+        as_of=after_cancel.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+    )
+    assert (unresolved.state, unresolved.held_shares, unresolved.open_order_count) == (
+        "exposure_unresolved",
+        1,
+        0,
+    )
+    premature = check_synthetic_shutdown(
+        halt,
+        orders,
+        "daily",
+        after_cancel.model_copy(update={"held_shares": 0}),
+        as_of=after_cancel.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+    )
+    assert premature.reasons == ("holdings_mismatch",)
+
+    exit_id = closing_fixture.exit_intent.client_order_id
+    exit_activation = update("activate", 2100, 2100).model_copy(
+        update={"event_id": "exit-active", "client_order_id": exit_id}
+    )
+    exit_fill = partial_fill.model_copy(
+        update={
+            "fill_id": "exit-fill",
+            "broker_order_id": exit_id,
+            "remaining_quantity": Decimal(0),
+            "event_time": DECISION + timedelta(milliseconds=2200),
+            "available_at": DECISION + timedelta(milliseconds=2300),
+        }
+    )
+    reopened = SyntheticOrderJournal(orders_path, RUN)
+    assert reopened.append(exit_activation)
+    assert reopened.append(exit_fill)
+    assert not reopened.append(exit_fill)
+    snapshot = independent_snapshot(
+        exit_fill.available_at, held=0, reserved=0, orders=()
+    ).model_copy(
+        update={
+            "pending_sale_credits": (CashCredit(settles_on=closing_fixture.settles_on, amount=100),)
+        }
+    )
+
+    reader = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import sys
+from datetime import timedelta
+from pathlib import Path
+from buddycore.halt import HaltJournal
+from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+from tradingbuddy.research.synthetic_order_reconciliation import SyntheticAccountSnapshot
+from tradingbuddy.research.synthetic_shutdown import check_synthetic_shutdown
+
+order_path, halt_path, receipt_path, run_id = sys.argv[1:]
+orders = SyntheticOrderJournal(Path(order_path), run_id)
+snapshot = SyntheticAccountSnapshot.model_validate_json(sys.stdin.read())
+before_fill = snapshot.event_time - timedelta(milliseconds=1)
+prior, final = orders.replay_at(before_fill, snapshot.event_time)
+assert (prior[0].shares, tuple(order.status for order in prior[1])) == (1, ('cancelled', 'open'))
+assert (final[0].shares, tuple(order.status for order in final[1])) == (0, ('cancelled', 'filled'))
+assert len(final[2]) == 2
+check_synthetic_shutdown(
+    HaltJournal(Path(halt_path), run_id), orders, 'daily', snapshot,
+    as_of=snapshot.available_at, max_snapshot_age=timedelta(seconds=2),
+    receipt_path=Path(receipt_path),
+)
+""",
+            str(orders_path),
+            str(halt_path),
+            str(receipt_path),
+            RUN,
+        ],
+        input=snapshot.model_dump_json(),
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert reader.returncode == 0, reader.stderr
+    receipt = json.loads(receipt_path.read_bytes())
+    assert receipt["state"] == "confirmed_flat"
+    assert receipt["halted_at"] == str(halted_at)
+    assert receipt["held_shares"] == receipt["open_order_count"] == 0
+
+
+def test_exit_rejects_cancellation_received_after_its_decision(
+    tmp_path, closing_fixture, partial_fill
+):
+    journal = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, closing_fixture)
+    assert journal.append(update("activate", 100, 100))
+    assert journal.append(partial_fill)
+    activation = update("activate", 2100, 2100).model_copy(
+        update={
+            "event_id": "exit-active",
+            "client_order_id": closing_fixture.exit_intent.client_order_id,
+        }
+    )
+    with pytest.raises(ValueError, match="resolved entry and visible holdings"):
+        journal.append(activation)
+    assert journal.append(update("cancel", 1500, 2050))
+    with pytest.raises(ValueError, match="resolved entry and visible holdings"):
+        journal.append(activation)
+    account, (entry,), fills = journal.replay(activation.available_at)
+    assert (account.shares, entry.status, fills) == (1, "cancelled", (partial_fill,))

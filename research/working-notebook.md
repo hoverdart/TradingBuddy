@@ -1378,3 +1378,11 @@ zero open orders and one share held. The separate exit fixture needed
 an actual synthetic fill and a fresh matching snapshot to confirm
 that holdings and open orders were both zero.
 [Shutdown confirmation](reviews/2026-12-04-exchange-status-rehearsal.md#shutdown-and-flat-account-confirmation)
+
+### E68. A restart can recover entry and exit from the same receipts
+
+A fresh process replayed one synthetic journal through the partial
+entry, shutdown cancellation and completed exit. The account still
+held one share immediately before the exit fill became visible. A late
+cancellation receipt could not make an earlier exit decision eligible.
+[Shutdown restart](reviews/2026-12-04-exchange-status-rehearsal.md#restart-with-entry-and-exit-in-one-journal)

@@ -93,3 +93,23 @@ separate fixture with a recorded synthetic exit, a fresh matching
 snapshot showed zero held shares and zero open orders while sale cash
 remained pending. The rehearsal retained an immutable flat-account
 receipt for that fixture. [Shutdown tests](../../tests/test_synthetic_order_journal.py)
+
+## Restart with entry and exit in one journal
+
+One offline run now follows a partially filled entry through shutdown,
+cancellation and exit. After the entry halt, the cancellation released
+the outstanding reservation and left one share held. A snapshot
+claiming zero holdings at that point failed reconciliation. The exit
+used a distinct synthetic sell instruction and required the terminal
+entry receipt to be visible by its decision time. A cancellation that
+occurred earlier but arrived after the exit decision was retained, and
+the exit activation was rejected.
+
+A separate Python process reopened the order and halt journals. At the
+cutoff immediately before the sale fill receipt, it recovered one share
+and an open exit. After that receipt arrived, a matching snapshot
+confirmed zero holdings and zero open orders, with the sale proceeds
+still unsettled. The process wrote an immutable confirmation tied to
+the original shutdown timestamp. Broker-side shutdown remains
+unverified. [Order journal](../../src/tradingbuddy/research/synthetic_order_journal.py),
+[Restart evidence](../../tests/test_synthetic_order_journal.py)
