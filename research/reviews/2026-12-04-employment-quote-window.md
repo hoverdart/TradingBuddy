@@ -286,6 +286,11 @@ Any quote difference between the two snapshots leaves the employment
 release effect unresolved.
 [BLS schedule](https://www.bls.gov/schedule/news_release/empSit.htm) · [New York Fed December calendar](https://www.newyorkfed.org/research/calendars/i-dec26.html) · [University of Michigan release dates](https://data.sca.isr.umich.edu/fetchdoc.php?docid=79628) · [Census release calendar](https://www.census.gov/economic-indicators/calendar-listview-2026.html)
 
+For the first six scheduled 2027 releases, each following Friday has
+another announcement in the initial calendar screen. Five have a
+separate release at 8:30 or 10:00 a.m. Eastern.
+[January–June comparison-date screen](2026-12-04-employment-calendar-design.md)
+
 For the earlier November 20 premarket reference, the New York Fed
 calendar lists the final Michigan survey at 10:00 a.m. Eastern and has
 no entry at the 8:30 a.m. reference window. That observation covers the
