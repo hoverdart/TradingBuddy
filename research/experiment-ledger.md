@@ -89,3 +89,10 @@ historical NYSE source leads. The first issuer capture downloaded all
 eleven official-close displays. Every page was a session behind. Two
 daily checks through January 6 retain the actual receipt times and later
 price versions. [Issuer close observations](reviews/2026-12-03-sector-official-close-source.md)
+
+Fractional cent sizing matched the full budget in all 7,425 eleven-fund
+allocations tied to a three-fund whole-share basket. Every sleeve was
+within a cent of equal dollars and within the displayed ask size in the
+diagnostic. Alpaca's paper asset endpoint currently lists all eleven
+funds as fractionable. Basket execution remains unverified.
+[Fractional sizing audit](reviews/2026-12-03-sector-fractional-funding.md)

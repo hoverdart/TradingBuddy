@@ -1108,3 +1108,13 @@ pre-open checks will show which session was visible at each receipt.
 A corrected value gets its own receipt time, so it cannot replace what
 was known at an earlier cutoff.
 [Issuer close observations](reviews/2026-12-03-sector-official-close-source.md)
+
+### E36. A fractional budget can remove the whole-share funding gap
+
+Every three-fund budget translated to an eleven-fund cent allocation on
+the same historical quotes. Every sleeve stayed within a cent of its
+equal-dollar target. A precisely sized basket can still fill unevenly.
+Alpaca's fractional time-in-force table lists day orders and does not
+support immediate-or-cancel, so an unfinished basket needs explicit
+accounting for open orders, fills and spendable cash.
+[Fractional sizing audit](reviews/2026-12-03-sector-fractional-funding.md)

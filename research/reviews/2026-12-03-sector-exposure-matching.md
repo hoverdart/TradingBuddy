@@ -58,6 +58,11 @@ can match invested dollars to within a few dollars while carrying
 different sector exposures. A later evaluation needs to report both
 exposure measures and select its control before evaluating the strategy.
 
+The fractional precision follow-up represented every matched budget on
+the cent grid and stayed below one cent of sleeve error. It also verified
+the current fractionable-asset flags separately from the historical quote
+arithmetic. [Fractional sizing audit](2026-12-03-sector-fractional-funding.md)
+
 ## Reproduction
 
 ```sh
