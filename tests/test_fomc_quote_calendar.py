@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_fomc_quote_calendar as fed  # noqa: E402
+import observe_fomc_publication as publication  # noqa: E402
 import observe_fomc_quote_window as observer  # noqa: E402
 
 SESSION = date(2026, 12, 9)
@@ -179,3 +180,69 @@ def test_calendar_refresh_that_moves_slot_stops_before_connecting(tmp_path, monk
     with pytest.raises(ValueError, match="moved the scheduled slot"):
         observer.capture(tmp_path, attempt, SESSION, "press_conference", expected)
     assert not attempt.exists()
+
+
+def test_statement_first_target_receipt_uses_local_availability(tmp_path):
+    mark = datetime(2026, 12, 9, 19, tzinfo=UTC)
+    tick = timedelta(microseconds=1)
+    cases = [
+        (mark - tick, 404, "<title>Page not found</title>"),
+        (mark + tick, 503, "<title>Service unavailable</title>"),
+        (
+            mark + 3 * tick,
+            200,
+            '<p class="article__time">December 9, 2026</p>'
+            '<h3 class="title">Federal Reserve issues FOMC statement</h3>'
+            '<p class="releaseTime">For release at 2:00 p.m. EST<a href="#">Share</a></p>',
+        ),
+    ]
+    for received, code, html in cases:
+        url = publication.endpoint(SESSION, "statement")
+        receipt = archived_page(url, html)
+        requested = received - timedelta(seconds=1)
+        receipt.update(
+            http_status=code,
+            requested_at_utc=requested.isoformat(),
+            received_at_utc=received.isoformat(),
+        )
+        path = tmp_path / f"{requested:{publication.FILE_STAMP}}.json"
+        path.write_text(json.dumps(receipt))
+
+    prior = publication.audit(tmp_path, SESSION, "statement", mark + 2 * tick)
+    assert prior["first_target_page_receipt"] is None
+    assert prior["latest_page_receipt"]["status"] == "response_unavailable"
+    report = publication.audit(tmp_path, SESSION, "statement", mark + 3 * tick)
+    assert report["first_target_page_receipt"]["received_at_utc"] == (mark + 3 * tick).isoformat()
+    assert report["first_target_page_receipt"]["printed_release_at_utc"] == mark.isoformat()
+    assert (
+        report["last_non_target_page_receipt_before_first"]["status"] == "candidate_url_not_found"
+    )
+    assert (
+        report["last_non_target_page_receipt_before_first"]["received_at_utc"]
+        == (mark - tick).isoformat()
+    )
+
+
+def test_public_page_poll_skips_missed_slots_without_bursting(tmp_path, monkeypatch):
+    mark = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
+    start = mark - publication.BEFORE
+    clock = start - timedelta(seconds=20)
+    requests = []
+
+    def advance(seconds):
+        nonlocal clock
+        clock += timedelta(seconds=seconds)
+
+    def capture(folder, session, checkpoint):
+        assert (folder, session, checkpoint) == (tmp_path, SESSION, "press_conference")
+        requests.append(clock)
+        if len(requests) == 1:
+            advance(24)
+
+    monkeypatch.setattr(publication, "now_utc", lambda: clock)
+    monkeypatch.setattr(publication, "sleep", advance)
+    monkeypatch.setattr(publication, "capture", capture)
+    monkeypatch.setattr(observer, "plan", lambda *args: {"scheduled_mark_utc": mark.isoformat()})
+    publication.poll(tmp_path, tmp_path, SESSION, "press_conference", mark)
+    assert requests[:3] == [start, start + timedelta(seconds=24), start + timedelta(seconds=30)]
+    assert requests[-1] == mark + publication.AFTER

@@ -69,3 +69,23 @@ gaps and the age of two-sided quotes when received. These windows
 describe the scheduled clocks. Establishing the actual statement
 receipt or conference start requires separate observations. Both
 market-data runs are pending. [Capture tests](../../tests/test_fomc_quote_calendar.py)
+
+## Public statement and broadcast receipts
+
+The public-page jobs poll every ten seconds from one minute before
+each December 9 slot through two minutes afterward. For the
+statement, the observer uses the date-derived Fed URL and requires
+the official statement headline and target date in the body. The
+October 28 and September 16 statements follow that URL pattern. A
+404 describes the response at that URL. The audit reports the last
+observed non-target response and the first receipt of a validated
+target page. [October 28 Fed statement](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm) · [September 16 Fed statement](https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm)
+
+The December 4 readiness check verified the archived October 28
+statement and its printed 18:00 UTC release time. That archived
+page was received on December 4. The December 9 statement candidate
+returned HTTP 404 and the broadcast page still identified October
+28. The scheduled polling jobs retain these publication checks
+alongside the quote observations. A target-date broadcast page
+would establish the page's local availability. The start of the
+conference still requires separate evidence. [Fed broadcast page](https://www.federalreserve.gov/live-broadcast.htm) · [Publication observer](../../scripts/observe_fomc_publication.py)

@@ -2189,3 +2189,13 @@ replay retained an older event received after the cutoff in the
 later view, and a calendar change stopped a scheduled capture.
 The live runs are pending.
 [FOMC quote capture](reviews/2026-12-04-fomc-quote-calendar.md#december-9-iex-quote-capture)
+
+### E152. A printed release time and a local page receipt are separate
+
+The October 28 Fed statement has a printed 2:00 p.m. Eastern
+release label. The readiness check retrieved that copy on
+December 4. The December 9 observer will record the first local
+receipt of a validated statement and a separate target-dated
+broadcast page. The upcoming poll can narrow the local publication
+window. The actual conference start remains open.
+[Public statement and broadcast receipts](reviews/2026-12-04-fomc-quote-calendar.md#public-statement-and-broadcast-receipts)
