@@ -130,8 +130,7 @@ def compare_window(receipts, history, symbol, start, end, cutoff):
     }
 
 
-def compare(attempt, client=None):
-    capture = verify(attempt)
+def verified_trade_receipts(attempt, capture):
     if capture["status"] != "verified_capture":
         raise ValueError("The delayed SIP capture is incomplete")
     frames = safe_read(attempt / "frames.jsonl")
@@ -143,6 +142,12 @@ def compare(attempt, client=None):
         received = utc_timestamp(frame["received_at"])
         for message in json.loads(frame["raw"], parse_float=Decimal):
             receipts[message["S"]].append(TradeReceipt(FEED, received, message))
+    return receipts
+
+
+def compare(attempt, client=None):
+    capture = verify(attempt)
+    receipts = verified_trade_receipts(attempt, capture)
 
     opened, ended, cutoff, deadline = (
         utc_timestamp(capture[name])

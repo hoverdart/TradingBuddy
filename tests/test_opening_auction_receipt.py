@@ -57,13 +57,14 @@ def test_all_auction_pages_must_be_received_before_the_decision_cutoff():
     )
 
     receipt["pages"][1]["received_at_utc"] = (cutoff + timedelta(microseconds=1)).isoformat()
-    late = observer.verify(receipt)
+    late = observer.verify(receipt, include_trade_terms=True)
     assert not late["complete_response_by_cutoff"]
     assert all(
         not symbol["unique_opening_trade_available_by_cutoff"]
         for symbol in late["symbols"].values()
     )
     assert late["symbols"]["SPY"]["opening_trade_event_times_utc"]
+    assert late["symbols"]["SPY"]["opening_trade_terms"] == []
 
 
 def test_refused_continuation_stays_visible_without_certifying_the_auction():

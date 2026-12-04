@@ -5,6 +5,7 @@ import base64
 import json
 import time
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
@@ -89,7 +90,7 @@ def fetch(opened, credentials):
         return pages, type(error).__name__
 
 
-def verify(receipt):
+def verify(receipt, *, include_trade_terms=False):
     session = date.fromisoformat(receipt["session_date_et"])
     opened = opening_time(session)
     target, cutoff = receipt_window(opened, receipt["poll"])
@@ -117,7 +118,7 @@ def verify(receipt):
                 break
             raise ValueError("Auction receipt contains an unexpected refused page")
         try:
-            data = json.loads(body)
+            data = json.loads(body, parse_float=Decimal)
             token = data["next_page_token"]
         except (KeyError, TypeError, ValueError):
             if terminal_error:
@@ -133,7 +134,7 @@ def verify(receipt):
                 for row in day["o"] or []:
                     if (row["x"], row["c"]) == ("P", "O"):
                         event = utc_timestamp(row["t"])
-                        _, shares = trade_amounts(row)
+                        price, shares = trade_amounts(row)
                         if (
                             not opened <= event < opened + timedelta(minutes=1)
                             or event > received
@@ -142,7 +143,14 @@ def verify(receipt):
                             raise ValueError(
                                 "Arca opening trade has invalid timestamp, price or size"
                             )
-                        marks[symbol].append(event.isoformat())
+                        marks[symbol].append(
+                            {
+                                "venue": row["x"],
+                                "event_at_utc": event.isoformat(),
+                                "price": str(price),
+                                "shares": shares,
+                            }
+                        )
         if token is None or token == "":
             request = None
         elif not isinstance(token, str) or token in seen:
@@ -168,10 +176,13 @@ def verify(receipt):
         "complete_response_by_cutoff": on_time,
         "symbols": {
             symbol: {
-                "opening_trade_event_times_utc": events,
-                "unique_opening_trade_available_by_cutoff": on_time and len(events) == 1,
+                "opening_trade_event_times_utc": [mark["event_at_utc"] for mark in terms],
+                "unique_opening_trade_available_by_cutoff": on_time and len(terms) == 1,
+                **(
+                    {"opening_trade_terms": terms if on_time else []} if include_trade_terms else {}
+                ),
             }
-            for symbol, events in marks.items()
+            for symbol, terms in marks.items()
         },
     }
 

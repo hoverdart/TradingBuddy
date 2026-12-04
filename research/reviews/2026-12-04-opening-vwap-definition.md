@@ -216,6 +216,32 @@ Verification of the raw receipts is available with
 `uv run --no-sync python scripts/observe_opening_auction_receipt.py --verify PATH`.
 [Receipt verification tests](../../tests/test_opening_auction_receipt.py)
 
+The December 4 request began at 14:31:40.102921 UTC and received
+HTTP 403 at 14:31:40.382515 UTC. The 9:32 Eastern cutoff therefore
+had no verified auction confirmation for either symbol from this
+endpoint. The archived response SHA-256 is
+`705d79d92c4c70d982e385eca822e5b6001ca285eb3ed63b34e3aa8d32b48fc9`.
+
+The auction timeline uses the independent polls at their declared
+checkpoints. It compares the auction's venue, original event timestamp,
+price and shares with the original trade identity visible in the
+delayed stream at 9:47 and 9:47:45 Eastern. The two source clocks and feed
+identifiers are recorded separately. A later eligible correction can
+change the printed terms while keeping the original identity. A
+response arriving after its checkpoint leaves that checkpoint
+unresolved. [Timeline verifier](../../scripts/audit_opening_auction_timeline.py)
+
+The installed archive-only audit is scheduled at 9:50 a.m. Eastern.
+A private reconstruction of the 9:32 cutoff confirmed the refused
+auction request and left the two delayed checkpoints pending. Its
+report SHA-256 is
+`9c5082a970a49d8a472b027a819e30e01b2a612c27c606861de33766f6e27bb6`.
+
+```sh
+uv run --no-sync python scripts/audit_opening_auction_timeline.py \
+  --session 2026-12-04 --retain
+```
+
 ## Synthetic VWAP-recovery comparison
 
 This rehearsal fixes both opening references over the first two
