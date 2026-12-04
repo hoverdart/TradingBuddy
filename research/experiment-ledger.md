@@ -35,3 +35,10 @@ quote cutoffs was ten complete months out of twelve, with different
 months missing at different cutoffs. That leaves joint quote
 availability and the no-rebalance rule open.
 [Full-year data audit](reviews/2026-12-03-sector-monthly-coverage.md)
+
+The synthetic carry rehearsal exercised three arms through a blocked
+June rebalance and an eligible July rebalance. All three skipped the
+shared failed-clock decision and settled due credits. The July cash
+check prevented the ranked arm from funding a purchase with same-day
+sale proceeds. The other two arms had enough settled cash.
+[Carry and settlement rehearsal](reviews/2026-12-03-sector-rebalance-rehearsal.md)

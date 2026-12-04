@@ -1026,3 +1026,14 @@ usable again at five seconds. Across the twelve-month sample, each fixed
 cutoff missed at least two months. A strategy and its controls would
 need the same rule for carrying positions when a shared observation fails.
 [2019 sector data coverage](reviews/2026-12-03-sector-monthly-coverage.md)
+
+### E28. Skipping a rebalance still moves the settlement clock
+
+The synthetic sector account carried its positions after a stale quote
+blocked the monthly rebalance. Its previously scheduled cash credits still
+settled. At the next eligible rebalance, the proposed sale would have covered
+the difference between the purchase price and settled cash, but the sale's
+cash was due on the next exchange session. The fixture kept the shares
+and denied the whole batch. A real execution policy would have to account
+for the separate possibility that a sale fills before a buy can be funded.
+[Carry and settlement rehearsal](reviews/2026-12-03-sector-rebalance-rehearsal.md)
