@@ -191,6 +191,10 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
         result["cutoff_gate_reason"] = readiness_reason
     if "first_complete_grid_commit" in check:
         result["first_complete_grid_commit"] = check["first_complete_grid_commit"]
+    if quotes := check.get("quote_observations"):
+        result["quote_coverage"] = {
+            field: value for field, value in quotes.items() if field != "cutoffs"
+        }
     if available is None or receipts["status"] != "verified":
         return without_verified_inputs(result)
     result["offline_no_trade_trace"] = stamp_audit_trace(

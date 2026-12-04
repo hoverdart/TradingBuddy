@@ -1,9 +1,11 @@
 import asyncio
+import hashlib
 import json
 import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from tradingbuddy.data.alpaca import Credentials, Page
@@ -14,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
+import opening_quote_clock  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
 import verify_alpaca_stream as verify  # noqa: E402
@@ -240,9 +243,11 @@ def test_capture_and_verify_updates_on_same_connection_after_the_decision(tmp_pa
         verify.read_attempt(tmp_path, session, opening, deadline)
 
 
-@pytest.mark.parametrize("include_status", [False, True])
+@pytest.mark.parametrize(
+    ("include_status", "include_quotes"), [(False, False), (True, False), (True, True)]
+)
 def test_full_capture_records_committed_prefix_before_resuming_the_stream(
-    tmp_path, monkeypatch, include_status
+    tmp_path, monkeypatch, include_status, include_quotes
 ):
     session = date(2026, 12, 1)
     minutes = probe.MODEL_MINUTES
@@ -255,6 +260,27 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
     ]
     halt = {"T": "s", "S": "XLF", "z": "B", "sc": "2", "t": opening.isoformat()}
     resume = {**halt, "sc": "3", "t": (cutoff - timedelta(milliseconds=1)).isoformat()}
+    first_boundary = opening + probe.MINUTE
+
+    def quote(symbol, stamp):
+        return {
+            "T": "q",
+            "S": symbol,
+            "t": stamp.isoformat(),
+            "bx": "V",
+            "bp": 101,
+            "bs": 1,
+            "ax": "V",
+            "ap": 102,
+            "as": 2,
+        }
+
+    first_quotes = [
+        quote("XLF", pd.Timestamp(first_boundary) - pd.Timedelta(nanoseconds=1)),
+        quote("SPY", first_boundary),
+    ]
+    on_time = [quote(symbol, cutoff - timedelta(seconds=1)) for symbol in probe.SYMBOLS]
+    too_late = quote("SPY", cutoff - timedelta(milliseconds=1))
 
     class Clock(datetime):
         current = opening - probe.MINUTE
@@ -270,10 +296,21 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
                 (opening - probe.MINUTE, [{"T": "success", "msg": "authenticated"}]),
                 (
                     opening,
-                    [{"T": "subscription", **probe.requested_channels(True, include_status)}],
+                    [
+                        {
+                            "T": "subscription",
+                            **probe.requested_channels(
+                                True, include_status, include_quotes=include_quotes
+                            ),
+                        }
+                    ],
                 ),
+                *([(first_boundary, first_quotes)] if include_quotes else []),
                 *([(cutoff - timedelta(milliseconds=20), [halt])] if include_status else []),
-                (cutoff - timedelta(milliseconds=10), bars[:-2]),
+                (
+                    cutoff - timedelta(milliseconds=10),
+                    bars[:-2] + (on_time if include_quotes else []),
+                ),
             ]
         )
         paused_at_cutoff = False
@@ -303,7 +340,11 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
             if not self.delivered_final:
                 self.delivered_final = True
                 Clock.current = cutoff + timedelta(milliseconds=97)
-                return json.dumps(bars[-2:] + ([resume] if include_status else []))
+                return json.dumps(
+                    bars[-2:]
+                    + ([resume] if include_status else [])
+                    + ([too_late] if include_quotes else [])
+                )
             Clock.current = deadline + timedelta(milliseconds=1)
             return json.dumps(bars[-2:])
 
@@ -319,6 +360,7 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
             minutes=minutes,
             include_updates=True,
             include_status=include_status,
+            include_quotes=include_quotes,
         )
     )
     assert code == 0
@@ -354,6 +396,82 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
         assert status_report["cutoffs"][1]["symbols"]["XLF"]["state"] == "resumed"
     else:
         assert "trading_status_observations" not in result
+    if not include_quotes:
+        assert "quote_observations" not in result
+        return
+
+    report = result["quote_observations"]
+    assert report["status"] == "verified"
+    assert report["quote_frames"] == 3
+    assert report["observed_quote_messages"] == {"XLF": 2, "SPY": 3}
+    first, second, *_, final = report["cutoffs"]
+    assert first["symbols"]["XLF"]["event_age_ns"] == 1
+    assert first["symbols"]["SPY"] == {"status": "no_visible_quote"}
+    assert second["symbols"]["SPY"]["event_age_ns"] == 60_000_000_000
+    assert final["symbols"]["SPY"]["event_age_ns"] == 1_000_000_000
+    assert first_quotes[0]["t"] not in (tmp_path / "frames.jsonl").read_text()
+
+    # Even a self-consistent frame count and checksum cannot erase a mixed frame.
+    sidecar = tmp_path / probe.QUOTE_FRAMES_FILE
+    full = sidecar.read_bytes()
+    sidecar.write_bytes(b"".join(full.splitlines(keepends=True)[:-1]))
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["quote_frame_count"] = 2
+    manifest["quote_frames_sha256"] = hashlib.sha256(sidecar.read_bytes()).hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    damaged = verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
+    assert damaged["status"] == "verified" and damaged["record_count"] == 60
+    assert damaged["quote_observations"]["status"] == "invalid"
+    assert "disagree with the capture record" in damaged["quote_observations"]["reason"]
+
+
+def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_later():
+    opening = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)
+    first = opening + probe.MINUTE
+    final = first + probe.MINUTE
+    quote = {
+        "T": "q",
+        "S": "XLF",
+        "t": (first - timedelta(seconds=1)).isoformat(),
+        "bx": "V",
+        "bp": 101,
+        "bs": 1,
+        "ax": "V",
+        "ap": 102,
+        "as": 2,
+    }
+    frames = b"".join(
+        (
+            json.dumps({"received_at": received.isoformat(), "raw": json.dumps([book])}) + "\n"
+        ).encode()
+        for received, book in (
+            (first, quote),
+            (first + timedelta(microseconds=1), {**quote, "bs": 0}),
+            (
+                final - timedelta(seconds=1),
+                {**quote, "S": "SPY", "t": (final - timedelta(microseconds=1)).isoformat()},
+            ),
+        )
+    )
+    report = opening_quote_clock.quote_clock(
+        frames,
+        opening=opening,
+        minutes=2,
+        started=opening,
+        finished=final,
+        subscriptions=[opening],
+        continuous=True,
+        allowed_channels={"q"},
+        mixed_frames=(),
+        expected_frame_count=3,
+    )
+    assert report["status"] == "unverified"
+    assert report["event_after_receipt_count"] == {"XLF": 0, "SPY": 1}
+    before, after = report["cutoffs"]
+    assert before["symbols"]["XLF"]["status"] == "two_sided_quote"
+    assert after["symbols"]["XLF"]["status"] == "conflicting_quotes"
+    assert after["symbols"]["SPY"]["status"] == "no_visible_quote"
 
 
 def test_first_complete_grid_commit_keeps_the_separate_fsync_boundary():

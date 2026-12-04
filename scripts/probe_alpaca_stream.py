@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256 as hash_bytes
@@ -33,6 +34,7 @@ PROBE_MINUTES = 2
 MODEL_MINUTES = 30
 LIVE_CUTOFF_FILE = "live-cutoff.json"
 CAPTURE_START_FILE = "capture-start.json"
+QUOTE_FRAMES_FILE = "quote-frames.jsonl"
 
 
 class StreamError(ValueError):
@@ -64,19 +66,22 @@ async def receive(stream):
     return raw, received, decode_message(raw)
 
 
-def requested_channels(include_updates, include_status=False):
+def requested_channels(include_updates, include_status=False, *, include_quotes=False):
     channels = {"bars": list(SYMBOLS)}
     if include_updates:
         channels["updatedBars"] = list(SYMBOLS)
     if include_status:
         channels["statuses"] = list(SYMBOLS)
+    if include_quotes:
+        channels["quotes"] = list(SYMBOLS)
     return channels
 
 
-def check_subscription(messages, include_updates, include_status=False):
+def check_subscription(messages, include_updates, include_status=False, *, include_quotes=False):
     if len(messages) != 1 or messages[0].get("T") != "subscription":
         raise StreamError("Alpaca stream did not confirm subscription")
-    for channel, symbols in requested_channels(include_updates, include_status).items():
+    channels = requested_channels(include_updates, include_status, include_quotes=include_quotes)
+    for channel, symbols in channels.items():
         confirmed = messages[0].get(channel)
         if (
             not isinstance(confirmed, list)
@@ -86,7 +91,9 @@ def check_subscription(messages, include_updates, include_status=False):
             raise StreamError(f"Alpaca did not confirm both requested symbols on {channel}")
 
 
-async def subscribe(stream, credentials, *, include_updates=False, include_status=False):
+async def subscribe(
+    stream, credentials, *, include_updates=False, include_status=False, include_quotes=False
+):
     async with asyncio.timeout(10):
         _, _, hello = await receive(stream)
         if hello != [{"T": "success", "msg": "connected"}]:
@@ -97,17 +104,18 @@ async def subscribe(stream, credentials, *, include_updates=False, include_statu
         _, _, auth = await receive(stream)
         if auth != [{"T": "success", "msg": "authenticated"}]:
             raise StreamError("Alpaca stream did not confirm authentication")
-        await stream.send(
-            json.dumps(
-                {"action": "subscribe", **requested_channels(include_updates, include_status)}
-            )
+        channels = requested_channels(
+            include_updates, include_status, include_quotes=include_quotes
         )
+        await stream.send(json.dumps({"action": "subscribe", **channels}))
         raw, received, messages = await receive(stream)
-        check_subscription(messages, include_updates, include_status)
+        check_subscription(messages, include_updates, include_status, include_quotes=include_quotes)
         return {"received_at": received.isoformat(), "raw": raw}
 
 
-def partition_opening_frame(messages, include_status):
+def partition_opening_frame(messages, include_status, *, include_quotes=False):
+    if include_quotes:
+        messages = [message for message in messages if message["T"] != "q"]
     if not include_status:
         return messages, []
     return (
@@ -268,8 +276,10 @@ async def capture(
     minutes=PROBE_MINUTES,
     include_updates=False,
     include_status=False,
+    include_quotes=False,
 ):
     frames = archive / "frames.jsonl"
+    quote_frames = archive / QUOTE_FRAMES_FILE
     started = datetime.now(UTC)
     if minutes == MODEL_MINUTES:
         write_json(
@@ -286,6 +296,7 @@ async def capture(
     publication = None
     complete_grid_commit = None
     committed_bytes = 0
+    quote_frame_count = 0
     expected_count = minutes * len(SYMBOLS)
 
     def observe_cutoff(now):
@@ -296,7 +307,12 @@ async def capture(
                 asyncio.to_thread(write_json, checkpoint_path, evidence)
             )
 
-    with frames.open("x", encoding="utf-8") as output:
+    quote_sink = (
+        quote_frames.open("x", encoding="utf-8", buffering=256 * 1024)
+        if include_quotes
+        else nullcontext()
+    )
+    with quote_sink as quotes, frames.open("x", encoding="utf-8") as output:
         for _ in range(2):
             if datetime.now(UTC) >= deadline:
                 break
@@ -308,6 +324,7 @@ async def capture(
                             credentials,
                             include_updates=include_updates,
                             include_status=include_status,
+                            include_quotes=include_quotes,
                         )
                     )
                     while (now := datetime.now(UTC)) < deadline:
@@ -327,7 +344,9 @@ async def capture(
                         if received > deadline:
                             break
                         observe_cutoff(received)
-                        bar_messages, statuses = partition_opening_frame(messages, include_status)
+                        bar_messages, statuses = partition_opening_frame(
+                            messages, include_status, include_quotes=include_quotes
+                        )
                         selected = opening_bar_events(
                             raw,
                             bar_messages,
@@ -337,39 +356,47 @@ async def capture(
                             minutes=minutes,
                             include_updates=include_updates,
                         )
-                        if selected or statuses:
-                            line = (
-                                json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n"
-                            )
-                            output.write(line)
-                            output.flush()
-                            os.fsync(output.fileno())
-                            if checkpoint is not None:
-                                committed_at = datetime.now(UTC)
-                                committed_bytes += len(line.encode("utf-8"))
-                                if publication is None:
-                                    checkpoint.track(line, selected, committed_at)
-                            for channel, item in selected:
-                                destination = arrivals if channel == "b" else revisions
-                                destination.append(arrival_record(item))
-                            if (
-                                checkpoint is not None
-                                and complete_grid_commit is None
-                                and len(arrivals) == expected_count
-                                and len({(row["symbol"], row["event_time"]) for row in arrivals})
-                                == expected_count
-                                and all(row["receive_delay_ms"] >= 0 for row in arrivals)
-                            ):
-                                complete_grid_commit = {
-                                    "committed_at_utc": committed_at.isoformat(),
-                                    "frames_prefix_bytes": committed_bytes,
-                                }
+                        has_quotes = quotes is not None and any(row["T"] == "q" for row in messages)
+                        if not (selected or statuses or has_quotes):
+                            continue
+                        line = json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n"
+                        if has_quotes:
+                            quotes.write(line)
+                            quote_frame_count += 1
+                        if not (selected or statuses):
+                            continue
+                        output.write(line)
+                        output.flush()
+                        os.fsync(output.fileno())
+                        if checkpoint is not None:
+                            committed_at = datetime.now(UTC)
+                            committed_bytes += len(line.encode("utf-8"))
+                            if publication is None:
+                                checkpoint.track(line, selected, committed_at)
+                        for channel, item in selected:
+                            destination = arrivals if channel == "b" else revisions
+                            destination.append(arrival_record(item))
+                        if (
+                            checkpoint is not None
+                            and complete_grid_commit is None
+                            and len(arrivals) == expected_count
+                            and len({(row["symbol"], row["event_time"]) for row in arrivals})
+                            == expected_count
+                            and all(row["receive_delay_ms"] >= 0 for row in arrivals)
+                        ):
+                            complete_grid_commit = {
+                                "committed_at_utc": committed_at.isoformat(),
+                                "frames_prefix_bytes": committed_bytes,
+                            }
                 break
             except StreamError as error:
                 interruptions.append(str(error))
                 break
             except (OSError, TimeoutError, WebSocketException) as error:
                 interruptions.append(type(error).__name__)
+        if quotes is not None:
+            quotes.flush()
+            os.fsync(quotes.fileno())
     if publication is not None:
         await publication
     counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
@@ -395,7 +422,9 @@ async def capture(
             "status": "complete" if passed else "incomplete",
             "feed": FEED,
             "provider": URL,
-            "subscription": requested_channels(include_updates, include_status),
+            "subscription": requested_channels(
+                include_updates, include_status, include_quotes=include_quotes
+            ),
             "session_date_et": session.isoformat(),
             "first_minute_utc": opening.isoformat(),
             "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
@@ -420,8 +449,20 @@ async def capture(
                 if checkpoint is not None
                 else {}
             ),
-            **({"subscription_frames": subscriptions} if include_updates or include_status else {}),
+            **(
+                {"subscription_frames": subscriptions}
+                if include_updates or include_status or include_quotes
+                else {}
+            ),
             **({"revision_arrivals": revisions} if include_updates else {}),
+            **(
+                {
+                    "quote_frames_sha256": sha256(quote_frames),
+                    "quote_frame_count": quote_frame_count,
+                }
+                if include_quotes
+                else {}
+            ),
         },
     )
     print(f"{len(expected) - len(missing)}/{len(expected)} opening bars observed")
@@ -429,12 +470,20 @@ async def capture(
     return int(not passed)
 
 
-async def preflight(credentials, *, include_updates=False, include_status=False):
+async def preflight(
+    credentials, *, include_updates=False, include_status=False, include_quotes=False
+):
     async with websocket() as stream:
         ack = await subscribe(
-            stream, credentials, include_updates=include_updates, include_status=include_status
+            stream,
+            credentials,
+            include_updates=include_updates,
+            include_status=include_status,
+            include_quotes=include_quotes,
         )
-    channels = ", ".join(requested_channels(include_updates, include_status))
+    channels = ", ".join(
+        requested_channels(include_updates, include_status, include_quotes=include_quotes)
+    )
     print(f"Alpaca confirmed the IEX channels for XLF and SPY: {channels}")
     if include_status:
         print(json.dumps(ack, sort_keys=True))
@@ -453,6 +502,7 @@ def main():
         "--include-updates", action="store_true", help="Capture the updatedBars channel as well"
     )
     parser.add_argument("--include-status", action="store_true")
+    parser.add_argument("--include-quotes", action="store_true")
     args = parser.parse_args()
     try:
         credentials = Credentials.from_environment()
@@ -462,6 +512,7 @@ def main():
                     credentials,
                     include_updates=args.include_updates,
                     include_status=args.include_status,
+                    include_quotes=args.include_quotes,
                 )
             )
             return 0
@@ -487,6 +538,7 @@ def main():
                 minutes=args.minutes,
                 include_updates=args.include_updates,
                 include_status=args.include_status,
+                include_quotes=args.include_quotes,
             )
         )
     except (ValueError, MissingCredentials) as error:

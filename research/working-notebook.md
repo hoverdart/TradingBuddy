@@ -1894,3 +1894,14 @@ latest qualifying event could still precede the minute boundary by
 3.844 seconds. A quote-sampled failed-breakout path needs its own
 full-range coverage checks and local receipt clock.
 [Historical quote coverage](../reports/phase-1-approved-replay-clock.md#quote-coverage-in-the-same-iex-bar-gaps) · [Quote-sampled comparison](reviews/2026-12-04-failed-breakout-path.md#quote-sampled-comparison)
+
+### E122. Quote event clocks and receipt clocks can be verified together
+
+The existing IEX opening connection acknowledged quotes alongside
+initial bars, updated bars and exchange statuses for XLF and SPY.
+In a December 4 regular-session check, both ETFs had a two-sided
+book received by 11:11 a.m. Eastern. The books' event timestamps
+were 88.052 ms and 75.851 ms before the boundary, respectively.
+The scheduled December 7–10 captures extend this check to all 30
+opening minute boundaries.
+[IEX quote receipt verification](../reports/v1-forward-observer-operations.md#iex-quote-receipts-at-opening-minute-boundaries)

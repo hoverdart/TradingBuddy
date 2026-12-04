@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from check_forward_coverage import DEFAULT_ROOT
+from opening_quote_clock import quote_clock
 from probe_alpaca_stream import (
     CAPTURE_START_FILE,
     FEED,
@@ -15,6 +16,7 @@ from probe_alpaca_stream import (
     MINUTE,
     MODEL_MINUTES,
     PROBE_MINUTES,
+    QUOTE_FRAMES_FILE,
     SYMBOLS,
     URL,
     arrival_record,
@@ -114,6 +116,7 @@ def verify_live_cutoff(
     include_updates,
     *,
     include_status=False,
+    include_quotes=False,
     subscriptions=(),
 ):
     path = archive / LIVE_CUTOFF_FILE
@@ -157,7 +160,9 @@ def verify_live_cutoff(
             if received > last_fsync:
                 raise ValueError("Raw frame receipt is after its prefix commit")
             frame = envelope["raw"]
-            bar_messages, statuses = partition_opening_frame(decode_message(frame), include_status)
+            bar_messages, statuses = partition_opening_frame(
+                decode_message(frame), include_status, include_quotes=include_quotes
+            )
             status_receipts.extend(StatusReceipt(FEED, received, row) for row in statuses)
             initial.extend(
                 item
@@ -247,17 +252,53 @@ def verify_complete_grid_commit(commit, prefix, cutoff, deadline, finished):
     }
 
 
+def verify_quote_frames(
+    archive, manifest, *, opening, minutes, started, finished, deadline, subscriptions, mixed_frames
+):
+    try:
+        frames = safe_read(archive / QUOTE_FRAMES_FILE)
+        digest = sha256(frames).hexdigest()
+        if digest != manifest["quote_frames_sha256"]:
+            raise ValueError("Opening quote frame checksum mismatch")
+        expected_count = manifest["quote_frame_count"]
+        if type(expected_count) is not int or expected_count < 0:
+            raise ValueError("Invalid opening quote frame count")
+        channels = {"bars": "b", "updatedBars": "u", "statuses": "s", "quotes": "q"}
+        result = quote_clock(
+            frames,
+            opening=opening,
+            minutes=minutes,
+            started=started,
+            finished=min(deadline, finished),
+            subscriptions=subscriptions,
+            continuous=(
+                len(subscriptions) == 1
+                and subscriptions[0] <= opening
+                and not manifest["interruptions"]
+                and finished >= deadline
+            ),
+            allowed_channels={channels[name] for name in manifest["subscription"]},
+            mixed_frames=mixed_frames,
+            expected_frame_count=expected_count,
+        )
+        return {**result, "frames_sha256": digest}
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return {"status": "invalid", "reason": str(error)}
+
+
 def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
     include_updates = "updatedBars" in manifest["subscription"]
     include_status = "statuses" in manifest["subscription"]
+    include_quotes = "quotes" in manifest["subscription"]
+    channels = requested_channels(include_updates, include_status, include_quotes=include_quotes)
     expected_metadata = {
         "provider": URL,
         "feed": FEED,
         "adjustment": "raw_stream",
         "session_date_et": session.isoformat(),
-        "subscription": requested_channels(include_updates, include_status),
+        "subscription": channels,
         "first_minute_utc": opening.isoformat(),
         "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
         "deadline_utc": deadline.isoformat(),
@@ -277,13 +318,19 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
         started <= stamp <= finished for stamp in subscriptions
     ):
         raise ValueError("Invalid subscription timestamps")
-    if include_updates or include_status:
+    if include_updates or include_status or include_quotes:
         confirmations = manifest["subscription_frames"]
         if [parse_utc(frame["received_at"]) for frame in confirmations] != subscriptions:
             raise ValueError("Subscription confirmation frame times disagree")
         for frame in confirmations:
-            check_subscription(decode_message(frame["raw"]), include_updates, include_status)
+            check_subscription(
+                decode_message(frame["raw"]),
+                include_updates,
+                include_status,
+                include_quotes=include_quotes,
+            )
     observations, revisions, status_receipts = [], [], []
+    mixed_quote_frames = set()
     last_received = started
     first_complete_prefix = None
     prefix_bytes = 0
@@ -298,7 +345,12 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             raise ValueError("A frame was recorded before subscription")
         last_received = received
         raw = envelope["raw"]
-        bar_messages, statuses = partition_opening_frame(decode_message(raw), include_status)
+        messages = decode_message(raw)
+        if include_quotes and any(row["T"] == "q" for row in messages):
+            mixed_quote_frames.add(line)
+        bar_messages, statuses = partition_opening_frame(
+            messages, include_status, include_quotes=include_quotes
+        )
         status_receipts.extend(StatusReceipt(FEED, received, row) for row in statuses)
         items = opening_bar_events(
             raw,
@@ -400,6 +452,7 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
                 deadline,
                 include_updates,
                 include_status=include_status,
+                include_quotes=include_quotes,
                 subscriptions=subscriptions,
             )
         if "first_complete_grid_commit" in manifest:
@@ -413,9 +466,7 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
     if include_updates:
         result["bar_revisions"] = {
             "received_count": len(revisions),
-            "confirmed_channels": requested_channels(include_updates, include_status)
-            if confirmations
-            else {},
+            "confirmed_channels": channels if confirmations else {},
             "receipt_status": "unverified" if blockers else "verified",
             "cutoffs": (
                 [
@@ -437,6 +488,18 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
                 for cutoff in (opening + minutes * MINUTE, deadline)
             ],
         }
+    if include_quotes:
+        result["quote_observations"] = verify_quote_frames(
+            archive,
+            manifest,
+            opening=opening,
+            minutes=minutes,
+            started=started,
+            finished=finished,
+            deadline=deadline,
+            subscriptions=subscriptions,
+            mixed_frames=mixed_quote_frames,
+        )
     return result, observations
 
 

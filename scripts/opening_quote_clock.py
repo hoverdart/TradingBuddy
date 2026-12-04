@@ -1,0 +1,148 @@
+"""Project opening quote coverage from original exchange and local receipt times."""
+
+import json
+from collections import Counter
+from dataclasses import dataclass
+from decimal import Decimal
+from io import BytesIO
+
+import pandas as pd
+from check_sector_data_pilot import timestamp, usable_quote
+from probe_alpaca_stream import MINUTE, SYMBOLS, decode_message
+
+BOOK_FIELDS = ("bx", "bp", "bs", "ax", "ap", "as")
+MINUTE_NS = pd.Timedelta(MINUTE).value
+
+
+@dataclass
+class LatestBook:
+    event_ns: int
+    books: dict
+
+    def add(self, key, received, usable):
+        self.books.setdefault(key, (received, usable))
+
+
+def later_book(current, incoming):
+    if current is None or incoming.event_ns > current.event_ns:
+        return incoming
+    if incoming.event_ns == current.event_ns:
+        for key, (received, usable) in incoming.books.items():
+            current.add(key, received, usable)
+    return current
+
+
+def boundary_state(book, boundary):
+    if book is None:
+        return {"status": "no_visible_quote"}
+    event_at = pd.Timestamp(book.event_ns, unit="ns", tz="UTC")
+    result = {
+        "quote_event_at_utc": event_at.isoformat(),
+        "event_age_ns": boundary.value - book.event_ns,
+        "event_in_completed_minute": boundary.value - book.event_ns <= MINUTE_NS,
+    }
+    if len(book.books) != 1:
+        return {**result, "status": "conflicting_quotes"}
+    ((received, usable),) = book.books.values()
+    return {
+        **result,
+        "status": "two_sided_quote" if usable else "unusable_quote",
+        "first_receipt_at_utc": received.isoformat(),
+    }
+
+
+def quote_clock(
+    frames,
+    *,
+    opening,
+    minutes,
+    started,
+    finished,
+    subscriptions,
+    continuous,
+    allowed_channels,
+    mixed_frames,
+    expected_frame_count,
+):
+    opening_ns = pd.Timestamp(opening).value
+    slots = [{} for _ in range(minutes)]
+    required = set(mixed_frames)
+    counts, clock_conflicts = Counter(), Counter()
+    prior_receipt = started
+    frame_count = 0
+    for line in BytesIO(frames):
+        frame_count += 1
+        if not line.endswith(b"\n"):
+            raise ValueError("Incomplete opening quote envelope")
+        envelope = json.loads(line)
+        received = timestamp({"t": envelope["received_at"]})
+        if not subscriptions or not max(prior_receipt, subscriptions[0]) <= received <= finished:
+            raise ValueError("Opening quote receipt outside its subscription, order, or deadline")
+        prior_receipt = received
+        rows = decode_message(envelope["raw"], parse_float=Decimal)
+        if any(row["T"] not in allowed_channels for row in rows):
+            raise ValueError("Unconfirmed channel in opening quote archive")
+        quotes = [row for row in rows if row["T"] == "q"]
+        if not quotes:
+            raise ValueError("Opening quote archive frame has no quotes")
+        required.discard(line)
+        for row in quotes:
+            symbol = row.get("S")
+            if symbol not in SYMBOLS:
+                raise ValueError("Unexpected symbol in opening quote archive")
+            counts[symbol] += 1
+            stamp = timestamp(row)
+            if stamp > received:
+                clock_conflicts[symbol] += 1
+                continue
+            if stamp.value < opening_ns:
+                continue
+            # An event at the boundary first qualifies at the following boundary.
+            known_ns = max(received.value, stamp.value + 1) - opening_ns
+            slot = (known_ns - 1) // MINUTE_NS
+            if slot >= minutes:
+                continue
+            usable = usable_quote(row)
+            if usable and (row.get("bx"), row.get("ax")) != ("V", "V"):
+                raise ValueError("Two-sided quote has an unexpected IEX venue")
+            latest = slots[slot].get(symbol)
+            if latest is None or stamp.value > latest.event_ns:
+                latest = slots[slot][symbol] = LatestBook(stamp.value, {})
+            if stamp.value == latest.event_ns:
+                latest.add(tuple(row.get(key) for key in BOOK_FIELDS), received, usable)
+
+    if required or frame_count != expected_frame_count:
+        raise ValueError("Opening quote frames disagree with the capture record")
+    states = {symbol: None for symbol in SYMBOLS}
+    cutoffs = []
+    for index, slot in enumerate(slots, start=1):
+        boundary = pd.Timestamp(opening) + index * MINUTE
+        for symbol, incoming in slot.items():
+            states[symbol] = later_book(states[symbol], incoming)
+        cutoffs.append(
+            {
+                "boundary_utc": boundary.isoformat(),
+                "symbols": {
+                    symbol: boundary_state(book, boundary) for symbol, book in states.items()
+                },
+            }
+        )
+    return {
+        "status": "verified" if continuous and not clock_conflicts else "unverified",
+        "continuous_subscription_from_open": continuous,
+        "quote_frames": frame_count,
+        "observed_quote_messages": {symbol: counts[symbol] for symbol in SYMBOLS},
+        "event_after_receipt_count": {symbol: clock_conflicts[symbol] for symbol in SYMBOLS},
+        "both_symbols_two_sided": sum(
+            all(item["status"] == "two_sided_quote" for item in row["symbols"].values())
+            for row in cutoffs
+        ),
+        "both_symbols_two_sided_from_completed_minute": sum(
+            all(
+                item["status"] == "two_sided_quote" and item["event_in_completed_minute"]
+                for item in row["symbols"].values()
+            )
+            for row in cutoffs
+        ),
+        "cutoffs": cutoffs,
+    }

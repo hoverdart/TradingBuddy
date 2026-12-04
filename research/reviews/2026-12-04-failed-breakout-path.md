@@ -93,3 +93,9 @@ An event received before the boundary also stayed outside when it
 became available afterward. Competing books and zero size at the
 latest visible timestamp blocked the sample. The fixtures supplied
 their own quote age. [Boundary rehearsal](../../src/tradingbuddy/research/breakout_path.py) · [Synthetic receipt checks](../../tests/test_breakout_path.py)
+
+The December 4 regular-session transport check verified both ETFs'
+quotes at one actual minute boundary, with original local receipt
+times and nanosecond event clocks. The next four scheduled opening
+captures will measure the entire 30-minute grid on the same feed.
+[Opening quote receipt checks](../../reports/v1-forward-observer-operations.md#iex-quote-receipts-at-opening-minute-boundaries)

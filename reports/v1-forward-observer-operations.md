@@ -642,6 +642,44 @@ channels at their existing start time. Both deployed verifiers reproduced
 the December 2 receipt. The actual market-session status messages are
 pending.
 
+### IEX quote receipts at opening minute boundaries
+
+The 30-minute opening capture can request XLF and SPY quotes on the
+same IEX WebSocket as initial bars, updated bars, and exchange status.
+It preserves the original quote frames and local receipt times in
+`quote-frames.jsonl`. The bar archive still records its durable
+prefix at 10:00 a.m. Eastern. The separately buffered quote archive
+is flushed at capture end. Quotes in a mixed frame appear in both
+archives, and the verifier checks that the raw envelopes agree.
+[Alpaca subscription and connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data#connection-limit) · [Quote schema](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#quotes)
+
+For each completed minute, the quote verifier requires an event
+strictly before the boundary and a local receipt at or before it.
+It reports the newest visible two-sided book's age in nanoseconds
+and whether that event came from the minute that just completed.
+Competing books at the newest timestamp and one-sided books get
+separate statuses. An observed event stamped after its receipt
+leaves the quote clock unverified. The report describes receipt
+coverage. The quote freshness limit remains open.
+[Receipt coverage verifier](../scripts/opening_quote_clock.py)
+
+Alpaca acknowledged all four channels at 16:06:45.770043 UTC on
+December 4. A real single-minute check from 11:10 to 11:11 a.m.
+Eastern verified both bars and found a two-sided quote for each ETF
+by the boundary. The last visible quote event was 75.851 ms old
+for SPY and 88.052 ms old for XLF. The verifier checked 8,373 raw
+frames carrying 22,362 quote messages across the capture setup,
+measured minute, and grace period. There were no quote events
+stamped after their receipt.
+
+The deployed verifier reproduced the transport receipt
+`82bb22fe7d306c8a10e0fdf48f4a1b9117d073b264fbed8f819b59ebe8b9bef8`
+and the original December 2 and December 4 opening verifications.
+The installed capture will request quotes at the existing 9:29 a.m.
+Eastern start for the remaining December 7–10 observations. The
+verifier and status report remain scheduled for 10:03 and 10:08
+a.m. Eastern. Full-opening quote coverage awaits those captures.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
