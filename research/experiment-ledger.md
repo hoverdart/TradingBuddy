@@ -522,3 +522,11 @@ breakouts known by the same later clock. The retained December 2
 IEX audit corroborated that receipt timing can leave even the opening
 range incomplete at a scheduled cutoff.
 [Failed-breakout source and rehearsal](reviews/2026-12-04-failed-breakout-path.md)
+
+Historical IEX quotes supplied a two-sided book in all 53 sampled
+bar gaps. A synthetic boundary test requires an event before the
+scheduled minute close and local availability by that close. It
+blocks stale, ambiguous and one-sided newest quotes. The quote-based
+path still needs registration, full-window data and a receipt-time
+coverage check.
+[Quote-sampled comparison and rehearsal](reviews/2026-12-04-failed-breakout-path.md#quote-sampled-comparison)

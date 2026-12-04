@@ -85,3 +85,11 @@ scheduled same-feed midpoint observations. Both arms would use
 the same input definition and compare at the same later decision
 clock. The sampling rule, age limit, windows and execution
 conventions remain open for registration.
+
+The synthetic boundary rehearsal admitted a quote whose event
+preceded the boundary and whose availability equaled it. A newer
+event received one microsecond afterward stayed outside the sample.
+An event received before the boundary also stayed outside when it
+became available afterward. Competing books and zero size at the
+latest visible timestamp blocked the sample. The fixtures supplied
+their own quote age. [Boundary rehearsal](../../src/tradingbuddy/research/breakout_path.py) · [Synthetic receipt checks](../../tests/test_breakout_path.py)

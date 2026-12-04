@@ -3,9 +3,9 @@ from decimal import Decimal
 
 import pytest
 
-from buddycore.contracts import Bar, MarketObservation
+from buddycore.contracts import Bar, MarketObservation, Quote
 from tradingbuddy.features import MINUTE
-from tradingbuddy.research.breakout_path import review_breakout_path
+from tradingbuddy.research.breakout_path import rehearse_quote_boundary, review_breakout_path
 
 OPEN = datetime(2026, 12, 4, 14, 30, tzinfo=UTC)
 CLOSE = OPEN.replace(hour=21, minute=0)
@@ -115,3 +115,69 @@ def test_path_rejects_mixed_feeds_and_duplicate_minutes():
         inspect_path([first, minute(1, 11, feed="different")], cutoff)
     with pytest.raises(ValueError, match="duplicate minute bar"):
         inspect_path([first, second, second], cutoff)
+
+
+def quote_observation(event, *, available=None, bid=10, ask=12, size=1):
+    receipt = available if available is not None else event
+    return MarketObservation(
+        event_time=event,
+        available_at=receipt,
+        session_date=OPEN.date(),
+        instrument_id="XLF",
+        symbol="XLF",
+        feed="synthetic",
+        exchange_timestamp=event,
+        received_time=receipt,
+        retrieval_time=receipt,
+        availability_basis="observed_receipt",
+        vendor_response_hash="synthetic",
+        adjustment="raw",
+        quote=Quote(timestamp=event, bid=bid, ask=ask, bid_size=size, ask_size=size),
+    )
+
+
+def inspect_quote(observations, boundary, age=timedelta(seconds=2)):
+    return rehearse_quote_boundary(
+        observations,
+        session_open=OPEN,
+        session_close=CLOSE,
+        boundary=boundary,
+        max_quote_age=age,
+    )
+
+
+def test_sample_uses_event_time_strictly_before_boundary_and_received_availability():
+    boundary = OPEN + MINUTE
+    visible = quote_observation(boundary - timedelta(seconds=2), available=boundary)
+    delayed = quote_observation(boundary - TICK, available=boundary + TICK, bid=14, ask=16)
+    next_minute = quote_observation(boundary, bid=16, ask=18)
+    pending = quote_observation(boundary - TICK, bid=16, ask=18).model_copy(
+        update={"available_at": boundary + TICK}
+    )
+    rows = [delayed, next_minute, visible, visible, pending]
+
+    sample = inspect_quote(rows, boundary)
+    assert sample.status == "ready"
+    assert sample.available_at == sample.boundary == boundary
+    assert sample.event_time == visible.event_time
+    assert sample.midpoint == 11
+    assert inspect_quote([delayed, next_minute, pending], boundary).status == "missing_quote"
+    assert inspect_quote(rows, boundary, age=timedelta(seconds=2) - TICK).status == "stale_quote"
+
+
+def test_sample_stops_at_the_latest_unusable_or_conflicting_book():
+    boundary = OPEN + MINUTE
+    event = boundary - TICK
+    earlier = quote_observation(event - TICK)
+    latest = quote_observation(event)
+    conflict = quote_observation(event, bid=12, ask=14)
+
+    assert inspect_quote([earlier, latest, conflict], boundary).status == "conflicting_quotes"
+    assert (
+        inspect_quote([earlier, quote_observation(event, size=0)], boundary).status
+        == "unusable_quote"
+    )
+    with pytest.raises(ValueError, match="one synthetic quote series"):
+        inspect_quote([latest.model_copy(update={"feed": "iex"})], boundary)
+    with pytest.raises(ValueError, match="completed same-session minute"):
+        inspect_quote([latest], CLOSE + MINUTE)

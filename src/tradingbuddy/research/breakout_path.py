@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -13,6 +13,9 @@ from tradingbuddy.features import MINUTE, complete_minutes, visible_minutes
 EASTERN = ZoneInfo("America/New_York")
 Step = Literal["first_breakout", "closed_inside", "recovered", "breached_range_low"]
 State = Literal["awaiting_range", "awaiting_breakout", "missing_minute", Step]
+QuoteStatus = Literal[
+    "ready", "missing_quote", "conflicting_quotes", "stale_quote", "unusable_quote"
+]
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,78 @@ class BreakoutPath:
     range_high: Decimal | None = None
     events: tuple[PathEvent, ...] = ()
     missing_start: datetime | None = None
+
+
+@dataclass(frozen=True)
+class QuoteBoundary:
+    status: QuoteStatus
+    boundary: datetime
+    event_time: datetime | None = None
+    available_at: datetime | None = None
+    midpoint: Decimal | None = None
+
+
+def rehearse_quote_boundary(
+    observations: Iterable[MarketObservation],
+    *,
+    session_open: datetime,
+    session_close: datetime,
+    boundary: datetime,
+    max_quote_age: timedelta,
+) -> QuoteBoundary:
+    """Sample a synthetic book using the decisions' original minute boundary."""
+    opening, closing, cutoff = map(utc, (session_open, session_close, boundary))
+    elapsed = cutoff - opening
+    day = opening.astimezone(EASTERN).date()
+    if (
+        opening.second
+        or opening.microsecond
+        or elapsed < MINUTE
+        or elapsed % MINUTE
+        or cutoff > closing
+        or closing.astimezone(EASTERN).date() != day
+        or (closing - opening) % MINUTE
+        or max_quote_age <= timedelta()
+    ):
+        raise ValueError("Expected a completed same-session minute and a positive quote age")
+    visible = [
+        item
+        for item in observations
+        if opening <= item.event_time < cutoff and item.available_at <= cutoff
+    ]
+    if not visible:
+        return QuoteBoundary("missing_quote", cutoff)
+    if (
+        any(item.feed != "synthetic" or item.session_date != day for item in visible)
+        or len({(item.symbol, item.instrument_id, item.adjustment) for item in visible}) != 1
+    ):
+        raise ValueError("Expected one synthetic quote series for the specified session")
+
+    stamp = max(item.event_time for item in visible)
+    latest = [item for item in visible if item.event_time == stamp]
+    quote = latest[0].quote
+    if quote is None or any(
+        item.quote is None
+        or item.quote.timestamp != stamp
+        or item.exchange_timestamp != stamp
+        or item.received_time is None
+        or item.received_time < stamp
+        for item in latest
+    ):
+        return QuoteBoundary("unusable_quote", cutoff, stamp)
+    if any(item.quote != quote for item in latest[1:]):
+        return QuoteBoundary("conflicting_quotes", cutoff, stamp)
+    if not quote.bid_size or not quote.ask_size:
+        return QuoteBoundary("unusable_quote", cutoff, stamp)
+    if cutoff - stamp > max_quote_age:
+        return QuoteBoundary("stale_quote", cutoff, stamp)
+    return QuoteBoundary(
+        "ready",
+        cutoff,
+        stamp,
+        min(item.available_at for item in latest),
+        (quote.bid + quote.ask) / 2,
+    )
 
 
 def review_breakout_path(
