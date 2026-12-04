@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
+import yaml
 from audit_approved_feed_coverage import ARCHIVE
 from audit_iex_gap_session_quote_grid import BAR_RECHECK_SHA256, read_bar_gap_case
 from check_forward_coverage import DEFAULT_ROOT
@@ -73,11 +74,13 @@ def bar_coverage(rows, expected):
     }
 
 
-def read_timeframe(path, feed, timeframe, start, end, expected, client, *, regular_session=None):
+def read_timeframe(
+    path, feed, timeframe, start, end, expected, client, *, regular_session=None, symbols=SYMBOLS
+):
     if _check(path, collection=True) != path:
         raise ValueError("Bar archive path contains a symlink")
     request = {
-        "symbols": ",".join(SYMBOLS),
+        "symbols": ",".join(symbols),
         "feed": feed,
         "timeframe": timeframe,
         "adjustment": "raw",
@@ -90,11 +93,11 @@ def read_timeframe(path, feed, timeframe, start, end, expected, client, *, regul
     raw = archived_response_bytes(path, "bars", request, client)
     capture = json.loads(raw)
     payloads = decode_archived_pages(capture, path.name, "bars", request, parse_float=Decimal)
-    rows = market_rows(payloads, "bars", symbols=SYMBOLS)
+    rows = market_rows(payloads, "bars", symbols=symbols)
     clocks = [timestamp({"t": page["retrieved_at_utc"]}) for page in capture["pages"]]
     if clocks != sorted(clocks) or not end <= clocks[0] <= clocks[-1] <= pd.Timestamp.now(tz="UTC"):
         raise ValueError("Bar archive retrieval receipts are outside the comparison clock")
-    coverage = {symbol: bar_coverage(rows[symbol], expected) for symbol in SYMBOLS}
+    coverage = {symbol: bar_coverage(rows[symbol], expected) for symbol in symbols}
     if regular_session is not None:
         for symbol, results in coverage.items():
             del results["expected_bars"]
@@ -124,28 +127,69 @@ def minute_segments(rows, session):
     return segments
 
 
-def audit(archive, client):
+def read_instrument_screen(path):
+    raw = path.read_bytes()
+    config = yaml.safe_load(raw)
+    if not isinstance(config, dict):
+        raise ValueError("Expected a frozen instrument-screen mapping")
+    candidates, context = config["candidates"], config["context"]
+    if (
+        config["frozen"] is not True
+        or not isinstance(candidates, list)
+        or not isinstance(context, list)
+        or not candidates
+        or not context
+    ):
+        raise ValueError("Expected a frozen screen with candidates and market context")
+    symbols = (*candidates, *context)
+    if any(
+        not isinstance(symbol, str)
+        or not symbol
+        or "," in symbol
+        or any(char.isspace() for char in symbol)
+        for symbol in symbols
+    ) or len(set(symbols)) != len(symbols):
+        raise ValueError("Expected distinct symbols in the frozen screen")
+    return symbols, {
+        "sha256": sha256(raw).hexdigest(),
+        "candidates": candidates,
+        "context": context,
+    }
+
+
+def audit(archive, client, *, screen_path=None):
     case = read_bar_gap_case(archive)
+    bars_archive = archive / "opening-gap-bar-timeframes"
+    scope = "historical_bar_timeframe_coverage_for_iex_gap_and_adjacent_sessions"
+    symbols = SYMBOLS
+    source = {}
+    if screen_path is not None:
+        symbols, evidence = read_instrument_screen(screen_path)
+        source["instrument_screen"] = evidence
+        bars_archive = archive / "opening-gap-bar-timeframes-screen"
+        scope = "frozen_screen_bar_timeframe_coverage_for_iex_gap_and_adjacent_sessions"
     result = {
-        "scope": "historical_bar_timeframe_coverage_for_iex_gap_and_adjacent_sessions",
+        "scope": scope,
         "bar_recheck_sha256": BAR_RECHECK_SHA256,
         "gap_session_et": case["gap_session_et"],
+        **source,
         "sessions": {},
     }
     for day, baseline in sorted(case["sessions"].items()):
         (session,) = schedule(day, day).itertuples()
-        results = {"1Min_iex": baseline}
+        results = {"1Min_iex": baseline} if screen_path is None else {}
         for timeframe in TIMEFRAMES:
             start, end, expected = timeframe_window(day, session, timeframe)
             results[timeframe] = {
                 feed: read_timeframe(
-                    archive / "opening-gap-bar-timeframes" / day / f"{timeframe}-{feed}.json",
+                    bars_archive / day / f"{timeframe}-{feed}.json",
                     feed,
                     timeframe,
                     start,
                     end,
                     expected,
                     client,
+                    symbols=symbols,
                 )
                 for feed in FEEDS
             }
@@ -153,7 +197,7 @@ def audit(archive, client):
         grid = pd.date_range(start, end, freq="min", inclusive="left")
         results["1Min_all_hours"] = {
             feed: read_timeframe(
-                archive / "opening-gap-bar-timeframes" / day / f"1Min-all-hours-{feed}.json",
+                bars_archive / day / f"1Min-all-hours-{feed}.json",
                 feed,
                 "1Min",
                 start,
@@ -161,6 +205,7 @@ def audit(archive, client):
                 grid,
                 client,
                 regular_session=session,
+                symbols=symbols,
             )
             for feed in FEEDS
         }
@@ -171,6 +216,9 @@ def audit(archive, client):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true", help="Collect absent scoped bar receipts")
+    parser.add_argument(
+        "--instrument-screen", action="store_true", help="Use the frozen ETF screen"
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     try:
@@ -179,12 +227,22 @@ def main():
         if _check(archive, collection=True) != archive:
             raise ValueError("Timeframe archive path contains a symlink")
         client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
-        report = audit(archive, client)
-        target = archive / "opening-gap-bar-timeframe-diagnostic.json"
+        screen_path = (
+            Path(__file__).resolve().parents[1] / "configs" / "instrument_screen_v0.yaml"
+            if args.instrument_screen
+            else None
+        )
+        report = audit(archive, client, screen_path=screen_path)
+        name = (
+            "opening-gap-bar-timeframe-screen.json"
+            if args.instrument_screen
+            else "opening-gap-bar-timeframe-diagnostic.json"
+        )
+        target = archive / name
         if _check(target, collection=True) != target:
             raise ValueError("Timeframe output contains a symlink")
         publish(target, report)
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, yaml.YAMLError) as error:
         parser.error(str(error))
     for day, session in report["sessions"].items():
         for timeframe in (*TIMEFRAMES, "1Min_all_hours"):

@@ -1946,3 +1946,12 @@ Eastern date and zero regular-session five-minute bars. SIP had
 the full regular-session five-minute grid for both ETFs. Daily
 coverage and intraday coverage require separate evidence.
 [Bar timeframe comparison](../reports/phase-1-approved-replay-clock.md#which-bar-timeframes-had-the-march-10-gap)
+
+### E127. The March 10 intraday gap spans all seven surveyed symbols
+
+The original six screen ETFs and SPY each had a positive-volume
+daily IEX bar on March 10, 2025. All seven had empty IEX intraday
+bar responses for the requested windows, while SIP returned the
+complete regular minute and five-minute grids. Adjacent IEX
+sessions had 545 and 544 out of 546 regular five-minute slots.
+[Frozen ETF screen timeframe audit](../reports/phase-1-approved-replay-clock.md#the-intraday-gap-across-the-frozen-etf-screen)

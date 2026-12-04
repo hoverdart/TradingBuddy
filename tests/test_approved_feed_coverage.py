@@ -284,3 +284,46 @@ def test_eastern_calendar_day_preserves_the_three_minute_bar_segments():
         "regular": {"records": 2, "positive_volume_bars": 1},
         "after_regular_close": {"records": 1, "positive_volume_bars": 1},
     }
+
+
+def test_screen_timeframe_audit_binds_candidates_and_keeps_paired_receipts_separate(
+    tmp_path, monkeypatch
+):
+    config = tmp_path / "instrument_screen_v0.yaml"
+    raw = b"frozen: true\ncandidates: [XLF, XLK]\ncontext: [SPY]\n"
+    config.write_bytes(raw)
+    day = "2025-03-10"
+    monkeypatch.setattr(
+        timeframes,
+        "read_bar_gap_case",
+        lambda _: {"gap_session_et": day, "sessions": {day: {}}},
+    )
+    calls = []
+
+    def read_timeframe(path, feed, timeframe, start, end, expected, client, **options):
+        calls.append((path.parent.parent.name, feed, timeframe, options["symbols"]))
+        return {}
+
+    monkeypatch.setattr(timeframes, "read_timeframe", read_timeframe)
+
+    broad = timeframes.audit(tmp_path, None, screen_path=config)
+    narrow = timeframes.audit(tmp_path, None)
+
+    assert broad["instrument_screen"] == {
+        "sha256": sha256(raw).hexdigest(),
+        "candidates": ["XLF", "XLK"],
+        "context": ["SPY"],
+    }
+    assert "instrument_screen" not in narrow
+    assert calls == [
+        (folder, feed, timeframe, symbols)
+        for folder, symbols in (
+            ("opening-gap-bar-timeframes-screen", ("XLF", "XLK", "SPY")),
+            ("opening-gap-bar-timeframes", ("XLF", "SPY")),
+        )
+        for timeframe in ("5Min", "1Day", "1Min")
+        for feed in ("iex", "sip")
+    ]
+    config.write_bytes(raw.replace(b"[SPY]", b"[XLF]"))
+    with pytest.raises(ValueError, match="distinct symbols"):
+        timeframes.read_instrument_screen(config)

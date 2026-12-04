@@ -53,6 +53,12 @@ five-minute grid for both ETFs. Intraday readiness depends on
 coverage at the requested interval.
 [Bar timeframe comparison](phase-1-approved-replay-clock.md#which-bar-timeframes-had-the-march-10-gap)
 
+The same intraday absence occurred in all six frozen screen ETFs
+and SPY on March 10. Daily IEX bars were present for all seven, and
+the separate SIP queries supplied the complete regular intraday
+grids. The diagnostic binds the original screen and comparison dates.
+[Frozen screen timeframe comparison](phase-1-approved-replay-clock.md#the-intraday-gap-across-the-frozen-etf-screen)
+
 March 10 IEX history contained two-sided books for both ETFs in
 every one of the first 30 minutes. The latest XLF timestamp carried
 two bid sizes at the 9:59 a.m. boundary. The March 7 comparison had

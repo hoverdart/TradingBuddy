@@ -245,6 +245,32 @@ uv run --no-sync python scripts/audit_iex_gap_bar_timeframes.py
 The retained `opening-gap-bar-timeframe-diagnostic.json` has SHA-256
 `b04bc62b72154713d4e4f82da5095833a319fe41d1605686adb4b21c45f58703`.
 
+### The intraday gap across the frozen ETF screen
+
+The same three Eastern dates were checked for SMH, SOXX, XLK, XLF,
+XLE, XLV, and SPY. The first six come from the frozen instrument
+screen and SPY is its market context. The requests used the same
+timeframes and date boundaries as the paired check.
+[Frozen instrument screen](../configs/instrument_screen_v0.yaml)
+
+On March 10, all seven symbols had a positive-volume IEX daily bar.
+The IEX minute endpoint returned zero bars for all seven across the
+entire Eastern date. The regular-session five-minute queries were
+also empty. SIP returned all 390 regular minutes and all 78
+five-minute bars per symbol. For the adjacent sessions, IEX returned
+545 of 546 possible five-minute bars on March 7 and 544 of 546 on
+March 11. Every symbol had a daily IEX bar on those dates.
+
+The date-wide gap extends to all surveyed instruments. Its
+exchange-wide extent and cause remain open.
+
+```sh
+uv run --no-sync python scripts/audit_iex_gap_bar_timeframes.py --instrument-screen
+```
+
+The retained `opening-gap-bar-timeframe-screen.json` has SHA-256
+`03c4441a0f8b5728cf32ecb5f03e906c082580349b8717ceb80e85e17b11b7b2`.
+
 ## Quote coverage in the same IEX bar gaps
 
 The quote audit used the 53 symbol-minutes selected before looking
