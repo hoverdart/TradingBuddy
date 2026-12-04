@@ -781,6 +781,19 @@ arrival. The deployed scripts also reproduced the real December 4
 30-minute verification and transport comparison exactly.
 [C2 observation window](../research/reviews/2026-12-04-failed-breakout-path.md#post-range-quote-observation)
 
+#### December 11 delayed VWAP close receipts
+
+A separate delayed SIP job at 9:44 a.m. Eastern subscribes to both
+trade and minute bar channels through 10:00:45 a.m. An independent
+auction request targets 9:46:05 a.m. At 10:05 a.m. the audit
+reconstructs the two trade reference cutoffs and checks whether the
+five minutes for each candidate close had arrived by 9:55 and 10:00
+a.m. It records late and duplicate bars in the separate
+`comparison-15m` archive. The December 4 preflight acknowledged
+both symbols on both channels and observed bar arrivals after the
+nominal cutoff. The December 11 jobs are loaded and pending.
+[Completed closes on the delayed clock](../research/reviews/2026-12-04-opening-vwap-definition.md#completed-closes-on-the-delayed-clock)
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the

@@ -391,3 +391,31 @@ will be retained if delivered. The four sessions are pending.
 This study measures receipt coverage on the delayed clock.
 Real-time SIP receipt coverage remains open.
 [Alpaca stock stream feed definition](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+### Completed closes on the delayed clock
+
+The first ten trade minutes supply the two VWAP reference windows.
+The second candidate close is at 9:45 a.m. Eastern, five minutes
+after the trade-only capture's last exchange boundary. A separate
+December 11 comparison will collect trades and initial minute bars
+on one delayed SIP connection through 10:00:45 a.m. Eastern.
+
+| Candidate candle, Eastern | Reference receipt cutoff | Nominal close receipt cutoff |
+| --- | --- | --- |
+| 9:35–9:40 a.m. | 9:50 a.m. | 9:55 a.m. |
+| 9:40–9:45 a.m. | 9:55 a.m. | 10:00 a.m. |
+
+The archive records whether every constituent minute had one usable
+bar by the nominal close cutoff. It also records the first receipt
+time by which all five minutes had appeared. In the synthetic replay,
+both SPY candles lacked their last bar at cutoff and completed one
+microsecond later. A repeated XLF bar left that candle unresolved at
+cutoff. This audit measures input coverage. The eventual close
+decision cutoff remains open.
+
+In a December 4 regular-session preflight, the service acknowledged
+both symbols on the trades and bars channels. One XLF bar arrived
+11.829 ms after nominal delayed completion. The corresponding SPY
+bar arrived 21.686 ms after. A separate connection check acknowledged
+the IEX and delayed SIP subscriptions concurrently. The December 11
+opening run is pending. [December 11 schedule](../../reports/v1-forward-observer-operations.md#december-11-delayed-vwap-close-receipts) · [Alpaca stream documentation](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)

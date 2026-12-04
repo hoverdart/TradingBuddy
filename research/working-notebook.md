@@ -2034,3 +2034,12 @@ record 15 more boundaries on the same connection. In the synthetic
 check, a SPY quote showed up in the later IEX history for 10:01 but
 its original receipt arrived one microsecond after that cutoff.
 [Post-range observation](reviews/2026-12-04-failed-breakout-path.md#post-range-quote-observation)
+
+### E136. A VWAP reference and a candidate close have separate receipt clocks
+
+The delayed VWAP references use trade cutoffs at 9:50 and 9:55
+a.m. Eastern. The candidate closes use nominal delayed cutoffs at
+9:55 and 10:00 a.m. The December 4 preflight received XLF and SPY
+bars 11.829 ms and 21.686 ms after nominal delayed completion.
+The December 11 capture will track both clocks on the same feed.
+[Delayed close receipts](reviews/2026-12-04-opening-vwap-definition.md#completed-closes-on-the-delayed-clock)

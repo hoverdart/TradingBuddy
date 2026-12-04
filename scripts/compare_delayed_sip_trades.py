@@ -149,7 +149,8 @@ def verified_trade_receipts(attempt, capture):
         frame = json.loads(line)
         received = utc_timestamp(frame["received_at"])
         for message in json.loads(frame["raw"], parse_float=Decimal):
-            receipts[message["S"]].append(TradeReceipt(FEED, received, message))
+            if message["T"] != "b":
+                receipts[message["S"]].append(TradeReceipt(FEED, received, message))
     return receipts
 
 

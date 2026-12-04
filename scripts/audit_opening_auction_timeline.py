@@ -87,6 +87,10 @@ def inspect_stream(root, session, as_of, deadline, *, opening_minutes=stream.OPE
         }
         if opening_minutes != stream.OPENING_MINUTES:
             evidence["reference_receipt_checkpoints"] = report["reference_receipt_checkpoints"]
+        if opening_minutes == stream.COMPARISON_MINUTES:
+            evidence["candidate_close_receipt_checkpoints"] = report[
+                "candidate_close_receipt_checkpoints"
+            ]
         return evidence, (
             verified_trade_receipts(attempt, report)
             if report["status"] == "verified_capture"
@@ -169,13 +173,12 @@ def audit(root, session, as_of):
     }
 
 
-def audit_reference_clocks(root, session, as_of):
+def audit_reference_clocks(root, session, as_of, *, with_closes=False):
     opened = stream.opening_time(session)
     clocks = stream.reference_clocks(opened)
-    deadline = clocks[stream.REFERENCE_MINUTES[-1]][1] + stream.CAPTURE_GRACE
-    capture, receipts = inspect_stream(
-        root, session, as_of, deadline, opening_minutes=stream.REFERENCE_MINUTES[-1]
-    )
+    minutes = stream.COMPARISON_MINUTES if with_closes else stream.REFERENCE_MINUTES[-1]
+    deadline = opened + minutes * stream.MINUTE + stream.DELAY + stream.CAPTURE_GRACE
+    capture, receipts = inspect_stream(root, session, as_of, deadline, opening_minutes=minutes)
     checkpoints = {}
     poll = "after_first_minute_delay"
     for length, (event_stop, cutoff) in clocks.items():
@@ -210,7 +213,9 @@ def audit_reference_clocks(root, session, as_of):
             for symbol, result in symbols.items()
         }
     return {
-        "scope": "opening_vwap_reference_input_receipts_only",
+        "scope": "opening_vwap_reference_and_close_receipts"
+        if with_closes
+        else "opening_vwap_reference_input_receipts_only",
         "session_date_et": session.isoformat(),
         "as_of_utc": as_of.isoformat(),
         "auction_feed": "sip",
@@ -226,7 +231,9 @@ def main():
     parser.add_argument("--as-of", type=parse_utc)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
-    parser.add_argument("--reference-clocks", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reference-clocks", action="store_true")
+    mode.add_argument("--comparison-clocks", action="store_true")
     args = parser.parse_args()
     now = datetime.now(UTC)
     as_of = args.as_of or now
@@ -234,15 +241,21 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir() or as_of > now:
             raise ValueError("Expected an existing archive and a cutoff no later than now")
-        selected_audit = audit_reference_clocks if args.reference_clocks else audit
-        report = selected_audit(root, args.session, as_of)
+        if args.reference_clocks or args.comparison_clocks:
+            report = audit_reference_clocks(
+                root, args.session, as_of, with_closes=args.comparison_clocks
+            )
+        else:
+            report = audit(root, args.session, as_of)
         if args.retain:
             available = datetime.now(UTC)
             if available < now:
                 raise ValueError("Local clock regressed during the opening auction audit")
             report["audit_available_at_utc"] = available.isoformat()
             archive = root / ARCHIVE
-            if args.reference_clocks:
+            if args.comparison_clocks:
+                archive /= f"comparison-{stream.COMPARISON_MINUTES}m"
+            elif args.reference_clocks:
                 archive /= f"reference-{stream.REFERENCE_MINUTES[-1]}m"
             path = archive / args.session.isoformat() / f"{available:%Y%m%dT%H%M%S%fZ}.json"
             if _check(path, collection=True) != path:

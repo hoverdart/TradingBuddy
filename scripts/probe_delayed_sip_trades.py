@@ -3,18 +3,21 @@
 import argparse
 import asyncio
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256 as hash_bytes
 from pathlib import Path
 from uuid import uuid4
 
 from check_forward_coverage import DEFAULT_ROOT
 from probe_alpaca_stream import SYMBOLS, StreamError, decode_message, receive
+from pydantic import ValidationError
 from verify_alpaca_stream import parse_utc, safe_read
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from buddycore.contracts import Bar
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, MissingCredentials
 from tradingbuddy.data.calendar import schedule
@@ -30,6 +33,7 @@ DELAY = 15 * MINUTE
 OPENING_LENGTH = 2 * MINUTE
 OPENING_MINUTES = OPENING_LENGTH // MINUTE
 REFERENCE_MINUTES = (5, 10)
+COMPARISON_MINUTES = 15
 CAPTURE_GRACE = timedelta(seconds=45)
 TRADE_CHANNELS = ("trades", "corrections", "cancelErrors")
 
@@ -42,14 +46,20 @@ def opening_time(session: date) -> datetime:
 
 
 def validate_opening_minutes(minutes):
-    if type(minutes) is not int or minutes not in (OPENING_MINUTES, REFERENCE_MINUTES[-1]):
-        raise ValueError("Expected the two-minute or ten-minute opening observation")
+    if type(minutes) is not int or minutes not in (
+        OPENING_MINUTES,
+        REFERENCE_MINUTES[-1],
+        COMPARISON_MINUTES,
+    ):
+        raise ValueError("Expected the two-, ten-, or fifteen-minute opening observation")
     return minutes
 
 
 def opening_archive_parent(root, session, minutes=OPENING_MINUTES):
     base = root / ARCHIVE
-    if validate_opening_minutes(minutes) != OPENING_MINUTES:
+    if validate_opening_minutes(minutes) == COMPARISON_MINUTES:
+        base /= f"comparison-{minutes}m"
+    elif minutes != OPENING_MINUTES:
         base /= f"reference-{minutes}m"
     return base / session.isoformat()
 
@@ -61,7 +71,7 @@ def reference_clocks(opened):
     }
 
 
-def acknowledged_channels(raw: str) -> dict[str, list[str] | None]:
+def acknowledged_channels(raw: str, *, include_bars=False) -> dict[str, list[str] | None]:
     messages = decode_message(raw)
     if len(messages) != 1 or messages[0]["T"] != "subscription":
         raise StreamError("Expected a delayed SIP subscription acknowledgement")
@@ -69,10 +79,15 @@ def acknowledged_channels(raw: str) -> dict[str, list[str] | None]:
     trades = channels["trades"]
     if not isinstance(trades, list) or sorted(trades) != sorted(SYMBOLS):
         raise StreamError("Delayed SIP did not acknowledge both trade symbols")
+    if include_bars:
+        bars = messages[0].get("bars")
+        if not isinstance(bars, list) or sorted(bars) != sorted(SYMBOLS):
+            raise StreamError("Delayed SIP did not acknowledge both bar symbols")
+        channels["bars"] = bars
     return channels
 
 
-async def subscribe(stream, credentials):
+async def subscribe(stream, credentials, *, include_bars=False):
     async with asyncio.timeout(10):
         _, _, hello = await receive(stream)
         if hello != [{"T": "success", "msg": "connected"}]:
@@ -83,9 +98,12 @@ async def subscribe(stream, credentials):
         _, _, auth = await receive(stream)
         if auth != [{"T": "success", "msg": "authenticated"}]:
             raise StreamError("Delayed SIP did not confirm authentication")
-        await stream.send(json.dumps({"action": "subscribe", "trades": SYMBOLS}))
+        request = {"action": "subscribe", "trades": SYMBOLS}
+        if include_bars:
+            request["bars"] = SYMBOLS
+        await stream.send(json.dumps(request))
         raw, received, _ = await receive(stream)
-        acknowledged_channels(raw)
+        acknowledged_channels(raw, include_bars=include_bars)
         return {"received_at": received.isoformat(), "raw": raw}
 
 
@@ -101,7 +119,9 @@ async def capture(attempt, session, opened, credentials, *, minutes=OPENING_MINU
     with frames.open("x", encoding="utf-8") as output:
         try:
             async with connection() as stream:
-                subscription = await subscribe(stream, credentials)
+                subscription = await subscribe(
+                    stream, credentials, include_bars=minutes == COMPARISON_MINUTES
+                )
                 while (remaining := (deadline - datetime.now(UTC)).total_seconds()) > 0:
                     timeout = asyncio.timeout(remaining)
                     try:
@@ -136,9 +156,73 @@ async def capture(attempt, session, opened, credentials, *, minutes=OPENING_MINU
     )
 
 
-async def preflight(credentials):
+async def preflight(credentials, *, include_bars=False):
     async with connection() as stream:
-        return await subscribe(stream, credentials)
+        return await subscribe(stream, credentials, include_bars=include_bars)
+
+
+def five_minute_close_receipts(opened, bars):
+    checkpoints = {}
+    for offset in REFERENCE_MINUTES:
+        start = opened + offset * MINUTE
+        expected = [start + minute * MINUTE for minute in range(5)]
+        end = start + 5 * MINUTE
+        cutoff = end + DELAY
+        symbols = {}
+        for symbol in SYMBOLS:
+            observed = {stamp: bars.get((symbol, stamp), ()) for stamp in expected}
+            counts = {
+                stamp: sum(received <= cutoff for received in rows)
+                for stamp, rows in observed.items()
+            }
+            first = (
+                max((rows[0] for rows in observed.values()), default=None)
+                if all(observed.values())
+                else None
+            )
+            symbols[symbol] = {
+                "status": "complete"
+                if all(count == 1 for count in counts.values())
+                else "incomplete",
+                "missing_minute_starts_utc": [
+                    stamp.isoformat() for stamp, count in counts.items() if count == 0
+                ],
+                "duplicate_minute_starts_utc": [
+                    stamp.isoformat() for stamp, count in counts.items() if count > 1
+                ],
+                "all_minutes_first_received_at_utc": first.isoformat()
+                if first is not None
+                else None,
+            }
+        checkpoints[str(offset)] = {
+            "candle_start_utc": start.isoformat(),
+            "candle_end_utc": end.isoformat(),
+            "delayed_receipt_cutoff_utc": cutoff.isoformat(),
+            "symbols": symbols,
+        }
+    return checkpoints
+
+
+def record_bar_receipt(message, event, received, opened, event_end, bars):
+    if not opened <= event < event_end:
+        return
+    if (event - opened) % MINUTE or received < event + MINUTE:
+        raise ValueError("Delayed SIP bar was unaligned or received before its minute ended")
+    try:
+        stamp = event.to_pydatetime()
+        bar = Bar(
+            start=stamp,
+            end=stamp + MINUTE,
+            open=message["o"],
+            high=message["h"],
+            low=message["l"],
+            close=message["c"],
+            volume=message["v"],
+        )
+    except (KeyError, ValidationError) as error:
+        raise ValueError("Delayed SIP bar has invalid OHLCV") from error
+    if bar.volume > 0:
+        bars[message["S"], stamp].append(received)
 
 
 def verify(attempt):
@@ -149,6 +233,7 @@ def verify(attempt):
     session = date.fromisoformat(manifest["session_date_et"])
     opened = opening_time(session)
     minutes = validate_opening_minutes(manifest.get("opening_minutes", OPENING_MINUTES))
+    include_bars = minutes == COMPARISON_MINUTES
     event_end = opened + minutes * MINUTE
     cutoff = event_end + DELAY
     deadline = cutoff + CAPTURE_GRACE
@@ -162,7 +247,11 @@ def verify(attempt):
         raise ValueError("Delayed SIP frame checksum mismatch")
     subscription = manifest["subscription"]
     subscribed = parse_utc(subscription["received_at"]) if subscription else None
-    channels = acknowledged_channels(subscription["raw"]) if subscription else None
+    channels = (
+        acknowledged_channels(subscription["raw"], include_bars=include_bars)
+        if subscription
+        else None
+    )
     blockers = []
     if subscribed is None or not started <= subscribed < opened + DELAY:
         blockers.append("subscription_did_not_precede_delayed_open")
@@ -173,6 +262,8 @@ def verify(attempt):
     first_opening_receipt = {}
     clocks = reference_clocks(opened) if minutes != OPENING_MINUTES else {}
     reference_counts = {length: Counter() for length in clocks}
+    bar_receipts = defaultdict(list)
+    kinds = ("t", "c", "x", "b") if include_bars else ("t", "c", "x")
     tapes = set()
     previous = subscribed
     for line in frames.splitlines():
@@ -181,14 +272,17 @@ def verify(attempt):
         if previous is None or not previous <= received <= min(deadline, finished):
             raise ValueError("Delayed SIP frame receipt is outside the connected interval")
         previous = received
-        for message in decode_message(frame["raw"]):
+        for message in decode_message(frame["raw"], parse_float=Decimal if include_bars else None):
             kind, symbol = message["T"], message.get("S")
-            if kind not in ("t", "c", "x") or symbol not in SYMBOLS:
-                raise ValueError("Unexpected message in delayed SIP trade capture")
+            if kind not in kinds or symbol not in SYMBOLS:
+                raise ValueError("Unexpected message in delayed SIP capture")
             event = utc_timestamp(message["t"])
             if event > received:
                 raise ValueError("Delayed SIP event is dated after receipt")
             types[kind] += 1
+            if kind == "b":
+                record_bar_receipt(message, event, received, opened, event_end, bar_receipts)
+                continue
             tapes.add(message["z"])
             if kind == "t" and opened <= event < event_end:
                 opening_trades[symbol] += 1
@@ -211,7 +305,7 @@ def verify(attempt):
         "capture_deadline_at": deadline.isoformat(),
         "acknowledged_channels": channels,
         "tapes_observed": sorted(tapes),
-        "captured_message_counts": {kind: types[kind] for kind in ("t", "c", "x")},
+        "captured_message_counts": {kind: types[kind] for kind in kinds},
         "opening_trade_messages": {symbol: opening_trades[symbol] for symbol in SYMBOLS},
         "opening_trade_messages_by_delayed_cutoff": {
             symbol: at_delayed_cutoff[symbol] for symbol in SYMBOLS
@@ -242,6 +336,10 @@ def verify(attempt):
             }
             for length, (event_stop, receipt_cutoff) in clocks.items()
         }
+    if include_bars:
+        result["candidate_close_receipt_checkpoints"] = five_minute_close_receipts(
+            opened, bar_receipts
+        )
     return result
 
 
@@ -254,15 +352,18 @@ def main():
     parser.add_argument(
         "--opening-minutes",
         type=int,
-        choices=(OPENING_MINUTES, REFERENCE_MINUTES[-1]),
+        choices=(OPENING_MINUTES, REFERENCE_MINUTES[-1], COMPARISON_MINUTES),
         default=OPENING_MINUTES,
     )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     try:
         if args.preflight:
-            result = asyncio.run(preflight(Credentials.from_environment()))
-            print(json.dumps(acknowledged_channels(result["raw"])))
+            include_bars = args.opening_minutes == COMPARISON_MINUTES
+            result = asyncio.run(
+                preflight(Credentials.from_environment(), include_bars=include_bars)
+            )
+            print(json.dumps(acknowledged_channels(result["raw"], include_bars=include_bars)))
             return 0
         if args.verify is None:
             opened = opening_time(args.session)

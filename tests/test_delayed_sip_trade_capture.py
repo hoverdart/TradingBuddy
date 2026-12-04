@@ -8,6 +8,8 @@ import pytest
 from tradingbuddy.data.snapshots import sha256
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_opening_auction_timeline as timeline  # noqa: E402
+import compare_delayed_sip_trades as comparison  # noqa: E402
 import probe_delayed_sip_trades as probe  # noqa: E402
 
 
@@ -126,3 +128,93 @@ def test_reference_receipt_counts_keep_a_late_fifth_minute_out_of_the_first_cuto
     assert (
         probe.opening_archive_parent(tmp_path, date(2026, 12, 4), 10).parent.name == "reference-10m"
     )
+
+
+def test_comparison_capture_preserves_late_and_duplicate_bar_receipts(tmp_path):
+    session = date(2026, 12, 4)
+    opened = probe.opening_time(session)
+    delayed = opened + probe.DELAY
+    deadline = delayed + probe.COMPARISON_MINUTES * probe.MINUTE + probe.CAPTURE_GRACE
+    parent = probe.opening_archive_parent(tmp_path, session, probe.COMPARISON_MINUTES)
+    assert parent.parent.name == "comparison-15m"
+    attempt = parent / "attempt-test"
+    attempt.mkdir(parents=True)
+    opening_fixture(attempt)
+    manifest_path = attempt / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    frames = []
+    for offset in range(probe.COMPARISON_MINUTES):
+        start = opened + offset * probe.MINUTE
+        for symbol in probe.SYMBOLS:
+            trade = {"T": "t", "S": symbol, "z": "B", "t": start.isoformat()}
+            frames.append((start + probe.DELAY, trade))
+            if offset < 5:
+                continue
+            bar = {
+                "T": "b",
+                "S": symbol,
+                "t": start.isoformat(),
+                "o": 100,
+                "h": 100,
+                "l": 99,
+                "c": 100,
+                "v": 100,
+            }
+            received = start + probe.MINUTE + probe.DELAY
+            if offset in (9, 14) and symbol == "SPY":
+                received += timedelta(microseconds=1)
+            frames.append((received, bar))
+            if offset == 10 and symbol == "XLF":
+                frames.append((received + timedelta(seconds=1), bar))
+    data = attempt / "frames.jsonl"
+    data.write_text(
+        "".join(
+            json.dumps({"received_at": stamp.isoformat(), "raw": json.dumps([row])}) + "\n"
+            for stamp, row in sorted(frames, key=lambda item: item[0])
+        )
+    )
+    manifest.update(
+        opening_minutes=probe.COMPARISON_MINUTES,
+        finished_at=deadline.isoformat(),
+        frames_sha256=sha256(data),
+    )
+    ack = manifest["subscription"]
+    original_ack = ack["raw"]
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="did not acknowledge both bar symbols"):
+        probe.verify(attempt)
+    ack["raw"] = json.dumps([{**json.loads(original_ack)[0], "bars": list(probe.SYMBOLS)}])
+    manifest_path.write_text(json.dumps(manifest))
+
+    verified = probe.verify(attempt)
+    assert verified["status"] == "verified_capture"
+    assert verified["captured_message_counts"]["b"] == 21
+    for records in comparison.verified_trade_receipts(attempt, verified).values():
+        assert len(records) == 15 and all(row.message["T"] == "t" for row in records)
+    assert (
+        timeline.audit_reference_clocks(tmp_path, session, deadline)["stream_capture"]["status"]
+        == "not_observed"
+    )
+    before = timeline.audit_reference_clocks(
+        tmp_path, session, deadline - timedelta(microseconds=1), with_closes=True
+    )
+    assert before["stream_capture"]["status"] == "pending"
+    report = timeline.audit_reference_clocks(tmp_path, session, deadline, with_closes=True)
+    assert report["scope"] == "opening_vwap_reference_and_close_receipts"
+    assert report["checkpoints"]["10"]["status"] == "identity_unverified"
+    closes = report["stream_capture"]["candidate_close_receipt_checkpoints"]
+    for offset in (5, 10):
+        end = opened + (offset + 5) * probe.MINUTE
+        cutoff = end + probe.DELAY
+        assert closes[str(offset)]["delayed_receipt_cutoff_utc"] == cutoff.isoformat()
+        spy = closes[str(offset)]["symbols"]["SPY"]
+        assert spy == {
+            "status": "incomplete",
+            "missing_minute_starts_utc": [(end - probe.MINUTE).isoformat()],
+            "duplicate_minute_starts_utc": [],
+            "all_minutes_first_received_at_utc": (cutoff + timedelta(microseconds=1)).isoformat(),
+        }
+    assert closes["5"]["symbols"]["XLF"]["status"] == "complete"
+    xlf = closes["10"]["symbols"]["XLF"]
+    assert xlf["status"] == "incomplete"
+    assert xlf["duplicate_minute_starts_utc"] == [(opened + 10 * probe.MINUTE).isoformat()]
