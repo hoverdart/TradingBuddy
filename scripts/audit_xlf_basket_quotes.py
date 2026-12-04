@@ -72,7 +72,7 @@ def latest_status(rows, start, cutoff):
     }
 
 
-def quote_coverage(path, symbols, cutoff, feed, client, *, lookback=LOOKBACK):
+def quote_history(path, symbols, cutoff, feed, client, *, lookback=LOOKBACK):
     start = cutoff - lookback
     parameters = {
         "symbols": ",".join(symbols),
@@ -97,13 +97,18 @@ def quote_coverage(path, symbols, cutoff, feed, client, *, lookback=LOOKBACK):
 
     statuses = {symbol: latest_status(rows[symbol], start, cutoff) for symbol in symbols}
     counts = Counter(status["status"] for symbol, status in statuses.items() if symbol != "XLF")
-    return {
+    return rows, {
         "page_count": len(payloads),
         "receipt_sha256": sha256(evidence).hexdigest(),
         "retrieved_at_utc": receipts,
         "equity_status_counts": dict(counts),
         "statuses": statuses,
     }
+
+
+def quote_coverage(path, symbols, cutoff, feed, client, *, lookback=LOOKBACK):
+    _, coverage = quote_history(path, symbols, cutoff, feed, client, lookback=lookback)
+    return coverage
 
 
 def audit_quotes(directory, issuer_path, session, client=None, *, lookback=LOOKBACK):

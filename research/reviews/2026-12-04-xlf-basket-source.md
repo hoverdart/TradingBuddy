@@ -359,6 +359,22 @@ The checkout reproduced the scheduled 10:02 a.m. Eastern audit.
 | Indicative GBP/USD receipt | `c9b0f6e18b8e39549bf0877a8e850a763b6f3cf73abb30718e97d421abc3413f` |
 | Scheduled cutoff audit | `74ae30a466d131e796b95270a0874d37aa17d2647d9e43eeb3b571b7aa92f67a` |
 
+### Matching the live snapshot to later IEX history
+
+The comparison reuses the exact December 3 holdings receipt pinned by
+the live quote request. It looks for each observed IEX book at its
+nanosecond event timestamp in the later one-minute IEX history. It
+checks bid, ask and sizes and records missing timestamps, conflicting
+books and quotes older than the requested window. For each constituent
+it counts newer historical events by the recorded request, response
+and cutoff clocks. Those counts use vendor event timestamps and leave
+the original availability of the historical events unresolved.
+[Timeline comparison](../../scripts/audit_xlf_equity_quote_timeline.py)
+
+The SIP and IEX one-minute coverage results use the same holdings and
+cutoff. Each feed is retained separately. The live book comparison
+uses only IEX.
+
 ## Pre-cutoff holdings refresh and the money-market filing clock
 
 The scheduled 9:25 a.m. Eastern refresh received holdings at

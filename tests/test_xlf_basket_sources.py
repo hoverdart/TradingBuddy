@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_xlf_basket_quotes as quote_audit  # noqa: E402
 import audit_xlf_basket_sources as audit  # noqa: E402
 import audit_xlf_cutoff_inputs as cutoff_audit  # noqa: E402
+import audit_xlf_equity_quote_timeline as quote_timeline  # noqa: E402
 import audit_xlf_non_equity_units as non_equity  # noqa: E402
 import observe_xlf_equity_quotes as equity_observer  # noqa: E402
 
@@ -406,6 +407,42 @@ def test_basket_quote_coverage_rejects_bad_clock_or_unresolved_security():
     records[0]["C"] = "different contract"
     with pytest.raises(ValueError, match="Unresolved equity identity"):
         quote_audit.equity_tickers(records)
+
+
+def test_live_basket_book_matches_only_the_exact_historical_event():
+    quote = {"t": "2026-12-04T14:59:57.123456789Z", "bp": 10, "ap": 11, "bs": 1, "as": 2}
+    archive_only = [
+        {**quote, "t": "2026-12-04T14:59:57.123456790Z"},
+        {**quote, "t": "2026-12-04T14:59:58.200001Z"},
+        {**quote, "t": "2026-12-04T14:59:58.700001Z"},
+    ]
+    timing = {
+        "start": CUTOFF - quote_audit.MINUTE,
+        "requested": CUTOFF - timedelta(seconds=1.8),
+        "received": CUTOFF - timedelta(seconds=1.3),
+    }
+    later_events = [(quote_timeline.timestamp(row), row) for row in archive_only]
+    no_exact = quote_timeline.compare_symbol(quote, "two_sided", later_events, **timing)
+    assert no_exact["status"] == "snapshot_event_missing_from_history"
+    assert no_exact["newer_history_events_by_request"] == 1
+    assert no_exact["newer_history_events_after_request_by_response"] == 1
+    assert no_exact["newer_history_events_after_response"] == 1
+
+    event = quote_timeline.timestamp(quote)
+    same = quote_timeline.compare_symbol(quote, "two_sided", [(event, quote)], **timing)
+    assert same["status"] == "book_match"
+    changed = {**quote, "as": 3}
+    differs = quote_timeline.compare_symbol(quote, "two_sided", [(event, changed)], **timing)
+    assert differs["status"] == "book_differs"
+    ambiguous = quote_timeline.compare_symbol(
+        quote, "two_sided", [(event, quote), (event, changed)], **timing
+    )
+    assert ambiguous["status"] == "ambiguous_historical_book_at_snapshot_event"
+
+    older = {**quote, "t": "2026-12-04T14:58:59.999999999Z"}
+    outside = quote_timeline.compare_symbol(older, "stale", later_events, **timing)
+    assert outside["status"] == "snapshot_older_than_history_window"
+    assert outside["snapshot_cutoff_status"] == "stale"
 
 
 def test_official_money_market_ids_require_the_class_g_row_and_document_date():
