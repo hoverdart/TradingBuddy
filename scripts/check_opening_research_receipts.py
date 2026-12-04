@@ -12,14 +12,9 @@ import compare_iex_opening_quotes as quote_history
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
-from probe_alpaca_stream import (
-    FEED,
-    MODEL_MINUTES,
-    RESEARCH_MINUTES,
-    SYMBOLS,
-    opening_archive,
-    opening_bounds,
-)
+from probe_alpaca_stream import MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
+from probe_alpaca_stream import opening_archive as opening_archive
+from verify_alpaca_stream import opening_capture
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
@@ -45,23 +40,6 @@ def scheduled(check, scheduled_at, checked_at):
         except auction.UNREADABLE as error:
             result = {"status": "unverified", "reason": str(error)}
     return {"scheduled_at_utc": scheduled_at.isoformat(), **result}
-
-
-def opening_capture(root, session, checked_at, minutes=MODEL_MINUTES):
-    parent = checked_path(opening_archive(root, session, minutes))
-    visible = []
-    for attempt in sorted(parent.glob(f"{FEED}-*")):
-        state, manifest = opening_stream.opening_attempt_receipt(
-            checked_path(attempt), session, checked_at
-        )
-        if state != "pending":
-            visible.append((attempt, manifest))
-    if not visible:
-        return None, None, "capture_not_observed"
-    if len(visible) != 1:
-        raise ValueError("Several IEX opening attempts are visible for one session")
-    attempt, manifest = visible[0]
-    return attempt, manifest, "capture_unfinished" if manifest is None else None
 
 
 def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINUTES):

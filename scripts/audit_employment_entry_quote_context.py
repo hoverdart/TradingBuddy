@@ -8,6 +8,7 @@ from functools import partial
 from itertools import pairwise
 from pathlib import Path
 
+import employment_entry_stream as stream
 import observe_employment_entry_quotes as entry
 import pandas as pd
 from audit_employment_cutoffs import UNREADABLE, regular_iex, snapshot
@@ -71,7 +72,7 @@ def snapshot_minus_history(receipt, histories):
     return offsets
 
 
-def audit(root, at):
+def audit(root, at, *, include_original_stream=False):
     sessions = {}
     for session, role in entry.SESSIONS.items():
         mark = entry.cutoff_for(session)
@@ -94,6 +95,12 @@ def audit(root, at):
                 receipt, histories
             ),
         }
+        if include_original_stream and session == entry.COMPARISON:
+            try:
+                observed = stream.read_window(root, session, mark, at, receipt)
+            except UNREADABLE as error:
+                observed = {"status": "unverified", "reason": str(error)}
+            sessions[session.isoformat()]["original_iex_stream"] = observed
     return {
         "scope": "descriptive_iex_quote_context_at_employment_entry_cutoff",
         "feed": entry.FEED,
@@ -123,6 +130,9 @@ def main():
     parser.add_argument("--as-of", type=stamp, help="UTC receipt cutoff for archive replay")
     parser.add_argument("--fetch", action="store_true", help="Collect missing historical windows")
     parser.add_argument("--retain", action="store_true", help="Keep the verified readout privately")
+    parser.add_argument(
+        "--include-original-stream", action="store_true", help="Replay the December 11 IEX stream"
+    )
     args = parser.parse_args()
     if args.as_of is not None and args.fetch:
         parser.error("Fetching requires the current receipt clock")
@@ -138,9 +148,14 @@ def main():
             client = HistoricalClient(Credentials.from_environment())
             errors = collect(root, now, client)
         at = args.as_of or datetime.now(UTC)
-        report = audit(root, at)
+        report = audit(root, at, include_original_stream=args.include_original_stream)
+        if args.include_original_stream:
+            observed = report["sessions"][str(entry.COMPARISON)]["original_iex_stream"]
+            if observed["status"] not in {"pending", "verified"}:
+                errors.append(f"{entry.COMPARISON} original IEX stream: {observed['status']}")
         if args.retain:
-            destination = root / ARCHIVE / "reports" / f"{at:%Y%m%dT%H%M%S%fZ}.json"
+            variant = "-with-original-stream" if args.include_original_stream else ""
+            destination = root / ARCHIVE / "reports" / f"{at:%Y%m%dT%H%M%S%fZ}{variant}.json"
             if _check(destination, collection=True) != destination:
                 raise ValueError("Employment entry quote readout path contains a symlink")
             publish(destination, report)

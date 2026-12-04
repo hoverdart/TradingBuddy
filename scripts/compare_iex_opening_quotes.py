@@ -87,10 +87,13 @@ def quote_books(rows, opening, minutes, *, match_events=None):
     return slots, records, receipts
 
 
-def stream_rows(raw, opening, end):
+def stream_rows(raw, opening, end, *, received_through=None):
+    """Read quote events from ordered, verified receipt envelopes."""
     for line in BytesIO(raw):
         frame = json.loads(line)
         received = timestamp({"t": frame["received_at"]})
+        if received_through is not None and received > received_through:
+            break
         for row in decode_message(frame["raw"], parse_float=Decimal):
             if row["T"] == "q":
                 event = timestamp(row)

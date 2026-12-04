@@ -511,6 +511,36 @@ unobserved. The first complete readout, as of
 and all three historical page receipts. Its SHA-256 is
 `632bd394a12aac3bd9048d1036eecfd5159cbc75f84658c852143b85d29db995`.
 
+#### December 11 original stream at the entry cutoff
+
+The December 11 readout also checks the existing 45-minute
+opening stream after that archive is complete and verifies its
+calendar, subscription and raw quote digest. It uses quotes with
+events from 9:59 to 10:01 a.m. Eastern and keeps receipts through
+10:01:10. Each second contributes a spread only when its latest
+unambiguous two-sided book arrived by the end of that second.
+The separate REST comparison matches the event timestamp, top of
+book, tape and quote conditions. It records the first matching
+stream receipt and whether that receipt was visible by the REST
+response and by 10:00. A missing match describes the retained
+stream window.
+
+In synthetic replay, a matching SPY book reached the stream
+after REST returned and exactly at 10:00. An XLF quote with the
+same timestamp and a different bid size produced no exact match.
+The original December 4 afternoon preflight also exercised the
+two-minute spread sampler at its first full interior checkpoint.
+The independently verified IEX archive held 23,658 frames. The
+minutes on either side supplied 57 and 60 eligible seconds for
+SPY and 56 and 54 for XLF. These preflight receipts came from
+12:42 to 12:44 p.m. Eastern. The December 11 market capture is
+pending.
+[Stream replay](../../scripts/employment_entry_stream.py) · [Opening capture tests](../../tests/test_alpaca_stream_probe.py)
+
+The local December 11 job includes this replay in its existing
+10:20 a.m. readout. Its retained report has a separate
+`-with-original-stream.json` suffix.
+
 ### Other scheduled announcements at the entry cutoff
 
 The December 4 calendar check found scheduled releases at the 10:00 a.m.

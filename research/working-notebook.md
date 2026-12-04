@@ -2272,3 +2272,16 @@ The snapshot keeps its original receipt clock. The surrounding
 history has exchange event times and later retrieval receipts.
 The December 11 comparison is pending.
 [Entry quote context](reviews/2026-12-04-employment-quote-window.md#event-time-quote-context-around-the-entry-cutoff)
+
+### E160. An original quote can reach the stream exactly at the cutoff
+
+The December 11 audit will compare the observed 10:00 IEX
+snapshot with the already scheduled opening stream and count
+the seconds that supplied a usable book by their own cutoff.
+The synthetic fixture received the matching SPY book on the
+stream after REST returned and exactly at 10:00. It also confirmed
+that different size at the same timestamp does not qualify as a
+match. The December 4 live preflight supplied eligible spreads
+on both sides of its afternoon checkpoint. December 11 remains
+pending.
+[Original stream context](reviews/2026-12-04-employment-quote-window.md#december-11-original-stream-at-the-entry-cutoff)

@@ -79,6 +79,23 @@ def opening_attempt_receipt(archive, session, as_of):
     return "complete", raw
 
 
+def opening_capture(root, session, checked_at, minutes=MODEL_MINUTES):
+    parent = opening_archive(root, session, minutes)
+    if _check(parent, collection=True) != parent:
+        raise ValueError("Opening research evidence path contains a symlink")
+    visible = []
+    for attempt in sorted(parent.glob(f"{FEED}-*")):
+        state, manifest = opening_attempt_receipt(attempt, session, checked_at)
+        if state != "pending":
+            visible.append((attempt, manifest))
+    if not visible:
+        return None, None, "capture_not_observed"
+    if len(visible) != 1:
+        raise ValueError("Several IEX opening attempts are visible for one session")
+    attempt, manifest = visible[0]
+    return attempt, manifest, "capture_unfinished" if manifest is None else None
+
+
 def opening_status_snapshot(rows, subscriptions, session, cutoff):
     subscription = max((stamp for stamp in subscriptions if stamp <= cutoff), default=None)
     states = {}

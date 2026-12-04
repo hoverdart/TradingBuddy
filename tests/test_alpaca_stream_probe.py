@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import hashlib
 import json
 import sys
@@ -19,6 +20,8 @@ import audit_iex_quote_agreement as quote_agreement  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
 import check_opening_research_receipts as research_receipts  # noqa: E402
 import compare_iex_opening_quotes as quote_reconciliation  # noqa: E402
+import employment_entry_stream  # noqa: E402
+import observe_employment_entry_quotes as entry_quotes  # noqa: E402
 import opening_quote_clock  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
@@ -592,6 +595,62 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
             "historical_newer_received_after_boundary": 1,
         },
     }
+
+    mark = opening + probe.MODEL_MINUTES * probe.MINUTE
+    second = timedelta(seconds=1)
+    rest_response = mark - timedelta(microseconds=1)
+    rest_source = tmp_path / entry_quotes.ARCHIVE / str(session) / "capture.json"
+    rest_source.parent.mkdir(parents=True)
+    body = json.dumps(
+        {
+            "quotes": {
+                "SPY": book("SPY", mark - second),
+                "XLF": {**book("XLF", mark - second), "bs": 3},
+            }
+        }
+    ).encode()
+    rest_source.write_text(
+        json.dumps(
+            {
+                "endpoint": entry_quotes.URL,
+                "parameters": entry_quotes.PARAMETERS,
+                "session_date_et": str(session),
+                "request_started_at_utc": (mark - 2 * second).isoformat(),
+                "response_received_at_utc": rest_response.isoformat(),
+                "http_status": 200,
+                "transport_error": None,
+                "body_sha256": hashlib.sha256(body).hexdigest(),
+                "body": base64.b64encode(body).decode(),
+            }
+        )
+    )
+    rest = {
+        "status": "verified",
+        "report": entry_quotes.replay(rest_source, session, session_role="synthetic_fixture"),
+    }
+    assert employment_entry_stream.read_window(tmp_path, session, mark, mark, rest)["status"] == (
+        "pending"
+    )
+    finished = pd.Timestamp(json.loads((archive / "manifest.json").read_text())["finished_at"])
+    assert finished > deadline
+    unfinished = employment_entry_stream.read_window(tmp_path, session, mark, deadline, rest)
+    assert unfinished == {"status": "incomplete", "reason": "capture_unfinished"}
+    context = employment_entry_stream.read_window(tmp_path, session, mark, finished, rest)
+    assert context["status"] == "verified"
+    assert context["quote_frames_sha256"] == report["quote_observations"]["frames_sha256"]
+    assert context["rest_receipt_sha256"] == rest["report"]["receipt_sha256"]
+    spy, xlf = (context["symbols"][symbol] for symbol in ("SPY", "XLF"))
+    assert spy["before"]["sampled_seconds"] == xlf["before"]["sampled_seconds"] == 1
+    assert spy["after"]["sampled_seconds"] == 0
+    assert spy["after"]["records_received_after_second_end"] == 1
+    assert xlf["after"]["sampled_seconds"] == 1
+    assert spy["rest_record_match"] == {
+        "status": "compared",
+        "first_exact_stream_receipt_utc": mark.isoformat(),
+        "exact_stream_record_visible_at_rest_receipt": False,
+        "exact_stream_record_visible_at_cutoff": True,
+    }
+    assert xlf["rest_record_match"]["first_exact_stream_receipt_utc"] is None
 
 
 def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_later():
