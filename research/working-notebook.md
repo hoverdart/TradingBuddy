@@ -1323,3 +1323,11 @@ check requires the full response to arrive before the requested cutoff
 and checks for a single eligible opening record per symbol. A match in
 the previous day's archive leaves today's availability open.
 [Auction receipt timing](reviews/2026-12-04-opening-vwap-definition.md#independent-auction-receipt-timing)
+
+### E61. Lot review needs both trade dates and receipt times
+
+The offline review looks for purchases from 30 calendar days before
+through 30 calendar days after a classified loss sale. The synthetic
+ledger flagged two replacement shares when the loss classification
+arrived. Coverage of the whole window requires its own receipt.
+[Wash-sale evidence](reviews/2026-12-04-wash-sale-evidence.md)

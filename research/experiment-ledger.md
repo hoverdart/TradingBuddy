@@ -221,3 +221,11 @@ The deployed auction request found both previous-day opening records
 in the exact first-minute query. Three December 4 observations are
 scheduled around the opening cutoff and the delayed window.
 [Auction receipt timing](reviews/2026-12-04-opening-vwap-definition.md#independent-auction-receipt-timing)
+
+## December 4, 2026 offline lot evidence
+
+An accepted synthetic ledger sale and later acquisition exercised the
+same-instrument wash-sale review. The replacement shares entered the
+review at the supplied loss classification's receipt, and both calendar
+endpoints passed. The review keeps history coverage separate from an
+empty purchase list. [Wash-sale evidence](reviews/2026-12-04-wash-sale-evidence.md)
