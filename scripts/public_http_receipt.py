@@ -43,11 +43,12 @@ def request(url):
 
 
 def verify_response(record, url, cutoff):
-    requested, received = stamp(record["requested_at_utc"]), stamp(record["received_at_utc"])
-    if record["url"] != url or requested > received:
-        raise ValueError("HTTP response request or receipt provenance disagrees")
+    received = stamp(record["received_at_utc"])
     if cutoff < received:
         return None, received
+    requested = stamp(record["requested_at_utc"])
+    if record["url"] != url or requested > received:
+        raise ValueError("HTTP response request or receipt provenance disagrees")
     body = base64.b64decode(record["body"], validate=True)
     if record["body_sha256"] != sha256(body).hexdigest():
         raise ValueError("HTTP response body checksum mismatch")

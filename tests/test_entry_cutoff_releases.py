@@ -131,6 +131,15 @@ def test_pre_schedule_target_and_damaged_later_receipt(tmp_path):
     assert "checksum mismatch" in later["invalid_attempts"][0]["reason"]
 
 
+def test_future_http_receipt_cannot_expose_invalid_request_metadata(tmp_path):
+    record = response("https://example.com/", MARK, MARK + SECOND, TARGET_MICHIGAN)
+    retain(tmp_path, MICHIGAN, record)
+    earlier = observer.audit_source(tmp_path, MICHIGAN, MARK)
+    assert earlier["observations"] == earlier["invalid_attempts"] == []
+    later = observer.audit_source(tmp_path, MICHIGAN, MARK + SECOND)
+    assert "request or receipt provenance disagrees" in later["invalid_attempts"][0]["reason"]
+
+
 def test_capture_keeps_the_exact_source_response_and_hash(tmp_path, monkeypatch):
     original = response(observer.MICHIGAN, MARK, MARK + SECOND, TARGET_MICHIGAN)
     monkeypatch.setattr(observer, "request", {observer.MICHIGAN: original}.__getitem__)

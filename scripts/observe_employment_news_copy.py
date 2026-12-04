@@ -106,31 +106,39 @@ def capture(directory):
 
 def replay(raw, cutoff, *, attempt_requested=None):
     record = json.loads(raw)
-    catalog, document = record["index"], record["pdf"]
-    if attempt_requested is not None and stamp(catalog["requested_at_utc"]) != attempt_requested:
-        raise ValueError("DOL attempt name and index request time disagree")
+    catalog = record["index"]
     body, index_received = verify_response(catalog, INDEX, cutoff)
     if body is None:
         return None
+    if attempt_requested is not None and stamp(catalog["requested_at_utc"]) != attempt_requested:
+        raise ValueError("DOL attempt name and index request time disagree")
+    document = record["pdf"]
     evidence = {
-        "attempt_sha256": sha256(raw).hexdigest(),
         "index_received_at_utc": index_received.isoformat(),
         "index_body_sha256": catalog["body_sha256"],
     }
+    index_only = (
+        {**evidence, "attempt_sha256": sha256(raw).hexdigest()} if document is None else evidence
+    )
     if catalog["http_status"] != 200 or catalog["error"] is not None:
-        return {**evidence, "status": "index_unavailable", "http_status": catalog["http_status"]}
+        return {**index_only, "status": "index_unavailable", "http_status": catalog["http_status"]}
     url, linked = index_document(body)
     evidence = {**evidence, "linked_release_date_et": str(linked)}
     if not eligible_request(linked, index_received):
-        return {**evidence, "status": "linked_document_outside_observation"}
+        return {
+            **index_only,
+            "linked_release_date_et": str(linked),
+            "status": "linked_document_outside_observation",
+        }
     if document is None:
+        return {**evidence, "status": "copy_not_observed"}
+    body, received = verify_response(document, url, cutoff)
+    if body is None:
         return {**evidence, "status": "copy_not_observed"}
     requested = stamp(document["requested_at_utc"])
     if requested < index_received or not eligible_request(linked, requested):
         raise ValueError("DOL PDF request must follow the visible link and release clock")
-    body, received = verify_response(document, url, cutoff)
-    if body is None:
-        return {**evidence, "status": "copy_not_observed"}
+    evidence["attempt_sha256"] = sha256(raw).hexdigest()
     evidence["copy_received_at_utc"] = received.isoformat()
     if document["http_status"] != 200 or document["error"] is not None:
         return {**evidence, "status": "copy_unavailable", "http_status": document["http_status"]}

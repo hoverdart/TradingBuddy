@@ -117,3 +117,18 @@ def test_pdf_request_and_document_identity_have_to_match_the_index(monkeypatch):
     )
     with pytest.raises(ValueError, match="scheduled study release"):
         observer.replay(json.dumps({"index": index, "pdf": copy}).encode(), MARK + SECOND)
+
+
+def test_prior_index_view_ignores_later_pdf_metadata_and_combined_digest():
+    index = response(observer.INDEX, MARK, MARK, link_html(TARGET_PATH))
+    bad_url = response(TARGET_URL.replace("1204", "1106"), MARK, MARK + SECOND, b"%PDF-fixture")
+    too_early = response(TARGET_URL, MARK - SECOND, MARK + SECOND, b"%PDF-fixture")
+    index_only = observer.replay(json.dumps({"index": index, "pdf": None}).encode(), MARK)
+    assert index_only["status"] == "copy_not_observed"
+    assert "attempt_sha256" not in index_only
+
+    for bad_copy in (bad_url, too_early):
+        raw = json.dumps({"index": index, "pdf": bad_copy}).encode()
+        assert observer.replay(raw, MARK) == index_only
+        with pytest.raises(ValueError, match="request"):
+            observer.replay(raw, MARK + SECOND)

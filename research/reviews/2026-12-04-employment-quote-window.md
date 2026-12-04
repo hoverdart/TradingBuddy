@@ -182,11 +182,12 @@ attempt SHA-256 is
 
 In the synthetic replay, the new link was visible at the scheduled
 release cutoff, while the PDF arrived one second later. The earlier
-audit recorded the link and withheld the report. A later audit
-identified the first usable copy. A malformed future attempt left
-the earlier report unchanged. The observer fetches the target PDF
-only once its catalog link is visible and the scheduled release
-time has been reached.
+audit recorded the link and the index checksum. The later view
+exposed the combined archive checksum once the PDF receipt was
+visible. A malformed future attempt and invalid metadata on a
+later PDF left the earlier report unchanged. The observer fetches
+the target PDF once its catalog link is visible and the scheduled
+release time has been reached.
 [Receipt tests](../../tests/test_employment_news_copy.py)
 
 The private LaunchAgent is loaded for 8:30, 8:31, 8:45, 9:30, 10:01
