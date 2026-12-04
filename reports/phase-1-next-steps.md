@@ -46,6 +46,14 @@ Fresh full-session requests reproduced the absence of IEX bars for
 both ETFs on that date despite regular-sale records at the open.
 [Missing opening minutes](phase-1-approved-replay-clock.md#trade-evidence-at-missing-iex-opening-minutes)
 
+March 10 IEX history contained two-sided books for both ETFs in
+every one of the first 30 minutes. The latest XLF timestamp carried
+two bid sizes at the 9:59 a.m. boundary. The March 7 comparison had
+an ask-size disagreement at 9:31 a.m. Both dates had a qualifying
+book for each ETF at 10:00 a.m. These are historical event-clock
+observations.
+[Opening quote boundary coverage](phase-1-approved-replay-clock.md#opening-quote-coverage-on-the-full-session-iex-bar-gap)
+
 The November 30 session supplies context for the registered Huber account
 observation. Decision eligibility and active-interval quote collection began
 December 1. The December 3 scheduled receipt verified all four due sessions,

@@ -107,3 +107,13 @@ the stream separately. This lets the full-opening follow-up check
 whether the historical event clock would have supplied a different
 input at any scheduled boundary.
 [Same-feed reconciliation](../../reports/v1-forward-observer-operations.md#comparing-original-receipts-with-later-iex-quote-history)
+
+The March 10, 2025, IEX history supplied a two-sided quote in every
+opening minute for both ETFs. Its latest XLF timestamp before
+9:59 a.m. Eastern carried two bids with the same price and different
+sizes. Both prices agreed across the two books. A strict full-book
+path would block at that boundary even though both 10:00 books
+were unambiguous. A prospective midpoint-only comparison can
+specify how to handle size-only disagreements before registration.
+The historical archive leaves receipt times unknown.
+[Full-opening quote grid](../../reports/phase-1-approved-replay-clock.md#opening-quote-coverage-on-the-full-session-iex-bar-gap)

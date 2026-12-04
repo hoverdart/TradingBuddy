@@ -12,6 +12,7 @@ from tradingbuddy.data.calendar import expected_minutes, schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_feed_coverage as audit  # noqa: E402
+import audit_iex_gap_session_quote_grid as gap_grid  # noqa: E402
 import audit_iex_opening_gap_quotes as quotes  # noqa: E402
 import audit_iex_opening_gap_trades as gaps  # noqa: E402
 import compare_delayed_sip_trades as trade_history  # noqa: E402
@@ -199,3 +200,38 @@ def test_gap_quote_coverage_uses_ordered_unique_books_in_the_requested_minute():
         quotes.quote_availability([(minute + quotes.MINUTE, valid)], minute)
     with pytest.raises(ValueError, match="IEX venue"):
         quotes.quote_availability([(minute, {**valid, "ax": "P"})], minute)
+
+
+def test_opening_quote_grid_keeps_earlier_two_sided_books_distinct_from_boundary_inputs():
+    opening = pd.Timestamp("2025-03-10T13:30:00Z")
+    boundary = opening + quotes.MINUTE
+    valid = {"bx": "V", "bp": 101, "bs": 2, "ax": "V", "ap": 102, "as": 1}
+    latest = boundary - pd.Timedelta(nanoseconds=1)
+    rows = [
+        (opening, valid),
+        (latest, valid),
+        (latest, {**valid, "bs": 0}),
+        (boundary, valid),
+    ]
+
+    report = gap_grid.opening_quote_grid(rows, opening, minutes=3)
+
+    assert report["records"] == 4
+    assert report["minutes_with_a_two_sided_quote"] == 2
+    assert report["latest_quote_status_counts"] == {
+        "conflicting_quotes": 1,
+        "two_sided_quote": 1,
+        "no_quote_event": 1,
+    }
+    one, two, three = report["cutoffs"]
+    assert one["records"] == 3
+    assert one["latest_quote"]["event_age_ns"] == 1
+    assert one["latest_quote"]["competing_books"] == 2
+    assert one["latest_quote"]["differing_book_fields"] == ["bid_size"]
+    assert two["latest_quote"]["event_age_ns"] == 60_000_000_000
+    assert "first_receipt_at_utc" not in two["latest_quote"]
+    assert three["latest_quote"] == {"status": "no_quote_event"}
+    with pytest.raises(ValueError, match="outside the exact opening grid"):
+        gap_grid.opening_quote_grid(
+            [*rows, (opening + 3 * quotes.MINUTE, valid)], opening, minutes=3
+        )

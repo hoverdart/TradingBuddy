@@ -1915,3 +1915,14 @@ present in history. The synthetic comparison separately identified
 a late receipt and a historical book absent from the capture. The
 December 7–10 follow-up will compare all 30 opening boundaries.
 [Same-feed reconciliation](../reports/v1-forward-observer-operations.md#comparing-original-receipts-with-later-iex-quote-history)
+
+### E124. A clean 10:00 quote can follow an ambiguous opening quote
+
+On March 10, 2025, both ETFs had IEX quotes in every opening minute
+despite the full-session bar gap. The latest XLF book before 9:59
+a.m. Eastern had two reported bid sizes at the same timestamp.
+Its bid and ask prices agreed across both records. Both books at
+10:00 were unambiguous. The observation distinguishes a price
+sample from a full-book sample and leaves the local receipt clock
+unverified.
+[Three-session opening quote audit](../reports/phase-1-approved-replay-clock.md#opening-quote-coverage-on-the-full-session-iex-bar-gap)

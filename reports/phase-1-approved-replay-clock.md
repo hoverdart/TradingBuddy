@@ -239,3 +239,36 @@ uv run --no-sync python scripts/audit_iex_opening_gap_quotes.py
 
 The retained `opening-gap-quotes.json` has SHA-256
 `feb2b1c7a02a938d5d6193f50de13eae363a58af1d52f2fc49f1160d7d31d086`.
+
+## Opening quote coverage on the full-session IEX bar gap
+
+The follow-up used the three dates in the full-session bar recheck.
+It requested the first 30 regular-session minutes for each symbol.
+The New York opening was 14:30 UTC on March 7 and 13:30 UTC on
+March 10 and 11. The six responses contained 850,561 quote records.
+[Historical quote endpoint](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Opening grid audit](../scripts/audit_iex_gap_session_quote_grid.py)
+
+| Session | Positive-volume IEX bars, XLF / SPY | Opening minutes with a two-sided quote for both | Boundaries with one two-sided book at both latest timestamps |
+| --- | ---: | ---: | ---: |
+| March 7, 2025 | 390 / 385 | 30 / 30 | 29 / 30 |
+| March 10, 2025 | 0 / 0 | 30 / 30 | 29 / 30 |
+| March 11, 2025 | 390 / 390 | 30 / 30 | 30 / 30 |
+
+XLF had two books at the latest quote timestamp before 9:31 a.m.
+Eastern on March 7 and before 9:59 a.m. on March 10. The two
+records on March 7 differed only in ask size. The two on March 10
+differed only in bid size. Both ETFs had one two-sided book before
+the 10:00 a.m. boundary on all three dates.
+
+On March 10, the oldest latest two-sided quote among the qualifying
+boundaries was 384 ms old for XLF and 227 ms old for SPY, measured
+from their historical event timestamps. Original receipt times are
+unknown. The failure of IEX to return bars for that session remains
+unexplained.
+
+```sh
+uv run --no-sync python scripts/audit_iex_gap_session_quote_grid.py
+```
+
+The retained `opening-gap-quote-boundaries.json` has SHA-256
+`22e12650a913dec2a6fc9a120a6cafe4105572ea41be05b3420505d62587e879`.
