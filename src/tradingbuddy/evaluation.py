@@ -2,10 +2,13 @@
 
 from calendar import monthrange
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
+
+import pandas as pd
 
 from buddycore.contracts import MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
@@ -35,6 +38,16 @@ ARMS: Arms = (
 )
 
 TREND_ARMS: Arms = (("H3", "cash", False), ("H3", "strategy", False), ("H3", "random", False))
+
+
+@dataclass(frozen=True)
+class ApprovedReplayInputs:
+    frame: pd.DataFrame
+    manifest: dict
+    approval: dict
+    start: date
+    end: date
+    days: tuple[date, ...]
 
 
 def infrastructure_sensitivity(start: date, end: date) -> Decimal:
@@ -151,13 +164,13 @@ def evaluate_synthetic(sessions: Iterable[Session], *, spread_bps: Decimal) -> d
     )
 
 
-def evaluate_approved(
+def load_approved_replay_inputs(
     split: Split,
     *,
     config_dir: Path = Path("configs"),
     data_dir: Path = Path("data"),
-    trend_challenger: bool = False,
-) -> dict:
+) -> ApprovedReplayInputs:
+    """Read the frozen approved data without evaluating a strategy."""
     if split not in ("exploration", "validation"):
         raise ValueError("only exploration and validation may be evaluated")
     experiment_path, risk_path = (config_dir / f"{name}_v0.yaml" for name in ("experiment", "risk"))
@@ -203,25 +216,36 @@ def evaluate_approved(
         "end": str(end),
     }:
         raise ValueError("snapshot does not match the frozen split dates")
-    days = [session.date() for session in schedule(str(start), str(end)).index]
+    days = tuple(session.date() for session in schedule(str(start), str(end)).index)
     if set(frame.session_date) != {day.isoformat() for day in days}:
         raise ValueError("snapshot sessions do not match the frozen exchange calendar")
+    return ApprovedReplayInputs(frame, manifest, approval, start, end, days)
+
+
+def evaluate_approved(
+    split: Split,
+    *,
+    config_dir: Path = Path("configs"),
+    data_dir: Path = Path("data"),
+    trend_challenger: bool = False,
+) -> dict:
+    inputs = load_approved_replay_inputs(split, config_dir=config_dir, data_dir=data_dir)
     sessions = (
-        (day, _session_bars(frame, symbol="XLF", feed="sip", session_date=day.isoformat()))
-        for day in days
+        (day, _session_bars(inputs.frame, symbol="XLF", feed="sip", session_date=day.isoformat()))
+        for day in inputs.days
     )
     return {
         "split": split,
         "registration": "v1-slower-trend-challenger" if trend_challenger else "v0.1.0",
-        "snapshot_checksum": manifest["checksum"],
-        "experiment_sha256": approval["experiment_sha256"],
-        "risk_sha256": approval["risk_sha256"],
+        "snapshot_checksum": inputs.manifest["checksum"],
+        "experiment_sha256": inputs.approval["experiment_sha256"],
+        "risk_sha256": inputs.approval["risk_sha256"],
         **_scenario_matrix(
             sessions,
-            spread_bps=Decimal(str(approval["exploration_spread_bps"])),
+            spread_bps=Decimal(str(inputs.approval["exploration_spread_bps"])),
             feed="sip",
-            infrastructure_start=start,
-            infrastructure_end=end,
+            infrastructure_start=inputs.start,
+            infrastructure_end=inputs.end,
             arms=TREND_ARMS if trend_challenger else ARMS,
         ),
     }

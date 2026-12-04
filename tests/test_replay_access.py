@@ -84,8 +84,13 @@ def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
 
     import yaml
 
+    from tradingbuddy.data.access import RestrictedDataError
     from tradingbuddy.data.snapshots import sha256
-    from tradingbuddy.evaluation import evaluate_approved, infrastructure_sensitivity
+    from tradingbuddy.evaluation import (
+        evaluate_approved,
+        infrastructure_sensitivity,
+        load_approved_replay_inputs,
+    )
     from tradingbuddy.reports import replay_markdown
 
     config = tmp_path / "configs"
@@ -146,3 +151,7 @@ def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
     manifest.write_text(manifest.read_text() + "\n")
     with pytest.raises(ValueError, match="manifest does not match"):
         evaluate_approved("exploration", config_dir=config, data_dir=tmp_path)
+    manifest.unlink()
+    manifest.symlink_to(tmp_path / "holdout" / "manifest.json")
+    with pytest.raises(RestrictedDataError, match="Restricted dataset path"):
+        load_approved_replay_inputs("exploration", config_dir=config, data_dir=tmp_path)

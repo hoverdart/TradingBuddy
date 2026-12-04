@@ -13,6 +13,11 @@ snapshot manifests and both v0 configuration files by SHA-256. The
 records the approved scope and evaluator. The holdout stays isolated from
 ordinary replay.
 
+The full approved-clock audit verifies 417 XLF sessions and 161,730
+bars. Each minute close was checked under the historical clock
+assumption, with separate tests around feature input boundaries and a
+synthetic delayed receipt. [Approved replay visibility](phase-1-approved-replay-clock.md)
+
 The November 30 session supplies context for the registered Huber account
 observation. Decision eligibility and active-interval quote collection began
 December 1. The December 3 scheduled receipt verified all four due sessions,

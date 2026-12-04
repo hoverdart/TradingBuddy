@@ -1127,3 +1127,11 @@ time. After the September rebalance, the older funds removed the stocks
 moving to Communication Services. Three windows in each research grid
 span that change. Count the underlying exposure as well as the number
 of tickers. [Sector mandate audit](reviews/2026-12-03-sector-mandate-change.md)
+
+### E38. A bar can be complete and still unavailable
+
+Every approved historical XLF minute was visible exactly at its recorded
+bar end. That equality is an assumption recorded in the file. In a
+separate synthetic check, one completed bar arrived a microsecond after
+the decision. The decision loop omitted it at that cutoff and used it
+at the next one. [Approved replay visibility](../reports/phase-1-approved-replay-clock.md)

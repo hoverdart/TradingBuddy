@@ -348,6 +348,13 @@ by the cutoff. Exit 1 identifies an incomplete capture and exit 3 identifies
 a verified capture with input unavailable at the cutoff. The real December 2
 run returned 3. The decision here covers opening-minute availability.
 
+Two follow-up LaunchAgents were loaded for December 4, 7, 8, 9 and 10.
+The existing read-only 30-minute IEX probe is scheduled for 6:29 a.m.
+Pacific. Its verifier is scheduled for 7:03 a.m. with `--require-cutoff`
+so a late input generates its own receipt and exit status. The Mac
+must be awake and logged in at those times. Installation verified the
+five calendar entries in each job. The scheduled captures are pending.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
