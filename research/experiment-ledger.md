@@ -75,3 +75,11 @@ scale throughout the span, consistent with the issuer's December 2025
 splits. Official-close provenance and original quote receipt times remain
 open. The high-water-mark candidate remains unscored.
 [Daily-input and split coverage](reviews/2026-12-03-sector-52-week-data.md)
+
+An archived auction comparison found 3,893 qualifying NYSE Arca closing
+trades among 3,927 fund-sessions. The closing prices differed on 467
+paired observations. Seven closing-trade timestamps lagged the scheduled
+close by several hours on the documented August 12, 2019 SIP outage date.
+Every formation window had a gap in auction coverage. Official fallback
+prices and original receipt times remain unresolved.
+[Closing-trade reconciliation](reviews/2026-12-03-sector-close-auctions.md)

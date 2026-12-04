@@ -79,6 +79,11 @@ would need their own evidence. The historical counts leave the execution
 clock, evaluation window and funding rule undecided.
 [Alpaca bar and trade-condition rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated) · [2019 quote coverage](2026-12-03-sector-monthly-coverage.md)
 
+The companion audit found 34 missing NYSE Arca closing trades and
+467 exact price differences where both endpoints had a record. Four
+formation windows also include a documented consolidated-tape outage.
+[Closing-trade reconciliation](2026-12-03-sector-close-auctions.md)
+
 ## Reproduction
 
 `uv run --no-sync --env-file .env python scripts/audit_sector_high_coverage.py --fetch`

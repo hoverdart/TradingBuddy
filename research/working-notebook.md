@@ -1087,3 +1087,14 @@ multiplier leaves a ratio to the same series' high unchanged before
 rounding. It still changes what a share appears to cost, so the price
 used to reconstruct an order must be in the units that traded at the
 time. [Daily-input and split coverage](reviews/2026-12-03-sector-52-week-data.md)
+
+### E34. A daily close can hide a delayed closing trade
+
+All eleven August 12, 2019 daily bars existed in the archive. Seven
+separate NYSE Arca closing-trade records had timestamps hours after the
+scheduled close on a day with a documented consolidated-tape outage.
+Across the sample, nearly one in eight matched bar and auction prices differed.
+Missing closing auctions can also have an official fallback price. A
+strategy that specifies the official close needs the published price and
+evidence of when it became available.
+[Closing-trade reconciliation](reviews/2026-12-03-sector-close-auctions.md)
