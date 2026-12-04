@@ -205,3 +205,26 @@ at its cutoff. A separate LaunchAgent is loaded for December 4 at
 Verification of the raw receipts is available with
 `uv run --no-sync python scripts/observe_opening_auction_receipt.py --verify PATH`.
 [Receipt verification tests](../../tests/test_opening_auction_receipt.py)
+
+## Synthetic VWAP-recovery comparison
+
+This rehearsal fixes both opening references over the first two
+regular minutes. It compares them against the same two later,
+consecutive completed minute closes. The opening references must be
+visible by the first comparison minute's close, and both bar receipts
+must be visible by the comparison cutoff. The crossing condition is a
+first close strictly below the reference followed by a close at or above
+it. [Comparison code](../../src/tradingbuddy/research/opening_reference_recovery.py)
+
+| Synthetic closes | $100 auction-inclusive reference | $102 auction-excluded reference |
+| --- | --- | --- |
+| $99 then $100 | Crossed | Stayed below |
+| $100 then $102 | Started at the reference | Crossed |
+
+A confirmation arriving one microsecond after the reference freeze
+left both arms unresolved. A late second-minute receipt left the
+original comparison unavailable and admitted the bar at its receipt
+time. Missing and zero-volume minutes also left the pair unavailable.
+The rehearsal exercises the definition and clock with synthetic
+observations. The eventual horizon, order rules and eligible session
+sample still need a registered protocol. [Rehearsal tests](../../tests/test_opening_reference_recovery.py)

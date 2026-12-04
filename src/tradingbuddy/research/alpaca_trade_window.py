@@ -66,6 +66,7 @@ class TradeWindow:
     symbol: str
     session_date: date
     start: pd.Timestamp
+    end: pd.Timestamp
     as_of: pd.Timestamp
     trades: tuple[WindowTrade, ...]
     opening_trade_versions: tuple[WindowTrade, ...]
@@ -215,4 +216,4 @@ def project_trade_window(
 
     trades = sorted(active.values(), key=lambda row: (row.event_at, row.venue, row.trade_id))
     visible = tuple(trade for trade in trades if start <= trade.event_at < end)
-    return TradeWindow(feed, symbol, day, start, cutoff, visible, tuple(opening_versions))
+    return TradeWindow(feed, symbol, day, start, end, cutoff, visible, tuple(opening_versions))

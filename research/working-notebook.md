@@ -1339,3 +1339,11 @@ the later sale's review. The matcher gave the later sale the two unused
 eligible shares and kept two sale shares unmatched. The lot's total
 purchase quantity alone could not resolve that allocation.
 [Overlapping disposition windows](reviews/2026-12-04-wash-sale-evidence.md#overlapping-disposition-windows)
+
+### E63. The same closes can cross one reference and stay below another
+
+In the synthetic test, closes of $99 and $100 crossed the $100
+auction-inclusive reference and stayed below the $102 auction-excluded
+reference. The comparison required the same two completed bars and the
+same reference freeze. Late confirmation left both comparisons open.
+[Synthetic recovery comparison](reviews/2026-12-04-opening-vwap-definition.md#synthetic-vwap-recovery-comparison)

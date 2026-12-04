@@ -234,3 +234,11 @@ The batch rehearsal matched reviewed share ranges in disposition and
 acquisition order. In the overlapping-range case, two shares allocated
 to the earlier sale were unavailable to the later one.
 [Overlapping disposition windows](reviews/2026-12-04-wash-sale-evidence.md#overlapping-disposition-windows)
+
+## December 4, 2026 opening VWAP recovery rehearsal
+
+The synthetic comparison applied the same two completed closes to
+both auction-inclusive and auction-excluded opening references. The
+definition changed which comparison crossed. Both arms remained
+unresolved when auction evidence arrived after the reference freeze.
+[Synthetic recovery comparison](reviews/2026-12-04-opening-vwap-definition.md#synthetic-vwap-recovery-comparison)
