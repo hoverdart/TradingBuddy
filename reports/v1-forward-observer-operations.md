@@ -744,6 +744,18 @@ archive.
 uv run --no-sync python scripts/check_opening_research_receipts.py
 ```
 
+The December 4 power check found the Mac on AC with one-minute
+idle sleep and a sleep assertion due to expire that morning. A
+temporary user LaunchAgent now holds an AC-only sleep assertion
+through 11:00 a.m. Eastern on December 10, fifteen minutes after
+the final scheduled receipt check. The active assertion and its
+expiration were verified in macOS and recorded under
+`data/quarantine/power-readiness/`. The display can still sleep.
+The jobs depend on the Mac remaining powered and the user session
+remaining signed in. If the Mac sleeps, launchd can run a missed
+calendar job on wake, after its market receipt window has passed.
+[Apple scheduling documentation](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html)
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the
