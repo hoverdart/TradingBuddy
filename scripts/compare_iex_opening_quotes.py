@@ -40,10 +40,12 @@ PREFLIGHT = Path("data/quarantine/iex-opening-quote-transport-preflight/20261204
 PREFLIGHT_START = pd.Timestamp("2026-12-04T16:10:00Z")
 
 
-def quote_request(symbol, opening, end):
+def quote_request(symbol, opening, end, *, feed="iex"):
+    if feed not in {"iex", "sip"}:
+        raise ValueError("Expected an explicit IEX or SIP historical quote feed")
     return {
         "symbols": symbol,
-        "feed": "iex",
+        "feed": feed,
         "start": opening.isoformat(),
         "end": (end - pd.Timedelta(nanoseconds=1)).isoformat(),
         "asof": "-",
@@ -187,10 +189,10 @@ def compare_multiplicity(stream, historical):
     }
 
 
-def history_rows(source, symbol, opening, end, finished, client):
+def history_rows(source, symbol, opening, end, finished, client, *, feed="iex"):
     if _check(source, collection=True) != source:
         raise ValueError("Historical quote path contains a symlink")
-    request = quote_request(symbol, opening, end)
+    request = quote_request(symbol, opening, end, feed=feed)
     raw = archived_response_bytes(source, "quotes", request, client)
     capture = json.loads(raw)
     pages = decode_archived_pages(capture, source.name, "quotes", request, parse_float=Decimal)

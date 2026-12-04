@@ -18,15 +18,21 @@ BOOK_FIELDS = ("bx", "bp", "bs", "ax", "ap", "as")
 MINUTE_NS = pd.Timedelta(MINUTE).value
 
 
-def event_books(rows, minute):
+def event_books(rows, minute, *, feed="iex"):
+    if feed not in {"iex", "sip"}:
+        raise ValueError("Expected an explicit IEX or SIP quote feed")
     previous = minute
     for stamp, events in groupby(rows, key=lambda event: event[0]):
         if not previous <= stamp < minute + MINUTE:
-            raise ValueError("Quote record outside the ordered, half-open IEX minute")
+            raise ValueError(f"Quote record outside the ordered, half-open {feed.upper()} minute")
         previous = stamp
         books = {}
         for _, event in events:
-            if usable_quote(event) and (event.get("bx"), event.get("ax")) != ("V", "V"):
+            if (
+                feed == "iex"
+                and usable_quote(event)
+                and (event.get("bx"), event.get("ax")) != ("V", "V")
+            ):
                 raise ValueError("Two-sided quote disagrees with the requested IEX venue")
             key = tuple(event.get(field) for field in BOOK_FIELDS)
             books[key] = event
@@ -86,13 +92,13 @@ def price_only_state(book, full_book):
     }
 
 
-def checkpoint_cadence(rows, cutoff):
+def checkpoint_cadence(rows, cutoff, *, feed="iex"):
     """Describe exchange-event coverage in the minute preceding a cutoff."""
     start = cutoff - MINUTE
     candidates = []
     conflicts = 0
     latest = None
-    for stamp, books in event_books(rows, start):
+    for stamp, books in event_books(rows, start, feed=feed):
         latest = LatestBook(
             stamp.value, {key: (None, usable_quote(row)) for key, row in books.items()}
         )

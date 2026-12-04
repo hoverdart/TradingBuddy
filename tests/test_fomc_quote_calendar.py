@@ -124,6 +124,28 @@ def test_historical_fomc_windows_match_eastern_clock_and_split_at_the_event():
         history.window_metrics([*rows, (mark + history.WINDOW, book)], mark)
 
 
+def test_sip_quote_pages_and_metrics_keep_a_separate_feed_archive(tmp_path, monkeypatch):
+    mark = pd.Timestamp("2026-03-18T18:00:00Z")
+    seen = []
+    consolidated_book = {"bp": 100, "ap": 101, "bs": 2, "as": 1, "bx": "P", "ax": "Q"}
+
+    def read(path, symbol, start, end, finished, _client, *, feed):
+        assert feed == "sip" and start < mark < end == finished
+        directory = tmp_path / history.FEED_ARCHIVES[feed] / "2026-03-18" / "statement"
+        assert path == directory / f"{symbol}.json"
+        seen.append(symbol)
+        return [(mark, consolidated_book)], {"request": {"feed": feed}}
+
+    monkeypatch.setattr(history, "history_rows", read)
+    report = history.read_window(tmp_path, mark.date(), "statement", mark, object(), feed="sip")
+    assert seen == list(history.SYMBOLS)
+    spy = report["symbols"]["SPY"]
+    assert spy["archive"]["request"]["feed"] == "sip"
+    assert spy["after"]["latest_event"]["status"] == "two_sided_quote"
+    with pytest.raises(ValueError, match="IEX venue"):
+        history.window_metrics([(mark, consolidated_book)], mark, feed="iex")
+
+
 def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_views(tmp_path):
     mark = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
     tick = timedelta(microseconds=1)

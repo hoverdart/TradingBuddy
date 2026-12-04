@@ -1,4 +1,4 @@
-"""Describe same-clock SPY and XLF IEX liquidity around scheduled FOMC slots."""
+"""Describe one feed's same-clock SPY and XLF liquidity around FOMC slots."""
 
 import argparse
 import json
@@ -19,6 +19,7 @@ from tradingbuddy.data.alpaca import Credentials, HistoricalClient
 from tradingbuddy.data.calendar import schedule
 
 ARCHIVE = Path("data/quarantine/fomc-quote-history-v1")
+FEED_ARCHIVES = {"iex": ARCHIVE, "sip": Path("data/quarantine/fomc-quote-history-sip-v1")}
 MEETINGS = (date(2026, 3, 18), date(2026, 4, 29), date(2026, 10, 28))
 
 
@@ -27,12 +28,16 @@ def matched_clock(session, mark):
     return pd.Timestamp(datetime.combine(session, local.time(), fed.EASTERN)).tz_convert("UTC")
 
 
-def window_metrics(rows, mark):
+def window_metrics(rows, mark, *, feed="iex"):
     if any(first[0] > second[0] for first, second in pairwise(rows)):
         raise ValueError("Historical quote timestamps are out of order")
     end = mark + WINDOW
-    before = checkpoint_cadence([(event, row) for event, row in rows if event < mark], mark)
-    after = checkpoint_cadence([(event, row) for event, row in rows if event >= mark], end)
+    before = checkpoint_cadence(
+        [(event, row) for event, row in rows if event < mark], mark, feed=feed
+    )
+    after = checkpoint_cadence(
+        [(event, row) for event, row in rows if event >= mark], end, feed=feed
+    )
     spreads = summarize(rows, mark - WINDOW, mark, end)
     return {
         "before": {**before, "median_spread_bps": spreads["before"]["median_spread_bps"]},
@@ -40,28 +45,29 @@ def window_metrics(rows, mark):
     }
 
 
-def read_window(root, session, checkpoint, mark, client):
+def read_window(root, session, checkpoint, mark, client, *, feed):
     label = session.isoformat()
     (market,) = schedule(label, label).itertuples()
     start, end = mark - WINDOW, mark + WINDOW
     if not market.open <= start < end <= market.close:
         raise ValueError("FOMC context window falls outside the regular equity session")
+    folder = root / FEED_ARCHIVES[feed] / label / checkpoint
     result = {}
     for symbol in SYMBOLS:
-        path = windows.checked_path(root / ARCHIVE / label / checkpoint / f"{symbol}.json")
+        path = windows.checked_path(folder / f"{symbol}.json")
         if client is None and not path.exists():
             result[symbol] = {"status": "not_observed"}
             continue
-        rows, source = history_rows(path, symbol, start, end, end, client)
+        rows, source = history_rows(path, symbol, start, end, end, client, feed=feed)
         result[symbol] = {
             "status": "observed" if rows else "empty",
-            **window_metrics(rows, mark),
+            **window_metrics(rows, mark, feed=feed),
             "archive": source,
         }
     return {"scheduled_mark_utc": mark.isoformat(), "symbols": result}
 
 
-def audit(root, client, checked_at):
+def audit(root, client, checked_at, *, feed="iex"):
     pairs = []
     for meeting in MEETINGS:
         folder = windows.checked_path(root / fed.ARCHIVE / meeting.isoformat())
@@ -80,15 +86,15 @@ def audit(root, client, checked_at):
             if checked_at <= mark + WINDOW:
                 raise ValueError("Historical context requires completed observation windows")
             pair["checkpoints"][checkpoint] = {
-                "meeting": read_window(root, meeting, checkpoint, mark, client),
+                "meeting": read_window(root, meeting, checkpoint, mark, client, feed=feed),
                 "comparison": read_window(
-                    root, comparison, checkpoint, matched_clock(comparison, mark), client
+                    root, comparison, checkpoint, matched_clock(comparison, mark), client, feed=feed
                 ),
             }
         pairs.append(pair)
     return {
         "scope": "fomc_quote_context_in_fixed_midweek_pairs",
-        "feed": "iex",
+        "feed": feed,
         "clock": "market_event_time_only",
         "original_quote_receipt_times": "unobserved",
         "pairs": pairs,
@@ -97,7 +103,8 @@ def audit(root, client, checked_at):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fetch", action="store_true", help="Collect missing IEX quote windows")
+    parser.add_argument("--fetch", action="store_true", help="Collect missing quote windows")
+    parser.add_argument("--feed", choices=FEED_ARCHIVES, default="iex")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     try:
@@ -105,7 +112,7 @@ def main():
         if not root.is_dir():
             raise ValueError("Expected an existing private receipt archive")
         client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
-        result = audit(root, client, pd.Timestamp.now(tz="UTC"))
+        result = audit(root, client, pd.Timestamp.now(tz="UTC"), feed=args.feed)
     except (OSError, KeyError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))

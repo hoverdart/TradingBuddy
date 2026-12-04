@@ -128,3 +128,30 @@ one venue. The previous Wednesdays match weekday and time. Other
 announcements and market conditions on those dates remain
 uncontrolled. March was the only meeting in the sample with scheduled
 economic projections. [Fed annual calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)
+
+## The same windows in consolidated SIP data
+
+The SIP audit used the same six days, two clocks, two symbols and
+minute boundaries as the IEX audit. It verified 200,952 quote
+records across 34 pages in 24 windows. SIP and IEX archives and
+statistics are kept separate. Both histories use provider quote
+timestamps. Original subscriber receipt times remain unknown.
+[Alpaca market-data feeds](https://docs.alpaca.markets/us/docs/about-market-data-api) · [Historical quotes audit](../../scripts/audit_fomc_historical_quotes.py)
+
+| FOMC slot (Eastern) | SPY IEX median spread before → after (bp) | SPY SIP median spread before → after (bp) |
+| --- | ---: | ---: |
+| March 18, 2:00 p.m. | 0.450 → 1.500 | 0.150 → 0.300 |
+| March 18, 2:30 p.m. | 0.600 → 0.901 | 0.300 → 0.300 |
+| April 29, 2:00 p.m. | 1.548 → 3.521 | 0.422 → 0.704 |
+| April 29, 2:30 p.m. | 2.538 → 2.116 | 0.282 → 0.282 |
+| October 28, 2:00 p.m. | 0.648 → 1.946 | 0.389 → 0.649 |
+| October 28, 2:30 p.m. | 0.519 → 0.648 | 0.389 → 0.389 |
+
+SPY's median spread widened after all three statement slots in both
+feeds. The SIP conference medians were the same before and after
+to three decimals on all three days. In the March 18 XLF conference
+window, the IEX longest gap grew from 1.64 to 3.29 seconds while
+the SIP longest gap shrank from 2.04 to 1.02 seconds. The March 11
+comparison's SPY median widened in IEX and stayed at 0.296 bp to
+three decimals in SIP. These six days leave the liquidity limit and
+the relationship between venue and consolidated conditions open.

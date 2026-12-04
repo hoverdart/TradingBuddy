@@ -2210,3 +2210,13 @@ while the longest gap between unambiguous updates roughly doubled.
 The historical records establish exchange event times. The December
 9 capture will supply a separate view of original receipts.
 [FOMC historical quote context](reviews/2026-12-04-fomc-quote-calendar.md#historical-quote-context-for-the-two-clocks)
+
+### E154. The same quote window can have different gaps by feed
+
+The consolidated SIP archive supplied 200,952 quote records for
+the same 24 windows. SPY's median spread widened after all three
+statement slots in both feeds. During the March 18 conference
+window, XLF's longest IEX gap grew while its longest SIP gap
+shrank. These are historical event-time observations. December 9's
+scheduled collection will observe live IEX receipts.
+[SIP and IEX historical quote context](reviews/2026-12-04-fomc-quote-calendar.md#the-same-windows-in-consolidated-sip-data)
