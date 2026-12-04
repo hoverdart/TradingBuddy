@@ -159,12 +159,12 @@ def bar_screen_inputs(frame: pd.DataFrame, exploration: dict[str, str], end: str
         regular.session_date.between(exploration["start"], exploration["end"])
     ].copy()
     selected["dollar_volume"] = selected["close"] * selected["volume"]
-    daily = selected.groupby("session_date")["dollar_volume"].sum()
-    price = float(last.iloc[-1]["close"]) if not last.empty else None
-    dollar_volume = float(daily.median()) if not daily.empty else None
+    daily = selected.groupby("session_date")["dollar_volume"].sum(min_count=1)
+    price = last["close"].iloc[-1] if not last.empty else None
+    dollar_volume = daily.median() if not daily.empty else None
     return {
-        "latest_price": price if price is not None and isfinite(price) and price > 0 else None,
-        "median_daily_dollar_volume": dollar_volume
-        if dollar_volume is not None and isfinite(dollar_volume)
+        "latest_price": float(price) if pd.notna(price) and isfinite(price) and price > 0 else None,
+        "median_daily_dollar_volume": float(dollar_volume)
+        if pd.notna(dollar_volume) and isfinite(dollar_volume)
         else None,
     }

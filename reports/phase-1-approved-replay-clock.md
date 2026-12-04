@@ -62,6 +62,23 @@ single-session entry point on the first and last sessions of each split.
 Each of those four sessions exposed zero bars at the open and 390 at the
 close. [Phase 1 handoff](phase-1-next-steps.md)
 
+### Missing values on a complete timestamp grid
+
+A synthetic Parquet page with every expected minute and a nullable
+missing volume previously passed the quality report. Pandas preserved
+the missing comparison result and the invalid-value counter skipped it.
+The quality check now counts missing prices, volume, and adjustment
+factors as invalid. A missing quote side also fails quote quality.
+The screen leaves a missing closing price and a liquidity estimate
+with no observations unresolved.
+
+The approved replay entry point now rejects the nullable-volume
+fixture at session validation, before constructing market observations.
+The full approved XLF and SPY context audit reproduced the existing
+receipt across all 417 sessions and 161,730 minute pairs. A complete
+timestamp grid and usable market values are both required.
+[Quality checks](../tests/test_quality_screen.py) · [Replay access checks](../tests/test_replay_access.py)
+
 ## Binding the bytes used in replay
 
 The approval hashes now cover the exact experiment and risk bytes

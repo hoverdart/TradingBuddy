@@ -72,6 +72,15 @@ def test_approved_replay_only_exposes_completed_bars(tmp_path):
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
 
+def test_approved_replay_rejects_nullable_volume_before_constructing_observations(tmp_path):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    frame = session_frame().astype({"volume": "Int64"})
+    frame.loc[0, "volume"] = pd.NA
+    write_approved_snapshot(snapshot, frame)
+    with pytest.raises(ValueError, match="Session has missing or invalid decision data"):
+        load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
+
+
 def test_replay_rejects_holdout_before_read(tmp_path, monkeypatch):
     snapshot = tmp_path / "approved" / "holdout" / "bars-TEST"
     snapshot.mkdir(parents=True)

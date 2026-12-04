@@ -55,6 +55,16 @@ def test_quality_reports_gaps_duplicates_order_and_prices():
     assert not report["quality_pass"] and not report["decision_data_ready"]
 
 
+def test_complete_bar_grid_with_nullable_prices_or_volume_fails_quality():
+    data = frame().astype({"open": "Float64", "volume": "Int64"})
+    data.loc[0, "open"] = pd.NA
+    data.loc[1, "volume"] = pd.NA
+    report = validate_bars(data, "2026-09-25", "2026-09-25")
+    assert report["missing_minutes"] == 0
+    assert report["invalid_prices"] == report["invalid_volume"] == 1
+    assert not report["quality_pass"] and not report["decision_data_ready"]
+
+
 def test_off_grid_and_out_of_session_bars():
     data = frame().iloc[:2].copy()
     data.loc[0, "event_time"] += pd.Timedelta(seconds=1)
@@ -112,6 +122,15 @@ def test_adjustment_unmatched_and_duplicate():
     assert adjustment_consistency(duplicate, adjusted)["status"] == "blocked"
 
 
+def test_adjustment_counts_a_nullable_price_factor_as_invalid():
+    raw = frame()
+    adjusted = raw.astype({"close": "Float64"})
+    adjusted.loc[0, "close"] = pd.NA
+    result = adjustment_consistency(raw, adjusted)
+    assert result["unmatched_timestamps"] == 0
+    assert result["invalid_factors"] == 1
+
+
 def quotes():
     payload = {
         "quotes": {
@@ -143,6 +162,22 @@ def test_quote_quality_and_bounded_spread_aggregation(tmp_path):
     assert stats["median_spread_bps"] == pytest.approx(1)
     assert stats["valid_quotes"] == 1 and stats["invalid_quotes"] == 1  # Pre-window quote excluded.
     assert not stats["missing_sample_days"]
+
+
+def test_quote_quality_rejects_a_nullable_bid():
+    data = quotes().iloc[:1].astype({"bid": "Float64"})
+    data.loc[0, "bid"] = pd.NA
+    quality = validate_quotes(data, "2026-09-25", "2026-09-25")
+    assert quality["invalid_prices"] == 1
+    assert not quality["quality_pass"]
+
+
+def test_screen_leaves_nullable_close_and_empty_liquidity_unresolved():
+    day = "2026-09-25"
+    data = frame().astype({"close": "Float64"})
+    data["close"] = data.close.mask(data.close > 0)
+    result = bar_screen_inputs(data, {"start": day, "end": day}, day)
+    assert result == {"latest_price": None, "median_daily_dollar_volume": None}
 
 
 def inputs(config):

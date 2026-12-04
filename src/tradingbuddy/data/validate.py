@@ -15,6 +15,11 @@ def single_series(frame: pd.DataFrame) -> None:
             raise ValueError(f"Mixed {column} in one series")
 
 
+def _invalid_positive_rows(values: pd.DataFrame) -> pd.Series:
+    invalid = ~np.isfinite(values) | (values <= 0)
+    return invalid.fillna(True).any(axis=1)
+
+
 def coverage(frame: pd.DataFrame, start: str, end: str) -> dict[str, Any]:
     single_series(frame)
     expected = expected_minutes(start, end)
@@ -45,7 +50,7 @@ def validate_bars(frame: pd.DataFrame, start: str, end: str) -> dict[str, Any]:
     timestamps = pd.to_datetime(frame["event_time"], utc=True)
     prices = frame[["open", "high", "low", "close"]].apply(pd.to_numeric, errors="coerce")
     volume = pd.to_numeric(frame["volume"], errors="coerce")
-    invalid_prices = (~np.isfinite(prices) | (prices <= 0)).any(axis=1)
+    invalid_prices = _invalid_positive_rows(prices)
     invalid_ohlc = (
         (prices.low > prices.high)
         | (prices.open < prices.low)
@@ -61,7 +66,7 @@ def validate_bars(frame: pd.DataFrame, start: str, end: str) -> dict[str, Any]:
         "outside_regular_session": int((~timestamps.isin(regular)).sum()),
         "invalid_prices": int(invalid_prices.sum()),
         "invalid_ohlc": int(invalid_ohlc.sum()),
-        "invalid_volume": int(((volume < 0) | ~np.isfinite(volume)).sum()),
+        "invalid_volume": int(((volume < 0) | ~np.isfinite(volume)).fillna(True).sum()),
         "zero_volume": int((volume == 0).sum()),
         **coverage(frame, start, end),
     }
@@ -86,7 +91,7 @@ def validate_quotes(frame: pd.DataFrame, start: str, end: str) -> dict[str, Any]
     single_series(frame)
     ts = pd.to_datetime(frame["event_time"], utc=True)
     prices = frame[["bid", "ask"]].apply(pd.to_numeric, errors="coerce")
-    invalid = (~np.isfinite(prices) | (prices <= 0)).any(axis=1)
+    invalid = _invalid_positive_rows(prices)
     minutes = expected_minutes(start, end)
     report = {
         "record_count": len(frame),
@@ -129,7 +134,7 @@ def adjustment_consistency(raw: pd.DataFrame, adjusted: pd.DataFrame) -> dict[st
             for name in ("open", "high", "low", "close")
         }
     )
-    invalid = (~np.isfinite(ratios) | (ratios <= 0)).any(axis=1)
+    invalid = _invalid_positive_rows(ratios)
     # Price rounding can differ slightly across OHLC values.
     unequal = (ratios.max(axis=1) - ratios.min(axis=1)) > (ratios.mean(axis=1).abs() * 0.001)
     return {
