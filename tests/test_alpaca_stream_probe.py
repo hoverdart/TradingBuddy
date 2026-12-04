@@ -285,6 +285,7 @@ def test_batch_replays_frames_and_recovers_only_missing_receipts(
     assert session["capture_status"] == expected_status
     assert session["milliseconds_after_cutoff"] == gap
     assert session["verification"]["status"] == "missing" and code == 1
+    assert "offline_no_trade_trace" not in session
     assert not (archive / "verification.json").exists()
 
     report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
@@ -295,7 +296,55 @@ def test_batch_replays_frames_and_recovers_only_missing_receipts(
     assert code == expected_code
     report, code = opening_batch.audit(tmp_path, day, day, now)
     assert code == expected_code
-    assert report["sessions"][day.isoformat()]["verification"]["recovered_files"] == ()
+    session = report["sessions"][day.isoformat()]
+    assert session["verification"]["recovered_files"] == ()
+    if omit_final:
+        assert "offline_no_trade_trace" not in session
+    else:
+        trace = session["offline_no_trade_trace"]
+        assert trace[0]["checkpoint"] == "model_input_cutoff"
+        assert trace[0]["visible_bar_count"] == (58 if delay else 60)
+        assert trace[-1]["visible_bar_count"] == 60
+        assert trace[0]["decision"]["no_trade_reason"] == (
+            "opening_bars_unavailable" if delay else "execution_disabled"
+        )
+        assert trace[-1]["decision"]["no_trade_reason"] == "execution_disabled"
+        assert {row["decision"]["proposed_side"] for row in trace} == {"none"}
+
+
+def test_full_opening_trace_keeps_the_last_late_bar_out_until_its_receipt(tmp_path):
+    minutes = probe.MODEL_MINUTES
+    session, opening, deadline = save_opening(tmp_path, minutes)
+    _, observations = verify.read_attempt(tmp_path, session, opening, deadline, minutes=minutes)
+    cutoff = opening + minutes * probe.MINUTE
+    last_spy = observations[-1]
+    assert last_spy.symbol == "SPY"
+    early_spy = cutoff + timedelta(microseconds=3)
+    observations[-1] = type(last_spy).model_validate(
+        {
+            **last_spy.model_dump(),
+            "received_time": early_spy,
+            "retrieval_time": early_spy,
+            "available_at": early_spy,
+        }
+    )
+    completed = observations[-2].available_at
+    trace = opening_batch.opening_trace(session, opening, deadline, observations, cutoff, completed)
+    assert [row["visible_bar_count"] for row in trace] == [58, 59, 60, 60]
+    assert trace[1]["missing_at_cutoff"] == [
+        {"symbol": "XLF", "bar_start_utc": "2026-12-01T14:59:00+00:00"}
+    ]
+    assert trace[2]["decision"]["as_of"] == completed.isoformat().replace("+00:00", "Z")
+    assert trace[2]["decision"]["features"] == {}
+    last_xlf = observations[-2]
+    observations[-2] = last_xlf.model_copy(
+        update={"bar": last_xlf.bar.model_copy(update={"volume": last_xlf.bar.volume + 1})}
+    )
+    revised = opening_batch.opening_trace(
+        session, opening, deadline, observations, cutoff, completed
+    )
+    assert revised[:2] == trace[:2]
+    assert revised[2]["decision"]["visible_data_hash"] != trace[2]["decision"]["visible_data_hash"]
 
 
 def test_batch_recovery_leaves_conflicting_receipts_and_changed_frames_intact(tmp_path):
@@ -311,6 +360,7 @@ def test_batch_recovery_leaves_conflicting_receipts_and_changed_frames_intact(tm
     receipt.write_bytes(altered)
     report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
     assert report["sessions"][str(day)]["verification"]["status"] == "invalid"
+    assert "offline_no_trade_trace" not in report["sessions"][str(day)]
     assert receipt.read_bytes() == altered and code == 1
 
     transcript = archive / "frames.jsonl"

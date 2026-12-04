@@ -1175,3 +1175,11 @@ agree and checks that the historical availability assumption has its stated
 fields. The approved loader checks the resolved manifest path before
 opening it, including when the approved folder contains a symbolic link.
 [Replay entry-point checks](../reports/phase-1-approved-replay-clock.md#checks-at-the-replay-entry-point)
+
+### E43. Preserve the abstention at the original cutoff
+
+The December 2 IEX replay saw 58 bars at 10:00 a.m. Eastern, 59 one
+microsecond before the complete grid, and 60 at the final receipt. Each
+observation-only decision hashes just the bars it could see at that
+checkpoint. The later complete grid leaves the original abstention intact.
+[IEX opening decision trace](../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex)

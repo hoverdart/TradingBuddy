@@ -336,6 +336,27 @@ became available at 10:00:00.098831 a.m. Eastern on this sample.
 The `verification.json` receipt records both the verified capture and
 the incomplete grid at the model cutoff.
 
+The batch checker also records observation-only decisions as an
+`offline_no_trade_trace` after the capture and its receipts verify. The
+December 2 reconstruction uses the replay clock and the minute-input
+selector checked by the historical replay audit. Each checkpoint hashes
+the observations available to it and records any required minute still
+missing.
+
+| Eastern checkpoint | Visible bars | Recorded reason |
+| --- | ---: | --- |
+| 10:00:00.000000 a.m. | 58 | Final SPY and XLF bars unavailable |
+| 10:00:00.098830 a.m. | 59 | Final XLF bar unavailable |
+| 10:00:00.098831 a.m. | 60 | Execution disabled |
+| 10:00:45.000000 a.m. | 60 | Execution disabled |
+
+These decisions were reconstructed from stored frames. The full grid's
+later arrival leaves the original 10:00 a.m. abstention in the trace. The
+batch checker still returns exit 3 for December 2, and its status receipt
+retains the raw-frame hash. Incomplete captures and missing or conflicting
+verification receipts receive no verified decision trace. The batch job
+uses this trace for future scheduled captures once their evidence is due.
+
 To check opening-minute readiness explicitly, run:
 
 ```sh

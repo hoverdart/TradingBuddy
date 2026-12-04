@@ -4,75 +4,39 @@ import argparse
 import json
 from contextlib import redirect_stdout
 from datetime import UTC, date, datetime, timedelta
-from hashlib import sha256 as hash_bytes
 from io import StringIO
 from pathlib import Path
 
 import check_forward_health as forward
+from opening_decision_trace import trace_opening
 from probe_alpaca_stream import ARCHIVE as STREAM_ARCHIVE
-from probe_alpaca_stream import FEED, MINUTE, SYMBOLS, opening_bounds
+from probe_alpaca_stream import FEED, MINUTE, opening_bounds
 from probe_iex_quote_freshness import regular_status
 from verify_alpaca_stream import read_attempt, safe_read
 
-from buddycore.clock import ReplayClock
-from buddycore.contracts import Decision
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.data.snapshots import sha256, write_json
+from tradingbuddy.data.snapshots import write_json
 
 ARCHIVE = Path("data/quarantine/observer-status")
 OPENING_JOBS = ("iex-opening-probe", "iex-opening-verification")
+OPENING_MINUTES = 2
 
 
 def trace_abstentions(session, opening, deadline, observations):
-    clock = ReplayClock(observations)
-    run = f"iex-opening-observation:{session.isoformat()}"
-    version = sha256(Path(__file__))
-    trace = []
-    for label, cutoff in (
-        ("first_minute_close", opening + MINUTE),
-        ("second_minute_close", opening + 2 * MINUTE),
-        ("capture_deadline", deadline),
-    ):
-        visible = sorted(clock.visible_bars(cutoff), key=lambda bar: (bar.event_time, bar.symbol))
-        raw = json.dumps([item.model_dump(mode="json") for item in visible], sort_keys=True)
-        present = {(bar.symbol, bar.event_time) for bar in visible}
-        missing = [
-            {"symbol": symbol, "bar_start_utc": (opening + index * MINUTE).isoformat()}
-            for index in range(2)
-            for symbol in SYMBOLS
-            if opening + (index + 1) * MINUTE <= cutoff
-            and (symbol, opening + index * MINUTE) not in present
-        ]
-        decision = Decision(
-            event_time=cutoff,
-            available_at=cutoff,
-            session_date=session,
-            decision_id=f"{run}:{label}",
-            as_of=cutoff,
-            run_id=run,
-            strategy_version="observation-only",
-            code_version=version,
-            config_version="iex-opening-checkpoints-v1",
-            visible_data_cutoff=cutoff,
-            visible_data_hash=hash_bytes(raw.encode()).hexdigest(),
-            features={},
-            hypothesis_id="opening-availability-check",
-            proposed_side="none",
-            proposed_notional=None,
-            proposed_limit=None,
-            proposed_expiry=None,
-            no_trade_reason="opening_bars_unavailable" if missing else "execution_disabled",
-        )
-        trace.append(
-            {
-                "checkpoint": label,
-                "decision": decision.model_dump(mode="json"),
-                "visible_bar_count": len(visible),
-                "missing_at_cutoff": missing,
-            }
-        )
-    return trace
+    return trace_opening(
+        session,
+        opening,
+        observations,
+        minutes=OPENING_MINUTES,
+        checkpoints=(
+            ("first_minute_close", opening + MINUTE),
+            ("second_minute_close", opening + OPENING_MINUTES * MINUTE),
+            ("capture_deadline", deadline),
+        ),
+        run_name="iex-opening-observation",
+        config_version="iex-opening-checkpoints-v1",
+    )
 
 
 def opening_status(root, session, opening, deadline, now):

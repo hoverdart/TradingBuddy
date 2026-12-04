@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from check_forward_coverage import DEFAULT_ROOT
+from opening_decision_trace import trace_opening
 from probe_alpaca_stream import FEED, MINUTE, MODEL_MINUTES, opening_archive, opening_bounds
 from verify_alpaca_stream import cutoff_readiness, read_attempt, record_cutoff_readiness, safe_read
 
@@ -51,6 +52,26 @@ def verification_status(archive, check, *, recover):
     return {"status": "verified", "recovered_files": missing}
 
 
+def opening_trace(session, opening, deadline, observations, cutoff, available):
+    checkpoints = [("model_input_cutoff", cutoff)]
+    if available > cutoff:
+        before = available - timedelta(microseconds=1)
+        if before > cutoff:
+            checkpoints.append(("before_complete_grid", before))
+        checkpoints.append(("first_complete_grid", available))
+    if deadline > available:
+        checkpoints.append(("capture_deadline", deadline))
+    return trace_opening(
+        session,
+        opening,
+        observations,
+        minutes=MODEL_MINUTES,
+        checkpoints=checkpoints,
+        run_name="iex-full-opening-observation",
+        config_version="iex-full-opening-checkpoints-v1",
+    )
+
+
 def session_status(root, session, as_of, *, recover=False):
     opening, deadline = opening_bounds(session, minutes=MODEL_MINUTES)
     cutoff, due = opening + MODEL_MINUTES * MINUTE, opening + VERIFY_OFFSET
@@ -87,7 +108,7 @@ def session_status(root, session, as_of, *, recover=False):
         receipts = verification_status(archive, check, recover=recover)
     except (OSError, ValueError, KeyError, TypeError) as error:
         receipts = {"status": "invalid", "error": str(error)}
-    return {
+    result = {
         **timing,
         "capture_status": capture_status,
         "blockers": check["blockers"],
@@ -102,6 +123,11 @@ def session_status(root, session, as_of, *, recover=False):
         "frames_sha256": check["frames_sha256"],
         "verification": receipts,
     }
+    if available is not None and receipts["status"] == "verified":
+        result["offline_no_trade_trace"] = opening_trace(
+            session, opening, deadline, observations, cutoff, available
+        )
+    return result
 
 
 def audit(root, start, end, now, *, recover=False):
