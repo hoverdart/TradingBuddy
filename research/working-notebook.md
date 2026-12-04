@@ -2390,3 +2390,14 @@ The December comparison now has a scheduled 4:25 p.m. Eastern
 historical SIP retrieval on each Friday. The two scheduled
 retrievals are pending.
 [Delayed SIP collection](reviews/2026-12-04-expiration-close-quotes.md#delayed-sip-auction-collection)
+
+### E170. The comparison Friday also has expiring option series
+
+OCC's December 4 series snapshot listed 193 calls and 193 puts
+under the SPY root for December 11. XLF had 38 of each. For
+December 18 the corresponding counts were 262 and 64 per side.
+The local receipt clock establishes when these reports were
+available. The public file lacks an effective date for the
+reported open interest, so the comparison records only listed
+series coverage.
+[OCC series evidence](reviews/2026-12-04-expiration-close-quotes.md#listed-option-series)

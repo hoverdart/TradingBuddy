@@ -133,6 +133,40 @@ future comparison that seeks to identify a monthly-expiration
 effect needs separate observations in non-quarterly months.
 [OCC expiration calendar](https://www.optionseducation.org/getcontentasset/78d096fb-a61e-4120-b84a-35b631b58c4b/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/2026-expiration-calendar-12-16-final.pdf) · [State Street SPY schedule](https://www.ssga.com/library-content/products/fund-data/etfs/us/distribution/SPDR_Dividend_Distribution_Schedule.pdf#page=3) · [S&P Select Sector methodology](https://www.spglobal.com/spdji/en/documents/methodologies/methodology-sp-us-indices.pdf#page=13)
 
+### Listed option series
+
+OCC Series Search reported SPY and XLF contracts with both
+December expiration dates in the December 4 preflight. This
+confirms that the comparison Friday also has listed options
+expiring that day. Each contract is identified by root, expiry,
+strike and side. The inventory keeps the exact underlying root
+counts separate from other roots returned in the search.
+[OCC Series Search batch documentation](https://www.theocc.com/market-data/market-data-reports/other-market-data-info/batch-processing/series-search-batch-processing) · [Series audit](../../scripts/audit_expiration_option_series.py)
+
+| Expiry | SPY calls | SPY puts | XLF calls | XLF puts |
+| --- | ---: | ---: | ---: | ---: |
+| December 11 | 193 | 193 | 38 | 38 |
+| December 18 | 262 | 262 | 64 | 64 |
+
+The local receipts arrived at 20:06:33.857641 UTC for SPY and
+20:06:33.651726 UTC for XLF. OCC's public series file gives a
+contract expiration date and open-interest values but supplies
+no effective date for those values. The audit keeps the source
+date unresolved and reports series counts. OCC's separate public
+daily open-interest CSV returned monthly totals by broad product
+category for the probed dates. Measuring strike-level open
+interest as of a particular market day needs a dated source.
+[OCC Daily Open Interest download](https://www.theocc.com/market-data/market-data-reports/other-market-data-info/batch-processing/daily-open-interest) · [Cboe open-interest convention](https://datashop.cboe.com/faqs)
+
+The two original bodies and report are retained under
+`data/quarantine/expiration-option-series-v1/2026-12-04/` in
+the private forward archive. The report SHA-256 is
+`dd0fc8b2c908b6531174f8334ed103b0053a5ccae43a99c5fe6f1e72701d7eed`.
+
+```sh
+uv run --no-sync python scripts/audit_expiration_option_series.py --observation 2026-12-04
+```
+
 ### Original IEX receipt collection
 
 Each date uses the same two scheduled capture windows. Each IEX

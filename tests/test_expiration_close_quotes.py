@@ -1,5 +1,6 @@
 import json
 import sys
+from base64 import b64encode
 from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_expiration_close_auctions as auctions  # noqa: E402
 import audit_expiration_close_quotes as expiration  # noqa: E402
+import audit_expiration_option_series as option_series  # noqa: E402
 import observe_expiration_close_quotes as live  # noqa: E402
 from compare_iex_opening_quotes import quote_request  # noqa: E402
 
@@ -78,6 +80,54 @@ def test_closing_trade_audit_rejects_a_print_at_the_upper_boundary():
     row = {"t": end.isoformat(), "x": "P", "c": ["6"], "s": 1_000, "p": 123.45}
     with pytest.raises(ValueError, match="outside the closing print window"):
         auctions.marked_trades([{"trades": {"SPY": [row]}}], start, end)
+
+
+def test_occ_receipt_uses_the_reference_cutoff_and_keeps_roots_separate(tmp_path, monkeypatch):
+    day = date(2026, 12, 11)
+    earliest, cutoff = option_series.study_bounds(day)
+    assert (earliest.hour, earliest.minute, cutoff.hour, cutoff.minute) == (20, 40, 20, 49)
+    now = cutoff + timedelta(minutes=1)
+    monkeypatch.setattr(option_series, "now_utc", lambda: now)
+    body = (
+        f"Series Search Results for SPY\n{option_series.HEADER}\t\n"
+        "SPY\t\t2026\t12\t11\t650\t000\tC P\t123\t0\t0\n"
+        "2SPY\t\t2026\t12\t11\t650\t000\tP\t0\t42\t0\n"
+        "SPY\t\t2026\t12\t18\t650\t500\tC\t10\t0\t0\n"
+    ).encode()
+    record = {
+        "url": option_series.request_url("SPY"),
+        "requested_at_utc": earliest.isoformat(),
+        "received_at_utc": cutoff.isoformat(),
+        "http_status": 200,
+        "error": None,
+        "body_sha256": sha256(body).hexdigest(),
+        "body": b64encode(body).decode(),
+    }
+    path = tmp_path / "SPY.json"
+    path.write_text(json.dumps(record))
+    assert option_series.read_symbol(tmp_path, "SPY", day, fetch=False) == {
+        "status": "unavailable_at_cutoff"
+    }
+    record["received_at_utc"] = (cutoff - timedelta(microseconds=1)).isoformat()
+    path.write_text(json.dumps(record))
+    report = option_series.read_symbol(tmp_path, "SPY", day, fetch=False)
+    assert report["available_at_utc"] == record["received_at_utc"]
+    assert report["open_interest_source_date"] is None
+    assert report["expirations"] == {
+        "2026-12-11": {"root_rows": 1, "calls": 1, "puts": 1, "other_root_rows": 1},
+        "2026-12-18": {"root_rows": 1, "calls": 1, "puts": 0, "other_root_rows": 0},
+    }
+
+
+def test_occ_rejects_a_second_row_for_the_same_series():
+    day = date(2026, 12, 18)
+    body = (
+        f"Series Search Results for XLF\n{option_series.HEADER}\n"
+        "XLF\t\t2026\t12\t18\t60\t000\tC P\t100\t25\t0\n"
+        "XLF\t\t2026\t12\t18\t60\t000\tC\t50\t0\t0\n"
+    ).encode()
+    with pytest.raises(ValueError, match="Duplicate OCC option series"):
+        option_series.series_counts(body, "XLF", (day,))
 
 
 def test_closing_quote_comparison_keeps_feed_and_empty_minutes_separate(tmp_path, monkeypatch):
