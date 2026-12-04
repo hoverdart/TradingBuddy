@@ -335,6 +335,30 @@ Omit `--preflight` to assess the scheduled session. Results are written
 under `xlf-cutoff-inputs-v1` in the private archive.
 [Cutoff audit](../../scripts/audit_xlf_cutoff_inputs.py) · [Source tests](../../tests/test_xlf_basket_sources.py)
 
+### Observed December 4 cutoff
+
+The final issuer run received the December 3 holdings at
+14:59:05.386270 UTC and the December 3 share count of 934,095,427
+at 14:59:05.555561 UTC. The IEX quote request pinned that holdings
+attempt. Its response arrived at 14:59:58.496798 UTC with all
+78 requested symbols. XLF and 44 of the 77 equity constituents
+had qualifying two-sided quotes at the five-second cutoff. The
+other 33 constituent quotes were stale.
+
+The indicative GBP/USD response arrived at 14:59:58.713376 UTC
+with a two-sided quote 2,134 ms old at the cutoff. The full
+basket remained blocked by stale equities and unobserved futures
+quote, futures position, money-market NAV, and cash and margin.
+The checkout reproduced the scheduled 10:02 a.m. Eastern audit.
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| December 3 holdings | `8935451ac2fcbe953276652465baacf6df64f68ecb245a7df6d30aa84bba8341` |
+| December 3 shares outstanding | `6655ef7340b6d5b567f4d5541fc5b8482253fce0cb8d82ee8a9d438bd8f40a02` |
+| IEX basket quote receipt | `e9d6f68ab6eb97512ec020e9110d50ecc0ec205e717a5cf1ae93c60ad48dd67b` |
+| Indicative GBP/USD receipt | `c9b0f6e18b8e39549bf0877a8e850a763b6f3cf73abb30718e97d421abc3413f` |
+| Scheduled cutoff audit | `74ae30a466d131e796b95270a0874d37aa17d2647d9e43eeb3b571b7aa92f67a` |
+
 ## Pre-cutoff holdings refresh and the money-market filing clock
 
 The scheduled 9:25 a.m. Eastern refresh received holdings at

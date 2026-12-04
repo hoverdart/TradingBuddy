@@ -467,12 +467,17 @@ Direct trading status remained unverified in both the received and
 committed views. One XLF revision changed the close and volume of
 the 14:38 UTC bar when it arrived at 14:39:30.067207 UTC.
 
+The scheduled verifier exited `3` for unavailable opening bars at
+the cutoff. The checkout reproduced the scheduled verification.
+
 | December 4 opening artifact | SHA-256 |
 | --- | --- |
 | Live cutoff receipt | `e6f318418898d4a80dfe75226db0bdc77b3511a98a40ec001ef816fdd569a124` |
 | Committed frame prefix | `f504df7580c5479a7cd8eadf18425cb38b0917ae3a0b829d8274559d755fb540` |
 | Complete raw frames | `4bb08f5c0d739c5938b7b875e23c290a1b4d77347e0e45eac9a54746041a64d2` |
 | Complete manifest | `96644011b5cb9f21c28fcabde03489e39c20637e89afbcfbe5e520b19c9445ea` |
+| Scheduled verification | `77aaecf6f5bc5ca843b85cf9b5d6bfe1859d5f27f85983c5b575c6a709ac38ad` |
+| Cutoff readiness | `9c021a248580c4bd2c16889623bd85ac6e164cbab4fc426b43ad38b33d2f7cdb` |
 
 Each trace retains the scheduled checkpoint in `as_of`. Its
 `available_at` records when the archive audit produced the trace. A

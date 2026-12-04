@@ -462,6 +462,23 @@ The December 11 comparison is pending.
 | SPY | 14:59:58.373673981 | 1,626.326 ms | 4.643667 bp |
 | XLF | 14:59:58.267196065 | 1,732.804 ms | 3.517411 bp |
 
+The scheduled cross-check confirmed that the basket response contained
+the same XLF quote timestamp to the nanosecond and the same bid, ask
+and sizes. The basket response arrived 63.376 ms after the paired
+response and still preceded the cutoff. The checkout reproduced the
+cross-check with SHA-256
+`fc07d9b18aed82d8f3551e3c9714e631974451b257ed2e224f2a0b7b04f693c9`.
+
+The collector sampled NIST and Apple on either side of the regular
+quote cutoff. The capture uses the original local receipt clock.
+
+| Sample UTC | Server | Reported offset and uncertainty | Receipt SHA-256 |
+| --- | --- | --- | --- |
+| 14:57:06 | NIST | −0.157 ± 34.897 ms | `73eaee5975a36b87a4df7077d6a10a792b076d8e2013e5442523e6e04725babd` |
+| 14:57:06 | Apple | −0.167 ± 5.972 ms | `8318145615e846d1ab3e75e5350f360d37068b6ae68e7fe90d26267dc3e709f7` |
+| 15:04:06 | NIST | +0.467 ± 33.480 ms | `241ae76a5fc3c9b48399f2f1b4ad615237a9f2cdd9ca4bfb3845d6938c2c2fb0` |
+| 15:04:06 | Apple | +0.678 ± 5.732 ms | `7c69b02c7abebc251b6321fc7b3c49543ebafb52ada4b85b8cee09d122d2245f` |
+
 ### Other scheduled announcements at the entry cutoff
 
 The December 4 calendar check found scheduled releases at the 10:00 a.m.
@@ -696,5 +713,8 @@ report SHA-256 is
 The original parser reproduced that report. The updated checkout
 replay recognized the Michigan notice and the new New York Fed format.
 The quote, market context, payroll and DOL evidence reproduced exactly.
+The installed update retained a separate combined replay at
+15:03:50.190272 UTC with SHA-256
+`291cb4f4a60d558e1799e9aa4083d858517a8f9c57ab856dce779bdec0adda7f`.
 
 [Cutoff audit](../../scripts/audit_employment_cutoffs.py) · [Receipt tests](../../tests/test_employment_quote_window.py)

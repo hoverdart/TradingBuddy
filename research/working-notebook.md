@@ -1821,3 +1821,13 @@ The historical reconciliation matched all trades by the capture
 deadline. One SPY trade arrived 27.641 ms past the local delayed cutoff
 and appeared only in the later receipt-time view.
 [December 4 delayed auction observations](reviews/2026-12-04-opening-vwap-definition.md#december-4-delayed-observations)
+
+### E114. A current ETF quote can coexist with incomplete inputs at the same cutoff
+
+Two December 4 IEX requests returned the same XLF quote before 10:00
+a.m. Eastern. Only 44 of 77 constituent quotes passed the basket's
+five-second diagnostic. The 30-minute opening grid had 29 bars per
+symbol, and its last bars arrived 225 ms after the cutoff. Michigan's
+December preliminary release and the New York Fed's November index
+observations also arrived after 10:00 on the collector's clock.
+[Basket cutoff](reviews/2026-12-04-xlf-basket-source.md#observed-december-4-cutoff) · [Employment quote receipt](reviews/2026-12-04-employment-quote-window.md#december-4-regular-session-quote-receipt) · [Opening receipt](../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)
