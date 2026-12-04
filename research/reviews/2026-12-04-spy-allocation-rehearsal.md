@@ -87,6 +87,26 @@ changed stored payload. This establishes local recovery from committed
 synthetic receipts. The separate supervised broker drill and real broker
 reconciliation still need evidence.
 
+### Reconciliation after restart
+
+The fresh process compared the recovered journal with a separately
+supplied synthetic snapshot. The snapshot reported one share held, $405
+settled cash, and a three-share buy still open with $303 reserved. All
+fields matched. The next decision stayed blocked while the order was open.
+After the cancellation receipt changed the journal, the older snapshot
+could no longer clear the check. A fresh snapshot with one held share,
+$405 settled cash, zero reserved cash, and an empty open-order list
+cleared the synthetic readiness check.
+
+The check compares holdings, settled and reserved cash, unsettled sale
+credits by settlement date, and open-order identifiers, sides, prices
+and quantities. The replay at snapshot time and the replay at decision
+time come from one consistent journal read. Future, stale, incomplete,
+wrong-run, or missing snapshots block readiness, as does a planned order
+with an unresolved lifecycle. This implements the comparison for the
+synthetic fixture, with broker reconciliation remaining a separate gate.
+[TradingBuddy risk policy](../../TradingBuddy_Implementation_Plan.md#4-non-negotiable-risk-and-execution-behavior)
+
 ```bash
 uv run pytest tests/test_spy_allocation_rehearsal.py tests/test_distribution_rehearsal.py tests/test_sector_rebalance.py
 uv run pytest tests/test_synthetic_order_journal.py

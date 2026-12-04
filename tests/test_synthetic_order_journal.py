@@ -7,12 +7,13 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
-from buddycore.accounting import CashAccount
+from buddycore.accounting import CashAccount, CashCredit
 from buddycore.contracts import Fill, MarketObservation, Quote
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
@@ -26,6 +27,11 @@ from tradingbuddy.research.spy_allocation_rehearsal import (
 from tradingbuddy.research.synthetic_order_journal import (
     SyntheticLimitFixture,
     SyntheticOrderJournal,
+)
+from tradingbuddy.research.synthetic_order_reconciliation import (
+    SyntheticAccountSnapshot,
+    SyntheticOpenOrder,
+    reconcile_recovered_order,
 )
 
 DECISION = datetime(2027, 2, 1, 14, 32, tzinfo=UTC)
@@ -158,10 +164,14 @@ Event().wait()
     reader_code = """
 import json
 import sys
+from datetime import timedelta
 from pathlib import Path
 from buddycore.contracts import Fill
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
 from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+from tradingbuddy.research.synthetic_order_reconciliation import (
+    SyntheticAccountSnapshot, SyntheticOpenOrder, reconcile_recovered_order,
+)
 
 journal = SyntheticOrderJournal(Path(sys.argv[1]), sys.argv[2])
 fill = Fill.model_validate_json(sys.argv[3])
@@ -176,13 +186,37 @@ def view(cutoff):
         order.status,
     ]
 
+def account_snapshot(at, reserved, orders):
+    return SyntheticAccountSnapshot(
+        run_id=sys.argv[2], complete=True, session_date=at.date(),
+        event_time=at, available_at=at + timedelta(milliseconds=10),
+        held_shares=1, settled_cash=405, reserved_cash=reserved,
+        pending_sale_credits=(), open_orders=orders,
+    )
+
+def check(snapshot, cutoff):
+    state = reconcile_recovered_order(
+        journal, snapshot, as_of=cutoff, max_snapshot_age=timedelta(seconds=10)
+    )
+    return [state.reconciled, state.ready_for_new_decision, state.reasons]
+
 before = view(fill.event_time)
 recovered = view(fill.available_at)
 deduplicated = not journal.append(fill)
+remaining = SyntheticOpenOrder(
+    client_order_id=fill.broker_order_id, side='buy', remaining_shares=3, limit_price=101
+)
+reported = account_snapshot(fill.available_at, 303, (remaining,))
+open_check = check(reported, reported.available_at)
 assert journal.append(cancel)
 cancel_in_flight = view(cancel.event_time)
 after = view(cancel.available_at)
-print(json.dumps([before, recovered, deduplicated, cancel_in_flight, after]))
+past_snapshot = check(reported, cancel.available_at)
+fresh = account_snapshot(cancel.available_at, 0, ())
+clear = check(fresh, fresh.available_at)
+print(json.dumps([
+    before, recovered, deduplicated, cancel_in_flight, after, open_check, past_snapshot, clear
+]))
 """
     reader = subprocess.run(
         [
@@ -205,6 +239,9 @@ print(json.dumps([before, recovered, deduplicated, cancel_in_flight, after]))
         True,
         [1, "405", "303", 1, "open"],
         [1, "405", "0", 1, "cancelled"],
+        [True, False, ["open_order_present"]],
+        [False, False, ["journal_advanced_after_snapshot"]],
+        [True, True, []],
     ]
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
@@ -258,3 +295,127 @@ def test_reopen_fails_closed_on_missing_wrong_or_damaged_evidence(tmp_path, open
         )
     with pytest.raises(ValueError, match="receipt digest"):
         journal.replay(activation.available_at)
+
+
+def independent_snapshot(at, *, held=1, cash=405, reserved=303, orders=None):
+    if orders is None:
+        orders = (
+            SyntheticOpenOrder(
+                client_order_id=ORDER_ID, side="buy", remaining_shares=3, limit_price=101
+            ),
+        )
+    return SyntheticAccountSnapshot(
+        event_time=at,
+        available_at=at + timedelta(milliseconds=10),
+        session_date=DECISION.date(),
+        run_id=RUN,
+        complete=True,
+        held_shares=held,
+        settled_cash=cash,
+        reserved_cash=reserved,
+        open_orders=orders,
+        pending_sale_credits=(),
+    )
+
+
+def check_snapshot(journal, snapshot, as_of):
+    return reconcile_recovered_order(
+        journal, snapshot, as_of=as_of, max_snapshot_age=timedelta(seconds=2)
+    )
+
+
+def test_reconciliation_keeps_an_open_order_blocked_and_requires_a_fresh_snapshot_after_cancel(
+    tmp_path, opening, partial_fill
+):
+    path = tmp_path / "rehearsal.sqlite3"
+    writer = SyntheticOrderJournal.initialize(path, RUN, opening)
+    assert writer.append(update("activate", 100, 100))
+    assert writer.append(partial_fill)
+    restored = SyntheticOrderJournal(path, RUN)
+    reported = independent_snapshot(partial_fill.available_at)
+    matched = check_snapshot(restored, reported, reported.available_at)
+    assert matched.reconciled and not matched.ready_for_new_decision
+    assert matched.reasons == ("open_order_present",)
+
+    cancellation = update("cancel", 1500, 1600)
+    assert writer.append(cancellation)
+    stale_state = check_snapshot(restored, reported, cancellation.available_at)
+    assert not stale_state.reconciled and not stale_state.ready_for_new_decision
+    assert stale_state.reasons == ("journal_advanced_after_snapshot",)
+
+    fresh = independent_snapshot(cancellation.available_at, reserved=0, orders=())
+    cleared = check_snapshot(restored, fresh, fresh.available_at)
+    assert cleared.reconciled and cleared.ready_for_new_decision and not cleared.reasons
+
+
+def test_reconciliation_checks_each_account_field_before_clearing_a_decision(
+    tmp_path, opening, partial_fill
+):
+    journal = SyntheticOrderJournal.initialize(tmp_path / "rehearsal.sqlite3", RUN, opening)
+    assert journal.append(update("activate", 100, 100))
+    assert journal.append(partial_fill)
+    reported = independent_snapshot(
+        partial_fill.available_at, held=2, cash=410, reserved=0, orders=()
+    )
+    reported = reported.model_copy(
+        update={"pending_sale_credits": (CashCredit(settles_on=opening.settles_on, amount=99),)}
+    )
+    checked = check_snapshot(journal, reported, reported.available_at)
+    assert not checked.reconciled and not checked.ready_for_new_decision
+    assert set(checked.reasons) == {
+        "holdings_mismatch",
+        "settled_cash_mismatch",
+        "reserved_cash_mismatch",
+        "pending_sale_credits_mismatch",
+        "open_orders_mismatch",
+    }
+
+
+def test_reconciliation_compares_unsettled_credits_by_amount_and_date(tmp_path, opening):
+    payable = opening.settles_on
+    pending = (CashCredit(settles_on=payable, amount=10), CashCredit(settles_on=payable, amount=15))
+    wallet = replace(
+        opening.opening, cash=opening.opening.cash.model_copy(update={"pending": pending})
+    )
+    fixture = opening.model_copy(update={"opening": wallet})
+    journal = SyntheticOrderJournal.initialize(tmp_path / "rehearsal.sqlite3", RUN, fixture)
+    snapshot = independent_snapshot(DECISION, held=0, cash=505, reserved=0, orders=())
+    merged = snapshot.model_copy(
+        update={"pending_sale_credits": (CashCredit(settles_on=payable, amount=25),)}
+    )
+    assert check_snapshot(journal, merged, merged.available_at).reconciled
+    shifted = merged.model_copy(
+        update={
+            "pending_sale_credits": (CashCredit(settles_on=payable + timedelta(days=1), amount=25),)
+        }
+    )
+    assert check_snapshot(journal, shifted, shifted.available_at).reasons == (
+        "pending_sale_credits_mismatch",
+    )
+
+
+def test_reconciliation_requires_an_available_complete_snapshot_and_resolved_plan(
+    tmp_path, opening
+):
+    path = tmp_path / "rehearsal.sqlite3"
+    journal = SyntheticOrderJournal.initialize(path, RUN, opening)
+    reported = independent_snapshot(DECISION, held=0, cash=505, reserved=0, orders=())
+    pending = check_snapshot(journal, reported, reported.available_at)
+    assert pending.reconciled and not pending.ready_for_new_decision
+    assert pending.reasons == ("plan_unresolved",)
+    assert check_snapshot(journal, reported, DECISION).reasons == ("snapshot_unavailable",)
+    assert check_snapshot(journal, None, DECISION).reasons == ("snapshot_unavailable",)
+    incomplete = reported.model_copy(update={"complete": False})
+    assert check_snapshot(journal, incomplete, reported.available_at).reasons == (
+        "snapshot_incomplete",
+    )
+    wrong_run = reported.model_copy(update={"run_id": "different-run"})
+    assert check_snapshot(journal, wrong_run, reported.available_at).reasons == (
+        "snapshot_run_mismatch",
+    )
+    delayed = reported.model_copy(update={"available_at": DECISION + timedelta(seconds=3)})
+    assert check_snapshot(journal, delayed, delayed.available_at).reasons == ("snapshot_stale",)
+    unavailable = SyntheticOrderJournal(tmp_path / "missing.sqlite3", RUN)
+    assert check_snapshot(unavailable, reported, reported.available_at).reasons == (
+        "journal_unavailable",
+    )

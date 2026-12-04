@@ -1249,3 +1249,12 @@ reserved after the writer was killed. The restarted process ignored a
 duplicate copy of the same receipt. It released the reservation only
 when it received the cancellation.
 [Local restart rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md#local-restart-rehearsal)
+
+### E52. A matching snapshot can still contain an open order
+
+The restarted synthetic account matched a snapshot that showed one
+filled share and three open shares. The open order kept the next
+decision blocked. After cancellation, the journal had newer information
+than that snapshot. A fresh snapshot confirming the released reservation
+and empty order list cleared the check.
+[Restart reconciliation](reviews/2026-12-04-spy-allocation-rehearsal.md#reconciliation-after-restart)

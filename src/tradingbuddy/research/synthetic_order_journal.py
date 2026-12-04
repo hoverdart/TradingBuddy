@@ -143,8 +143,13 @@ class SyntheticOrderJournal:
             )
         return True
 
-    def replay(self, as_of: datetime):
+    def replay_at(self, *cutoffs: datetime):
+        """Project every cutoff from the same committed journal snapshot."""
         with closing(self._connect("ro")) as connection, connection:
             connection.execute("BEGIN")
             fixture, receipts = self._load(connection)
-        return fixture.replay(receipts, as_of)
+        return tuple(fixture.replay(receipts, cutoff) for cutoff in cutoffs)
+
+    def replay(self, as_of: datetime):
+        (state,) = self.replay_at(as_of)
+        return state
