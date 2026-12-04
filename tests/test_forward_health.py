@@ -179,6 +179,71 @@ def test_quote_collector_recovers_interrupt_and_empty_window(
     assert {p: p.read_bytes() for p in archive.rglob("manifest.json")} == published
 
 
+@pytest.mark.parametrize(
+    ("problem", "diagnostic"),
+    [
+        (None, "3/3 due quote windows verified"),
+        ("empty_terminal", "3/3 due quote windows verified"),
+        ("outside", "timestamps out of request order or range"),
+        ("truncated", "incomplete quote pagination"),
+        ("wrong_token", "quote page provenance disagrees"),
+        ("normalized_drift", "normalized quote timestamps disagree"),
+    ],
+)
+def test_calendar_quote_health_verifies_archived_pages(
+    tmp_path, sessions, capsys, problem, diagnostic
+):
+    timing = sessions.iloc[0]
+    now = timing.close + timedelta(minutes=20)
+    archive = tmp_path / quotes.ARCHIVE
+    day = "2026-11-30"
+
+    class Client:
+        def pages(self, kind, params):
+            selected = params["start"].endswith("14:59:00+00:00")
+            start = pd.Timestamp(params["start"])
+            end = pd.Timestamp(params["end"])
+            quote = {"bp": 49, "ap": 50, "bs": 1, "as": 1}
+            at = start - timedelta(seconds=1) if selected and problem == "outside" else start
+            raw = {"quotes": {"XLF": [{"t": at.isoformat(), **quote}]}, "next_page_token": "page2"}
+            yield Page(json.dumps(raw).encode(), raw, params, now.isoformat())
+            if selected and problem == "truncated":
+                return
+            raw = {"quotes": {"XLF": [{"t": end.isoformat(), **quote}]}, "next_page_token": None}
+            if selected and problem == "empty_terminal":
+                raw["quotes"] = {"XLF": None}
+            normalized_source = raw
+            if selected and problem == "normalized_drift":
+                normalized_source = {"quotes": {"XLF": [{"t": start.isoformat(), **quote}]}}
+            token = "wrong" if selected and problem == "wrong_token" else "page2"
+            yield Page(
+                json.dumps(raw).encode(),
+                normalized_source,
+                {**params, "page_token": token},
+                now.isoformat(),
+            )
+
+    for role, (offset, duration) in quotes.WINDOWS.items():
+        start = timing.open + offset
+        params = {
+            "symbols": "XLF",
+            "feed": "sip",
+            "start": start.isoformat(),
+            "end": (start + duration).isoformat(),
+            "sort": "asc",
+            "limit": 10000,
+        }
+        fetch_snapshot(Client(), archive / day / role, "quotes", params, roles=[role])
+
+    quotes.collect(archive, now, check_only=True)
+    assert "3/3 due quote windows verified" in capsys.readouterr().out
+    before = {path: sha256(path) for path in archive.rglob("*") if path.is_file()}
+    status = health.archive_status(tmp_path, now)
+    assert status["forward-calendar-quotes"] is (problem in (None, "empty_terminal"))
+    assert diagnostic in capsys.readouterr().out
+    assert {path: sha256(path) for path in before} == before
+
+
 def test_active_quotes_preserve_capped_day_and_report_corruption(
     tmp_path, sessions, monkeypatch, capsys
 ):

@@ -1386,3 +1386,11 @@ entry, shutdown cancellation and completed exit. The account still
 held one share immediately before the exit fill became visible. A late
 cancellation receipt could not make an earlier exit decision eligible.
 [Shutdown restart](reviews/2026-12-04-exchange-status-rehearsal.md#restart-with-entry-and-exit-in-one-journal)
+
+### E69. Calendar quote coverage includes the response pages
+
+Each window now checks the original response timestamps, the complete
+continuation sequence and the matching normalized timestamps. All 12
+windows due through December 3 passed. Four otherwise checksummed
+fixtures exposed failures the previous archive check accepted.
+[Forward-observer operations](../reports/v1-forward-observer-operations.md#same-day-collection-retry)

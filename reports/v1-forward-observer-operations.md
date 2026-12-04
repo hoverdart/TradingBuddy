@@ -202,6 +202,28 @@ active intervals across the four due sessions. All initial checks passed,
 so no collector needed a retry. A separate read-only run verified the same
 coverage and reported exit code 0 for the four monitored jobs.
 
+On December 4 before the open, the collection-health check reverified
+all 12 retained calendar quote windows through December 3. It follows
+the continuation tokens in the original responses and checks every
+quote timestamp against the inclusive SIP request window. It also
+compares the archived timestamps and page counts with the normalized
+rows and checks their symbol, feed and raw-response hash. The checker
+reported 12/12 windows, 8/8 minute-bar snapshots and 3/3 optional active
+intervals. These checks establish historical archive coverage. Local
+market-time receipt is a separate observation. The frozen quote
+collector and all 22 registered file hashes matched their bindings.
+[Alpaca historical quotes API](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+After installing the checker, a manual launchd run exited 0 and wrote
+a verified receipt at 09:35:34 UTC with the installed checker's hash.
+All initial checks passed and no collector retry was requested.
+
+The old coverage check accepted four fixtures with valid checksums and
+one discrepancy each. The new check rejected a quote outside its
+window, an omitted continuation response, a wrong continuation token
+and a normalized timestamp that differed from the raw response. Each
+failed check preserved the archived files.
+
 Read the recovery logs in the private deployment:
 
 ```sh

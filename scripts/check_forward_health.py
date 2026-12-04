@@ -2,6 +2,7 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -20,11 +21,11 @@ import pandas as pd
 from check_forward_coverage import ARCHIVE as BAR_ARCHIVE
 from check_forward_coverage import DEFAULT_ROOT, check
 from collect_forward_quotes import ARCHIVE as QUOTE_ARCHIVE
-from collect_forward_quotes import collect as calendar_quotes
+from collect_forward_quotes import WINDOWS
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.data.snapshots import sha256, write_json
+from tradingbuddy.data.snapshots import sha256, verify_snapshot, write_json
 
 COLLECTORS = (
     "opening-structure-observer",
@@ -44,6 +45,119 @@ def archive_path(root, relative):
     if _check(path, collection=True) != path or any(p.is_symlink() for p in path.rglob("*")):
         raise ValueError(f"Unexpected symlink in {relative}")
     return path
+
+
+def verify_calendar_quote_snapshot(path, params, day):
+    manifest = verify_snapshot(path)
+    symbol, feed = params["symbols"], params["feed"]
+    if (
+        manifest["request_parameters"] != params
+        or manifest["kind"] != "quotes"
+        or manifest["symbol"] != symbol
+        or manifest["feed"] != feed
+    ):
+        raise ValueError("quote snapshot request provenance disagrees")
+
+    previous, end = pd.Timestamp(params["start"]), pd.Timestamp(params["end"])
+    pages, checksums = manifest["pages"], manifest["checksums"]
+    request, seen_tokens, count = params, set(), 0
+    for index, page in enumerate(pages):
+        raw_name = f"raw/{index:06}.json.gz"
+        normalized_name = f"normalized/{index:06}.parquet"
+        if (
+            page["raw_file"] != raw_name
+            or page["request_parameters"] != request
+            or raw_name not in checksums
+            or normalized_name not in checksums
+        ):
+            raise ValueError("quote page provenance disagrees")
+        with gzip.open(path / raw_name, "rb") as stream:
+            raw = stream.read()
+        payload = json.loads(raw)
+        quotes = payload["quotes"]
+        if not isinstance(quotes, dict) or set(quotes) - {symbol}:
+            raise ValueError("unexpected calendar quote symbols")
+        rows = quotes.get(symbol, [])
+        if rows is None:
+            rows = []
+        if not isinstance(rows, list) or len(rows) > params["limit"]:
+            raise ValueError("invalid calendar quote list")
+        raw_times = [row.get("t") if isinstance(row, dict) else None for row in rows]
+        if not all(isinstance(stamp, str) and QUOTE_TIMEZONE.search(stamp) for stamp in raw_times):
+            raise ValueError("calendar quote timestamp missing or without a timezone")
+        stamps = pd.to_datetime(raw_times, format="ISO8601", utc=True)
+        if len(stamps):
+            if not (stamps.is_monotonic_increasing and previous <= stamps[0] <= stamps[-1] <= end):
+                raise ValueError("calendar quote timestamps out of request order or range")
+            previous = stamps[-1]
+
+        frame = pd.read_parquet(
+            path / normalized_name,
+            columns=["event_time", "symbol", "feed", "session_date", "vendor_response_hash"],
+        )
+        if len(frame) != len(stamps) or page["record_count"] != len(stamps):
+            raise ValueError("calendar quote page counts disagree")
+        if len(stamps) and not pd.DatetimeIndex(frame.event_time).equals(stamps):
+            raise ValueError("normalized quote timestamps disagree with the provider response")
+        for column, expected in (
+            ("symbol", symbol),
+            ("feed", feed),
+            ("session_date", day),
+            ("vendor_response_hash", hashlib.sha256(raw).hexdigest()),
+        ):
+            if not frame[column].eq(expected).fillna(False).all():
+                raise ValueError("normalized quote provenance disagrees with the provider response")
+        count += len(stamps)
+
+        token = payload["next_page_token"]
+        terminal = token in (None, "")
+        if terminal != (index == len(pages) - 1):
+            raise ValueError("incomplete quote pagination")
+        if not terminal:
+            if not isinstance(token, str) or token in seen_tokens:
+                raise ValueError("invalid or repeated quote continuation token")
+            seen_tokens.add(token)
+            request = {**params, "page_token": token}
+
+    if not count or count != manifest["record_count"] or 2 * len(pages) != len(checksums):
+        raise ValueError("calendar quote snapshot counts disagree")
+
+
+def check_calendar_quotes(archive, due):
+    full = due[due.close - due.open == timedelta(minutes=390)]
+    verified = 0
+    for session, timing in full.iterrows():
+        day = session.date().isoformat()
+        for role, (offset, duration) in WINDOWS.items():
+            start = timing.open + offset
+            params = {
+                "symbols": "XLF",
+                "feed": "sip",
+                "start": start.isoformat(),
+                "end": (start + duration).isoformat(),
+                "sort": "asc",
+                "limit": 10000,
+            }
+            try:
+                snapshots = []
+                for path in sorted((archive / day / role).glob("quotes-XLF-*")):
+                    marker = path / "manifest.json"
+                    if marker.is_file():
+                        record = json.loads(marker.read_bytes())
+                        if record["status"] == "complete" and record["record_count"] > 0:
+                            snapshots.append(path)
+                if len(snapshots) != 1:
+                    raise ValueError(
+                        f"expected one complete nonempty snapshot, found {len(snapshots)}"
+                    )
+                verify_calendar_quote_snapshot(snapshots[0], params, day)
+            except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
+                print(f"{day} {role} quote window unverified: {error}")
+                continue
+            verified += 1
+    expected = len(full) * len(WINDOWS)
+    print(f"{verified}/{expected} due quote windows verified")
+    return int(verified != expected)
 
 
 def count_active_quotes(path, page_count, total_bytes, start, end, limit):
@@ -172,10 +286,7 @@ def archive_status(root, now):
 
     verifiers = {
         "opening-structure-observer": (BAR_ARCHIVE, lambda _: check(root, now)),
-        "forward-calendar-quotes": (
-            QUOTE_ARCHIVE,
-            lambda path: calendar_quotes(path, now, check_only=True),
-        ),
+        "forward-calendar-quotes": (QUOTE_ARCHIVE, lambda path: check_calendar_quotes(path, due)),
         "huber-account-active": (active.ARCHIVE, lambda path: check_active(path, active_due)),
     }
     status = {}
