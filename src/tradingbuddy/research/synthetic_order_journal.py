@@ -1,5 +1,6 @@
 """Persist synthetic SPY execution receipts for an offline restart rehearsal."""
 
+import json
 import os
 import sqlite3
 from collections.abc import Sequence
@@ -208,6 +209,22 @@ class SyntheticOrderJournal:
     def replay(self, as_of: datetime):
         (state,) = self.replay_at(as_of)
         return state
+
+    def evidence_digest(self, as_of: datetime) -> str:
+        """Bind a verification to the opening fixture and receipts visible at its cutoff."""
+        cutoff = utc(as_of)
+        with closing(self._connect("ro")) as connection, connection:
+            connection.execute("BEGIN")
+            fixture, receipts = self._load(connection)
+        payload = {
+            "fixture": fixture.model_dump(mode="json"),
+            "receipts": [
+                receipt.model_dump(mode="json")
+                for receipt in receipts
+                if receipt.available_at <= cutoff
+            ],
+        }
+        return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")))
 
     @contextmanager
     def hold_receipts(self):

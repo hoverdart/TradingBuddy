@@ -3,16 +3,21 @@
 import argparse
 import json
 import sqlite3
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from buddycore.halt import HaltJournal
-from tradingbuddy.research.synthetic_shutdown import latest_synthetic_shutdown_check
+from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+from tradingbuddy.research.synthetic_shutdown import (
+    latest_synthetic_shutdown_check,
+    verify_shutdown_order_evidence,
+)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--halt-journal", required=True, type=Path)
+    parser.add_argument("--order-journal", type=Path)
     parser.add_argument("--receipt-directory", required=True, type=Path)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--shutdown-id", required=True)
@@ -28,6 +33,25 @@ def main() -> int:
     else:
         reasons = ["shutdown_receipt_missing"]
         detail = None
+
+    if report is not None and report.state == "confirmed_flat":
+        try:
+            if args.order_journal is None:
+                raise ValueError("The order journal is required to verify a flat-account receipt")
+            verify_shutdown_order_evidence(
+                report,
+                SyntheticOrderJournal(args.order_journal, args.run_id),
+                args.receipt_directory,
+            )
+        except (OSError, TypeError, ValueError, sqlite3.Error) as error:
+            detail = str(error)
+            report = replace(
+                report,
+                state="account_unverified",
+                reasons=("shutdown_order_evidence_unverifiable",),
+                held_shares=None,
+                open_order_count=None,
+            )
 
     payload = (
         asdict(report)

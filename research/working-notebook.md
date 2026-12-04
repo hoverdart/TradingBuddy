@@ -1580,3 +1580,13 @@ An alternate BLS host returned a valid feed with the same identifier,
 but all 12 entries were labeled as tests. For release evidence, check
 the actual issue in the feed before assigning it a receipt time.
 [Employment Situation feed preflight](reviews/2026-12-04-employment-quote-window.md#employment-situation-feed-preflight)
+
+### E90. A flat-account report depends on its order history
+
+The restart test reproduced a false clear from a saved flat report after
+the order journal was moved. The operator command now verifies the
+fixture and the order receipts visible at the report cutoff. An absent
+journal or an empty journal with the same run ID raises the operator flag.
+Replaying an older receipt can add its missing evidence while preserving
+the original receipt bytes.
+[Shutdown restart evidence](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)

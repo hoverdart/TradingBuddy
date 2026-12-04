@@ -771,6 +771,7 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
     assert halt.record_shutdown("daily", at=halted_at) == halted_at
     assert latest_synthetic_shutdown_check(halt, "daily", receipts) is None
     missing_at = halted_at + timedelta(milliseconds=1)
+    before_cancellation = orders.evidence_digest(missing_at)
     missing = check_synthetic_shutdown(
         halt,
         orders,
@@ -785,6 +786,8 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
     assert missing.held_shares is None and missing.open_order_count is None
     cancellation = update("cancel", 1500, 1600)
     assert orders.append(cancellation)
+    assert orders.evidence_digest(missing_at) == before_cancellation
+    assert orders.evidence_digest(cancellation.available_at) != before_cancellation
 
     after_cancel = independent_snapshot(cancellation.available_at, reserved=0, orders=())
     unresolved = check_synthetic_shutdown(
@@ -812,6 +815,8 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
         RUN,
         "--shutdown-id",
         "daily",
+        "--order-journal",
+        str(orders_path),
     ]
     status = subprocess.run(command, text=True, capture_output=True, timeout=10)
     assert status.returncode == 3, status.stderr
@@ -932,13 +937,52 @@ assert latest_synthetic_shutdown_check(halt, 'daily', receipts) == report
     assert status.returncode == 0, status.stderr
     assert json.loads(status.stdout)["operator_attention_required"] is False
 
+    for unavailable in (command[:-2], command[:-1] + [str(tmp_path / "absent.sqlite3")]):
+        status = subprocess.run(unavailable, text=True, capture_output=True, timeout=10)
+        assert status.returncode == 3, status.stdout
+        alert = json.loads(status.stdout)
+        assert alert["reasons"] == ["shutdown_order_evidence_unverifiable"]
+        assert alert["held_shares"] is None and alert["open_order_count"] is None
+
+    # A different journal carrying the same run ID cannot clear the flag.
+    moved_orders = tmp_path / "moved-orders.sqlite3"
+    orders_path.rename(moved_orders)
+    try:
+        SyntheticOrderJournal.initialize(orders_path, RUN, closing_fixture)
+        status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+        assert status.returncode == 3, status.stdout
+        assert (
+            json.loads(status.stdout)["detail"]
+            == "Shutdown order evidence disagrees with the journal"
+        )
+    finally:
+        moved_orders.rename(orders_path)
+
+    # Reconciliation can attach evidence to a legacy receipt without rewriting it.
+    (proof,) = receipts.glob("order-evidence-*.json")
+    newest = max(receipts.glob("shutdown-*.json"))
+    retained_confirmation = newest.read_bytes()
+    proof.unlink()
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stdout
+    check_synthetic_shutdown(
+        halt,
+        orders,
+        "daily",
+        snapshot,
+        as_of=snapshot.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+        receipt_directory=receipts,
+    )
+    assert newest.read_bytes() == retained_confirmation
+    assert subprocess.run(command, text=True, capture_output=True, timeout=10).returncode == 0
+
     # A receipt cannot independently clear a shutdown whose journal is unavailable.
     absent_halt = HaltJournal(tmp_path / "missing-halt.sqlite3", RUN)
     with pytest.raises(sqlite3.Error):
         latest_synthetic_shutdown_check(absent_halt, "daily", receipts)
     assert not absent_halt.path.exists()
 
-    newest = max(receipts.glob("*.json"))
     payload = json.loads(newest.read_bytes())
     newest.write_text(json.dumps({**payload, "held_shares": 1}))
     status = subprocess.run(command, text=True, capture_output=True, timeout=10)

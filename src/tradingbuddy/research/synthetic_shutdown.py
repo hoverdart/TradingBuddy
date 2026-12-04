@@ -46,11 +46,18 @@ def _receipt_name(run_id: str, shutdown_id: str, checked_at: datetime) -> str:
     return f"{_receipt_prefix(run_id, shutdown_id)}{timestamp}.json"
 
 
-def _retain_receipt(path: Path, report: SyntheticShutdownCheck, *, sync_directory: bool) -> None:
+def _order_evidence_path(path: Path) -> Path:
+    companion = path.with_name(f"order-evidence-{path.name}")
+    if _check(companion, collection=True) != companion or companion.is_symlink():
+        raise ValueError("Unexpected shutdown order evidence path")
+    return companion
+
+
+def _retain_receipt(path: Path, payload: dict, *, sync_directory: bool) -> None:
     try:
         if sync_directory:
             path.parent.mkdir(mode=0o700, exist_ok=True)
-        publish(path, asdict(report))
+        publish(path, payload)
         if sync_directory:
             for directory in (path.parent, path.parent.parent):
                 descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
@@ -101,6 +108,23 @@ def latest_synthetic_shutdown_check(
     return report
 
 
+def verify_shutdown_order_evidence(
+    report: SyntheticShutdownCheck, order_journal: SyntheticOrderJournal, receipt_directory: Path
+) -> None:
+    """Verify the order-journal evidence behind a retained flat-account check."""
+    if report.state != "confirmed_flat" or order_journal.run_id != report.run_id:
+        raise ValueError("Shutdown order evidence scope disagrees")
+    root = _check(receipt_directory, collection=True)
+    path = _order_evidence_path(
+        root / _receipt_name(report.run_id, report.shutdown_id, report.checked_at)
+    )
+    if not path.is_file():
+        raise ValueError("Shutdown order evidence was not retained")
+    expected = {"order_journal_sha256": order_journal.evidence_digest(report.checked_at)}
+    if json.loads(path.read_bytes()) != expected:
+        raise ValueError("Shutdown order evidence disagrees with the journal")
+
+
 def check_synthetic_shutdown(
     halt_journal: HaltJournal,
     order_journal: SyntheticOrderJournal,
@@ -142,7 +166,10 @@ def check_synthetic_shutdown(
             open_order_count,
         )
         if receipt is not None:
-            _retain_receipt(receipt, report, sync_directory=receipt_directory is not None)
+            if state == "confirmed_flat" and receipt_directory is not None:
+                proof = {"order_journal_sha256": order_journal.evidence_digest(cutoff)}
+                _retain_receipt(_order_evidence_path(receipt), proof, sync_directory=True)
+            _retain_receipt(receipt, asdict(report), sync_directory=receipt_directory is not None)
         return report
 
     if order_journal.run_id != halt_journal.run_id or order_journal.path == halt_path:

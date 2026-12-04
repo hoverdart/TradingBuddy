@@ -125,21 +125,29 @@ record. The read-only status command reports the latest fixture cutoff.
 ```sh
 uv run python scripts/check_synthetic_shutdown_status.py \
   --halt-journal /path/to/halt.sqlite3 \
+  --order-journal /path/to/orders.sqlite3 \
   --receipt-directory /path/to/shutdown-receipts \
   --run-id synthetic-restart --shutdown-id daily
 ```
 
 Exit status 3 flags missing or unverifiable evidence, an unverified
 account, or unresolved exposure. Unknown quantities appear as null.
-Exit status 0 requires a flat receipt tied to the original halt in the
-journal. The status command reads local rehearsal files, and the entry
-halt persists after a flat confirmation.
+Exit status 0 requires a flat receipt tied to the original halt and the
+verified order journal. The companion record binds the fixture and the
+order events visible at the recorded cutoff. The operator check leaves
+holdings and open-order count unknown if that evidence is missing or the
+journal differs. For an older receipt, rerun the same reconciliation
+with its original snapshot and cutoff to retain the missing evidence.
+This leaves the original receipt byte for byte intact.
 
 In the fixture, a fresh process saw one held share with zero open
 orders. Only the reconciled exit cleared the flag. A subsequent check
 filed under an older cutoff preserved the newer result, and a corrupted
-flat receipt raised the flag again. This tests local operator visibility.
-Broker-side alerts and shutdown remain unverified.
+flat receipt raised the flag again. Replacing the order journal with an
+empty journal carrying the same run ID also raised the flag. Restoring
+the original journal and reproducing the evidence cleared the flag.
+The entry halt persisted through every check. Broker-side alerts and
+shutdown remain unverified.
 [Status command](../../scripts/check_synthetic_shutdown_status.py)
 
 ## Scheduled shutdown on a shortened session
