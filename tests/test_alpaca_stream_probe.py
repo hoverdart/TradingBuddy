@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from tradingbuddy.data.alpaca import Credentials
+from tradingbuddy.data.alpaca import Credentials, Page
 from tradingbuddy.data.snapshots import sha256
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_iex_opening_bar_versions as versions  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
@@ -345,6 +346,56 @@ def test_full_opening_trace_keeps_the_last_late_bar_out_until_its_receipt(tmp_pa
     )
     assert revised[:2] == trace[:2]
     assert revised[2]["decision"]["visible_data_hash"] != trace[2]["decision"]["visible_data_hash"]
+
+
+def test_bar_version_audit_preserves_the_original_receipt_and_flags_differences(tmp_path):
+    session = date(2026, 12, 1)
+    minutes = probe.MODEL_MINUTES
+    archive = probe.opening_archive(tmp_path, session, minutes) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, opening, deadline = save_opening(archive, minutes)
+    opening_batch.audit(tmp_path, session, session, opening + timedelta(minutes=34), recover=True)
+    before = (archive / "frames.jsonl").read_bytes()
+
+    bars = {
+        symbol: [
+            {"t": (opening + offset * probe.MINUTE).isoformat(), **BAR_VALUES, "n": 1, "vw": 50}
+            for offset in range(minutes)
+        ]
+        for symbol in probe.SYMBOLS
+    }
+    bars["XLF"][0]["c"] = 50.25
+    missing = bars["SPY"].pop()["t"]
+    requests = []
+
+    class Client:
+        def pages(self, kind, params):
+            assert kind == "bars" and params == versions.historical_request(opening)
+            assert params["feed"] == "iex" and params["adjustment"] == "raw"
+            requests.append(params)
+            payload = {"bars": bars, "next_page_token": None}
+            yield Page(
+                json.dumps(payload).encode(), payload, params, (deadline + probe.MINUTE).isoformat()
+            )
+
+    receipt = versions.audit(tmp_path, session, Client())
+    assert versions.audit(tmp_path, session) == receipt
+    assert len(requests) == 1
+    assert (archive / "frames.jsonl").read_bytes() == before
+    assert receipt["symbols"]["SPY"]["missing_historical_minutes_utc"] == [missing]
+    xlf = receipt["symbols"]["XLF"]
+    assert xlf["matched_minutes"] == 30
+    assert xlf["exact_ohlcv_matches"] == 29
+    assert xlf["field_counts"]["close"] == {"equal": 29, "different": 1, "unavailable": 0}
+    assert xlf["field_counts"]["trade_count"]["unavailable"] == 30
+    assert xlf["minute_differences"][0] == {
+        "bar_start_utc": opening.isoformat(),
+        "initial_available_at_utc": (
+            opening + probe.MINUTE + timedelta(milliseconds=1240)
+        ).isoformat(),
+        "different_fields": ["close"],
+        "unavailable_fields": ["trade_count", "vwap"],
+    }
 
 
 def test_batch_recovery_leaves_conflicting_receipts_and_changed_frames_intact(tmp_path):

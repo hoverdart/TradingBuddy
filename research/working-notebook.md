@@ -1183,3 +1183,11 @@ microsecond before the complete grid, and 60 at the final receipt. Each
 observation-only decision hashes just the bars it could see at that
 checkpoint. The later complete grid leaves the original abstention intact.
 [IEX opening decision trace](../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex)
+
+### E44. Matching bar values leave arrival times unresolved
+
+The 60 initial December 2 IEX bars matched the later historical request
+in all seven fields. The stream still recorded two of them arriving after
+10:00 a.m. Eastern. Use the original receipts to reconstruct which inputs
+were available, including when a historical download reproduces every
+value. [Initial versus later IEX bars](../reports/v1-forward-observer-operations.md#initial-versus-later-iex-bars)

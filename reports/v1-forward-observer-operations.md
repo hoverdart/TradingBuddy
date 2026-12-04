@@ -401,6 +401,39 @@ receipt under `data/quarantine/iex-opening-availability-status/`, even
 if the capture is missing or late. The scheduled check is pending its
 first calendar run.
 
+### Initial versus later IEX bars
+
+The December 2 capture has 30 initial IEX bars for each of XLF and SPY.
+A separate raw historical IEX request on December 4 at
+`07:43:13.315204Z` returned all 60 matching minute keys. Open, high, low,
+close, volume, trade count and VWAP matched exactly for both symbols.
+These are 420 field comparisons between two observations of the same feed.
+[Historical bar request fields](https://docs.alpaca.markets/us/reference/stockbars)
+
+The historical retrieval records when that snapshot was received. The
+initial frames remain the evidence of local availability at 10:00 a.m.
+Eastern. Alpaca describes a separate `updatedBars` channel for late trades.
+This capture subscribed to the initial minute stream. Any intermediate
+revision or its first publication time remains unobserved.
+[Alpaca updated bars](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#updated-bars)
+
+```sh
+uv run --no-sync python scripts/audit_iex_opening_bar_versions.py --session 2026-12-02
+```
+
+The comparison binds both stream evidence hashes and the later raw request
+archive. It stores the receipt under
+`data/quarantine/iex-opening-bar-versions-v1/2026-12-02/` with SHA-256
+`0c7b14819985827e6e25922cdef66169229a33c9c6586dc39227811e92a7229b`.
+The optional `--fetch` flag retrieves an absent historical snapshot after
+the stream evidence and its cutoff receipt verify. Re-running against an
+archived snapshot preserves the original historical retrieval.
+
+A local LaunchAgent is scheduled for 7:25 a.m. Pacific on December 4, 7,
+8, 9 and 10, after the matching capture and cutoff verifier. Its scope is
+one historical IEX opening request for each verified capture. Future
+comparisons are pending their scheduled sessions.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
