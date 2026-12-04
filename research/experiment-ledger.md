@@ -303,3 +303,8 @@ times its multiplier. The comparison leaves the December position and
 money-market class mapping open. Published daily FX references lack
 the required decision-time quote.
 [Non-equity source check](reviews/2026-12-04-xlf-basket-source.md#non-equity-identifiers-and-valuation-units)
+
+A preflight archived one public GBP/USD quote with provider and local
+receipt times. Its age at receipt was 1,871.779 ms. The one-shot
+December 4 cutoff observation is pending.
+[GBP/USD receipt rehearsal](reviews/2026-12-04-xlf-basket-source.md#prospective-gbpusd-quote-observation)

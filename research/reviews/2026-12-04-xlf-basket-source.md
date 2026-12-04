@@ -135,3 +135,27 @@ with source links. Reproduce the check with `uv run --no-sync python
 scripts/audit_xlf_non_equity_units.py --issuer-session 2026-12-04
 --issuer-attempt 20261204T094636172205Z`. The comparison receipt SHA-256
 is `35044004a8e0b3e21984223a0c26bd26f678ed64362088e5f951d7b1853282a1`.
+
+## Prospective GBP/USD quote observation
+
+A public Live-Rates preflight on December 4 returned one two-sided
+GBP/USD observation with a provider timestamp of `10:02:18.793Z`.
+The response reached the observer at `10:02:20.664779Z`, an observed
+age of 1,871.779 ms. The verifier saved the original response and
+rebuilt the result from its checksum. This broker-stream quote is
+indicative and records one provider's timestamp. The December 3
+tick archive remains unverified.
+[Live-Rates REST API and timestamp schema](https://github.com/Live-Rates/live-rates.com#rest-api)
+
+One read-only December 4 request is scheduled to start two seconds
+before 10:00 a.m. Eastern. The observer checks that the GBP/USD quote
+was at most five seconds old at the cutoff and that the whole HTTP
+response was received by the cutoff. This is a comparison to the earlier
+equity coverage window. A replay fixture retained a response that
+arrived one millisecond after the cutoff and classified it as late.
+The market-time observation is pending.
+
+The private archive is `xlf-fx-receipt-v1`. Replay the raw preflight with
+`uv run --no-sync python scripts/observe_xlf_fx_quote.py --preflight
+--reuse 20261204T100220664779Z`. Separate futures, money-market and
+balance-sheet evidence remains necessary for the complete basket.

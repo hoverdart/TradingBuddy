@@ -1431,3 +1431,11 @@ leave the current count and direction unverified. The money-market
 identifier also differed from the public Class G CUSIP. The basket
 still needs those identities and mark times before it can be valued.
 [Non-equity source check](reviews/2026-12-04-xlf-basket-source.md#non-equity-identifiers-and-valuation-units)
+
+### E74. A currency quote carries two relevant clocks
+
+The indicative GBP/USD response arrived 1,871.779 ms after its
+provider timestamp during the preflight. The 10:00 Eastern observer
+will check both clocks. The fixture kept a late response in the archive
+and excluded it from cutoff eligibility.
+[GBP/USD receipt rehearsal](reviews/2026-12-04-xlf-basket-source.md#prospective-gbpusd-quote-observation)
