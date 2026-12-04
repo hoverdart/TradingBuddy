@@ -308,3 +308,10 @@ A preflight archived one public GBP/USD quote with provider and local
 receipt times. Its age at receipt was 1,871.779 ms. The one-shot
 December 4 cutoff observation is pending.
 [GBP/USD receipt rehearsal](reviews/2026-12-04-xlf-basket-source.md#prospective-gbpusd-quote-observation)
+
+The basket-input rehearsal cleared only after all dated references and
+exact quotes were visible. A late futures receipt left the earlier
+result fixed. The preflight remained blocked on issuer-date, quote and
+non-equity evidence, even though December 3 shares outstanding were
+present.
+[Exact-contract and basket readiness](reviews/2026-12-04-xlf-basket-source.md#exact-contract-quotes-and-basket-readiness)

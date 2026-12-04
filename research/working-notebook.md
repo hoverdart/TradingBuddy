@@ -1439,3 +1439,12 @@ provider timestamp during the preflight. The 10:00 Eastern observer
 will check both clocks. The fixture kept a late response in the archive
 and excluded it from cutoff eligibility.
 [GBP/USD receipt rehearsal](reviews/2026-12-04-xlf-basket-source.md#prospective-gbpusd-quote-observation)
+
+### E75. Basket readiness requires the exact contract and its receipt
+
+The offline check rejected the next futures contract and a delayed
+quote. A valid December contract quote received one millisecond after
+the cutoff changed only the later assessment. The retained preflight
+had December 3 shares outstanding and still lacked timely holdings,
+local futures and equity quotes, and several non-equity references.
+[Exact-contract and basket readiness](reviews/2026-12-04-xlf-basket-source.md#exact-contract-quotes-and-basket-readiness)

@@ -159,3 +159,39 @@ The private archive is `xlf-fx-receipt-v1`. Replay the raw preflight with
 `uv run --no-sync python scripts/observe_xlf_fx_quote.py --preflight
 --reuse 20261204T100220664779Z`. Separate futures, money-market and
 balance-sheet evidence remains necessary for the complete basket.
+
+## Exact-contract quotes and basket readiness
+
+CME marks its public futures quotes as delayed by at least ten minutes.
+The public page therefore misses the five-second comparison window.
+Databento documents CME Globex `MBP-1` with best bid and offer, an
+event timestamp and a capture-server receipt timestamp. The deployment
+has no configured CME or Databento credentials. A decision-time
+`XAFZ6` quote and its local receipt remain unverified.
+[CME public quote timing](https://www.cmegroup.com/trading/about-quotes.html) · [Databento CME dataset](https://databento.com/docs/datasets/glbx-mdp3) · [Top-of-book schema](https://databento.com/docs/schemas/mbp-1)
+
+The offline basket check requires locally received quotes from one
+declared feed per instrument. The quotes cover XLF, the underlying
+equities, `GBP/USD` and the exact futures contract. It also requires
+verified preceding-session holdings, shares outstanding, futures
+position, money-market NAV and cash and margin evidence. The caller
+supplies the maximum quote age. The tests used the earlier five-second
+comparison window. The future experiment's window remains open.
+
+The fixture cleared when all receipts were available. A next-contract
+quote, a delayed reference, a crossed quote and conflicting updates
+each left the exact-contract requirement unresolved. A valid final
+receipt arriving one millisecond late left the result at the original
+cutoff identical to the result with that receipt absent. It cleared
+at the next observation under the same age limit. Missing cash and
+margin evidence remained an independent blocker.
+[Basket readiness tests](../../tests/test_xlf_basket_readiness.py)
+
+A preflight using evidence already retained for the planned December 4
+cutoff found December 3 shares outstanding. The December 2 holdings
+were too old for that session. The earlier GBP/USD quote was stale by
+the cutoff, and no local `XAFZ6` or equity quote was available in the
+preflight. The futures-position, money-market NAV and cash and margin
+references were also unresolved. This was an assessment of the archive
+before the scheduled market-time observations. Its private receipt
+SHA-256 is `27a912f531839d11ffcf5bce825ba3c40c0d18210e8690c6710c0a59eeae4532`.
