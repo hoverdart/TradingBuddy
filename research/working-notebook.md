@@ -1724,3 +1724,11 @@ and historical feeds use different field names for the listing venue.
 The observer retains the local time of each snapshot and keeps prior
 notices visible at the cutoffs where they were originally received.
 [Public halt notice observations](reviews/2026-12-04-exchange-status-rehearsal.md#current-public-halt-notices-and-their-receipt-times)
+
+### E105. A status announcement can arrive on the quote connection
+
+The IEX preflight acknowledged quotes and trading statuses for SPY
+and XLF on one connection. A mixed-frame fixture kept its simultaneous
+quote in the quote counts. A resumption event stamped before the release
+cutoff arrived just after it and only changed the later replay.
+[Same-connection status evidence](reviews/2026-12-04-employment-quote-window.md#trading-status-receipts-on-the-quote-connection)

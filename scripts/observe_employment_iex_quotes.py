@@ -21,6 +21,11 @@ from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, MissingCredentials
 from tradingbuddy.data.snapshots import sha256
+from tradingbuddy.research.alpaca_status_projection import (
+    StatusReceipt,
+    TradingStatus,
+    exchange_status_for_readiness,
+)
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/employment-release-stream-v1")
@@ -49,9 +54,11 @@ def check_subscription(messages):
         or any(symbol not in quotes for symbol in SYMBOLS)
     ):
         raise StreamError("IEX did not acknowledge both requested quote symbols")
+    statuses = messages[0].get("statuses")
+    return tuple(symbol for symbol in SYMBOLS if isinstance(statuses, list) and symbol in statuses)
 
 
-async def subscribe(stream, credentials, output):
+async def subscribe(stream, credentials, output, *, include_status=False):
     async with asyncio.timeout(10):
         if await retain_frame(stream, output) != [{"T": "success", "msg": "connected"}]:
             raise StreamError("Missing IEX connection acknowledgement")
@@ -60,11 +67,14 @@ async def subscribe(stream, credentials, output):
         )
         if await retain_frame(stream, output) != [{"T": "success", "msg": "authenticated"}]:
             raise StreamError("Missing IEX authentication acknowledgement")
-        await stream.send(json.dumps({"action": "subscribe", "quotes": SYMBOLS}))
+        request = {"action": "subscribe", "quotes": SYMBOLS}
+        if include_status:
+            request["statuses"] = SYMBOLS
+        await stream.send(json.dumps(request))
         check_subscription(await retain_frame(stream, output))
 
 
-async def capture(attempt, credentials, *, preflight=False):
+async def capture(attempt, credentials, *, preflight=False, include_status=False):
     started = datetime.now(UTC)
     start, end = anchor(RELEASE) - WINDOW, anchor(RELEASE) + WINDOW
     deadline = end + GRACE
@@ -76,7 +86,7 @@ async def capture(attempt, credentials, *, preflight=False):
     with frames.open("x", encoding="utf-8") as output:
         try:
             async with websocket() as stream:
-                await subscribe(stream, credentials, output)
+                await subscribe(stream, credentials, output, include_status=include_status)
                 if not preflight:
                     expires = asyncio.timeout(
                         max(0, (deadline - datetime.now(UTC)).total_seconds())
@@ -100,6 +110,7 @@ async def capture(attempt, credentials, *, preflight=False):
             "endpoint": URL,
             "feed": "iex",
             "requested_quotes": SYMBOLS,
+            **({"requested_statuses": SYMBOLS} if include_status else {}),
             "session_date_et": RELEASE.isoformat(),
             "mode": "preflight" if preflight else "capture",
             "started_at": started.isoformat(),
@@ -121,11 +132,14 @@ def parse_inbound(frames, started, finished):
         yield received, record["raw"]
 
 
-def qualified_quotes(frames, start, mark, end):
+def qualified_quotes(frames, start, mark, end, *, status_rows=None):
     observed = {symbol: [] for symbol in SYMBOLS}
     visible = {symbol: [] for symbol in SYMBOLS}
     for received, raw in frames:
         for row in decode_message(raw):
+            if status_rows is not None and row["T"] == "s":
+                status_rows.append(StatusReceipt("iex", received, row))
+                continue
             symbol = row.get("S")
             if row["T"] != "q" or symbol not in SYMBOLS:
                 raise ValueError("Unexpected message after IEX quote subscription")
@@ -145,23 +159,61 @@ def qualified_quotes(frames, start, mark, end):
     }
 
 
+def status_checkpoints(receipts, acknowledged, subscribed, mark, end):
+    results = {}
+    for symbol in SYMBOLS:
+        if symbol not in acknowledged:
+            results[symbol] = {"status": "subscription_unverified"}
+            continue
+        rows = [receipt for receipt in receipts if receipt.message.get("S") == symbol]
+        checkpoints = {}
+        for name, cutoff in (("at_scheduled_release", mark), ("at_window_end", end)):
+            observation = (
+                TradingStatus("subscription_after_cutoff")
+                if subscribed > cutoff
+                else exchange_status_for_readiness(
+                    rows,
+                    feed="iex",
+                    symbol=symbol,
+                    session=RELEASE,
+                    subscribed_at=subscribed,
+                    as_of=cutoff,
+                )
+            )
+            checkpoints[name] = {
+                "state": observation.state,
+                "event_at_utc": observation.event_at.isoformat() if observation.event_at else None,
+                "received_at_utc": observation.available_at.isoformat()
+                if observation.available_at
+                else None,
+            }
+        results[symbol] = {"messages_through_capture": len(rows), **checkpoints}
+    return {
+        "symbols": results,
+        "unexpected_symbol_messages": sum(
+            receipt.message.get("S") not in SYMBOLS for receipt in receipts
+        ),
+    }
+
+
 def replay_subscription(frames):
     first, second, third = frames[:3]
     if decode_message(first[1]) != [{"T": "success", "msg": "connected"}] or decode_message(
         second[1]
     ) != [{"T": "success", "msg": "authenticated"}]:
         raise StreamError("IEX connection history disagrees")
-    check_subscription(decode_message(third[1]))
-    return third[0]
+    return third[0], check_subscription(decode_message(third[1]))
 
 
 def verify(attempt):
     manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
     raw_frames = safe_path(attempt / "frames.jsonl").read_bytes()
+    requested_statuses = manifest.get("requested_statuses", [])
     if (
         manifest["endpoint"] != URL
         or manifest["feed"] != "iex"
         or manifest["requested_quotes"] != list(SYMBOLS)
+        or requested_statuses not in ([], list(SYMBOLS))
         or manifest["session_date_et"] != RELEASE.isoformat()
         or manifest["frames_sha256"] != hash_bytes(raw_frames).hexdigest()
         or manifest["mode"] not in {"preflight", "capture"}
@@ -177,11 +229,11 @@ def verify(attempt):
     ):
         raise ValueError("IEX release observation timestamps disagree")
     frames = list(parse_inbound(raw_frames, started, finished))
-    subscribed = None
+    subscribed, acknowledged = None, ()
     interruption = manifest["interruption"]
     if len(frames) >= 3:
         try:
-            subscribed = replay_subscription(frames)
+            subscribed, acknowledged = replay_subscription(frames)
         except StreamError:
             if interruption is None:
                 raise
@@ -198,6 +250,8 @@ def verify(attempt):
         "interruption": interruption,
         "frames_sha256": manifest["frames_sha256"],
     }
+    if requested_statuses:
+        report["status_subscription"] = {"acknowledged_symbols": list(acknowledged)}
     if manifest["mode"] == "capture":
         deadline = end + GRACE
         report["transport_complete"] = (
@@ -216,7 +270,16 @@ def verify(attempt):
                 else:
                     raise
         observed = (frame for frame in quotes if frame[0] <= deadline)
-        report["symbols"] = qualified_quotes(observed, start, mark, end) if subscribed else None
+        status_rows = [] if requested_statuses else None
+        report["symbols"] = (
+            qualified_quotes(observed, start, mark, end, status_rows=status_rows)
+            if subscribed
+            else None
+        )
+        if status_rows is not None:
+            report["status_observations"] = status_checkpoints(
+                status_rows, acknowledged, subscribed, mark, end
+            )
     return report
 
 
@@ -225,6 +288,7 @@ def main():
     parser.add_argument("mode", choices=("preflight", "capture", "verify"))
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--attempt", help="Replay one named preflight or market attempt")
+    parser.add_argument("--include-status", action="store_true")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
@@ -232,6 +296,8 @@ def main():
             raise ValueError("The private archive root does not exist")
         parent = safe_path(root / ARCHIVE / RELEASE.isoformat())
         if args.mode == "verify":
+            if args.include_status:
+                raise ValueError("Status replay is determined by the archived subscription")
             if args.attempt and not ATTEMPT.fullmatch(args.attempt):
                 raise ValueError("Expected an IEX attempt identifier")
             paths = [path for path in parent.iterdir() if ATTEMPT.fullmatch(path.name)]
@@ -245,7 +311,12 @@ def main():
                 raise ValueError("An attempt identifier is only used when verifying")
             attempt = parent / f"iex-{uuid4().hex}"
             asyncio.run(
-                capture(attempt, Credentials.from_environment(), preflight=args.mode == "preflight")
+                capture(
+                    attempt,
+                    Credentials.from_environment(),
+                    preflight=args.mode == "preflight",
+                    include_status=args.include_status,
+                )
             )
         result = verify(safe_path(attempt))
         publish(safe_path(attempt / "report.json"), result)

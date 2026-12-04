@@ -125,6 +125,71 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
         stream.verify(tmp_path)
 
 
+def test_mixed_iex_frames_keep_status_receipt_clocks_separate_from_quote_coverage(tmp_path):
+    mark = quotes.anchor(quotes.RELEASE)
+    start, end = mark - quotes.WINDOW, mark + quotes.WINDOW
+    subscribed = start - timedelta(seconds=5)
+    late = timedelta(microseconds=1)
+    ack = {
+        "T": "subscription",
+        "quotes": list(quotes.SYMBOLS),
+        "statuses": list(quotes.SYMBOLS),
+    }
+    quote = {"T": "q", "S": "XLF", "bp": 100, "ap": 101, "bs": 3, "as": 2}
+    status = {"T": "s", "S": "XLF", "z": "B", "sc": "2", "t": start.isoformat()}
+    frames = [
+        (subscribed, [{"T": "success", "msg": "connected"}]),
+        (subscribed, [{"T": "success", "msg": "authenticated"}]),
+        (subscribed, [ack]),
+        (mark, [status, {**quote, "t": start.isoformat()}]),
+        (mark + late, [{**status, "sc": "3", "t": (mark - late).isoformat()}]),
+        (end + late, [{**status, "t": (end - late).isoformat()}]),
+    ]
+    wire = "".join(
+        json.dumps({"received_at": received.isoformat(), "raw": json.dumps(rows)}) + "\n"
+        for received, rows in frames
+    ).encode()
+    (tmp_path / "frames.jsonl").write_bytes(wire)
+    (tmp_path / "manifest.json").write_text(
+        json.dumps(
+            {
+                "endpoint": stream.URL,
+                "feed": "iex",
+                "requested_quotes": quotes.SYMBOLS,
+                "requested_statuses": quotes.SYMBOLS,
+                "session_date_et": quotes.RELEASE.isoformat(),
+                "mode": "capture",
+                "started_at": subscribed.isoformat(),
+                "finished_at": (end + stream.GRACE).isoformat(),
+                "interruption": None,
+                "frames_sha256": sha256(wire).hexdigest(),
+            }
+        )
+    )
+    report = stream.verify(tmp_path)
+    assert report["transport_complete"]
+    assert report["status_subscription"]["acknowledged_symbols"] == list(quotes.SYMBOLS)
+    xlf_quotes = report["symbols"]["XLF"]["received_by_window_end"]
+    assert xlf_quotes["before"]["quote_updates"] == 1
+    assert xlf_quotes["after"]["quote_updates"] == 0
+    statuses = report["status_observations"]["symbols"]
+    assert statuses["XLF"]["messages_through_capture"] == 3
+    assert statuses["XLF"]["at_scheduled_release"]["state"] == "exchange_halt"
+    assert statuses["XLF"]["at_window_end"]["state"] == "resumed"
+    assert statuses["XLF"]["at_window_end"]["received_at_utc"] == (mark + late).isoformat()
+    assert statuses["SPY"]["at_window_end"]["state"] == "exchange_status_unverified"
+
+
+def test_status_replay_distinguishes_a_missing_ack_and_a_late_subscription():
+    mark = quotes.anchor(quotes.RELEASE)
+    subscribed = mark + timedelta(seconds=1)
+    end = mark + quotes.WINDOW
+    results = stream.status_checkpoints([], ("SPY",), subscribed, mark, end)["symbols"]
+    assert results["XLF"]["status"] == "subscription_unverified"
+    assert results["SPY"]["at_scheduled_release"]["state"] == "subscription_after_cutoff"
+    assert results["SPY"]["at_window_end"]["state"] == "exchange_status_unverified"
+
+
 def test_payroll_receipts_keep_source_arrivals_and_revisions_visible_on_their_own_clocks(tmp_path):
     mark = quotes.anchor(quotes.RELEASE)
     one_second = timedelta(seconds=1)

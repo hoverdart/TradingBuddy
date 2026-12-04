@@ -438,6 +438,12 @@ snapshot's original receipt hash and reports which date is pending
 or incomplete. The two sessions were still pending in the preflight.
 [Paired cutoff comparison](reviews/2026-12-04-employment-quote-window.md#pairing-the-two-regular-session-observations)
 
+IEX acknowledged SPY and XLF trading statuses and quotes on the same
+preflight connection. Mixed-frame replay tracks which status was
+available at each cutoff while preserving the quote counts. Actual
+status events are pending for the scheduled market window.
+[Same-connection status evidence](reviews/2026-12-04-employment-quote-window.md#trading-status-receipts-on-the-quote-connection)
+
 ## December 6, 2026 overnight rollout coverage
 
 The prelaunch Sunday overnight SIP response was empty. Blue Ocean ATS

@@ -88,6 +88,29 @@ uv run --no-sync python scripts/observe_employment_iex_quotes.py verify \
 
 [IEX observer](../../scripts/observe_employment_iex_quotes.py)
 
+### Trading-status receipts on the quote connection
+
+The observer can request SPY and XLF status messages on the same IEX
+connection as their quotes. A live preflight at 12:41:41.921491 UTC
+acknowledged both symbols on both channels. The inbound frames SHA-256
+is `b4a946efc97469de5a02bea6e0a0a573cb12af64e76c91f17ef30b9b7cf47c56`.
+The preflight establishes subscription coverage. Actual trading-status
+events remain pending for the market observation.
+[Alpaca status messages](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#trading-status)
+
+Replay counts quotes using their original window and uses the retained
+status frames to reconstruct the latest visible status at 8:30 and
+8:31 a.m. Eastern. In a mixed-frame fixture, the halt was visible at
+8:30. The resumption's event timestamp preceded 8:30, but it arrived
+one microsecond after the cutoff and first appeared in the 8:31 view.
+The quote count still contained just the single quote in the mixed
+frame. The earlier quote-only preflight retains its original format.
+[Mixed-frame tests](../../tests/test_employment_quote_window.py)
+
+The scheduled capture now requests both channels at its original
+8:28 a.m. Eastern start. The deployed observer and cutoff-audit runtime
+both reproduced the saved subscription acknowledgement.
+
 ## Payroll-series publication receipts
 
 The BLS public data API returned the seasonally adjusted nonfarm
