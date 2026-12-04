@@ -720,6 +720,30 @@ reconstructs the receipts available at the 9:50 and 9:55 delayed
 cutoffs. Its archive has a separate ten-minute path.
 [VWAP reference receipt checks](../research/reviews/2026-12-04-opening-vwap-definition.md#receipt-coverage-at-two-five-minute-reference-boundaries)
 
+The local opening research receipt check runs at 10:45 a.m.
+Eastern on December 7–10. It replays the published delayed SIP
+reference audit, the opening IEX quote verifier, and the
+same-feed historical quote comparison. The report shows auction
+identity and missing minutes at each delayed cutoff, verified
+IEX two-sided coverage alongside the opening-bar cutoff result,
+and counts of agreements, disagreements, and late receipts in
+the historical comparison. A verified comparison can contain
+disagreements. An IEX quote receipt can verify while the final
+bars were still pending at 10:00.
+
+Before each source job's scheduled start, its status is pending.
+After that start, the report distinguishes absent receipts,
+incomplete evidence, and evidence that fails verification. The
+status check makes no market requests. The retained December 4
+preflight lists all twelve future receipts as pending. Scheduled
+runs write timestamped summaries under
+`data/quarantine/opening-research-receipts/` in the private observer
+archive.
+
+```sh
+uv run --no-sync python scripts/check_opening_research_receipts.py
+```
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the

@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
+import check_opening_research_receipts as research_receipts  # noqa: E402
 import compare_iex_opening_quotes as quote_reconciliation  # noqa: E402
 import opening_quote_clock  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
@@ -411,6 +412,20 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
     assert second["symbols"]["SPY"]["event_age_ns"] == 60_000_000_000
     assert final["symbols"]["SPY"]["event_age_ns"] == 1_000_000_000
     assert first_quotes[0]["t"] not in (tmp_path / "frames.jsonl").read_text()
+
+    archive = probe.opening_archive(tmp_path, session, minutes) / "iex-test"
+    archive.mkdir(parents=True)
+    for item in tmp_path.iterdir():
+        if item.is_file():
+            (archive / item.name).write_bytes(item.read_bytes())
+    (archive / "verification.json").write_text(json.dumps(result))
+    status = research_receipts.session_status(tmp_path, session, opening + 34 * probe.MINUTE)
+    quotes = status["c2_iex_opening_quotes"]
+    assert quotes["status"] == "verified"
+    assert quotes["bar_cutoff_outcome"] == "opening_bars_unavailable_at_cutoff"
+    assert quotes["both_symbols_two_sided"] == 29
+    assert quotes["both_symbols_two_sided_from_completed_minute"] == 1
+    assert status["c2_iex_historical_quotes"]["status"] == "pending"
 
     # Even a self-consistent frame count and checksum cannot erase a mixed frame.
     sidecar = tmp_path / probe.QUOTE_FRAMES_FILE

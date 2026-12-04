@@ -1,0 +1,130 @@
+import json
+import sys
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import check_opening_research_receipts as receipts  # noqa: E402
+
+
+def test_check_keeps_each_schedule_and_unfinished_capture_separate(tmp_path):
+    session = receipts.SESSIONS[0]
+    opened, deadline = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
+    parent = receipts.opening_archive(tmp_path, session, receipts.MODEL_MINUTES)
+    attempt = parent / "iex-test"
+    attempt.mkdir(parents=True)
+    (attempt / "manifest.json").write_text("invalid")
+
+    def check(minutes):
+        report = receipts.session_status(tmp_path, session, opened + timedelta(minutes=minutes))
+        return {key: value["status"] for key, value in report.items() if key.startswith("c")}
+
+    opening = "c2_iex_opening_quotes"
+    history = "c2_iex_historical_quotes"
+    reference = "c1_delayed_sip_reference"
+    assert check(32) == {opening: "pending", reference: "pending", history: "pending"}
+    assert check(33) == {opening: "unverified", reference: "pending", history: "pending"}
+    manifest = {"started_at": opened.isoformat(), "finished_at": deadline.isoformat()}
+    (attempt / "manifest.json").write_text(json.dumps(manifest))
+    assert check(35) == {opening: "not_observed", reference: "not_observed", history: "pending"}
+    (attempt / "manifest.json").unlink()
+    assert check(59) == {opening: "incomplete", reference: "not_observed", history: "incomplete"}
+
+
+def test_delayed_reference_replays_latest_visible_audit_and_reports_coverage(tmp_path, monkeypatch):
+    session = receipts.SESSIONS[0]
+    opened, _ = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
+    audited = opened + timedelta(minutes=35)
+    available = audited + timedelta(seconds=2)
+    later = available + timedelta(minutes=1)
+    report = {
+        "as_of_utc": audited.isoformat(),
+        "stream_capture": {"status": "verified_capture"},
+        "checkpoints": {
+            str(minutes): {
+                "status": "compared",
+                "symbols": {
+                    symbol: {
+                        "trade_receipt_coverage": {"missing_minute_starts_utc": []},
+                        "auction_trade_identity": {"status": "matched"},
+                    }
+                    for symbol in receipts.SYMBOLS
+                },
+            }
+            for minutes in (5, 10)
+        },
+    }
+
+    def replay(root, day, cutoff):
+        assert (root, day, cutoff) == (tmp_path, session, audited)
+        return report
+
+    monkeypatch.setattr(receipts.auction, "audit_reference_clocks", replay)
+    parent = tmp_path / receipts.auction.ARCHIVE / "reference-10m" / session.isoformat()
+    parent.mkdir(parents=True)
+    (parent / f"{later:{receipts.STAMP}}.json").write_text("invalid")
+    retained = parent / f"{available:{receipts.STAMP}}.json"
+
+    def save_report():
+        retained.write_text(json.dumps({**report, "audit_available_at_utc": available.isoformat()}))
+
+    save_report()
+    assert receipts.delayed_reference(tmp_path, session, audited)["status"] == "not_observed"
+    assert receipts.delayed_reference(tmp_path, session, available)["status"] == "verified"
+    xlf = report["checkpoints"]["10"]["symbols"]["XLF"]["trade_receipt_coverage"]
+    xlf["missing_minute_starts_utc"].append(opened.isoformat())
+    save_report()
+    result = receipts.delayed_reference(tmp_path, session, available)
+    assert result["status"] == "incomplete"
+    assert result["checkpoints"]["10"]["symbols"]["XLF"]["missing_minute_starts_utc"] == [
+        opened.isoformat()
+    ]
+    row = receipts.session_status(tmp_path, session, later)
+    assert row["c1_delayed_sip_reference"]["status"] == "unverified"
+
+
+def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monkeypatch):
+    session = receipts.SESSIONS[0]
+    opened, deadline = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
+    due = opened + timedelta(minutes=59)
+    available = due + timedelta(seconds=1)
+    attempt = tmp_path / "iex-test"
+    attempt.mkdir()
+    monkeypatch.setattr(receipts, "opening_capture", lambda *_: (attempt, b"manifest", None))
+    original = {"status": "verified", "verification_sha256": "verified-digest"}
+    report = {
+        "stream_verification_sha256": original["verification_sha256"],
+        "historical_receipts": {
+            symbol: {"page_receipts_utc": [available.isoformat()]} for symbol in receipts.SYMBOLS
+        },
+        "cutoffs": [
+            {
+                "symbols": {
+                    "XLF": {"status": "same_event_and_book"},
+                    "SPY": {"status": "historical_newer_received_after_boundary"},
+                }
+            }
+        ],
+    }
+    retained = attempt / "quote-history-reconciliation.json"
+    retained.write_text(json.dumps(report))
+
+    def replay(*args, preflight):
+        assert args == (attempt, session, opened, deadline, receipts.MODEL_MINUTES, None)
+        assert not preflight
+        return report
+
+    def check(cutoff):
+        return receipts.iex_history(tmp_path, session, cutoff, opened, deadline, original)
+
+    monkeypatch.setattr(
+        receipts.quote_history, "compare", lambda *_a, **_k: pytest.fail("Future history was read")
+    )
+    assert check(due)["status"] == "not_observed"
+    monkeypatch.setattr(receipts.quote_history, "compare", replay)
+    assert check(available)["boundary_status_counts"] == {
+        "same_event_and_book": 1,
+        "historical_newer_received_after_boundary": 1,
+    }

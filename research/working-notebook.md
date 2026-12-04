@@ -1994,3 +1994,14 @@ were unavailable even though the recorded path showed a completed
 recovery. This keeps earlier path evidence and current input
 eligibility distinct.
 [Common-clock control rehearsal](reviews/2026-12-04-failed-breakout-path.md#common-clock-control-rehearsal)
+
+### E132. A receipt can verify while an input remains unavailable
+
+The December 7–10 status check tracks the delayed SIP reference,
+opening IEX quotes, and same-feed historical comparison on their
+own schedules. In the fixture, IEX quote receipts verified at the
+same opening where two final bars arrived after cutoff. A separate
+fixture verified a comparison that contained a historical quote
+received after its minute boundary. The December 4 archive check
+showed all three records pending for each of the four future sessions.
+[Scheduled observation receipts](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
