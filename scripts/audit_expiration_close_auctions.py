@@ -37,18 +37,19 @@ KINDS = ("auctions", "trades")
 
 
 class ClosingHistory(SipTradeHistory):
-    def __init__(self, credentials):
+    def __init__(self, credentials, *, symbols=SYMBOLS):
         super().__init__(credentials)
         self.credentials = credentials
+        self.symbols = symbols
 
     def pages(self, kind, parameters):
         if kind != "auctions":
             yield from super().pages(kind, parameters)
             return
         start = pd.Timestamp(parameters["start"])
-        if parameters != auction_request(start):
+        if parameters != auction_request(start, symbols=self.symbols):
             raise ValueError("Expected a one-minute SIP auction request")
-        pages, error = fetch_auctions(start, self.credentials)
+        pages, error = fetch_auctions(start, self.credentials, symbols=self.symbols)
         if error is not None:
             status = pages[-1]["http_status"] if pages else None
             raise ValueError(f"SIP auction history failed ({error}, HTTP status {status})")

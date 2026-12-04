@@ -39,10 +39,10 @@ def receipt_window(opened, poll):
     return opened + target, opened + cutoff
 
 
-def auction_request(opened):
+def auction_request(opened, *, symbols=SYMBOLS):
     end = utc_timestamp(opened) + pd.Timedelta(minutes=1, nanoseconds=-1)
     return {
-        "symbols": ",".join(SYMBOLS),
+        "symbols": ",".join(symbols),
         "feed": "sip",
         "sort": "asc",
         "asof": "-",
@@ -52,8 +52,8 @@ def auction_request(opened):
     }
 
 
-def fetch(opened, credentials):
-    base = auction_request(opened)
+def fetch(opened, credentials, *, symbols=SYMBOLS):
+    base = auction_request(opened, symbols=symbols)
     headers = {
         "APCA-API-KEY-ID": credentials.key,
         "APCA-API-SECRET-KEY": credentials.secret,

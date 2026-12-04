@@ -1,15 +1,18 @@
 import base64
 import gzip
 import hashlib
+import json
 import sys
 from datetime import date
 from pathlib import Path
 
 import pytest
 
+from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.snapshots import write_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_spy_arca_close as arca  # noqa: E402
 import audit_spy_close_publication as publication  # noqa: E402
 import observe_sector_closes as closing  # noqa: E402
 
@@ -140,3 +143,42 @@ def test_spy_publication_brackets_the_first_target_with_verified_receipts(tmp_pa
     assert later["last_earlier_label_before_first_target"] == later["observations"][0]
     assert later["first_target_receipt"] == later["observations"][2]
     assert later["receipt_bracket_seconds"] == 2.0
+
+
+def test_spy_arca_official_close_waits_for_all_pages_and_the_issuer(tmp_path):
+    parse = closing.parse_time
+    session = date(2026, 12, 3)
+    close = "2026-12-03T21:00:00+00:00"
+    print_row = {"x": "P", "c": "6", "t": "2026-12-03T21:00:00.000000042Z", "p": 110.57}
+
+    class Source:
+        def pages(self, kind, request):
+            assert kind == "auctions" and request["symbols"] == "SPY" and request["start"] == close
+            rows = [
+                {**print_row, "s": 1_000},
+                {**print_row, "c": "M", "s": 0},
+                {**print_row, "c": "9", "p": 110.56},
+                {**print_row, "x": "Q", "c": "M", "p": 99.99},
+            ]
+            batches = ({}, {"SPY": [{"d": str(session), "c": rows}]})
+            for index, batch in enumerate(batches, 1):
+                token = "last" if index == 1 else None
+                payload = {kind: batch, "next_page_token": token}
+                received = f"2026-12-03T21:20:0{index}Z"
+                yield Page(json.dumps(payload).encode(), payload, request, received)
+                request = {**request, "page_token": token}
+
+    path = tmp_path / closing.SPY_ARCHIVE / "2026-12-04" / "receipt" / "SPY.json"
+    path.parent.mkdir(parents=True)
+    write_json(path, record(page(symbol="SPY"), symbol="SPY"))
+    arca.audit(tmp_path, session, parse("2026-12-03T21:20:00Z"), Source())
+    partial = arca.audit(tmp_path, session, parse("2026-12-03T21:20:01Z"))
+    assert partial["status"] == "pending"
+    assert "arca" not in partial
+    before_issuer = arca.audit(tmp_path, session, parse("2026-12-03T21:20:02Z"))
+    assert before_issuer["official_close_matches_closing_trade"] is True
+    assert "official_close_matches_issuer" not in before_issuer
+    assert [len(records) for records in before_issuer["arca"].values()] == [1, 1, 1]
+    assert before_issuer["auction_evidence_available_at_utc"] == "2026-12-03T21:20:02+00:00"
+    after_issuer = arca.audit(tmp_path, session, parse("2026-12-04T13:00:00Z"))
+    assert after_issuer["official_close_matches_issuer"] is True

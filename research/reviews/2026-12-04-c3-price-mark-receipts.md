@@ -337,3 +337,20 @@ at the issuer and cache refresh may occur at other times. Unverifiable
 responses are counted separately. The decision's `available_at` comes
 from the first verified receipt for the date it requires.
 [Issuer receipt audit](../../scripts/audit_spy_close_publication.py)
+
+### Exchange close messages and the issuer field
+
+NYSE says Arca sends its official closing price with sale condition
+`M` after the core closing auction. The CTS specification gives `6`
+to the closing trade and `9` to a listing market's consolidated close
+correction. The historical auction check looks for each condition on
+NYSE Arca during the first minute after the scheduled SPY close and
+reports them separately. A price-equality check requires a single
+record for each exchange condition it compares. The issuer comparison
+also requires a verified dated issuer receipt. [NYSE Extended-Hours FAQ](https://www.nyse.com/publicdocs/nyse/NYSE_Extended_Hours_Trading_FAQ.pdf#page=4) · [CTS sale conditions](https://www.ctaplan.com/publicdocs/ctaplan/CTS_Pillar_Output_Specification.pdf#page=84)
+
+The December 4 read-only request is scheduled for 4:20 p.m. Eastern.
+A historical record first becomes available to this audit when the
+terminal response page arrives. Its event timestamp describes the
+exchange record. The original market-data delivery clock remains
+unknown. [SPY Arca close audit](../../scripts/audit_spy_arca_close.py)
