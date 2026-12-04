@@ -139,6 +139,39 @@ session's private publication archive. The production receipt SHA-256 is
 The alternate receipt SHA-256 is
 `bc40d87d44f0f4a5bbc42d902f3bb45bd150ff84ed212d5c9f2009c09a5382d0`.
 
+### Department of Labor post-release copy
+
+The Department of Labor publishes copies of BLS reports after their
+release. Its economic-data index identifies the current Employment
+Situation PDF. The observer follows that exact public link, records
+the index and the PDF as separate responses, and checks the PDF's
+report month, issue identifier and embargo line. The copy's local
+receipt time establishes when it reached this observer through DOL.
+The first receipt from the original BLS news page remains unverified.
+[DOL economic-data index](https://www.dol.gov/newsroom/economicdata) · [Observer and replay](../../scripts/observe_employment_news_copy.py)
+
+At 12:22:50.861595 UTC on December 4, the index still linked to
+the November 6 publication, issue `USDL-26-1632`, for October 2026.
+The PDF reached the observer at 12:22:51.566371 UTC. The retained
+attempt SHA-256 is
+`efd839228f45df93cc8af9e7fd4d157836ea54149c2fe7fe2a077c630feebed7`.
+[November 6 PDF at DOL](https://www.dol.gov/newsroom/economicdata/empsit_11062026.pdf#page=1)
+
+In the synthetic replay, the new link was visible at the scheduled
+release cutoff, while the PDF arrived one second later. The earlier
+audit recorded the link and withheld the report. A later audit
+identified the first usable copy. A malformed future attempt left
+the earlier report unchanged. The observer fetches the target PDF
+only once its catalog link is visible and the scheduled release
+time has been reached.
+[Receipt tests](../../tests/test_employment_news_copy.py)
+
+The private LaunchAgent is loaded for 8:30, 8:31, 8:45, 9:30, 10:01
+and 11:15 a.m. Eastern on December 4. Both the deployed observer and
+the cutoff audit reproduced the October baseline. The December checks
+retain their own attempts under `employment-news-copy-v1`. The first
+scheduled capture was pending at the deployment check.
+
 ## Quote receipts at the regular-session decision clock
 
 The C7 feasibility capture will request one IEX response for SPY and
@@ -248,5 +281,9 @@ the existing archives and retain new reports by UTC audit time.
 uv run --no-sync python scripts/audit_employment_cutoffs.py \
   --as-of 2026-12-04T11:35:47.061427Z
 ```
+
+Use `--include-dol-copy` to reconstruct the separate DOL copy receipts
+at these clocks. Retaining that report writes a distinct
+`-with-dol-copy.json` receipt.
 
 [Cutoff audit](../../scripts/audit_employment_cutoffs.py) · [Receipt tests](../../tests/test_employment_quote_window.py)

@@ -9,6 +9,7 @@ from pathlib import Path
 import audit_employment_quote_window as sip
 import observe_employment_entry_quotes as entry
 import observe_employment_iex_quotes as live
+import observe_employment_news_copy as news_copy
 import observe_employment_release as payroll
 from audit_xlf_basket_sources import safe_path
 from check_forward_coverage import DEFAULT_ROOT
@@ -110,7 +111,7 @@ def payroll_at(directory, as_of):
     }
 
 
-def audit(root, as_of):
+def audit(root, as_of, *, include_dol_copy=False):
     at = utc(as_of)
     mark = sip.anchor(sip.RELEASE)
     release_end = mark + sip.WINDOW
@@ -119,7 +120,13 @@ def audit(root, as_of):
     iex = safe_path(root / live.ARCHIVE / sip.RELEASE.isoformat())
     historical = safe_path(root / sip.ARCHIVE)
     reference = sip.reference_session()
-    return {
+    publication_cutoffs = {
+        "at_scheduled_release": mark,
+        "at_end_of_release_window": release_end,
+        "at_regular_entry": regular_cutoff,
+        "at_audit": at,
+    }
+    report = {
         "scope": "employment_availability_and_quote_coverage",
         "audit_as_of_utc": at.isoformat(),
         "employment_session_date_et": sip.RELEASE.isoformat(),
@@ -129,12 +136,7 @@ def audit(root, as_of):
             name: payroll_at(publication, cutoff)
             if cutoff <= at
             else {"status": "pending", "as_of_utc": cutoff.isoformat()}
-            for name, cutoff in {
-                "at_scheduled_release": mark,
-                "at_end_of_release_window": release_end,
-                "at_regular_entry": regular_cutoff,
-                "at_audit": at,
-            }.items()
+            for name, cutoff in publication_cutoffs.items()
         },
         "premarket_live_iex": snapshot(
             at, release_end + live.GRACE, lambda: premarket_iex(iex, at)
@@ -158,6 +160,15 @@ def audit(root, as_of):
             for day in entry.SESSIONS
         },
     }
+    if include_dol_copy:
+        copies = safe_path(root / news_copy.ARCHIVE / sip.RELEASE.isoformat())
+        report["dol_post_release_copy"] = {
+            name: news_copy.audit(copies, cutoff)
+            if cutoff <= at
+            else {"status": "pending", "as_of_utc": cutoff.isoformat()}
+            for name, cutoff in publication_cutoffs.items()
+        }
+    return report
 
 
 def main():
@@ -165,6 +176,7 @@ def main():
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--as-of", type=stored_time, help="Reconstruct a UTC audit cutoff")
     parser.add_argument("--retain", action="store_true", help="Write an immutable audit report")
+    parser.add_argument("--include-dol-copy", action="store_true")
     args = parser.parse_args()
     now = datetime.now(UTC)
     at = args.as_of or now
@@ -174,9 +186,10 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        report = audit(root, at)
+        report = audit(root, at, include_dol_copy=args.include_dol_copy)
         if args.retain:
-            publish(safe_path(root / ARCHIVE / f"{at:%Y%m%dT%H%M%S%fZ}.json"), report)
+            suffix = "-with-dol-copy" if args.include_dol_copy else ""
+            publish(safe_path(root / ARCHIVE / f"{at:%Y%m%dT%H%M%S%fZ}{suffix}.json"), report)
     except UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))

@@ -418,6 +418,13 @@ December 4 and 11 collections were pending at the audit time. Four
 read-only follow-up audits are loaded to verify the collected artifacts.
 [Cutoff replay evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)
 
+The Department of Labor publishes a post-release copy of the BLS
+Employment Situation PDF. A live preflight archived its October
+edition. The observer records when the catalog link and the PDF
+arrived, and the December 4 cutoff audit can replay that route
+alongside the two payroll data series.
+[DOL publication-copy evidence](reviews/2026-12-04-employment-quote-window.md#department-of-labor-post-release-copy)
+
 ## December 6, 2026 overnight rollout coverage
 
 The prelaunch Sunday overnight SIP response was empty. Blue Ocean ATS

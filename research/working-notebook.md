@@ -1687,3 +1687,13 @@ became knowable at the receipt of the missing close. The earlier
 decision retained its original incomplete view. A later comparison
 can match clocks across arms once the range and entry policy are frozen.
 [C2 path and prospective comparison](reviews/2026-12-04-failed-breakout-path.md)
+
+### E101. A government index and its linked news release have separate receipt times
+
+DOL's economic-data index linked to the October Employment Situation
+edition in the pre-release sample. The observer checks the edition
+inside the linked PDF and records both response clocks. In the test,
+an index at the scheduled time and a PDF one second later only
+established the copy once the PDF was received. The clock records
+availability through the DOL copy service.
+[DOL publication-copy observation](reviews/2026-12-04-employment-quote-window.md#department-of-labor-post-release-copy)
