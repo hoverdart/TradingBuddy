@@ -63,17 +63,19 @@ async def receive(stream):
     return raw, received, decode_message(raw)
 
 
-def requested_channels(include_updates):
+def requested_channels(include_updates, include_status=False):
     channels = {"bars": list(SYMBOLS)}
     if include_updates:
         channels["updatedBars"] = list(SYMBOLS)
+    if include_status:
+        channels["statuses"] = list(SYMBOLS)
     return channels
 
 
-def check_subscription(messages, include_updates):
+def check_subscription(messages, include_updates, include_status=False):
     if len(messages) != 1 or messages[0].get("T") != "subscription":
         raise StreamError("Alpaca stream did not confirm subscription")
-    for channel, symbols in requested_channels(include_updates).items():
+    for channel, symbols in requested_channels(include_updates, include_status).items():
         confirmed = messages[0].get(channel)
         if (
             not isinstance(confirmed, list)
@@ -83,7 +85,7 @@ def check_subscription(messages, include_updates):
             raise StreamError(f"Alpaca did not confirm both requested symbols on {channel}")
 
 
-async def subscribe(stream, credentials, *, include_updates=False):
+async def subscribe(stream, credentials, *, include_updates=False, include_status=False):
     async with asyncio.timeout(10):
         _, _, hello = await receive(stream)
         if hello != [{"T": "success", "msg": "connected"}]:
@@ -95,11 +97,22 @@ async def subscribe(stream, credentials, *, include_updates=False):
         if auth != [{"T": "success", "msg": "authenticated"}]:
             raise StreamError("Alpaca stream did not confirm authentication")
         await stream.send(
-            json.dumps({"action": "subscribe", **requested_channels(include_updates)})
+            json.dumps(
+                {"action": "subscribe", **requested_channels(include_updates, include_status)}
+            )
         )
         raw, received, messages = await receive(stream)
-        check_subscription(messages, include_updates)
+        check_subscription(messages, include_updates, include_status)
         return {"received_at": received.isoformat(), "raw": raw}
+
+
+def partition_opening_frame(messages, include_status):
+    if not include_status:
+        return messages, []
+    return (
+        [message for message in messages if message["T"] != "s"],
+        [message for message in messages if message["T"] == "s"],
+    )
 
 
 def opening_observations(raw, messages, received, opening, session, *, minutes=PROBE_MINUTES):
@@ -253,6 +266,7 @@ async def capture(
     *,
     minutes=PROBE_MINUTES,
     include_updates=False,
+    include_status=False,
 ):
     frames = archive / "frames.jsonl"
     started = datetime.now(UTC)
@@ -276,7 +290,12 @@ async def capture(
             try:
                 async with websocket() as stream:
                     subscriptions.append(
-                        await subscribe(stream, credentials, include_updates=include_updates)
+                        await subscribe(
+                            stream,
+                            credentials,
+                            include_updates=include_updates,
+                            include_status=include_status,
+                        )
                     )
                     while (now := datetime.now(UTC)) < deadline:
                         observe_cutoff(now)
@@ -295,16 +314,17 @@ async def capture(
                         if received > deadline:
                             break
                         observe_cutoff(received)
+                        bar_messages, statuses = partition_opening_frame(messages, include_status)
                         selected = opening_bar_events(
                             raw,
-                            messages,
+                            bar_messages,
                             received,
                             opening,
                             session,
                             minutes=minutes,
                             include_updates=include_updates,
                         )
-                        if selected:
+                        if selected or statuses:
                             line = (
                                 json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n"
                             )
@@ -347,7 +367,7 @@ async def capture(
             "status": "complete" if passed else "incomplete",
             "feed": FEED,
             "provider": URL,
-            "subscription": requested_channels(include_updates),
+            "subscription": requested_channels(include_updates, include_status),
             "session_date_et": session.isoformat(),
             "first_minute_utc": opening.isoformat(),
             "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
@@ -369,11 +389,8 @@ async def capture(
                 if checkpoint is not None
                 else {}
             ),
-            **(
-                {"subscription_frames": subscriptions, "revision_arrivals": revisions}
-                if include_updates
-                else {}
-            ),
+            **({"subscription_frames": subscriptions} if include_updates or include_status else {}),
+            **({"revision_arrivals": revisions} if include_updates else {}),
         },
     )
     print(f"{len(expected) - len(missing)}/{len(expected)} opening bars observed")
@@ -381,11 +398,15 @@ async def capture(
     return int(not passed)
 
 
-async def preflight(credentials, *, include_updates=False):
+async def preflight(credentials, *, include_updates=False, include_status=False):
     async with websocket() as stream:
-        await subscribe(stream, credentials, include_updates=include_updates)
-    channels = ", ".join(requested_channels(include_updates))
+        ack = await subscribe(
+            stream, credentials, include_updates=include_updates, include_status=include_status
+        )
+    channels = ", ".join(requested_channels(include_updates, include_status))
     print(f"Alpaca confirmed the IEX channels for XLF and SPY: {channels}")
+    if include_status:
+        print(json.dumps(ack, sort_keys=True))
 
 
 def main():
@@ -400,11 +421,18 @@ def main():
     parser.add_argument(
         "--include-updates", action="store_true", help="Capture the updatedBars channel as well"
     )
+    parser.add_argument("--include-status", action="store_true")
     args = parser.parse_args()
     try:
         credentials = Credentials.from_environment()
         if args.preflight:
-            asyncio.run(preflight(credentials, include_updates=args.include_updates))
+            asyncio.run(
+                preflight(
+                    credentials,
+                    include_updates=args.include_updates,
+                    include_status=args.include_status,
+                )
+            )
             return 0
         session = args.session
         opening, deadline = opening_bounds(session, minutes=args.minutes)
@@ -427,6 +455,7 @@ def main():
                 credentials,
                 minutes=args.minutes,
                 include_updates=args.include_updates,
+                include_status=args.include_status,
             )
         )
     except (ValueError, MissingCredentials) as error:

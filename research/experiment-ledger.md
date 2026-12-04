@@ -488,6 +488,13 @@ resumption times for two NYSE Arca examples. An actual exchange status
 receipt is still needed to establish trading eligibility at a cutoff.
 [Public halt notice observations](reviews/2026-12-04-exchange-status-rehearsal.md#current-public-halt-notices-and-their-receipt-times)
 
+The full-opening IEX preflight acknowledged statuses alongside the
+initial and updated bars. The archive can now distinguish status
+received before the 10:00 cutoff from status in the verified committed
+prefix. The synthetic reconnect left the new subscription without
+confirmed status until it received its own message.
+[Opening status receipt evidence](../reports/v1-forward-observer-operations.md#direct-exchange-status-receipts-through-the-opening-cutoff)
+
 ## December 4, 2026 failed-breakout feasibility
 
 C2 now has a synthetic rehearsal for an initial breakout, a close

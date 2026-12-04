@@ -1732,3 +1732,12 @@ and XLF on one connection. A mixed-frame fixture kept its simultaneous
 quote in the quote counts. A resumption event stamped before the release
 cutoff arrived just after it and only changed the later replay.
 [Same-connection status evidence](reviews/2026-12-04-employment-quote-window.md#trading-status-receipts-on-the-quote-connection)
+
+### E106. Opening status has a receipt clock and a commit clock
+
+An IEX preflight acknowledged status, initial bars and updated bars
+for both SPY and XLF. The synthetic run showed how a resumption can
+be visible to the receiver at the model cutoff while its frame is
+still outside the verified committed prefix. A new subscription also
+needs its own status receipt.
+[Opening status receipt evidence](../reports/v1-forward-observer-operations.md#direct-exchange-status-receipts-through-the-opening-cutoff)

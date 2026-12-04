@@ -8,6 +8,7 @@ import pytest
 
 from tradingbuddy.data.alpaca import Credentials, Page
 from tradingbuddy.data.snapshots import sha256
+from tradingbuddy.research.alpaca_status_projection import StatusReceipt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_iex_opening_bar_versions as versions  # noqa: E402
@@ -224,7 +225,10 @@ def test_capture_and_verify_updates_on_same_connection_after_the_decision(tmp_pa
         verify.read_attempt(tmp_path, session, opening, deadline)
 
 
-def test_full_capture_records_committed_prefix_before_resuming_the_stream(tmp_path, monkeypatch):
+@pytest.mark.parametrize("include_status", [False, True])
+def test_full_capture_records_committed_prefix_before_resuming_the_stream(
+    tmp_path, monkeypatch, include_status
+):
     session = date(2026, 12, 1)
     minutes = probe.MODEL_MINUTES
     opening, deadline = probe.opening_bounds(session, minutes=minutes)
@@ -234,6 +238,8 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(tmp_pa
         for offset in range(minutes)
         for symbol in probe.SYMBOLS
     ]
+    halt = {"T": "s", "S": "XLF", "z": "B", "sc": "2", "t": opening.isoformat()}
+    resume = {**halt, "sc": "3", "t": (cutoff - timedelta(milliseconds=1)).isoformat()}
 
     class Clock(datetime):
         current = opening - probe.MINUTE
@@ -247,7 +253,11 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(tmp_pa
             [
                 (opening - probe.MINUTE, [{"T": "success", "msg": "connected"}]),
                 (opening - probe.MINUTE, [{"T": "success", "msg": "authenticated"}]),
-                (opening, [{"T": "subscription", **probe.requested_channels(True)}]),
+                (
+                    opening,
+                    [{"T": "subscription", **probe.requested_channels(True, include_status)}],
+                ),
+                *([(cutoff - timedelta(milliseconds=20), [halt])] if include_status else []),
                 (cutoff - timedelta(milliseconds=10), bars[:-2]),
             ]
         )
@@ -278,7 +288,7 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(tmp_pa
             if not self.delivered_final:
                 self.delivered_final = True
                 Clock.current = cutoff + timedelta(milliseconds=97)
-                return json.dumps(bars[-2:])
+                return json.dumps(bars[-2:] + ([resume] if include_status else []))
             Clock.current = deadline + timedelta(milliseconds=1)
             return json.dumps(bars[-2:])
 
@@ -293,6 +303,7 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(tmp_pa
             Credentials("key", "secret"),
             minutes=minutes,
             include_updates=True,
+            include_status=include_status,
         )
     )
     assert code == 0
@@ -304,6 +315,82 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(tmp_pa
     assert live["initial_bars_by_symbol"] == {"XLF": 29, "SPY": 29}
     assert live["frames_prefix_bytes"] < (tmp_path / "frames.jsonl").stat().st_size
     assert verify.cutoff_outcome(result) == ("opening_bars_unavailable_at_cutoff", 3)
+    if include_status:
+        status_report = result["trading_status_observations"]
+        assert status_report["received_messages"] == 2
+        assert status_report["continuous_subscription"]
+        durable = live["trading_status_at_cutoff"]
+        assert status_report["cutoffs"][0] == durable
+        assert durable["symbols"]["XLF"]["state"] == "exchange_halt"
+        assert durable["symbols"]["SPY"]["state"] == "exchange_status_unverified"
+        assert status_report["cutoffs"][1]["symbols"]["XLF"]["state"] == "resumed"
+    else:
+        assert "trading_status_observations" not in result
+
+
+def test_opening_status_does_not_carry_through_a_new_subscription():
+    session = date(2026, 12, 1)
+    opening, _ = probe.opening_bounds(session)
+    restarted = opening + probe.MINUTE
+    before = restarted - timedelta(microseconds=1)
+    receipts = [
+        StatusReceipt(
+            "iex", before, {"T": "s", "S": "XLF", "z": "B", "sc": "3", "t": opening.isoformat()}
+        )
+    ]
+    earlier = verify.opening_status_snapshot(receipts, (opening, restarted), session, before)
+    after = verify.opening_status_snapshot(receipts, (opening, restarted), session, restarted)
+    assert earlier["symbols"]["XLF"]["state"] == "resumed"
+    assert after["symbols"]["XLF"]["state"] == "exchange_status_unverified"
+
+
+def test_opening_status_received_by_the_cutoff_can_miss_the_committed_prefix(tmp_path):
+    minutes = probe.MODEL_MINUTES
+    session, opening, deadline = save_opening(tmp_path, minutes, final_delay_ms=0)
+    cutoff = opening + minutes * probe.MINUTE
+    frames_path = tmp_path / "frames.jsonl"
+    frames = [json.loads(line) for line in frames_path.read_text().splitlines()]
+    final = frames[-1]
+    messages = json.loads(final["raw"])
+    messages.append({"T": "s", "S": "XLF", "z": "B", "sc": "3", "t": cutoff.isoformat()})
+    final["raw"] = json.dumps(messages)
+    prefix = probe.CutoffPrefix(cutoff)
+    lines = []
+    for row in frames:
+        line = json.dumps(row) + "\n"
+        lines.append(line)
+        received = verify.parse_utc(row["received_at"])
+        bar_rows, statuses = probe.partition_opening_frame(json.loads(row["raw"]), True)
+        selected = probe.opening_bar_events(
+            row["raw"], bar_rows, received, opening, session, minutes=minutes
+        )
+        delay = timedelta(microseconds=1) if statuses else timedelta(0)
+        prefix.track(line, selected, received + delay)
+    frames_path.write_text("".join(lines))
+
+    checkpoint = tmp_path / probe.LIVE_CUTOFF_FILE
+    checkpoint.write_text(json.dumps(prefix.snapshot(session, opening, cutoff, minutes)))
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    channels = probe.requested_channels(False, True)
+    manifest.update(
+        subscription=channels,
+        subscription_frames=[
+            {
+                "received_at": manifest["subscriptions_at"][0],
+                "raw": json.dumps([{"T": "subscription", **channels}]),
+            }
+        ],
+        frames_sha256=sha256(frames_path),
+        live_cutoff_sha256=sha256(checkpoint),
+    )
+    manifest_path.write_text(json.dumps(manifest))
+
+    result = verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
+    received = result["trading_status_observations"]["cutoffs"][0]
+    committed = result["live_cutoff_observation"]["trading_status_at_cutoff"]
+    assert received["symbols"]["XLF"]["state"] == "resumed"
+    assert committed["symbols"]["XLF"]["state"] == "exchange_status_unverified"
 
 
 def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240):

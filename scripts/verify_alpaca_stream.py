@@ -23,12 +23,17 @@ from probe_alpaca_stream import (
     opening_archive,
     opening_bar_events,
     opening_bounds,
+    partition_opening_frame,
     requested_channels,
 )
 
 from buddycore.clock import ReplayClock
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
+from tradingbuddy.research.alpaca_status_projection import (
+    StatusReceipt,
+    exchange_status_for_readiness,
+)
 from tradingbuddy.research.registration import publish
 
 
@@ -42,8 +47,46 @@ def parse_utc(value):
     return utc(datetime.fromisoformat(value))
 
 
+def opening_status_snapshot(rows, subscriptions, session, cutoff):
+    subscription = max((stamp for stamp in subscriptions if stamp <= cutoff), default=None)
+    states = {}
+    for symbol in SYMBOLS:
+        if subscription is None:
+            states[symbol] = {"state": "subscription_unverified"}
+            continue
+        observation = exchange_status_for_readiness(
+            (row for row in rows if row.message.get("S") == symbol),
+            feed=FEED,
+            symbol=symbol,
+            session=session,
+            subscribed_at=subscription,
+            as_of=cutoff,
+        )
+        states[symbol] = {
+            "state": observation.state,
+            "event_at_utc": observation.event_at.isoformat() if observation.event_at else None,
+            "received_at_utc": observation.available_at.isoformat()
+            if observation.available_at
+            else None,
+        }
+    return {
+        "as_of_utc": cutoff.isoformat(),
+        "subscription_at_utc": subscription.isoformat() if subscription else None,
+        "symbols": states,
+    }
+
+
 def verify_live_cutoff(
-    archive, expected_digest, frames, session, opening, deadline, include_updates
+    archive,
+    expected_digest,
+    frames,
+    session,
+    opening,
+    deadline,
+    include_updates,
+    *,
+    include_status=False,
+    subscriptions=(),
 ):
     path = archive / LIVE_CUTOFF_FILE
     try:
@@ -79,18 +122,20 @@ def verify_live_cutoff(
         if last_fsync is not None and last_fsync > cutoff:
             raise ValueError("Raw frame prefix was committed after the cutoff")
 
-        initial = []
+        initial, status_receipts = [], []
         for line in prefix.splitlines():
             envelope = json.loads(line)
             received = parse_utc(envelope["received_at"])
             if received > last_fsync:
                 raise ValueError("Raw frame receipt is after its prefix commit")
             frame = envelope["raw"]
+            bar_messages, statuses = partition_opening_frame(decode_message(frame), include_status)
+            status_receipts.extend(StatusReceipt(FEED, received, row) for row in statuses)
             initial.extend(
                 item
                 for channel, item in opening_bar_events(
                     frame,
-                    decode_message(frame),
+                    bar_messages,
                     received,
                     opening,
                     session,
@@ -104,7 +149,12 @@ def verify_live_cutoff(
             raise ValueError("Live cutoff grid disagrees with the raw prefix")
     except (OSError, ValueError, TypeError, KeyError) as error:
         return {"status": "invalid", "reason": str(error)}
-    return {**receipt, "status": "verified", "receipt_sha256": expected_digest}
+    result = {**receipt, "status": "verified", "receipt_sha256": expected_digest}
+    if include_status:
+        result["trading_status_at_cutoff"] = opening_status_snapshot(
+            status_receipts, subscriptions, session, cutoff
+        )
+    return result
 
 
 def revision_projection(observations, revisions, cutoff):
@@ -150,12 +200,13 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
     include_updates = "updatedBars" in manifest["subscription"]
+    include_status = "statuses" in manifest["subscription"]
     expected_metadata = {
         "provider": URL,
         "feed": FEED,
         "adjustment": "raw_stream",
         "session_date_et": session.isoformat(),
-        "subscription": requested_channels(include_updates),
+        "subscription": requested_channels(include_updates, include_status),
         "first_minute_utc": opening.isoformat(),
         "last_minute_utc": (opening + (minutes - 1) * MINUTE).isoformat(),
         "deadline_utc": deadline.isoformat(),
@@ -175,13 +226,13 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
         started <= stamp <= finished for stamp in subscriptions
     ):
         raise ValueError("Invalid subscription timestamps")
-    if include_updates:
+    if include_updates or include_status:
         confirmations = manifest["subscription_frames"]
         if [parse_utc(frame["received_at"]) for frame in confirmations] != subscriptions:
             raise ValueError("Subscription confirmation frame times disagree")
         for frame in confirmations:
-            check_subscription(decode_message(frame["raw"]), include_updates)
-    observations, revisions = [], []
+            check_subscription(decode_message(frame["raw"]), include_updates, include_status)
+    observations, revisions, status_receipts = [], [], []
     last_received = started
     for line in frames.splitlines():
         envelope = json.loads(line)
@@ -192,16 +243,18 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             raise ValueError("A frame was recorded before subscription")
         last_received = received
         raw = envelope["raw"]
+        bar_messages, statuses = partition_opening_frame(decode_message(raw), include_status)
+        status_receipts.extend(StatusReceipt(FEED, received, row) for row in statuses)
         items = opening_bar_events(
             raw,
-            decode_message(raw),
+            bar_messages,
             received,
             opening,
             session,
             minutes=minutes,
             include_updates=include_updates,
         )
-        if not items:
+        if not items and not statuses:
             raise ValueError("Archived frame contains no scoped opening observation")
         for channel, item in items:
             (observations if channel == "b" else revisions).append(item)
@@ -283,11 +336,15 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
                 opening,
                 deadline,
                 include_updates,
+                include_status=include_status,
+                subscriptions=subscriptions,
             )
     if include_updates:
         result["bar_revisions"] = {
             "received_count": len(revisions),
-            "confirmed_channels": requested_channels(include_updates) if confirmations else {},
+            "confirmed_channels": requested_channels(include_updates, include_status)
+            if confirmations
+            else {},
             "receipt_status": "unverified" if blockers else "verified",
             "cutoffs": (
                 [
@@ -297,6 +354,17 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
                 if not blockers
                 else []
             ),
+        }
+    if include_status:
+        result["trading_status_observations"] = {
+            "received_messages": len(status_receipts),
+            "continuous_subscription": len(subscriptions) == 1
+            and not manifest["interruptions"]
+            and finished >= deadline,
+            "cutoffs": [
+                opening_status_snapshot(status_receipts, subscriptions, session, cutoff)
+                for cutoff in (opening + minutes * MINUTE, deadline)
+            ],
         }
     return result, observations
 

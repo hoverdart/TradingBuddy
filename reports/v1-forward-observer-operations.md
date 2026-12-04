@@ -522,6 +522,33 @@ check and later historical comparison still use the initial messages.
 The December 2 archive reproduced its existing verification and
 comparison receipts with the new code.
 
+### Direct exchange-status receipts through the opening cutoff
+
+The opening probe can retain trading-status frames on the same IEX
+connection as initial and updated minute bars. At 12:46:58.123345 UTC
+on December 4, Alpaca acknowledged all three channels for SPY and XLF.
+The private acknowledgement receipt SHA-256 is
+`2b06462945e54ae5f3bccac17fcb9b4222a6d1e2a06457527d985ca6accd95da`.
+[Alpaca trading status](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#trading-status)
+
+The verifier projects the latest observed exchange status at the
+10:00 a.m. Eastern cutoff from the timestamped frames. It also projects
+the status from the separately verified file prefix committed by that
+cutoff. The synthetic checks retained a halt recorded before the
+cutoff, used the later resumption only at the later receipt clock, and
+left status unverified after a new subscription until it received its
+own status message. Another fixture received a resumption at the cutoff
+and committed its frame one microsecond later. The receipt-time view
+showed the resumption and the committed prefix still had no status.
+[Opening receipt tests](../tests/test_alpaca_stream_probe.py)
+
+These reports describe exchange-status receipt coverage. Each also
+records whether the subscription remained continuous. The five scheduled
+opening captures on December 4, 7, 8, 9 and 10 now request all three
+channels at their existing start time. Both deployed verifiers reproduced
+the December 2 receipt. The actual market-session status messages are
+pending.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is
