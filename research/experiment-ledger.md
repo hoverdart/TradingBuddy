@@ -181,3 +181,8 @@ A separate restart rehearsal recovered $100 in pending sale proceeds.
 The settlement-morning snapshot still showed zero spendable cash.
 The afternoon snapshot released the full amount at its recorded receipt.
 [Cash confirmation after restart](reviews/2026-12-04-equity-settlement-calendar.md#cash-confirmation-after-restart)
+
+Two read-only observations of the pinned paper account found numeric
+non-marginable buying power and no direct settled-cash field. The flat
+account had no fill history, so the broker settlement gate remains
+unverified. [Broker cash field review](reviews/2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)

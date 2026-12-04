@@ -1274,3 +1274,11 @@ settlement morning. The later snapshot showed the pending credit gone and
 the full $100 settled. The balance became available at the snapshot's
 receipt time. A $99 balance and an early credit each failed reconciliation.
 [Cash confirmation after restart](reviews/2026-12-04-equity-settlement-calendar.md#cash-confirmation-after-restart)
+
+### E55. Broker buying power and settlement need separate evidence
+
+The pinned paper account reported stable non-marginable buying power
+on both reads. Both responses omitted settled-cash and withdrawal
+fields, and the account had no fills. The preflight can report which
+fields it saw. It leaves the actual settlement gate unverified.
+[Broker cash field review](reviews/2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)

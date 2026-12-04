@@ -577,6 +577,13 @@ with empty order and fill history. The private `supervised-preflight-*.json`
 receipt binds the two drill source files by hash. The supervised
 partial-fill recovery still requires an operator during the session.
 
+Two more GET-only checks of the pinned account at 08:29 UTC on December 4
+returned stable numeric `non_marginable_buying_power` and `multiplier`.
+Both responses omitted `settled_cash`, `cash_withdrawable` and
+`cash_transferable`. The read-only receipt records field status and
+receipt times and keeps the settled-cash gate unverified. The account was
+flat and had no fills. [Broker cash field review](../research/reviews/2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)
+
 ### Historical IEX and SIP coverage
 
 The project uses IEX for live-data readiness and SIP for the registered

@@ -55,3 +55,38 @@ it reported a credit clearing before its due date. This rehearsal treats
 each due-date balance as a single group. A partial release within a group
 requires more detailed settlement evidence.
 [Snapshot reconciliation](../../src/tradingbuddy/research/synthetic_order_reconciliation.py)
+
+## What the Alpaca paper account exposes
+
+On December 4 the read-only check retrieved the pinned Alpaca paper
+account twice, at 08:29:39.978 and 08:29:40.308 UTC. Both reads showed
+an active, flat account with no order or fill history. The check also
+recorded which balance fields were present and whether their numeric
+values agreed between reads. The receipt omits account identifiers and
+balance amounts. [Read-only check](../../scripts/check_paper_account_readiness.py)
+
+| Field | Observed in both paper responses | Documented use |
+| --- | --- | --- |
+| `cash` | Numeric and stable | Account cash balance |
+| `buying_power` | Numeric and stable | Trading capacity; equals `cash` in the 1× classification |
+| `non_marginable_buying_power` | Numeric and stable | Capacity for assets such as crypto; Alpaca says security-sale proceeds reach this field after settlement |
+| `multiplier` | Numeric and stable | Buying-power classification |
+| `settled_cash` | Absent | No direct field in either observed response |
+| `cash_withdrawable`, `cash_transferable` | Absent | Alpaca's Broker API FAQ describes these fields as updating after stock settlement |
+
+The individual Trading API documentation distinguishes cash from the
+buying-power classification. Alpaca says its direct securities accounts
+are margin accounts and that limited-margin accounts can trade with
+unsettled funds. Its separate Broker API FAQ distinguishes the cash
+balance update at execution from later updates to withdrawal and
+transfer amounts. [Trading account fields](https://docs.alpaca.markets/us/docs/account-plans),
+[Cash-account support](https://alpaca.markets/support/alpaca-cash-accounts),
+[Non-marginable buying power](https://alpaca.markets/support/why-do-i-get-an-error-of-insufficient-balance-when-my-cash-balance-holds-the-requested-amount),
+[Broker API settlement FAQ](https://docs.alpaca.markets/us/v1.1/docs/broker-api-faq#why-is-there-no-cash_withdrawable-and-cash_transferable-increase-after-selling-a-stock)
+
+The account activity schema identifies `FILL` as an execution record
+and timestamps that execution. The redacted receipt establishes which
+fields this pinned paper account exposed while flat. Settlement evidence
+remains unverified until an authoritative account observation ties a
+cash release to an actual sale. The preflight reports that gate separately.
+[Trading API activity schema](https://docs.alpaca.markets/us/docs/account-activities)

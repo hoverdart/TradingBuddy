@@ -22,10 +22,33 @@ BASE = "https://paper-api.alpaca.markets/v2"
 PIN_PATH = Path.home() / "Library/Application Support/TradingBuddy-paper-recovery/account-pin"
 ARCHIVE = Path("data/quarantine/paper-account-readiness")
 FLAGS = ("account_blocked", "trading_blocked", "trade_suspended_by_user")
+SETTLEMENT_FIELDS = (
+    "settled_cash",
+    "cash_withdrawable",
+    "cash_transferable",
+    "non_marginable_buying_power",
+    "multiplier",
+)
+
+
+def observe_numeric_field(account, name):
+    if name not in account:
+        return "missing", None
+    value = account[name]
+    if value is None:
+        return "null", None
+    if not isinstance(value, str):
+        return "invalid", None
+    try:
+        amount = Decimal(value)
+    except InvalidOperation:
+        return "invalid", None
+    return ("numeric", amount) if amount.is_finite() else ("invalid", None)
 
 
 def observe(get, pin):
     account = get("/account")
+    account_available_at = datetime.now(UTC)
     account_id = account["id"]
     if not isinstance(account_id, str) or sha256(account_id.encode()).hexdigest()[:12] != pin:
         raise ValueError("Dedicated paper account identity mismatch")
@@ -42,6 +65,7 @@ def observe(get, pin):
         raise ValueError("Unexpected paper position, order, or fill response shape")
     status = account.get("status")
     return {
+        "account_available_at_utc": account_available_at.isoformat(),
         "status": status if isinstance(status, str) else None,
         "permissions": permissions,
         "cash": cash,
@@ -49,12 +73,36 @@ def observe(get, pin):
         "positions_present": bool(positions),
         "order_history_present": bool(orders),
         "fill_history_present": bool(fills),
+        "settlement_fields": {
+            name: observe_numeric_field(account, name) for name in SETTLEMENT_FIELDS
+        },
     }
+
+
+def compare_settlement_fields(first, second):
+    evidence = {}
+    for name in SETTLEMENT_FIELDS:
+        first_status, first_value = first[name]
+        second_status, second_value = second[name]
+        evidence[name] = {
+            "first": first_status,
+            "second": second_status,
+            "matching_numeric_values": (
+                first_value == second_value
+                if first_value is not None and second_value is not None
+                else None
+            ),
+        }
+    return {"status": "unverified", "fields": evidence}
 
 
 def compare(first, second):
     blockers = []
-    if first != second:
+    if any(
+        first[key] != second[key]
+        for key in first
+        if key not in ("account_available_at_utc", "settlement_fields")
+    ):
         blockers.append("broker_state_changed_between_reads")
     if any(
         state["status"] != "ACTIVE"
@@ -70,8 +118,15 @@ def compare(first, second):
         "blockers": blockers,
         "identity_verified_twice": True,
         "balance_fields_match": all(first[key] == second[key] for key in ("cash", "buying_power")),
+        "settled_cash_evidence": compare_settlement_fields(
+            first["settlement_fields"], second["settlement_fields"]
+        ),
         "observations": [
-            {key: value for key, value in state.items() if key not in ("cash", "buying_power")}
+            {
+                key: value
+                for key, value in state.items()
+                if key not in ("cash", "buying_power", "settlement_fields")
+            }
             for state in (first, second)
         ],
     }
