@@ -195,6 +195,13 @@ job exited 0 and published the December 2 receipt. It verified six
 symbol snapshots, nine quote windows and two active intervals across
 the three due sessions. Initial and final coverage both passed.
 
+On December 3, the scheduled recovery job exited 0 on its first run with
+per-quote timestamp validation. The receipt matched the installed checker
+hash and verified all eight symbol snapshots, 12 quote windows and three
+active intervals across the four due sessions. All initial checks passed,
+so no collector needed a retry. A separate read-only run verified the same
+coverage and reported exit code 0 for the four monitored jobs.
+
 Read the recovery logs in the private deployment:
 
 ```sh

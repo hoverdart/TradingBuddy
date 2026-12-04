@@ -88,9 +88,22 @@ The replay script reports visibility counts on four synthetic bars only. Tests
 forbid real HTTP requests and inject synthetic data or mocked transports.
 
 Run `uv run python scripts/review_config.py` to list unresolved configuration
-fields without reading datasets or credentials. This is a review inventory, not
-an execution gate. See the [Phase 1 handoff checklist](reports/phase-1-next-steps.md)
-for collection review, pending decisions, and the separate Phase 2 approval gate.
+fields without reading datasets or credentials. The [Phase 1 handoff](reports/phase-1-next-steps.md)
+records the data preparation and subsequent approval for frozen XLF replay on
+exploration and validation.
+
+## Forward collection health
+
+```sh
+uv run --no-sync python scripts/check_forward_health.py
+```
+
+Run from the checkout after the 3:30 p.m. Pacific coverage job to verify all due
+XLF and SPY minute bars, the scheduled XLF quote windows, the optional
+active-interval quote archive, and four macOS LaunchAgents. Use
+`--root PATH --archive-only` to check a copy of the archive independently of the
+scheduler. The registered window ends June 1, 2027.
+[Observer runbook](reports/v1-forward-observer-operations.md#coverage-during-the-window)
 
 ## Historical collection
 
@@ -175,8 +188,9 @@ otherwise the criterion is unknown. Do not invent evidence to complete the table
 
 ## Boundaries and assumptions
 
-- `buddycore` contains portable contracts and a calendar-aware replay clock; it
-  imports no intraday package. Other core modules are later-phase placeholders.
+- `buddycore` contains portable contracts, a calendar-aware replay clock,
+  offline risk checks, cash accounting, and execution simulation. It imports
+  no intraday package.
 - Historical bars become replay-visible no earlier than their close. Historical
   receipt latency is unknown, explicitly labelled, and distinct from retrieval
   time. Historical quotes have unknown availability and are not replay inputs.
@@ -192,12 +206,11 @@ otherwise the criterion is unknown. Do not invent evidence to complete the table
   split ratios from dividends. Rounding tolerances are fixed at 0.1% for factors
   and 0.1% relative plus one share absolute tolerance for volumes. Corporate-action completeness remains an
   external evidence requirement. These checks do not calculate returns.
-- H1 filters/exits, H2 minimum range/lookback/stop offset/horizon, early-close
-  trading policy, operational risk limits, fees, latency, and control random seed
-  remain unresolved. All strategy execution is blocked regardless of config.
-- No files are moved into holdout and no symbol/date selections are frozen until
-  the user approves the collection report. Phase 2 requires separate approval.
-- After approval, `tradingbuddy.data.replay.load_replay_session` accepts only a
+- The [frozen offline protocol](reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+  defines the XLF hypotheses, exits, costs, controls, and risk rules. Its
+  [approval](configs/replay_approval_v1.yaml) binds the configurations and XLF
+  manifests for exploration and validation. Live and paper submission are disabled.
+- `tradingbuddy.data.replay.load_replay_session` accepts only a
   checksum-verified raw-bar snapshot under `data/approved/exploration/` or
   `data/approved/validation/`. It rejects incomplete sessions and returns a
   `ReplayClock` that exposes each completed bar at its recorded `available_at`.

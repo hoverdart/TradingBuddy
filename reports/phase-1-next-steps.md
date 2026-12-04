@@ -1,8 +1,24 @@
 # Phase 1 review and handoff
 
-Prepared November 5, 2026. Updated November 21 with the
-[issuer evidence review](phase-1-listing-review.md#november-21-2026-follow-up).
-Check the local collection log before starting a resume.
+Prepared November 5, 2026. Updated December 3 after the scheduled coverage
+check. The [issuer evidence review](phase-1-listing-review.md#november-26-2026-public-record-review)
+records the candidate screen and date proposal.
+
+## Current status
+
+The user approved XLF for frozen offline replay on exploration and validation.
+The [approval file](../configs/replay_approval_v1.yaml) binds both local XLF
+snapshot manifests and both v0 configuration files by SHA-256. The
+[offline protocol](phase-2-replay-protocol-draft.md#approval-and-verification)
+records the approved scope and evaluator. The holdout stays isolated from
+ordinary replay.
+
+The November 30 session supplies context for the registered Huber account
+observation. Decision eligibility and active-interval quote collection began
+December 1. The December 3 scheduled receipt verified all four due sessions,
+including eight XLF and SPY raw SIP minute-bar snapshots, 12 scheduled XLF
+quote windows and three active-interval archives.
+[Observer runbook](v1-forward-observer-operations.md#same-day-collection-retry)
 
 ## November 26 dataset preparation
 
@@ -24,29 +40,27 @@ uses coverage only for that partition. No strategy was evaluated.
 
 The per-snapshot checksums and provenance are recorded in
 `data/approved/dataset-preparation-v1.json`. The archived quote review is
-spread evidence. Only raw SIP bars were promoted for replay. The experiment
-protocol is still unfrozen, and Phase 2 needs separate approval.
+spread evidence. Only raw SIP bars were promoted for replay.
 
-## Candidate approval
+## November 21 candidate approval
 
 On November 21, 2026, the user approved SMH, SOXX, XLK, XLF, XLE, and XLV
 as candidates and deferred freezing the test rules. The collection uses the
-existing instrument screen. Listing evidence, the screen result, and the
-coverage-based date proposal are still part of the collection review.
+existing instrument screen. The collection review included listing evidence,
+the screen result, and the coverage-based date proposal.
 
-The current local collection has a background monitor in its quarantine
-directory. It records progress in `local-collection-monitor.log` and writes
-`local-collection-completion.json` after checking the final reports against
-the requested bar, quote, and corporate-action snapshots.
+The local collection monitor recorded progress in `local-collection-monitor.log`
+and was configured to write `local-collection-completion.json` after checking
+the final reports against the requested bar, quote, and corporate-action snapshots.
 
-## While collection runs
+## Pre-freeze review checklist
 
 Run `uv run python scripts/review_config.py` for a read-only inventory of null,
 placeholder, and unfrozen configuration fields. It reads tracked configuration
 only. It does not inspect data, credentials, or model-training content, and is
 not a complete policy validator. Keep unknown values unresolved.
 
-Prepare these decisions without using strategy outcomes:
+The following decisions were required before freezing the offline replay protocol.
 
 | Decision | Required specification |
 |---|---|
@@ -62,7 +76,7 @@ The committed instrument-screen thresholds are already fixed. Do not alter them
 to obtain a passing candidate. A decision to omit an optional filter or cost must
 be explicit, justified, and represented in the eventual protocol.
 
-## When the collector exits
+## Review checklist for future collections
 
 1. Confirm a final `collection_report.json` and Markdown report exist. An
    `attempt-*.json` report with status `incomplete` is not collection completion.
@@ -88,16 +102,14 @@ be explicit, justified, and represented in the eventual protocol.
 The resume command retains its original calendar window; it does not update the
 end date to today. A new collection is a separate immutable run.
 
-## Phase 2 handoff, after separate approval
+## Phase 2 handoff
 
-Build in dependency order: portfolio ledger and settled cash; conservative fill
-simulator; deterministic risk checks; causal features and H1/H2 predicates;
-registered controls; reproducible evaluation reports. Verify accounting,
-time visibility, missing-data rejection, and deterministic behavior before
-evaluating the strategies. Use only approved exploration/validation data under
-the frozen protocol. The holdout remains inaccessible to ordinary analysis;
-any later final evaluation requires a separately reviewed access path and the
-validation report committed first. No Phase 2 approval is implied here.
+The frozen XLF replay includes a settled-cash ledger, conservative fill
+simulation, deterministic risk checks, causal H1/H2 predicates, registered
+controls, and reproducible reports. The approval covers only exploration and
+validation under the frozen protocol. Any later final holdout evaluation
+requires a separately reviewed access path and the validation report committed
+first.
 
 No model training is part of this handoff. First establish mechanical baselines.
 For later FinanceBuddy work, establish prompt/tool baselines and an adjudicated
