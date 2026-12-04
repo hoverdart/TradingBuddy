@@ -103,8 +103,8 @@ def read_pages(path, kind, request, client):
     }
 
 
-def audit_minute(folder, symbol, day, minute, present, clients):
-    request = {
+def minute_parameters(symbol, minute):
+    return {
         "symbols": symbol,
         "feed": "iex",
         "start": minute.isoformat(),
@@ -113,6 +113,10 @@ def audit_minute(folder, symbol, day, minute, present, clients):
         "sort": "asc",
         "limit": 10000,
     }
+
+
+def audit_minute(folder, symbol, day, minute, present, clients):
+    request = minute_parameters(symbol, minute)
     rows, evidence = read_pages(
         folder / f"{symbol}-trades.json", "trades", request, clients["trades"]
     )

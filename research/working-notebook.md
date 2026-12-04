@@ -1884,3 +1884,13 @@ for both XLF and SPY. The bar endpoint returned zero bars for the
 entire regular session for either ETF on recheck. The adjacent
 sessions reproduced the original counts. The cause remains open.
 [Opening minute trade and bar evidence](../reports/phase-1-approved-replay-clock.md#trade-evidence-at-missing-iex-opening-minutes)
+
+### E121. Two-sided quotes can remain available in a missing-bar minute
+
+All 53 selected IEX bar gaps had at least one unambiguous two-sided
+quote on the historical event clock. This includes both March 10
+opening minutes and all ten minutes with no returned trades. The
+latest qualifying event could still precede the minute boundary by
+3.844 seconds. A quote-sampled failed-breakout path needs its own
+full-range coverage checks and local receipt clock.
+[Historical quote coverage](../reports/phase-1-approved-replay-clock.md#quote-coverage-in-the-same-iex-bar-gaps) · [Quote-sampled comparison](reviews/2026-12-04-failed-breakout-path.md#quote-sampled-comparison)

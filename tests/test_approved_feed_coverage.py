@@ -12,6 +12,7 @@ from tradingbuddy.data.calendar import expected_minutes, schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_feed_coverage as audit  # noqa: E402
+import audit_iex_opening_gap_quotes as quotes  # noqa: E402
 import audit_iex_opening_gap_trades as gaps  # noqa: E402
 import compare_delayed_sip_trades as trade_history  # noqa: E402
 
@@ -173,3 +174,28 @@ def test_session_rechecks_stay_inside_the_approved_split(tmp_path, monkeypatch):
         "record_count": 0,
         "usable_minutes_in_original_snapshot": 390,
     }
+
+
+def test_gap_quote_coverage_uses_ordered_unique_books_in_the_requested_minute():
+    minute = pd.Timestamp("2026-05-29T13:30:00Z")
+    valid = {"bx": "V", "bp": 101, "bs": 2, "ax": "V", "ap": 102, "as": 1}
+    crossed = {**valid, "bp": 103}
+    first = minute + pd.Timedelta(1, unit="ns")
+    last = minute + pd.Timedelta(milliseconds=59456)
+    rows = [(minute, crossed), (first, valid), (first, valid), (last, valid)]
+    assert quotes.quote_availability(rows, minute) == {
+        "quote_status": "two_sided_quote_present",
+        "record_count": 4,
+        "ambiguous_timestamps": 0,
+        "qualifying_timestamps": 2,
+        "first_qualifying_offset_ns": 1,
+        "last_qualifying_offset_ns": 59_456_000_000,
+    }
+    ambiguous = quotes.quote_availability([(first, valid), (first, crossed)], minute)
+    assert ambiguous["quote_status"] == "no_unambiguous_two_sided_quote"
+    assert ambiguous["ambiguous_timestamps"] == 1
+    assert quotes.quote_availability([], minute)["quote_status"] == "no_quotes"
+    with pytest.raises(ValueError, match="half-open IEX minute"):
+        quotes.quote_availability([(minute + quotes.MINUTE, valid)], minute)
+    with pytest.raises(ValueError, match="IEX venue"):
+        quotes.quote_availability([(minute, {**valid, "ax": "P"})], minute)

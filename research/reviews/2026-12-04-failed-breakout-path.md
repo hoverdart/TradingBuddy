@@ -63,3 +63,25 @@ contract, that date has an incomplete opening range. A trade- or
 quote-defined path would require its own preregistered rules and
 observable clock.
 [Historical opening coverage and gap rechecks](../../reports/phase-1-approved-replay-clock.md#trade-evidence-at-missing-iex-opening-minutes)
+
+## Quote-sampled comparison
+
+IEX historical quotes contained at least one unambiguous two-sided
+book in all 53 sampled bar gaps. The longest observed time from
+the last qualifying book to minute end was 3.844 seconds. This
+establishes that a quote can be present inside a missing-bar minute.
+An opening range derived from quotes needs its own full-window
+coverage and original receipt-time checks.
+[Quote coverage in the same bar gaps](../../reports/phase-1-approved-replay-clock.md#quote-coverage-in-the-same-iex-bar-gaps)
+
+One comparison to preregister would sample the midpoint of the
+latest eligible book at each completed minute boundary. The sample
+would require the quote event to precede the boundary and the
+quote to have been received by that boundary. If the newest visible
+book has competing observations, is one-sided, or exceeds the
+registered freshness limit, the path stops. The opening range and
+the later crossing, return and recovery would each use these
+scheduled same-feed midpoint observations. Both arms would use
+the same input definition and compare at the same later decision
+clock. The sampling rule, age limit, windows and execution
+conventions remain open for registration.

@@ -210,3 +210,32 @@ The command reproduces two receipts under
 | --- | --- |
 | `opening-gap-trades.json` | `49beb04572172841473d17bccb5a2c6d781b7018d3aca3f48180e446cbf518a5` |
 | `opening-gap-session-rechecks.json` | `cfdeb5735ef733f755f0688e381c39bfee4270f00a5377f00e614bbbd3d07546` |
+
+## Quote coverage in the same IEX bar gaps
+
+The quote audit used the 53 symbol-minutes selected before looking
+at quotes. A qualifying timestamp had one distinct IEX top of book,
+with positive prices and sizes on both sides and a bid at or below
+the ask. Identical books at the same timestamp count once. The audit
+excludes timestamps with competing books.
+[Alpaca historical quote endpoint](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Quote coverage audit](../scripts/audit_iex_opening_gap_quotes.py)
+
+All 53 minutes had at least one qualifying timestamp, including
+every minute with no returned IEX trade and both March 10 opening
+minutes. The endpoint returned 92,241 records across the sample,
+with 88,603 qualifying timestamps and 1,799 timestamps carrying
+competing books. The first qualifying event timestamp was a median
+of 25 ms after the minute began and at most 1.367 seconds after it.
+The last qualifying event was a median of 83 ms before minute end,
+with a maximum gap of 3.844 seconds.
+
+These times measure historical quote events inside the selected
+minutes. They leave local receipt times and coverage across an
+entire quote-defined opening range unresolved.
+
+```sh
+uv run --no-sync python scripts/audit_iex_opening_gap_quotes.py
+```
+
+The retained `opening-gap-quotes.json` has SHA-256
+`feb2b1c7a02a938d5d6193f50de13eae363a58af1d52f2fc49f1160d7d31d086`.
