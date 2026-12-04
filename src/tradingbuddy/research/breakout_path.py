@@ -16,6 +16,10 @@ State = Literal["awaiting_range", "awaiting_breakout", "missing_minute", Step]
 QuoteStatus = Literal[
     "ready", "missing_quote", "conflicting_quotes", "stale_quote", "unusable_quote"
 ]
+QuoteInputRule = Literal["full_book", "price_only"]
+CommonClockStatus = Literal[
+    "awaiting_range", "incomplete_quotes", "no_first_breakout", "breached_range_low", "compared"
+]
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,18 @@ class QuoteBreakoutPath:
 class QuotePathComparison:
     full_book: QuoteBreakoutPath
     price_only: QuoteBreakoutPath
+
+
+@dataclass(frozen=True)
+class CommonClockComparison:
+    boundary: datetime
+    quote_rule: QuoteInputRule
+    status: CommonClockStatus
+    path: QuoteBreakoutPath
+    initial_breakout_control: bool | None = None
+    recovery_arm: bool | None = None
+    comparison_sample: QuoteBoundary | None = None
+    blocked_sample: QuoteBoundary | None = None
 
 
 def rehearse_quote_boundary(
@@ -176,8 +192,87 @@ def rehearse_quote_paths(
         awaiting = QuoteBreakoutPath("awaiting_range")
         return QuotePathComparison(awaiting, awaiting)
 
-    quotes = tuple(observations)
+    samples = _quote_samples(observations, opening, closing, cutoff, max_quote_age)
+    return QuotePathComparison(
+        _sampled_breakout_path([row.full_book for row in samples], range_minutes),
+        _sampled_breakout_path([row.price_only for row in samples], range_minutes),
+    )
+
+
+def rehearse_common_clock_comparison(
+    observations: Iterable[MarketObservation],
+    *,
+    session_open: datetime,
+    session_close: datetime,
+    comparison_at: datetime,
+    range_minutes: int,
+    max_quote_age: timedelta,
+    quote_rule: QuoteInputRule,
+) -> CommonClockComparison:
+    """Check both synthetic arms at the same scheduled boundary."""
+    opening, closing, cutoff = map(utc, (session_open, session_close, comparison_at))
+    _, range_end = _opening_window(opening, closing, cutoff, range_minutes)
+    if (
+        (cutoff - opening) % MINUTE
+        or max_quote_age <= timedelta()
+        or quote_rule not in ("full_book", "price_only")
+    ):
+        raise ValueError("Expected a scheduled cutoff, positive quote age, and one quote rule")
+    if cutoff < range_end:
+        return CommonClockComparison(
+            cutoff, quote_rule, "awaiting_range", QuoteBreakoutPath("awaiting_range")
+        )
+
     samples = [
+        row.full_book if quote_rule == "full_book" else row.price_only
+        for row in _quote_samples(observations, opening, closing, cutoff, max_quote_age)
+    ]
+    path = _sampled_breakout_path(samples, range_minutes)
+    comparison_sample = samples[-1]
+    blocked = next((item for item in samples if item.status != "ready"), None)
+    if blocked is not None:
+        return CommonClockComparison(
+            cutoff,
+            quote_rule,
+            "incomplete_quotes",
+            path,
+            comparison_sample=comparison_sample,
+            blocked_sample=blocked,
+        )
+    if path.status == "breached_range_low":
+        return CommonClockComparison(
+            cutoff, quote_rule, "breached_range_low", path, comparison_sample=comparison_sample
+        )
+    if not path.events:
+        return CommonClockComparison(
+            cutoff,
+            quote_rule,
+            "no_first_breakout",
+            path,
+            initial_breakout_control=False,
+            recovery_arm=False,
+            comparison_sample=comparison_sample,
+        )
+    return CommonClockComparison(
+        cutoff,
+        quote_rule,
+        "compared",
+        path,
+        initial_breakout_control=True,
+        recovery_arm=path.status == "recovered",
+        comparison_sample=comparison_sample,
+    )
+
+
+def _quote_samples(
+    observations: Iterable[MarketObservation],
+    opening: datetime,
+    closing: datetime,
+    cutoff: datetime,
+    max_quote_age: timedelta,
+) -> list[QuoteBoundaryComparison]:
+    quotes = tuple(observations)
+    return [
         compare_quote_boundary(
             quotes,
             session_open=opening,
@@ -187,10 +282,6 @@ def rehearse_quote_paths(
         )
         for index in range((cutoff - opening) // MINUTE)
     ]
-    return QuotePathComparison(
-        _sampled_breakout_path([row.full_book for row in samples], range_minutes),
-        _sampled_breakout_path([row.price_only for row in samples], range_minutes),
-    )
 
 
 def _sampled_breakout_path(samples: list[QuoteBoundary], range_minutes: int) -> QuoteBreakoutPath:

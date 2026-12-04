@@ -1984,3 +1984,13 @@ The synthetic fixture kept an XLF trade arriving one microsecond
 late out of the earlier count and admitted it at the next cutoff.
 The auction poll remains a separate receipt.
 [Five-minute reference receipt coverage](reviews/2026-12-04-opening-vwap-definition.md#receipt-coverage-at-two-five-minute-reference-boundaries)
+
+### E131. Both breakout comparisons can share one later receipt cutoff
+
+The synthetic initial-breakout control qualified before the
+recovery occurred. The later recovery left that earlier result
+intact. At a common later cutoff with a stale quote, both arms
+were unavailable even though the recorded path showed a completed
+recovery. This keeps earlier path evidence and current input
+eligibility distinct.
+[Common-clock control rehearsal](reviews/2026-12-04-failed-breakout-path.md#common-clock-control-rehearsal)

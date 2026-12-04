@@ -7,6 +7,7 @@ from buddycore.contracts import Bar, MarketObservation, Quote
 from tradingbuddy.features import MINUTE
 from tradingbuddy.research.breakout_path import (
     compare_quote_boundary,
+    rehearse_common_clock_comparison,
     rehearse_quote_boundary,
     rehearse_quote_paths,
     review_breakout_path,
@@ -139,6 +140,13 @@ def quote_observation(event, *, available=None, bid=10, ask=12, size=1):
         adjustment="raw",
         quote=Quote(timestamp=event, bid=bid, ask=ask, bid_size=size, ask_size=size),
     )
+
+
+def quote_samples(midpoints):
+    return [
+        quote_observation(OPEN + index * MINUTE - 2 * TICK, bid=price - 1, ask=price + 1)
+        for index, price in enumerate(midpoints, 1)
+    ]
 
 
 def inspect_quote(observations, boundary, age=timedelta(seconds=2)):
@@ -287,3 +295,72 @@ def test_a_late_first_quote_cannot_fill_an_earlier_opening_sample():
     assert full.status == "missing_minute" and full.range_low is None
     assert full.blocked_sample.status == "missing_quote"
     assert full.blocked_sample.boundary == boundary
+
+
+def common_clock(rows, cutoff, *, rule="full_book"):
+    return rehearse_common_clock_comparison(
+        rows,
+        session_open=OPEN,
+        session_close=CLOSE,
+        comparison_at=cutoff,
+        range_minutes=2,
+        max_quote_age=timedelta(seconds=2),
+        quote_rule=rule,
+    )
+
+
+def test_common_clock_control_preserves_a_crossing_known_before_recovery():
+    rows = quote_samples([10, 12, 13, 12, 14])
+
+    before_crossing = common_clock(rows, OPEN + 2 * MINUTE)
+    assert before_crossing.status == "no_first_breakout"
+    assert before_crossing.initial_breakout_control is before_crossing.recovery_arm is False
+    first_cutoff = OPEN + 3 * MINUTE
+    initial = common_clock(rows, first_cutoff)
+    assert initial == common_clock(rows[:3], first_cutoff)
+    assert initial.initial_breakout_control is True
+    assert initial.recovery_arm is False
+    assert [event.kind for event in initial.path.events] == ["first_breakout"]
+
+    recovered = common_clock(rows, OPEN + 5 * MINUTE)
+    assert recovered.initial_breakout_control is True
+    assert recovered.recovery_arm is True
+
+
+def test_common_clock_requires_quotes_even_after_a_recovery_was_observed():
+    rows = quote_samples([10, 12, 13, 12, 14])
+    boundary = OPEN + 6 * MINUTE
+    arrived_late = quote_observation(boundary - TICK, available=boundary + TICK, bid=13, ask=15)
+    blocked = common_clock([*rows, arrived_late], boundary)
+
+    assert blocked == common_clock(rows, boundary)
+    assert blocked.status == "incomplete_quotes"
+    assert blocked.path.status == "recovered"
+    assert blocked.blocked_sample.boundary == boundary
+    assert blocked.blocked_sample.status == "stale_quote"
+    assert blocked.comparison_sample == blocked.blocked_sample
+    assert blocked.initial_breakout_control is blocked.recovery_arm is None
+
+    next_quote = quote_samples([10, 12, 13, 12, 14, 14, 14])[-1]
+    still_blocked = common_clock([*rows, arrived_late, next_quote], boundary + MINUTE)
+    assert still_blocked.blocked_sample == blocked.blocked_sample
+    assert still_blocked.comparison_sample.status == "ready"
+    assert still_blocked.initial_breakout_control is still_blocked.recovery_arm is None
+
+
+def test_common_clock_applies_one_quote_rule_to_both_arms_and_keeps_breach_visible():
+    rows = quote_samples([10, 12, 13, 12, 14])
+    size_conflict = quote_observation(rows[3].event_time, bid=11, ask=13, size=2)
+    boundary = OPEN + 5 * MINUTE
+    full = common_clock([*rows, size_conflict], boundary)
+    prices = common_clock([*rows, size_conflict], boundary, rule="price_only")
+
+    assert full.blocked_sample.status == "conflicting_quotes"
+    assert full.initial_breakout_control is full.recovery_arm is None
+    assert prices.initial_breakout_control is prices.recovery_arm is True
+
+    breached = common_clock(quote_samples([10, 12, 13, 9, 14]), boundary)
+    assert breached.status == "breached_range_low"
+    assert breached.initial_breakout_control is breached.recovery_arm is None
+    with pytest.raises(ValueError, match="scheduled cutoff"):
+        common_clock(rows, boundary + TICK)

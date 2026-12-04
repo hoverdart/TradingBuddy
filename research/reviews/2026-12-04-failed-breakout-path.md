@@ -142,3 +142,29 @@ This comparison isolates the definition of an eligible research
 input. The prospective quote freshness limit and the treatment of
 size uncertainty for execution remain open.
 [Synthetic quote comparison](../../src/tradingbuddy/research/breakout_path.py) · [Original-cutoff tests](../../tests/test_breakout_path.py)
+
+## Common-clock control rehearsal
+
+The caller supplies one scheduled comparison boundary, one quote
+rule, an opening range, and a quote age limit. Both arms use the
+same receipt-timed samples. Every scheduled sample through the
+comparison boundary must be available. Once an initial breakout is
+known, it satisfies the control condition. Recovery adds its own
+condition at that same boundary, so a recovered path can appear in
+both arms.
+
+On the synthetic sequence, the earlier checkpoint admitted the
+initial-breakout control. At that point the recovery condition
+was false. Replaying the earlier checkpoint with the later quotes
+present produced the same result. At a later checkpoint both
+conditions were true.
+
+The fixture also kept an earlier recovery in the recorded path
+while blocking both arms at a later cutoff with a stale quote.
+A fresh quote at the following cutoff left the prior sample gap
+intact, even after the late message was visible. A breach below the
+range before recovery ended the first path and left both arms unavailable.
+The matched decision
+schedule, freshness limit, execution gates and exit rules remain
+open for registration.
+[Comparison code](../../src/tradingbuddy/research/breakout_path.py) · [Common-clock fixtures](../../tests/test_breakout_path.py)

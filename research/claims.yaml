@@ -40,7 +40,8 @@ entries:
   creator: TradingBuddy notebook; our C2 synthesis prompted by Holmberg, Lönnbark and Lundström (2013)
   claim: 'C2: Distinguish an initial breakout from recovery after a breakout falls back inside its
     range. The authors use thresholds around the opening price. TradingBuddy rehearsed a separate
-    completed-bar sequence with missing-minute and receipt-time checks on synthetic inputs.'
+    completed-bar sequence and compared the two conditions on the same scheduled quote clock
+    with synthetic inputs.'
   entry_pseudocode: 'NOT EXECUTABLE: freeze range; observe a completed close above, a later completed
     close inside, and a subsequent completed recovery above; propose entry at a later observation
     after eligibility checks.'
