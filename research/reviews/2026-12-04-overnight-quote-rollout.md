@@ -64,6 +64,11 @@ at the unshifted 9:01 boundary, the 9:16 delayed cutoff and the
 capture deadline. It keeps Sunday as the quote event date and
 Monday as the related regular session. [Alpaca overnight market data](https://docs.alpaca.markets/us/docs/nms-exchanges-235-overnight-dec-6-2026-faq#market-data)
 
+The private collector is loaded for Sunday at 6:13 p.m. Pacific.
+The scheduler showed zero market-window runs after installation.
+Its configuration SHA-256 is
+`27e03b9244add80b815d049e73d70480e54dfa13d466c3f138337b5394dd8f5a`.
+
 The December 4 preflight authenticated and Alpaca acknowledged both
 quote symbols at 15:29:45.511508 UTC. The retained report SHA-256 is
 `0411d54e2ae98a766d0df5e9c1b0e7b35b8e02531f0069d613c43ed4956ebf0d`.
@@ -81,3 +86,17 @@ The historical replay uses completed page receipts to decide when
 the archived response is visible. A response that finishes after the
 audit clock stays out of that view. A rejected request becomes visible
 on its own receipt clock. [Delayed quote recorder](../../scripts/observe_overnight_delayed_quotes.py) · [Boundary tests](../../tests/test_overnight_quote_rollout.py)
+
+## Comparison against the later SIP pages
+
+An archive-only comparison counts exact quote messages in the
+separate delayed stream and historical SIP receipts. It matches the
+event timestamp, bid, ask, sizes, venue codes, tape and conditions.
+Repeated messages are counted with their multiplicities. The 9:16
+and 9:16:45 comparisons use only stream frames received by each
+checkpoint. The historical pages retain their own later retrieval
+clocks. The Blue Ocean archive stays separate.
+
+```sh
+uv run --no-sync python scripts/compare_overnight_delayed_quotes.py
+```

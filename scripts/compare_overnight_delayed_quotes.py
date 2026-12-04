@@ -1,0 +1,149 @@
+"""Reconcile December 6 delayed quote receipts with the later SIP archive."""
+
+import argparse
+import json
+from collections import Counter
+from datetime import UTC, datetime
+from decimal import Decimal
+from hashlib import sha256
+from itertools import pairwise
+from pathlib import Path
+
+import audit_overnight_quote_rollout as rollout
+import observe_overnight_delayed_quotes as delayed
+from audit_xlf_basket_sources import INCOMPLETE, safe_path
+from check_forward_coverage import DEFAULT_ROOT
+from check_sector_data_pilot import archived_pages, market_rows
+
+from buddycore.contracts import utc
+from tradingbuddy.data.access import _check
+from tradingbuddy.research.registration import publish
+
+QUOTE_FIELDS = ("bp", "ap", "bs", "as", "bx", "ax", "z")
+
+
+def quote_key(event, row):
+    conditions = row.get("c")
+    if conditions is not None and (
+        not isinstance(conditions, list) or not all(isinstance(item, str) for item in conditions)
+    ):
+        raise ValueError("Unexpected SIP quote conditions")
+    return (
+        event,
+        *(row.get(field) for field in QUOTE_FIELDS),
+        tuple(conditions) if conditions is not None else None,
+    )
+
+
+def compare_quote_records(stream, historical):
+    stream_only = stream - historical
+    historical_only = historical - stream
+    conflicting_events = {key[0] for key in stream_only} & {key[0] for key in historical_only}
+    return {
+        "exact_matches": (stream & historical).total(),
+        "stream_only": stream_only.total(),
+        "historical_only": historical_only.total(),
+        "timestamps_with_unmatched_quotes_in_both_sources": len(conflicting_events),
+    }
+
+
+def compare(root, at):
+    at = utc(at)
+    start, mark, end = delayed.marks()
+    receipt_end = end + delayed.DELAY
+    deadline = receipt_end + delayed.CAPTURE_GRACE
+    attempt = safe_path(root / delayed.ARCHIVE / str(delayed.SESSION) / "capture")
+    historical_directory = safe_path(root / rollout.ARCHIVE / "launch")
+    result = {
+        "scope": "overnight_delayed_sip_and_historical_sip_quote_identity",
+        "stream_feed": delayed.FEED,
+        "historical_feed": "sip",
+        "regular_session_date_et": delayed.SESSION.isoformat(),
+    }
+    if at < deadline:
+        return {**result, "status": "pending", "reason": "capture_window_open"}
+    manifest = safe_path(attempt / "manifest.json")
+    if not manifest.is_file():
+        return {**result, "status": "incomplete", "reason": "capture_manifest_missing"}
+    raw_manifest = manifest.read_bytes()
+    clock = utc(datetime.fromisoformat(json.loads(raw_manifest)["finished_at_utc"]))
+    if clock > at:
+        return {**result, "status": "pending", "reason": "capture_not_yet_available"}
+    capture, stream_rows = delayed.read_capture(attempt)
+    if raw_manifest != manifest.read_bytes():
+        raise ValueError("Delayed SIP quote manifest changed during verification")
+    if capture["status"] != "verified_capture":
+        return {**result, "status": "incomplete", "reason": "capture_not_verified"}
+    _, opening, closing = rollout.windows(delayed.SESSION)
+    historical = rollout.inspect_window(
+        historical_directory, "overnight_boundary", "sip", mark, opening, closing, at, None
+    )
+    if historical["status"] != "verified_archive":
+        return {**result, "status": "incomplete", "historical_status": historical["status"]}
+    history_path = safe_path(historical_directory / "overnight_boundary-sip.json")
+    pages = archived_pages(
+        history_path, "quotes", rollout.quote_request("sip", mark), None, parse_float=Decimal
+    )
+    rows = market_rows(pages, "quotes", symbols=delayed.SYMBOLS)
+    receipts = rollout.page_receipts(history_path)
+    if receipts[0] <= deadline or any(a > b for a, b in pairwise(receipts)) or receipts[-1] > at:
+        raise ValueError("Historical quote pages are outside the reconciliation clock")
+    if rollout.sha256(history_path) != historical["receipt_sha256"]:
+        raise ValueError("Historical SIP archive changed during verification")
+    historical_counts = {
+        symbol: Counter(
+            quote_key(event, row) for event, row in rows[symbol] if start <= event < end
+        )
+        for symbol in delayed.SYMBOLS
+    }
+    result.update(
+        status="compared",
+        overnight_event_date_et=capture["overnight_event_date_et"],
+        stream_manifest_sha256=sha256(raw_manifest).hexdigest(),
+        stream_frames_sha256=capture["frames_sha256"],
+        historical_receipt_sha256=historical["receipt_sha256"],
+        historical_page_receipts_utc=[receipt.isoformat() for receipt in receipts],
+        checkpoints={
+            label: {
+                "receipt_cutoff_utc": cutoff.isoformat(),
+                "symbols": {
+                    symbol: compare_quote_records(
+                        Counter(
+                            quote_key(event, row)
+                            for received, event, row in stream_rows[symbol]
+                            if received <= cutoff
+                        ),
+                        historical_counts[symbol],
+                    )
+                    for symbol in delayed.SYMBOLS
+                },
+            }
+            for label, cutoff in (
+                ("delayed_window_end", receipt_end),
+                ("capture_deadline", deadline),
+            )
+        },
+    )
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    args = parser.parse_args()
+    try:
+        root = _check(args.root, collection=True)
+        if not root.is_dir():
+            raise ValueError("The private archive root does not exist")
+        report = compare(root, datetime.now(UTC))
+        if report["status"] == "compared":
+            target = safe_path(root / delayed.ARCHIVE / str(delayed.SESSION) / "comparison.json")
+            publish(target, report)
+    except INCOMPLETE as error:
+        parser.error(str(error))
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["status"] == "compared" else 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
@@ -85,7 +86,7 @@ async def collect(attempt, credentials, *, preflight=False):
     publish(attempt / "manifest.json", manifest)
 
 
-def verify(attempt):
+def read_capture(attempt):
     manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
     raw = safe_path(attempt / "frames.jsonl").read_bytes()
     start, mark, end = marks()
@@ -121,7 +122,7 @@ def verify(attempt):
         "subscribed_at_utc": subscribed.isoformat() if subscribed else None,
     }
     if preflight:
-        return {**report, "status": "subscription_confirmed" if subscribed else "unverified"}
+        return {**report, "status": "subscription_confirmed" if subscribed else "unverified"}, {}
 
     delayed_end = end + DELAY
     complete = (
@@ -147,7 +148,7 @@ def verify(attempt):
     for received, payload in data:
         if received > deadline:
             break
-        for row in decode_message(payload):
+        for row in decode_message(payload, parse_float=Decimal):
             symbol = row.get("S")
             if row["T"] != "q" or symbol not in quotes:
                 raise ValueError("Unexpected message in the delayed SIP quote stream")
@@ -192,7 +193,12 @@ def verify(attempt):
             symbol: next((r.isoformat() for r, event, _ in rows if event >= mark), None)
             for symbol, rows in quotes.items()
         },
-    }
+    }, quotes
+
+
+def verify(attempt):
+    report, _ = read_capture(attempt)
+    return report
 
 
 def main():

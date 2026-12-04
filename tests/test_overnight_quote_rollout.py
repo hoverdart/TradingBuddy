@@ -13,6 +13,7 @@ from tradingbuddy.data.validate import validate_quotes
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_overnight_quote_rollout as rollout  # noqa: E402
+import compare_overnight_delayed_quotes as compare  # noqa: E402
 import observe_overnight_delayed_quotes as delayed  # noqa: E402
 
 
@@ -149,7 +150,9 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
         json.dumps({"received_at": receipt.isoformat(), "raw": json.dumps(payload)}) + "\n"
         for receipt, payload in frames
     ).encode()
-    (tmp_path / "frames.jsonl").write_bytes(raw)
+    attempt = tmp_path / delayed.ARCHIVE / str(delayed.SESSION) / "capture"
+    attempt.mkdir(parents=True)
+    (attempt / "frames.jsonl").write_bytes(raw)
     manifest = {
         "mode": "capture",
         "endpoint": delayed.URL,
@@ -161,8 +164,8 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
         "frames_sha256": sha256(raw).hexdigest(),
         "interruption": None,
     }
-    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
-    report = delayed.verify(tmp_path)
+    (attempt / "manifest.json").write_text(json.dumps(manifest))
+    report = delayed.verify(attempt)
     assert report["status"] == "verified_capture"
     assert report["overnight_event_date_et"] == "2026-12-06"
     assert report["regular_session_date_et"] == "2026-12-07"
@@ -175,7 +178,23 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
     assert checkpoints["capture_deadline"]["symbols"]["SPY"]["after"]["quote_updates"] == 1
     assert report["first_post_boundary_quote_received_at_utc"]["XLF"] == (cutoff + tick).isoformat()
 
-    (tmp_path / "manifest.json").write_text(
+    historical = tmp_path / rollout.ARCHIVE / "launch"
+    historical.mkdir(parents=True)
+    quote_archive(historical / "overnight_boundary-sip.json", "sip", mark, [mark, end])
+    assert compare.compare(tmp_path, deadline)["historical_status"] == "not_observed"
+    reconciliation = compare.compare(tmp_path, mark + timedelta(minutes=17))
+    assert reconciliation["status"] == "compared"
+    compared = reconciliation["checkpoints"]
+    assert compared["delayed_window_end"]["symbols"]["SPY"] == {
+        "exact_matches": 1,
+        "stream_only": 0,
+        "historical_only": 0,
+        "timestamps_with_unmatched_quotes_in_both_sources": 0,
+    }
+    assert compared["delayed_window_end"]["symbols"]["XLF"]["stream_only"] == 0
+    assert compared["capture_deadline"]["symbols"]["XLF"]["stream_only"] == 1
+
+    (attempt / "manifest.json").write_text(
         json.dumps({**manifest, "interruption": "ConnectionClosedError"})
     )
-    assert delayed.verify(tmp_path)["status"] == "incomplete_capture"
+    assert delayed.verify(attempt)["status"] == "incomplete_capture"

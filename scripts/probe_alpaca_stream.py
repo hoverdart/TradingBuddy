@@ -39,11 +39,11 @@ class StreamError(ValueError):
     pass
 
 
-def decode_message(raw):
+def decode_message(raw, *, parse_float=None):
     try:
         if not isinstance(raw, str):
             raise StreamError("Expected a text frame from Alpaca")
-        messages = json.loads(raw)
+        messages = json.loads(raw, parse_float=parse_float)
         if not isinstance(messages, list) or not messages:
             raise StreamError("Expected a nonempty Alpaca message array")
         for message in messages:
