@@ -2520,3 +2520,12 @@ boundaries. At 3:29:25 p.m. Eastern, two quotes at the latest visible
 event time had matching prices and different size pairs. A price-only
 input had agreement at that boundary. The proposed size input was
 unresolved. [Displayed-size receipt pilot](reviews/2026-12-04-iex-displayed-size.md)
+
+### E183. The December 4 Arca closing trade and official-close record matched
+
+The December 4 SIP page received at 4:20:05 p.m. Eastern showed a
+closing trade and an official-close record with the same price. Their
+exchange event clocks were about 100 ms apart. The replay withheld
+both until the page arrived. At that check, the archive was still
+awaiting a State Street receipt dated December 4.
+[SPY exchange close check](reviews/2026-12-04-c3-price-mark-receipts.md#exchange-close-messages-and-the-issuer-field)

@@ -361,9 +361,14 @@ SIP page arrived the next afternoon at 21:07:54.556258 UTC. The
 retained report has SHA-256
 `b7baa50cf1c39158ee8b82e682a6e45ea2db8d9ba07a35af373399dceadac05d`.
 
-The December 4 read-only request is scheduled for 4:20 p.m. Eastern.
-The 6:33 p.m. follow-up reuses a retained SIP response and checks for
-the dated issuer receipt. A historical record first becomes available
-to this audit when the terminal response page arrives. The original
-market-data delivery clock remains unknown.
+The December 4 request returned a single Arca closing trade at
+21:00:00.234454416 UTC and a single official close at
+21:00:00.334422305 UTC. Their prices matched. The one-minute window
+contained zero Arca condition `9` records. The single SIP response
+arrived at 21:20:05.624627 UTC. A replay one microsecond earlier
+withheld both records. No verified December 4 issuer receipt was
+available at the check, so the 6:33 p.m. Eastern follow-up will use
+the retained SIP response for the issuer comparison. The original
+market-data delivery clock remains unknown. The retained report has
+SHA-256 `344a1e9b3250a016c25f9a50a15d4e75eaf077150ad45baaa1e4943a40c46ea5`.
 [SPY Arca close audit](../../scripts/audit_spy_arca_close.py)
