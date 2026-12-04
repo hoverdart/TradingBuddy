@@ -2,7 +2,7 @@
 
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -153,3 +153,10 @@ class SyntheticOrderJournal:
     def replay(self, as_of: datetime):
         (state,) = self.replay_at(as_of)
         return state
+
+    @contextmanager
+    def hold_receipts(self):
+        """Keep committed receipts fixed through a separate readiness check."""
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            yield

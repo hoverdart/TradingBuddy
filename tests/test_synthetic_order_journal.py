@@ -11,11 +11,14 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
+import pandas as pd
 import pytest
 
 from buddycore.accounting import CashAccount, CashCredit, Position
 from buddycore.contracts import Fill, MarketObservation, Quote
+from buddycore.halt import HaltJournal, HealthSample
 from tradingbuddy.data.access import RestrictedDataError
+from tradingbuddy.research.alpaca_trading_status import StatusReceipt
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
 from tradingbuddy.research.spy_allocation_rehearsal import (
     SYMBOL,
@@ -33,6 +36,7 @@ from tradingbuddy.research.synthetic_order_reconciliation import (
     SyntheticOpenOrder,
     reconcile_recovered_order,
 )
+from tradingbuddy.research.synthetic_resume_readiness import check_synthetic_resume
 
 DECISION = datetime(2027, 2, 1, 14, 32, tzinfo=UTC)
 ORDER_ID = "synthetic-spy:2027-02-01:variable"
@@ -484,3 +488,142 @@ def test_settlement_date_alone_does_not_release_recovered_sale_cash(
     early = check_snapshot(recovered, premature, premature.available_at)
     assert "pending_sale_credits_mismatch" in early.reasons
     assert early.decision_cash is None
+
+
+def exchange_status(code, event_ms, receipt_ms):
+    event = DECISION + timedelta(milliseconds=event_ms)
+    received = pd.Timestamp(DECISION + timedelta(milliseconds=receipt_ms))
+    return StatusReceipt(
+        "sip", received, {"T": "s", "S": "SPY", "z": "B", "sc": code, "t": event.isoformat()}
+    )
+
+
+def resume_check(orders, halts, decision, *, at, statuses, snapshot):
+    sample = HealthSample(at, True, at, at, at)
+    return check_synthetic_resume(
+        orders,
+        halts,
+        decision,
+        sample,
+        statuses,
+        snapshot,
+        feed="sip",
+        subscribed_at=pd.Timestamp(DECISION),
+        max_data_age=timedelta(seconds=2),
+        max_heartbeat_age=timedelta(seconds=2),
+        max_snapshot_age=timedelta(seconds=2),
+    )
+
+
+def test_exchange_resume_and_account_recovery_must_both_clear_before_cash_is_exposed(
+    tmp_path, opening, partial_fill
+):
+    orders_path = tmp_path / "orders.sqlite3"
+    halts_path = tmp_path / "readiness.sqlite3"
+    writer = SyntheticOrderJournal.initialize(orders_path, RUN, opening)
+    HaltJournal.initialize(halts_path, RUN)
+    assert writer.append(update("activate", 100, 100))
+    assert writer.append(partial_fill)
+    restored = SyntheticOrderJournal(orders_path, RUN)
+    gate = HaltJournal(halts_path, RUN)
+    statuses = [exchange_status("2", 500, 600), exchange_status("3", 1000, 1100)]
+
+    open_snapshot = independent_snapshot(DECISION + timedelta(milliseconds=800))
+    halted = resume_check(
+        restored,
+        gate,
+        "while-halted",
+        at=open_snapshot.available_at,
+        statuses=statuses,
+        snapshot=open_snapshot,
+    )
+    assert halted.reasons == ("exchange_halt", "open_order_present")
+    assert halted.decision_cash is None
+
+    resumed_snapshot = independent_snapshot(DECISION + timedelta(milliseconds=1200))
+    open_order = resume_check(
+        restored,
+        gate,
+        "after-first-resume",
+        at=resumed_snapshot.available_at,
+        statuses=statuses,
+        snapshot=resumed_snapshot,
+    )
+    assert open_order.reasons == ("open_order_present",)
+    assert open_order.decision_cash is None
+    assert writer.append(update("cancel", 1500, 1600))
+
+    statuses.extend([exchange_status("2", 1700, 1800), exchange_status("3", 2100, 2300)])
+    earlier_snapshot = independent_snapshot(
+        DECISION + timedelta(milliseconds=2200), reserved=0, orders=()
+    )
+    early = resume_check(
+        restored,
+        gate,
+        "early-account-state",
+        at=DECISION + timedelta(milliseconds=2400),
+        statuses=statuses,
+        snapshot=earlier_snapshot,
+    )
+    assert early.reasons == ("snapshot_precedes_exchange_resume",)
+    assert early.decision_cash is None
+
+    confirmed = independent_snapshot(DECISION + timedelta(milliseconds=2500), reserved=0, orders=())
+    statuses.append(exchange_status("3", 2100, 2600))
+    check_at = DECISION + timedelta(milliseconds=2700)
+    allowed = resume_check(
+        restored,
+        gate,
+        "fresh-account-state",
+        at=check_at,
+        statuses=statuses,
+        snapshot=confirmed,
+    )
+    assert allowed.allowed and allowed.decision_cash is not None
+    assert allowed.decision_cash.settled_cash == Decimal(405)
+    duplicated = resume_check(
+        restored,
+        gate,
+        "early-account-state",
+        at=check_at,
+        statuses=statuses,
+        snapshot=confirmed,
+    )
+    assert duplicated.reasons == ("duplicate_decision",)
+    assert duplicated.decision_cash is None
+
+    sample = HealthSample(check_at, True, check_at, check_at, check_at)
+    assert not gate.check(
+        "operator-halt",
+        sample,
+        max_data_age=timedelta(seconds=2),
+        max_heartbeat_age=timedelta(seconds=2),
+        operator_halt=True,
+    ).allowed
+    latched = resume_check(
+        restored, gate, "still-latched", at=check_at, statuses=statuses, snapshot=confirmed
+    )
+    assert latched.reasons == ("halt_latched",)
+    assert latched.decision_cash is None
+
+
+def test_receipts_stay_fixed_through_the_durable_readiness_write(tmp_path, opening, monkeypatch):
+    path = tmp_path / "orders.sqlite3"
+    orders = SyntheticOrderJournal.initialize(path, RUN, opening)
+    halts = HaltJournal.initialize(tmp_path / "readiness.sqlite3", RUN)
+    normal_check = halts.check
+
+    def probe_lock(*args, **kwargs):
+        with closing(sqlite3.connect(path, timeout=0)) as competing_writer:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                competing_writer.execute("BEGIN IMMEDIATE")
+        return normal_check(*args, **kwargs)
+
+    monkeypatch.setattr(halts, "check", probe_lock)
+    status = exchange_status("3", 100, 100)
+    at = DECISION + timedelta(milliseconds=200)
+    check = resume_check(
+        orders, halts, "test-frozen-receipts", at=at, statuses=[status], snapshot=None
+    )
+    assert check.reasons == ("snapshot_unavailable",)
+    assert orders.append(update("activate", 100, 100))

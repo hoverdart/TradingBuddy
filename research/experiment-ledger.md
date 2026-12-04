@@ -255,3 +255,9 @@ Nasdaq's three historical RSS responses contained 285 notices. Six
 Nasdaq-listed news resumption schedules had separate quote and trade
 times. SIP history showed zero quote or trade records in those gaps.
 [Scheduled resumption review](reviews/2026-12-04-exchange-status-rehearsal.md#scheduled-resumption-times-and-consolidated-events)
+
+The combined restart rehearsal required both trading resumption and a
+matching account snapshot. An open remainder and an otherwise matching
+pre-resume snapshot each blocked a decision. A fresh snapshot supplied
+the confirmed cash only after both checks passed.
+[Combined restart readiness](reviews/2026-12-04-exchange-status-rehearsal.md#restart-readiness-after-a-trading-resumption)

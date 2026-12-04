@@ -28,6 +28,7 @@ class StatusReceipt:
 class TradingStatus:
     state: str
     event_at: pd.Timestamp | None = None
+    available_at: pd.Timestamp | None = None
 
 
 def classify_status(tape: str, code: str) -> str | None:
@@ -77,12 +78,39 @@ def visible_trading_status(
             raise ValueError("Invalid or out-of-scope Alpaca status receipt")
         state = classify_status(message["z"], message["sc"])
         if state is not None:
-            actions.setdefault(event, set()).add(state)
+            recorded = actions.setdefault(event, {})
+            recorded[state] = min(recorded.get(state, received), received)
     if not actions:
         return TradingStatus("exchange_status_unverified")
     newest = max(actions)
     states = actions[newest]
-    return TradingStatus(states.pop() if len(states) == 1 else "exchange_status_conflict", newest)
+    if len(states) == 1:
+        state, received = next(iter(states.items()))
+        return TradingStatus(state, newest, received)
+    return TradingStatus("exchange_status_conflict", newest, max(states.values()))
+
+
+def exchange_status_for_readiness(
+    receipts: Iterable[StatusReceipt],
+    *,
+    feed: str,
+    symbol: str,
+    session: date,
+    subscribed_at: pd.Timestamp,
+    as_of: pd.Timestamp,
+) -> TradingStatus:
+    try:
+        status = visible_trading_status(
+            receipts,
+            feed=feed,
+            symbol=symbol,
+            session=session,
+            subscribed_at=subscribed_at,
+            as_of=as_of,
+        )
+    except (KeyError, TypeError, ValueError):
+        return TradingStatus("invalid_exchange_status_evidence")
+    return TradingStatus("delayed_exchange_status") if feed == "delayed_sip" else status
 
 
 def check_exchange_status(
@@ -100,21 +128,15 @@ def check_exchange_status(
     operator_halt: bool = False,
 ) -> Readiness:
     """Journal an offline decision when exchange eligibility is required."""
-    try:
-        status = visible_trading_status(
-            receipts,
-            feed=feed,
-            symbol=symbol,
-            session=session,
-            subscribed_at=subscribed_at,
-            as_of=pd.Timestamp(sample.at),
-        )
-        if feed == "delayed_sip":
-            blocker = "delayed_exchange_status"
-        else:
-            blocker = None if status.state == "resumed" else status.state
-    except (KeyError, TypeError, ValueError):
-        blocker = "invalid_exchange_status_evidence"
+    status = exchange_status_for_readiness(
+        receipts,
+        feed=feed,
+        symbol=symbol,
+        session=session,
+        subscribed_at=subscribed_at,
+        as_of=pd.Timestamp(sample.at),
+    )
+    blocker = None if status.state == "resumed" else status.state
     return journal.check(
         decision_id,
         sample,

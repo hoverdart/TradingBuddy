@@ -1362,3 +1362,11 @@ between scheduled quoting and trading. The historical SIP endpoint
 showed neither quotes nor trades in those gaps. The schedule and the
 recorded market events each answer a different timing question.
 [Scheduled resumption review](reviews/2026-12-04-exchange-status-rehearsal.md#scheduled-resumption-times-and-consolidated-events)
+
+### E66. An exchange resume leaves account recovery to verify
+
+The synthetic market resumed while three order shares were still open.
+A later snapshot with no open shares also arrived before the second
+resume receipt. The combined check cleared only after a fresh snapshot
+matched the already-resumed exchange state.
+[Combined restart readiness](reviews/2026-12-04-exchange-status-rehearsal.md#restart-readiness-after-a-trading-resumption)

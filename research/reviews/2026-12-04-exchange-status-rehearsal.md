@@ -56,3 +56,23 @@ paginated SIP requests. Reproduce with
 `uv run --no-sync python scripts/audit_halt_resumption.py`.
 The `resumption-coverage.json` SHA-256 is
 `243eb087964fcc14ddd5c861cf90d532d8723adc5ba8081f49b971cccf5b4bae`.
+
+## Restart readiness after a trading resumption
+
+The combined synthetic check uses a status receipt and a reconciled
+account snapshot from the same decision cutoff. For this rehearsal,
+the snapshot's event time must be at or after the local trading-resume
+receipt. The order journal holds its committed receipts fixed through
+the readiness write. A competing SQLite writer could acquire its own
+reservation only after the check released the order journal.
+[Combined readiness check](../../src/tradingbuddy/research/synthetic_resume_readiness.py)
+
+The first synthetic resumption cleared the exchange condition while
+three open shares still blocked the decision. After a cancellation and
+another halt and resumption, an otherwise matching snapshot remained
+too early. The next snapshot showed one held share, zero open shares
+and $405 in settled cash. It cleared the combined check. A duplicate
+copy of the same resume message preserved the earlier receipt time. The
+already blocked decision stayed blocked, and a subsequent operator
+halt withheld the confirmed balance from new decisions.
+[Integrated rehearsal tests](../../tests/test_synthetic_order_journal.py)
