@@ -1315,3 +1315,11 @@ The auction-excluded calculation still omitted that trade. Once the
 provider cancelled it, the two references agreed. The historical check
 also computed both references for all six sampled symbol-sessions.
 [Paired auction references](reviews/2026-12-04-opening-vwap-definition.md#paired-references-with-a-confirmed-auction)
+
+### E60. The auction timestamp gives the event time
+
+The independent auction request has its own clock. The availability
+check requires the full response to arrive before the requested cutoff
+and checks for a single eligible opening record per symbol. A match in
+the previous day's archive leaves today's availability open.
+[Auction receipt timing](reviews/2026-12-04-opening-vwap-definition.md#independent-auction-receipt-timing)

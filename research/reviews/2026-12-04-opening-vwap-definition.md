@@ -180,3 +180,28 @@ timing unresolved. Reproduce from the retained raw archives with
 `uv run --no-sync python scripts/audit_opening_auction_references.py`.
 The `auction-references.json` SHA-256 is
 `59a777ed953ebda4d328facd0168f1e28b25adb441767c4af0e4aca319a0695b`.
+
+## Independent auction receipt timing
+
+The December 4 observer requests the same first regular-session minute
+of SIP auction records for SPY and XLF at three fixed times. Its cutoff
+is the last time by which the complete response can provide evidence
+for that observation. It records any HTTP refusal and preserves original
+response bodies and local receipt times. The test uses market data
+only. [Alpaca historical auctions](https://docs.alpaca.markets/us/reference/stockauctions-1),
+[Receipt observer](../../scripts/observe_opening_auction_receipt.py)
+
+| Request starts Eastern | Receipt cutoff Eastern | Question |
+| --- | --- | --- |
+| 9:31:40 a.m. | 9:32:00 a.m. | Can the auction be confirmed by the candidate's opening cutoff? |
+| 9:46:05 a.m. | 9:46:50 a.m. | What arrives once the entire requested minute is over 15 minutes old? |
+| 9:47:10 a.m. | 9:47:45 a.m. | What arrives during the delayed trade capture's grace period? |
+
+The deployed request found one Arca `O` trade for each symbol in
+the December 3 first-minute records. The verifier tests also showed
+that a refused or late final page leaves the observation unavailable
+at its cutoff. A separate LaunchAgent is loaded for December 4 at
+6:31, 6:46 and 6:47 a.m. Pacific. It had run zero times at inspection.
+Verification of the raw receipts is available with
+`uv run --no-sync python scripts/observe_opening_auction_receipt.py --verify PATH`.
+[Receipt verification tests](../../tests/test_opening_auction_receipt.py)

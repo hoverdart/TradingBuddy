@@ -216,3 +216,8 @@ The two-minute VWAP comparison now retains the primary auction identity
 through a corrected trade ID. Both definitions were reconstructable
 after archival retrieval in six SPY and XLF symbol-sessions.
 [Paired auction references](reviews/2026-12-04-opening-vwap-definition.md#paired-references-with-a-confirmed-auction)
+
+The deployed auction request found both previous-day opening records
+in the exact first-minute query. Three December 4 observations are
+scheduled around the opening cutoff and the delayed window.
+[Auction receipt timing](reviews/2026-12-04-opening-vwap-definition.md#independent-auction-receipt-timing)
