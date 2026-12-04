@@ -2250,3 +2250,14 @@ the checkpoint and identified 44 SPY records that arrived after
 their own second ended. XLF had no eligible second samples in
 that minute. The report preserves these missing samples.
 [Live spread samples](reviews/2026-12-04-fomc-quote-calendar.md#live-spread-samples-at-each-seconds-cutoff)
+
+### E158. A same-clock spread comparison needs two completed captures
+
+The live FOMC readout verifies each quote archive and keeps the
+first target-dated public response alongside the scheduled clock.
+It reports eligible seconds, receipt gaps and quote age for each
+verified window. It can compute a meeting-day versus comparison-day
+spread change at either clock once both captures at that clock
+verify and all four minute medians exist for the symbol. The
+December 9 and December 16 captures are pending.
+[Live comparison readout](reviews/2026-12-04-fomc-quote-calendar.md#live-comparison-readout)

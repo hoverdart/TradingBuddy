@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_fomc_historical_quotes as history  # noqa: E402
+import audit_fomc_live_study as live  # noqa: E402
 import audit_fomc_quote_calendar as fed  # noqa: E402
 import observe_fomc_publication as publication  # noqa: E402
 import observe_fomc_quote_window as observer  # noqa: E402
@@ -273,9 +274,69 @@ def test_quote_window_replays_calendar_binding_and_two_receipt_views(tmp_path, c
     assert per_second["before"]["sampled_seconds"] == 0
     assert per_second["before"]["seconds_with_only_late_updates"] == 2
     assert per_second["after"]["sampled_seconds"] == 1
+    receipt_time = finish + observer.stream.GRACE
+    readout = live.audit(tmp_path, SESSION, receipt_time)
+    pair = readout["checkpoints"]["press_conference"]
+    role = "comparison_quotes" if comparison else "meeting_quotes"
+    assert pair[role]["status"] == "verified"
+    assert pair[role]["frames_sha256"] == manifest["frames_sha256"]
+    xlf = pair[role]["symbols"]["XLF"]
+    assert xlf["before"]["sampled_seconds"] == 0
+    assert xlf["after"]["median_two_sided_quote_age_at_receipt_ms"] == 0.002
+    assert pair["spread_comparison"]["status"] == "awaiting_verified_windows"
+    assert readout["checkpoints"]["statement"][role]["status"] == "no_completed_receipt"
+    source.write_text(json.dumps({**manifest, "finished_at": (receipt_time + tick).isoformat()}))
+    assert (
+        live.quote_window(tmp_path, plan, SESSION, receipt_time, comparison=comparison)["status"]
+        == "no_completed_receipt"
+    )
+    source.write_text(json.dumps({**manifest, "interruption": "socket closed"}))
+    interrupted = live.quote_window(tmp_path, plan, SESSION, receipt_time, comparison=comparison)
+    assert interrupted["status"] == "incomplete"
+    assert "symbols" not in interrupted
     source.write_text(json.dumps({**manifest, "started_at": (bound_at - tick).isoformat()}))
     with pytest.raises(ValueError, match="before its calendar receipt"):
         observer.verify(tmp_path, attempt, SESSION, "press_conference", comparison=comparison)
+    assert (
+        live.quote_window(tmp_path, plan, SESSION, receipt_time, comparison=comparison)["status"]
+        == "unverifiable"
+    )
+
+
+def test_live_fomc_spread_changes_require_two_verified_matching_clocks_and_eligible_seconds():
+    def verified(day, clock, spreads):
+        return {
+            "status": "verified",
+            "session_date_et": day,
+            "scheduled_mark_utc": f"{day}T{clock}:00+00:00",
+            "symbols": {
+                symbol: {
+                    side: {"median_by_second_bps": median}
+                    for side, median in zip(live.SIDES, pair, strict=True)
+                }
+                for symbol, pair in spreads.items()
+            },
+        }
+
+    meeting = verified("2026-03-04", "19:00", {"SPY": (1.1, 2.7), "XLF": (None, 3.4)})
+    matched = verified("2026-03-11", "18:00", {"SPY": (1.5, 2), "XLF": (3.4, 3.4)})
+    assert live.compare_windows(meeting, matched) == {
+        "status": "verified_windows",
+        "symbols": {
+            "SPY": {
+                "meeting_after_minus_before_spread_bps": 1.6,
+                "comparison_after_minus_before_spread_bps": 0.5,
+                "meeting_minus_comparison_change_bps": 1.1,
+            },
+            "XLF": {
+                "meeting_after_minus_before_spread_bps": None,
+                "comparison_after_minus_before_spread_bps": 0.0,
+                "meeting_minus_comparison_change_bps": None,
+            },
+        },
+    }
+    matched["scheduled_mark_utc"] = "2026-03-11T19:00:00+00:00"
+    assert live.compare_windows(meeting, matched) == {"status": "clock_mismatch"}
 
 
 def test_fomc_comparison_rejects_a_shortened_exchange_session():
@@ -308,6 +369,8 @@ def test_calendar_refresh_that_moves_slot_stops_before_connecting(tmp_path, monk
 def test_statement_first_target_receipt_uses_local_availability(tmp_path):
     mark = datetime(2026, 12, 9, 19, tzinfo=UTC)
     tick = timedelta(microseconds=1)
+    folder = tmp_path / publication.ARCHIVE / str(SESSION) / "statement"
+    folder.mkdir(parents=True)
     cases = [
         (mark - tick, 404, "<title>Page not found</title>"),
         (mark + tick, 503, "<title>Service unavailable</title>"),
@@ -328,13 +391,13 @@ def test_statement_first_target_receipt_uses_local_availability(tmp_path):
             requested_at_utc=requested.isoformat(),
             received_at_utc=received.isoformat(),
         )
-        path = tmp_path / f"{requested:{publication.FILE_STAMP}}.json"
+        path = folder / f"{requested:{publication.FILE_STAMP}}.json"
         path.write_text(json.dumps(receipt))
 
-    prior = publication.audit(tmp_path, SESSION, "statement", mark + 2 * tick)
+    prior = publication.audit(folder, SESSION, "statement", mark + 2 * tick)
     assert prior["first_target_page_receipt"] is None
     assert prior["latest_page_receipt"]["status"] == "response_unavailable"
-    report = publication.audit(tmp_path, SESSION, "statement", mark + 3 * tick)
+    report = publication.audit(folder, SESSION, "statement", mark + 3 * tick)
     assert report["first_target_page_receipt"]["received_at_utc"] == (mark + 3 * tick).isoformat()
     assert report["first_target_page_receipt"]["printed_release_at_utc"] == mark.isoformat()
     assert (
@@ -344,6 +407,14 @@ def test_statement_first_target_receipt_uses_local_availability(tmp_path):
         report["last_non_target_page_receipt_before_first"]["received_at_utc"]
         == (mark - tick).isoformat()
     )
+    prior_summary = live.publication_window(tmp_path, SESSION, "statement", mark, mark + 2 * tick)
+    assert prior_summary["status"] == "pending"
+    assert prior_summary["scheduled_poll_receipts"] == 2
+    summary = live.publication_window(tmp_path, SESSION, "statement", mark, mark + 3 * tick)
+    assert summary["status"] == "target_observed"
+    assert summary["actual_event_start"] == "unmeasured"
+    assert summary["first_target_page_receipt"] == report["first_target_page_receipt"]
+    assert summary["scheduled_poll_receipts"] == 3
 
 
 def test_public_page_poll_skips_missed_slots_without_bursting(tmp_path, monkeypatch):

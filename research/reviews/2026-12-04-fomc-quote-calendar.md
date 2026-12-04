@@ -224,3 +224,34 @@ eligible second samples in that minute, even though two individual
 timestamps supplied unambiguous two-sided books. The final update
 within each second governs eligibility for this measure.
 [December 4 employment quote capture](2026-12-04-employment-quote-window.md)
+
+## Live comparison readout
+
+One readout replays the four original IEX captures and the
+December 9 public-page receipts as of a specified UTC time. It
+waits for the quote window and its ten-second receipt grace
+period, then checks the archived calendar binding and raw frame
+digest. The report distinguishes a pending window, a missing
+completed receipt, an interrupted capture and an archive that
+fails verification.
+
+For each checkpoint, both verified quote windows must match the
+same Eastern clock before the report compares their spreads.
+Each minute includes its count of eligible seconds, median spread
+across those seconds, longest gap between quote receipts including
+the window edges, and median age of usable books when received.
+For each symbol, the readout subtracts the before median from the
+after median on each date, then subtracts the comparison-day change
+from the meeting-day change. If either minute has zero eligible
+seconds, its date's change is unavailable. These are descriptive
+differences across two sessions.
+
+The public-page rows preserve the first locally received response
+showing the target date and, when available, the preceding valid
+response without that date. The statement page can also supply
+its printed release time. Actual conference start remains
+unmeasured. The local readout is scheduled for 2:35 p.m. Eastern
+on both December 9 and December 16. As of December 4, all four
+quote windows and both scheduled public-page observation
+windows were pending.
+[Live study readout](../../scripts/audit_fomc_live_study.py)
