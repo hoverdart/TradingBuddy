@@ -201,3 +201,8 @@ at its first cutoff and applied corrections and cancellations only
 when received. A read-only SPY subscription to delayed SIP succeeded.
 The acknowledgement left both revision channels unconfirmed.
 [Trade revision review](reviews/2026-12-04-opening-vwap-definition.md#which-version-was-visible-at-the-cutoff)
+
+The two-symbol delayed SIP preflight passed. A separate one-session
+job is loaded to capture the delayed December 4 opening. At inspection
+the scheduler showed zero runs, so delivery evidence is pending.
+[Delayed capture scope](reviews/2026-12-04-opening-vwap-definition.md#one-session-delayed-capture)

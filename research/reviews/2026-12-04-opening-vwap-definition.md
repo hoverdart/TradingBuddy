@@ -102,3 +102,24 @@ The observations establish delayed trade-subscription access and leave
 revision delivery, coverage, and real-time SIP receipt timing unverified.
 [Alpaca stock stream](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data),
 [Alpaca WebSocket controls](https://docs.alpaca.markets/us/docs/streaming-market-data)
+
+### One-session delayed capture
+
+The deployed preflight subscribed to both SPY and XLF on the delayed
+endpoint. A separate LaunchAgent is loaded for December 4 at 6:44 a.m.
+Pacific, one minute before the expected delayed opening. It captures the
+9:30 and 9:31 a.m. Eastern trade minutes through 9:47:45 a.m. Eastern and
+uses the original local receipt time for each frame. The capture counts
+trades by the 9:47 a.m. delayed cutoff and through the grace period. It
+also records the actual trade, correction and cancellation messages
+delivered during the connection. Alpaca describes this endpoint as 15
+minutes delayed. [Alpaca feeds](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+The collector writes original frames and an independently checked
+receipt to `data/quarantine/alpaca-delayed-sip-opening-trades/` in the
+private deployment. Verification checks the archive hash, subscription
+time and frame chronology. A capture that starts after the delayed
+open, ends early, disconnects, or lacks opening trades for a symbol
+has an explicit failure status. A verified capture establishes what this
+connection received during the sampled window. At preflight the scheduled
+job had zero runs. [Collector and archive verifier](../../scripts/probe_delayed_sip_trades.py)
