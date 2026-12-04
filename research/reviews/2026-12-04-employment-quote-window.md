@@ -232,6 +232,11 @@ The scheduled capture now requests both channels at its original
 8:28 a.m. Eastern start. The deployed observer and cutoff-audit runtime
 both reproduced the saved subscription acknowledgement.
 
+New premarket archives publish a timestamped start receipt before
+opening the connection. The combined audit gives unfinished
+preflights and later attempts their own scope. A damaged manifest
+from a later attempt stays outside an earlier reconstructed audit.
+
 ## Payroll-series publication receipts
 
 The BLS public data API returned the seasonally adjusted nonfarm

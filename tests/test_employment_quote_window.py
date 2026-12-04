@@ -153,6 +153,28 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
     assert observed["status"] == "verified"
     assert observed["report"] == report
 
+    def stage_start(suffix, mode, at):
+        directory = parent / f"iex-{suffix * 32}"
+        directory.mkdir()
+        (directory / stream.CAPTURE_START_FILE).write_text(
+            json.dumps(
+                {
+                    "feed": "iex",
+                    "session_date_et": quotes.RELEASE.isoformat(),
+                    "mode": mode,
+                    "started_at": at.isoformat(),
+                }
+            )
+        )
+        return directory
+
+    stage_start("d", "preflight", finished - late)
+    future = stage_start("e", "capture", finished + late)
+    assert cutoffs.audit(tmp_path, finished)["premarket_live_iex"] == observed
+    (future / "manifest.json").write_text("unreadable future manifest")
+    assert cutoffs.audit(tmp_path, finished)["premarket_live_iex"] == observed
+    assert cutoffs.audit(tmp_path, finished + late)["premarket_live_iex"]["status"] == "unverified"
+
     archive([*hello, *events], directory=parent / f"iex-{'c' * 32}")
     ambiguous = cutoffs.audit(tmp_path, finished)["premarket_live_iex"]
     assert ambiguous["status"] == "unverified"

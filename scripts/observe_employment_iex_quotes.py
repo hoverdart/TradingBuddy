@@ -30,6 +30,7 @@ from tradingbuddy.research.alpaca_status_projection import (
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/employment-release-stream-v1")
+CAPTURE_START_FILE = "capture-start.json"
 GRACE = timedelta(seconds=10)
 START_LEAD = timedelta(seconds=90)
 ATTEMPT = re.compile(r"iex-[a-f0-9]{32}")
@@ -82,6 +83,16 @@ async def capture(attempt, credentials, *, preflight=False, include_status=False
     if not preflight and not start - START_LEAD <= started < start:
         raise ValueError("Start the IEX capture before the first observation minute")
     attempt.mkdir(mode=0o700, parents=True)
+    mode = "preflight" if preflight else "capture"
+    publish(
+        attempt / CAPTURE_START_FILE,
+        {
+            "session_date_et": RELEASE.isoformat(),
+            "feed": "iex",
+            "mode": mode,
+            "started_at": started.isoformat(),
+        },
+    )
     interruption = None
     frames = attempt / "frames.jsonl"
     with frames.open("x", encoding="utf-8") as output:
@@ -113,7 +124,7 @@ async def capture(attempt, credentials, *, preflight=False, include_status=False
             "requested_quotes": SYMBOLS,
             **({"requested_statuses": SYMBOLS} if include_status else {}),
             "session_date_et": RELEASE.isoformat(),
-            "mode": "preflight" if preflight else "capture",
+            "mode": mode,
             "started_at": started.isoformat(),
             "finished_at": datetime.now(UTC).isoformat(),
             "interruption": interruption,

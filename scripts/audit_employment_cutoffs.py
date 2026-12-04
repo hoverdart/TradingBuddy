@@ -51,17 +51,39 @@ def premarket_iex(directory, at):
     for folder in sorted(safe_path(directory).iterdir()):
         if not live.ATTEMPT.fullmatch(folder.name):
             continue
+        try:
+            start = json.loads(safe_path(folder / live.CAPTURE_START_FILE).read_bytes())
+        except FileNotFoundError:
+            start = None
+        else:
+            if stored_time(start["started_at"]) > at:
+                continue
+            if start["session_date_et"] != sip.RELEASE.isoformat() or start["feed"] != "iex":
+                raise ValueError(
+                    "Premarket capture start receipt disagrees with the session or feed"
+                )
+            if start["mode"] not in {"preflight", "capture"}:
+                raise ValueError(f"Unknown IEX attempt mode at {folder.name}")
         path = safe_path(folder / "manifest.json")
         try:
             raw = path.read_bytes()
         except FileNotFoundError as error:
+            if start is not None and start["mode"] == "preflight":
+                continue
             raise ValueError(f"IEX attempt {folder.name} has no completed manifest") from error
         metadata = json.loads(raw)
+        finished = stored_time(metadata["finished_at"])
+        if finished > at:
+            continue
         mode = metadata["mode"]
         if mode not in {"preflight", "capture"}:
             raise ValueError(f"Unknown IEX attempt mode at {folder.name}")
-        finished = stored_time(metadata["finished_at"])
-        if mode == "capture" and finished <= at:
+        if start is not None and (
+            mode != start["mode"]
+            or stored_time(start["started_at"]) != stored_time(metadata["started_at"])
+        ):
+            raise ValueError("Premarket manifest start disagrees with its start receipt")
+        if mode == "capture":
             candidates.append((folder, raw, finished))
     if len(candidates) > 1:
         raise ValueError("Multiple IEX market captures are visible at this audit cutoff")
