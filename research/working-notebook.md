@@ -2350,3 +2350,15 @@ clock alongside the original receipt times. A December 4
 live minute verified both frame commit receipts, with sync
 returns 0.485 ms and 3.913 ms after receipt.
 [Frame commit receipts](../reports/v1-forward-observer-operations.md#frame-commit-receipts-for-opening-candles)
+
+### E167. The last equity minute behaved differently across two monthly expirations
+
+C10 asks whether a later closing quote check adds information
+on monthly expiration Fridays. The October and November pairs
+covered 372,792 archived quote records. SPY's final-minute spread
+change relative to the comparison Friday was higher in October
+and lower in November on both IEX and SIP. XLF's median shifted
+by less than 0.02 bp between the two windows on all four dates
+in both feeds. The December 18 calendar also lists the SPY ex-date
+and quarterly Select Sector reweighting.
+[Expiration close study](reviews/2026-12-04-expiration-close-quotes.md)

@@ -211,3 +211,27 @@ entries:
   - A simultaneous projection release makes attribution to the policy statement alone ambiguous
   - A quote cadence change on one venue can differ from market-wide liquidity
   forward_evidence_shown: false
+- source_url: https://doi.org/10.1016/j.jfineco.2004.08.005
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by Ni, Pearson and Poteshman
+  claim: 'C10 asks whether a long-only late-day equity decision needs a fresh quote check near
+    the close on standard monthly options expiration days. The paper studies clustering of
+    underlying stock prices around option strikes at expiration. The quote check is a separate
+    TradingBuddy proposal.'
+  entry_pseudocode: 'Future proposal only. Freeze the eligible expiration calendar and late-day
+    decision clock. Compare carrying an earlier quote eligibility check forward with refreshing
+    it near the same later decision. Apply the same exposure, price, and receipt requirements.'
+  exit_pseudocode: 'Unresolved. A later protocol must set the latest entry, common exits,
+    execution costs, and how skipped entries are counted.'
+  conditions:
+  - Separate future experiment outside v0 and existing registrations
+  - Predeclare venue, freshness and spread limits before evaluation
+  - Preserve exchange event time, local receipt time, and actual auction evidence
+  - Identify fund ex-dates, index changes and other simultaneous events independently
+  - Keep underlying equity quote coverage distinct from options series or open interest evidence
+  expected_failure_modes:
+  - Closing auction effects also occur on comparison Fridays
+  - Weekly expirations or quarterly index flows blur the monthly expiration comparison
+  - A historical venue quote is mistaken for the consolidation or local receipt state
+  - Sparse early or final minute samples make the medians incomparable
+  forward_evidence_shown: false
