@@ -290,3 +290,9 @@ preceding-session holdings requirement failed. A future valuation needs
 marks and basis accounting for cash, FX, the money-market position and
 the sector futures line as well as the equity holdings.
 [XLF basket-source review](reviews/2026-12-04-xlf-basket-source.md)
+
+The December 3 equity quote sample found 72 of 76 constituents on SIP
+and 38 on IEX in five seconds, and 76 and 75 in the full preceding
+minute. The archive leaves original local receipt times and non-equity
+inputs unresolved.
+[Historical equity coverage](reviews/2026-12-04-xlf-basket-source.md#historical-equity-quote-coverage)

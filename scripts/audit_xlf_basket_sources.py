@@ -80,7 +80,7 @@ def statement_date(value):
     return datetime.strptime(value, "%d-%b-%Y").date()
 
 
-def holdings_summary(raw):
+def holdings_table(raw):
     rows = issuer_rows(raw)
     heading = rows[2]
     columns = {
@@ -106,6 +106,11 @@ def holdings_summary(raw):
             raise ValueError("XLF holding quantity or weight is invalid")
     if not records or len({row["C"] for row in records}) != len(records):
         raise ValueError("XLF holdings are missing or repeat an identifier")
+    return effective, records
+
+
+def holdings_summary(raw):
+    effective, records = holdings_table(raw)
     return {
         "as_of_date": effective,
         "record_count": len(records),

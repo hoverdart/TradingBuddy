@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
@@ -7,7 +8,10 @@ from zipfile import ZipFile
 
 import pytest
 
+from tradingbuddy.data.alpaca import Page
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_xlf_basket_quotes as quote_audit  # noqa: E402
 import audit_xlf_basket_sources as audit  # noqa: E402
 
 SESSION = date(2026, 12, 4)
@@ -114,3 +118,65 @@ def test_audit_requires_matching_holdings_and_share_dates_and_both_timely_receip
     nav_path.write_text(receipt)
     with pytest.raises(ValueError, match="requested file and digest"):
         audit.run_audit(tmp_path, SESSION)
+
+
+def test_basket_quote_coverage_verifies_both_pages_and_uses_the_latest_update(tmp_path):
+    start = CUTOFF - quote_audit.LOOKBACK
+    quote = {"t": start.isoformat(), "bp": 10, "ap": 11, "bs": 1, "as": 1}
+    at_cutoff = {**quote, "t": CUTOFF.isoformat()}
+    receipt = (CUTOFF + timedelta(days=1)).isoformat()
+    calls = []
+
+    class Client:
+        def pages(self, kind, parameters):
+            calls.append((kind, parameters))
+            body = {"quotes": {"A": [quote], "B": [quote]}, "next_page_token": "second"}
+            yield Page(json.dumps(body).encode(), body, parameters, receipt)
+            body = {
+                "quotes": {
+                    "A": [{**at_cutoff, "bs": 0}],
+                    "B": [at_cutoff, {**at_cutoff, "ap": 12}],
+                    "XLF": [at_cutoff],
+                },
+                "next_page_token": None,
+            }
+            yield Page(
+                json.dumps(body).encode(), body, {**parameters, "page_token": "second"}, receipt
+            )
+
+    path = tmp_path / "quotes.json"
+    symbols = ("A", "B", "C", "XLF")
+    result = quote_audit.quote_coverage(path, symbols, CUTOFF, "sip", Client())
+    assert result["page_count"] == 2
+    assert result["equity_status_counts"] == {"unusable": 1, "ambiguous": 1, "no_update": 1}
+    assert result["statuses"]["XLF"]["status"] == "two_sided"
+    assert calls[0][1]["asof"] == "-" and calls[0][1]["start"] == start.isoformat()
+    assert quote_audit.quote_coverage(path, symbols, CUTOFF, "sip", None) == result
+    with pytest.raises(ValueError, match="Wrong request"):
+        quote_audit.quote_coverage(path, symbols, CUTOFF, "iex", None)
+    context_path = tmp_path / "context.json"
+    quote_audit.quote_coverage(
+        context_path, symbols, CUTOFF, "sip", Client(), lookback=quote_audit.MINUTE
+    )
+    assert calls[1][1]["start"] == (CUTOFF - quote_audit.MINUTE).isoformat()
+    assert quote_audit.quote_coverage(path, symbols, CUTOFF, "sip", None) == result
+
+
+def test_basket_quote_coverage_rejects_bad_clock_or_unresolved_security():
+    start = CUTOFF - quote_audit.LOOKBACK
+    with pytest.raises(ValueError, match="window or order"):
+        quote_audit.latest_status([(CUTOFF, {}), (start, {})], start, CUTOFF)
+    with pytest.raises(ValueError, match="window or order"):
+        quote_audit.latest_status([(CUTOFF + timedelta(microseconds=1), {})], start, CUTOFF)
+    future, identifier, name = quote_audit.FUTURE
+    records = [
+        {"A": name, "B": future, "C": identifier, "E": "-1", "G": "1", "H": "USD"},
+        {"A": "A stock", "B": "A", "C": "1", "E": "101", "G": "1", "H": "USD"},
+    ]
+    assert quote_audit.equity_tickers(records) == (
+        ("A",),
+        [{"name": name, "ticker": future, "currency": "USD"}],
+    )
+    records[0]["C"] = "different contract"
+    with pytest.raises(ValueError, match="Unresolved equity identity"):
+        quote_audit.equity_tickers(records)

@@ -55,3 +55,47 @@ The private observer has two additional December 4 snapshots loaded for
 9:25 and 9:59 a.m. Eastern. Each retrieval creates its own archive and
 checks the actual receipt times against the 10:00 a.m. cutoff. Those
 observations are pending.
+
+## Historical equity quote coverage
+
+The timestamp check used the 76 stock tickers in the retained December 2
+file and XLF itself. It requested a five-second window ending at the
+December 3 10:00 a.m. Eastern cutoff, then repeated the request for the
+preceding full minute as a coverage diagnostic. Both requests used the
+published ticker text with Alpaca's symbol remapping disabled. The
+maximum timestamp was inclusive. The verifier examined the latest
+update per symbol within each window and required a positive,
+two-sided, uncrossed quote. It retained every response page separately
+by feed. [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+| Coverage at 10:00 Eastern | SIP | IEX |
+| --- | ---: | ---: |
+| Equity constituents with a two-sided update in five seconds | 72 / 76 | 38 / 76 |
+| Equity constituents with a two-sided update in one minute | 76 / 76 | 75 / 76 |
+| Fully verified pages in the full-minute request | 3 | 2 |
+
+XLF had a two-sided update in both feeds and both windows. The four
+SIP names missing from the short window had earlier updates in the
+same minute. Their latest quotes were about 5.3 to 23.7 seconds before
+the cutoff. The longer IEX window left FDS without an update. The two
+requests returned identical rows over their overlapping five seconds,
+including 1,802 SIP records and 615 IEX records. An update count covers
+the requested interval. An existing quote may have last changed before
+that interval.
+
+The holdings file was retrieved December 4 and original quote receipt
+times are unknown. The five-second and one-minute counts describe
+historical event coverage. The money-market, USD and GBP lines and the
+December XAF position remain outside both stock quote requests. The
+candidate still needs synchronized point-in-time evidence across those
+inputs and the equity basket.
+
+The private `xlf-basket-quote-coverage-v1` archive retains four complete
+requests. Run `uv run --no-sync python scripts/audit_xlf_basket_quotes.py
+--session 2026-12-03 --issuer-session 2026-12-04
+--issuer-attempt 20261204T094636172205Z`; append `--minute-context` for
+the full minute. The results have SHA-256 hashes
+`912d1a9a877c49364759851099ad147f7f118e30e748da2c46c8c94ef4c0eb9d`
+and `f4b8a1f5f87862c520f3e39029694928cd1accf42679794a6d1a4f5e3f3aca16`
+respectively. The clock and freshness policies for a future experiment
+remain open.

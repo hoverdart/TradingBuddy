@@ -1413,3 +1413,12 @@ on the preceding-session holdings requirement. The file included a
 money-market class, two currencies and a sector futures line, so its
 stock quotes alone would leave part of the valuation unresolved.
 [XLF basket-source review](reviews/2026-12-04-xlf-basket-source.md)
+
+### E72. Equity quote coverage depends on the feed and clock window
+
+In the five seconds before 10:00 Eastern, SIP had two-sided updates
+for 72 of the 76 XLF equity constituents and IEX for 38. Looking back
+one minute accounted for the four missing SIP names and all but one IEX
+name. The archive gives exchange-event times. The original local quote
+receipt times and the other basket inputs remain open.
+[Historical equity coverage](reviews/2026-12-04-xlf-basket-source.md#historical-equity-quote-coverage)
