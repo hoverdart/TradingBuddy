@@ -1677,3 +1677,13 @@ across 417 sessions. Both symbols use the historical bar-end clock.
 The fixture showed that a context row one microsecond late breaks the
 pairing even when its minute label matches.
 [Paired replay audit](../reports/phase-1-approved-replay-clock.md#full-spy-context-clock-and-paired-minute-grid)
+
+### E100. A late middle minute can delay a breakout recovery label
+
+The first close above the range, a later close back inside and a later
+recovery are separate events. In the fixture, the recovery bar was
+already visible while the inside-range close was missing. The path
+became knowable at the receipt of the missing close. The earlier
+decision retained its original incomplete view. A later comparison
+can match clocks across arms once the range and entry policy are frozen.
+[C2 path and prospective comparison](reviews/2026-12-04-failed-breakout-path.md)

@@ -452,3 +452,14 @@ at the December 24 halt deadline, early close and December 25 holiday.
 The offline shutdown rehearsal remains the source of account-control
 evidence.
 [Paper market calendar evidence](reviews/2026-12-04-exchange-status-rehearsal.md#comparison-with-alpacas-paper-market-calendar)
+
+## December 4, 2026 failed-breakout feasibility
+
+C2 now has a synthetic rehearsal for an initial breakout, a close
+inside the frozen range and a later recovery. A missing middle bar
+blocks the path even when the later recovery bar is already visible.
+A time-matched comparison would restrict both arms to initial
+breakouts known by the same later clock. The retained December 2
+IEX audit corroborated that receipt timing can leave even the opening
+range incomplete at a scheduled cutoff.
+[Failed-breakout source and rehearsal](reviews/2026-12-04-failed-breakout-path.md)

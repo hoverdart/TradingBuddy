@@ -1,0 +1,55 @@
+# Failed breakout recovery and its information clock
+
+Candidate C2 asks whether a later recovery above the opening range
+contains information beyond an initial breakout. Holmberg, Lönnbark
+and Lundström study thresholds above and below the opening price.
+Their working paper's rule concerns the first crossing. The completed
+breakout, return and recovery sequence is TradingBuddy's research
+proposal. [Umeå working paper, sections 1 and 2](https://www.usbe.umu.se/digitalAssets/102/102002_ues845.pdf#page=3) · [Published article](https://www.sciencedirect.com/science/article/pii/S1544612312000438)
+
+## Synthetic sequence rehearsal
+
+The caller supplies a window of completed opening bars. After that
+window is visible, the first completed close strictly above its high
+establishes the initial breakout. A later close within both range
+bounds establishes the return. A subsequent completed close strictly
+above the high establishes the recovery. The rehearsal records a
+close below the low as a separate end to the first path. It uses a
+two-minute opening window in the fixtures. The eventual definition
+of the window, the allowable recovery time and repeat attempts are
+open protocol choices.
+
+The path requires every preceding minute, with one symbol, feed,
+adjustment and Eastern session date. Each stage records its bar end
+and the latest availability time among the bars needed to establish
+that stage. The fixture exposed a later recovery bar while the
+preceding inside-range close was still missing. The path stopped
+at the gap. Both the return and the recovery became knowable when
+the inside-range close arrived one microsecond after the cutoff.
+Replaying the original cutoff reproduced the earlier state. Fixtures
+also covered closes equal to either range boundary, intrabar highs
+above the range, a missing range minute and mixed or duplicate inputs.
+[Path rehearsal](../../src/tradingbuddy/research/breakout_path.py) · [Synthetic checks](../../tests/test_breakout_path.py)
+
+## Prospective comparison design
+
+An initial-breakout control can follow the first completed crossing
+at its own receipt-time clock. A second comparison can isolate the
+recovery condition at a common later clock by requiring a first
+breakout known by that clock in both arms. Both arms would need the
+same observable execution opportunities, costs, risk gates and exit
+policy. The control's eligibility must come from the path available at
+its decision time. A later recovery cannot decide which earlier
+breakouts belong in the control. Revision handling, range window,
+decision schedule, and exits remain open before registration.
+
+The December 2 IEX opening audit supplies an observed timing constraint.
+At 10:00 a.m. Eastern, the collector had 29 of the 30 required minute
+bars for both XLF and SPY. The 9:59 bars were the missing minutes.
+Re-running the retained receipt produced the same blocked result.
+This checks a possible opening-range input window. The path rehearsal
+was run on synthetic bars only.
+[Opening receipt audit](../../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex) · [30-minute cutoff verifier](../../scripts/verify_alpaca_stream.py)
+
+The checked stream verification SHA-256 is
+`15c1b1c6c92b8427284b24f321dab9dc28da23695edf9f3d8bb1bfeb90871d56`.
