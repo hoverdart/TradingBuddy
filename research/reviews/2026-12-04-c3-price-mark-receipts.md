@@ -206,3 +206,14 @@ appeared in the stream and whether it was present by the snapshot's
 own receipt time. A synthetic three-source replay verified both
 cutoffs and preserved a later historical match. The scheduled
 December 4 comparison is pending. [Reconciliation tests](../../tests/test_c3_mark_receipts.py)
+
+The reconciliation uses a separate evidence-check clock. A
+historical comparison becomes visible only after its final page
+arrives. A two-page fixture kept the historical result out of
+the check after page one and reproduced it at the exact receipt
+time of page two. The scheduled job retains its report and the
+original historical page receipt clocks in the private archive.
+
+```sh
+uv run --no-sync python scripts/reconcile_c3_late_quotes.py --session 2026-12-04 --as-of 2026-12-04T20:30:10Z
+```

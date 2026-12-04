@@ -249,26 +249,42 @@ def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tm
         def pages(self, kind, request):
             assert kind == "quotes" and request["feed"] == "iex"
             quotes = [snapshot, {**book, "t": (cutoff - tick).isoformat()}]
-            body = json.dumps({"quotes": {"SPY": quotes}, "next_page_token": None}).encode()
-            yield Page(body, {}, request, (finished + tick).isoformat())
+            for index, row in enumerate(quotes):
+                token = "next" if index == 0 else None
+                params = request if index == 0 else {**request, "page_token": "next"}
+                body = json.dumps({"quotes": {"SPY": [row]}, "next_page_token": token}).encode()
+                yield Page(body, {}, params, (finished + (index + 1) * tick).isoformat())
 
-    checked_at = finished + timedelta(minutes=1)
-    report = reconciliation.audit(tmp_path, day, RetainedHistory(), checked_at)
+    reconciliation.history_rows(
+        reconciliation.historical_archive(tmp_path, day),
+        "SPY",
+        start,
+        cutoff,
+        cutoff,
+        RetainedHistory(),
+    )
+    partial = reconciliation.audit(tmp_path, day, finished + tick)
+    assert partial["status"] == "historical_archive_after_check"
+    assert partial["stream"]["transport_status"] == "verified"
+    assert "historical_event_clock" not in partial
+    assert "history_vs_stream" not in partial
+    checked_at = finished + 2 * tick
+    report = reconciliation.audit(tmp_path, day, checked_at)
     assert report["status"] == "reconciled"
     assert report["history_vs_stream"]["matched_stream_by_cutoff"] == 1
     assert report["history_vs_stream"]["matched_stream_after_cutoff"] == 1
     assert report["rest_snapshot_comparison"]["exact_historical_records"] == 1
     assert not report["rest_snapshot_comparison"]["exact_stream_record_visible_at_rest_receipt"]
-    assert reconciliation.audit(tmp_path, day, None, checked_at) == report
+    assert reconciliation.audit(tmp_path, day, checked_at) == report
 
     source.write_text(json.dumps({**manifest, "interruption": "ConnectionClosedError"}))
     interrupted = late_stream.verify(attempt, day, start, cutoff)
     assert interrupted["transport_status"] == "incomplete"
     assert "received_by_cutoff" not in interrupted
-    assert reconciliation.audit(tmp_path, day, None, checked_at)["status"] == "stream_unavailable"
+    assert reconciliation.audit(tmp_path, day, checked_at)["status"] == "stream_unavailable"
     source.write_text(json.dumps(manifest))
     c3.late_path(tmp_path, day).write_text("invalid receipt")
-    partial = reconciliation.audit(tmp_path, day, None, checked_at)
+    partial = reconciliation.audit(tmp_path, day, checked_at)
     assert partial["status"] == "snapshot_unavailable"
     assert partial["rest_snapshot"]["status"] == "unverifiable"
     assert partial["history_vs_stream"] == report["history_vs_stream"]

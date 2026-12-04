@@ -21,6 +21,7 @@ from verify_alpaca_stream import safe_read
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
+from tradingbuddy.research.registration import publish
 
 
 def classify_historical_records(history, stream, cutoff):
@@ -71,7 +72,14 @@ def match_snapshot(snapshot, evidence, stream, history, start, cutoff):
     }
 
 
-def audit(root, session, client, checked_at):
+def historical_archive(root, session):
+    archive = history_path(root, session.isoformat(), "late_window_start")
+    if _check(archive, collection=True) != archive:
+        raise ValueError("C3 historical quote path contains a symlink")
+    return archive
+
+
+def audit(root, session, checked_at):
     start, cutoff = live.bounds(session)
     day = session.isoformat()
     report = {
@@ -81,6 +89,7 @@ def audit(root, session, client, checked_at):
         "symbol": marks.SYMBOL,
         "start_utc": start.isoformat(),
         "cutoff_utc": cutoff.isoformat(),
+        "evidence_as_of_utc": checked_at.isoformat(),
     }
     deadline = cutoff + live.transport.GRACE
     if checked_at < deadline:
@@ -103,12 +112,15 @@ def audit(root, session, client, checked_at):
         snapshot, snapshot_row = {"status": "unverifiable", "reason": str(error)}, None
     report.update(stream=stream_report, rest_snapshot=snapshot)
 
-    archive = history_path(root, day, "late_window_start")
-    if _check(archive, collection=True) != archive:
-        raise ValueError("C3 historical quote path contains a symlink")
-    if client is None and not archive.exists():
+    archive = historical_archive(root, session)
+    if not archive.exists():
         return {**report, "status": "historical_archive_unavailable"}
-    history, source = history_rows(archive, marks.SYMBOL, start, cutoff, cutoff, client)
+    result = history_rows(
+        archive, marks.SYMBOL, start, cutoff, cutoff, None, available_by=checked_at
+    )
+    if result is None:
+        return {**report, "status": "historical_archive_after_check"}
+    history, source = result
     report["historical_event_clock"] = {**checkpoint_cadence(history, cutoff), "archive": source}
     if not history:
         return {**report, "status": "historical_window_empty"}
@@ -126,14 +138,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", required=True, type=date.fromisoformat)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
-    parser.add_argument("--fetch", action="store_true", help="Collect missing historical pages")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fetch", action="store_true", help="Collect missing historical pages")
+    mode.add_argument("--as-of", type=lambda value: timestamp({"t": value}))
+    parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing receipt archive")
-        client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
-        report = audit(root, args.session, client, pd.Timestamp.now(tz="UTC"))
+        if args.fetch:
+            start, cutoff = live.bounds(args.session)
+            archive = historical_archive(root, args.session)
+            if not archive.exists() and cutoff + live.transport.GRACE <= pd.Timestamp.now(tz="UTC"):
+                client = HistoricalClient(Credentials.from_environment())
+                history_rows(archive, marks.SYMBOL, start, cutoff, cutoff, client)
+        checked_at = args.as_of if args.as_of is not None else pd.Timestamp.now(tz="UTC")
+        report = audit(root, args.session, checked_at)
+        if args.retain:
+            folder = historical_archive(root, args.session).parent
+            stamp = f"{checked_at:%Y%m%dT%H%M%S.%f}{checked_at.nanosecond:03d}Z"
+            path = folder / f"reconciliation-{stamp}.json"
+            if _check(path, collection=True) != path:
+                raise ValueError("C3 reconciliation report path contains a symlink")
+            publish(path, report)
     except (OSError, KeyError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
