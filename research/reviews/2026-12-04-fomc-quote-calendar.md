@@ -155,3 +155,32 @@ the SIP longest gap shrank from 2.04 to 1.02 seconds. The March 11
 comparison's SPY median widened in IEX and stayed at 0.296 bp to
 three decimals in SIP. These six days leave the liquidity limit and
 the relationship between venue and consolidated conditions open.
+
+## Equal weighting by observed second
+
+An update-by-update median gives more weight to times when more
+records arrive. Market-quality studies also use spread measures
+weighted by time. Here each second supplies at most one sample,
+using its latest unambiguous two-sided book. A second with no
+update or with an unusable or conflicting latest book stays blank.
+The audit also computes a median using one eligible book per
+distinct event timestamp to show the effect of weighting without
+counting duplicate copies or ambiguous timestamps. [SEC DERA spread definitions](https://www.sec.gov/files/dera_wp_tick-size-threshold-analysis.pdf#page=20) · [Sampling audit](../../scripts/audit_fomc_historical_quotes.py)
+
+| Feed | Eligible seconds out of 2,880 | No update | Unusable or conflicting latest book |
+| --- | ---: | ---: | ---: |
+| IEX | 2,598 | 220 | 62 |
+| SIP | 2,698 | 149 | 33 |
+
+| SPY window | Median per record, before → after (bp) | Median per eligible timestamp (bp) | Median per eligible second (bp) |
+| --- | ---: | ---: | ---: |
+| October 28 statement, IEX | 0.648 → 1.946 | 0.648 → 2.075 | 0.778 → 6.481 |
+| April 29 conference, SIP | 0.282 → 0.282 | 0.282 → 0.282 | 0.141 → 0.282 |
+
+All three SPY statement windows still showed wider median spreads
+after the scheduled release in both feeds under equal-second
+sampling. The October IEX post-statement minute supplied 59 of
+60 eligible seconds. In April, the SIP conference-period difference
+appeared only after weighting eligible seconds equally. The audit
+uses historical quote event times. Receipt-time coverage for the
+December 9 windows remains pending.

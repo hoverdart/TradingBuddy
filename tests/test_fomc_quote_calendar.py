@@ -146,6 +146,31 @@ def test_sip_quote_pages_and_metrics_keep_a_separate_feed_archive(tmp_path, monk
         history.window_metrics([(mark, consolidated_book)], mark, feed="iex")
 
 
+def test_equal_second_sampling_leaves_gaps_and_rejects_the_latest_conflicting_book():
+    end = pd.Timestamp("2026-03-18T18:00:00Z")
+    start = end - history.WINDOW
+    tight = {"bp": 100, "ap": 100, "bs": 2, "as": 1, "bx": "V", "ax": "V"}
+    wide = {**tight, "bp": 99, "ap": 101}
+    rows = [(start + pd.Timedelta(milliseconds=i), tight) for i in (0, 100, 200, 300)]
+    rows += [
+        (start + pd.Timedelta(seconds=1), wide),
+        (start + pd.Timedelta(seconds=2), wide),
+        (start + pd.Timedelta(seconds=3), wide),
+        (start + pd.Timedelta(seconds=3, milliseconds=900), tight),
+        (start + pd.Timedelta(seconds=3, milliseconds=900), wide),
+        (start + pd.Timedelta(seconds=4), {**wide, "bs": 0}),
+    ]
+    samples = history.window_metrics(rows, end)["before"]["spread_sampling"]
+    assert samples == {
+        "unambiguous_timestamp_count": 7,
+        "median_by_unambiguous_timestamp_bps": 0,
+        "sampled_seconds": 3,
+        "seconds_without_update": 55,
+        "seconds_with_unusable_or_conflicting_latest": 2,
+        "median_by_second_bps": 200,
+    }
+
+
 def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_views(tmp_path):
     mark = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
     tick = timedelta(microseconds=1)

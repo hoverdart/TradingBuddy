@@ -2220,3 +2220,13 @@ window, XLF's longest IEX gap grew while its longest SIP gap
 shrank. These are historical event-time observations. December 9's
 scheduled collection will observe live IEX receipts.
 [SIP and IEX historical quote context](reviews/2026-12-04-fomc-quote-calendar.md#the-same-windows-in-consolidated-sip-data)
+
+### E155. Equal weighting by second can change the spread estimate
+
+After the October 28 statement, SPY's IEX median spread was
+1.946 bp by provider record, 2.075 bp by unambiguous quote
+timestamp and 6.481 bp with one quote per eligible second. The
+statement-window widening persisted in both feeds across all
+three dates. Seconds without an update or with an unusable
+latest book remain blank.
+[Spread sampling by second](reviews/2026-12-04-fomc-quote-calendar.md#equal-weighting-by-observed-second)
