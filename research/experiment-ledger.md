@@ -209,15 +209,12 @@ when received. A read-only SPY subscription to delayed SIP succeeded.
 The acknowledgement left both revision channels unconfirmed.
 [Trade revision review](reviews/2026-12-04-opening-vwap-definition.md#which-version-was-visible-at-the-cutoff)
 
-The two-symbol delayed SIP preflight passed. A separate one-session
-job is loaded to capture the delayed December 4 opening. At inspection
-the scheduler showed zero runs, so delivery evidence is pending.
-[Delayed capture scope](reviews/2026-12-04-opening-vwap-definition.md#one-session-delayed-capture)
-
-The scheduled follow-up compares the delayed stream with complete
-historical SIP pages at two receipt cutoffs. The REST preflight
-reproduced 12,463 previous-day trade records. The December 4 comparison
-is pending. [Historical comparison](reviews/2026-12-04-opening-vwap-definition.md#comparison-with-the-later-historical-response)
+The December 4 delayed SIP capture matched both separately confirmed
+Arca opening prints. The 9:32 a.m. Eastern cutoff had no verified
+auction confirmation. The later paginated comparison matched 12,497
+opening-window trade records by the capture deadline, including one
+SPY trade received after the 9:47 a.m. Eastern cutoff.
+[Delayed receipt reconciliation](reviews/2026-12-04-opening-vwap-definition.md#december-4-delayed-observations)
 
 The two-minute VWAP comparison now retains the primary auction identity
 through a corrected trade ID. Both definitions were reconstructable
@@ -296,8 +293,10 @@ unknown while the order journal was unavailable.
 
 The deployed preflight confirmed `bars` and `updatedBars` on one IEX
 connection for XLF and SPY. A synthetic revision arrived after the
-cutoff and appeared only in the later report. Five opening captures
-are scheduled to collect the first market-session evidence.
+cutoff and appeared only in the later report. The December 4 live
+stream supplied an XLF close and volume revision for the 14:38 UTC
+bar. The revised bar matched the later historical record across
+all seven fields. Four more opening captures are scheduled.
 [Updated-bar receipt timing](../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)
 
 ## December 4, 2026 XLF basket-source check
@@ -328,10 +327,11 @@ session observation will measure those conditions at the cutoff.
 [Equity quote receipt check](reviews/2026-12-04-xlf-basket-source.md#prospective-equity-quote-receipts)
 
 The combined preflight verified December 3 shares outstanding from the
-issuer attempt that supplied the December 2 equity cohort. The IEX and
-GBP/USD archives still lacked the market-cutoff observation. A fixture
-kept a later NAV file and FX response out of the cutoff result.
-[Combined cutoff audit](reviews/2026-12-04-xlf-basket-source.md#combined-cutoff-audit)
+issuer attempt that supplied the December 2 equity cohort. The final
+December 4 cutoff had eligible December 3 holdings and share count,
+an indicative GBP/USD quote and 44 qualifying constituent quotes
+among 77. The later IEX archive matched 75 exact live books.
+[Combined cutoff audit](reviews/2026-12-04-xlf-basket-source.md#observed-december-4-cutoff)
 
 The December 3 equity quote sample found 72 of 76 constituents on SIP
 and 38 on IEX in five seconds, and 76 and 75 in the full preceding
@@ -402,11 +402,11 @@ November separately through the two data endpoints. Actual
 news-release timing remains unverified.
 [Payroll-series receipts](reviews/2026-12-04-employment-quote-window.md#payroll-series-publication-receipts)
 
-The 10:00 a.m. Eastern decision-clock sample is scheduled for December
-4 and the following full Friday. Both captures request SPY and XLF
-from IEX as one batch, checking receipt time before computing quote age
-and spread. The transport preflight returned previous-session quotes.
-[Regular-session quote receipts](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
+The December 4 decision-clock sample qualified both IEX quotes before
+10:00 a.m. Eastern. The Michigan and New York Fed target releases
+arrived afterward on the local clock. The December 11 quote comparison
+still awaits its scheduled observation.
+[Regular-session quote receipts](reviews/2026-12-04-employment-quote-window.md#december-4-regular-session-quote-receipt)
 
 The advance calendar check found two other releases scheduled at the
 December 4 cutoff and one at the December 11 cutoff. Both observations
@@ -474,8 +474,10 @@ of the reconstructed decisions.
 The full-opening probe now saves a live checksum of the raw frame
 prefix committed by the model cutoff on the same connection. The cutoff
 verifier distinguishes a late receipt, a late disk commit and absent
-or invalid checkpoint evidence. The legacy December 2 receipt
-reproduced exactly with the deployed verifier.
+or invalid checkpoint evidence. The December 4 receipt verified 29
+bars for each ETF by 10:00 a.m. Eastern and a complete grid 225 ms
+afterward on the local receive clock. Later captures also record
+the first disk sync that completes the grid.
 [Live cutoff receipt](../reports/v1-forward-observer-operations.md#live-receipt-for-the-committed-opening-grid)
 
 ## December 4, 2026 paper market calendar comparison

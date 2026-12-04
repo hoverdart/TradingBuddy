@@ -529,7 +529,8 @@ The batch report shows the receive time, commit time and whether the
 commit preceded the model cutoff or capture deadline. A boundary
 fixture receives the final bar exactly at the cutoff and records its
 disk sync one microsecond later. The diagnostic uses the original
-cutoff and deadline.
+cutoff and deadline. The installed versions replayed the retained
+December 2 and 4 receipts exactly.
 
 ### Initial versus later IEX bars
 
@@ -571,7 +572,7 @@ both the `bars` and `updatedBars` subscriptions for XLF and SPY on one
 IEX connection. The existing 6:29 a.m. Pacific capture on December 4,
 7, 8, 9 and 10 now requests both channels. The loaded launchd job
 showed all five triggers. The preflight verified the subscription.
-Market-session revision receipts are pending those captures.
+The December 4 capture retained one verified revision.
 [Alpaca updated bars](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#updated-bars)
 
 The independent verifier reads the saved subscription acknowledgement
@@ -598,6 +599,21 @@ close and volume differ. [Comparison and receipt checks](../scripts/audit_iex_op
 uv run --no-sync python scripts/audit_iex_opening_bar_versions.py \
   --session 2026-12-04 --compare-revisions
 ```
+
+The scheduled December 4 historical request returned all 60 minute
+keys at 15:25:06.226575 UTC. All seven fields agreed with the original
+stream on 59 bars. For XLF's 14:38 UTC bar, the initial close, volume,
+trade count and VWAP differed. The revision received at
+14:39:30.067207 UTC matched all seven historical fields. It was already
+visible at 15:00:00 UTC and remained visible at the capture deadline.
+The checkout reproduced the scheduled initial-bar report before
+retaining the revision report.
+
+| December 4 IEX bar artifact | SHA-256 |
+| --- | --- |
+| Historical pages | `523fc0b3ddb27671ad68959704dca5ec43bd9647235cac8254b028c52cbb6160` |
+| Scheduled initial-bar comparison | `5799037b72ec60755ca6a025b11a06da583bf88aef9085c58446a745a1a9d2b4` |
+| Separate revision comparison | `616228946810d753e708d642428c77a674dafe1513195d15d8cd20968edf5e22` |
 
 ### Direct exchange-status receipts through the opening cutoff
 

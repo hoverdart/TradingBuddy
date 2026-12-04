@@ -1841,3 +1841,11 @@ the live response and cutoff on the vendor event clock. The exact
 snapshot book matched for 75 of 77 constituents. Two historical
 timestamps carried competing books.
 [Same-feed basket comparison](reviews/2026-12-04-xlf-basket-source.md#matching-the-live-snapshot-to-later-iex-history)
+
+### E116. A later historical bar can match the observed revision
+
+The December 4 historical IEX snapshot matched 59 original stream
+bars across all seven fields. The remaining bar matched the XLF
+revision the collector had received by the decision cutoff. The
+initial and revised frames retain their own availability times.
+[IEX updated-bar comparison](../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)
