@@ -242,6 +242,53 @@ uv run --no-sync python scripts/audit_opening_auction_timeline.py \
   --session 2026-12-04 --retain
 ```
 
+### December 4 delayed observations
+
+The delayed SIP stream subscribed at 14:44:06.846284 UTC and finished
+at 14:47:45.081782 UTC with a verified capture. It received 10,286 SPY
+trades and 2,210 XLF trades in the two exchange minutes by the delayed
+cutoff. One more SPY trade from the window arrived during the grace
+period. The raw capture contained no correction or cancellation messages.
+Its frame SHA-256 is
+`f60a6f30f65dbeb7df87a261c3e6822117733a56956f35c15f94eec33f9024d9`.
+
+The two delayed auction polls returned HTTP 200 at 14:46:06.534079
+and 14:47:10.400126 UTC. Each contained one Arca opening print per
+symbol. The identity replay matched both prints at both delayed
+checkpoints. The independent auction confirmations arrived after
+the first stream receipt of each matching print.
+
+| ETF | Auction event UTC | Matching delayed trade received UTC |
+| --- | --- | --- |
+| SPY | 14:30:00.457414162 | 14:45:00.503649 |
+| XLF | 14:30:00.012797534 | 14:45:00.118258 |
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| Delayed stream manifest | `812fd959e40de9fd0e898cc971ff35f049eb97d70230eeae5ec698d27c78aaf6` |
+| Auction poll after first minute delay | `fa2c8ce3fd7912c366634328033a7bd0da61412254399b86164a924858362775` |
+| Auction poll after delayed cutoff | `50a743dfd1683e046e89bf68e606039360d6d9ed40622bf21759e49dfbcf3443` |
+
+The scheduled 9:50 audit reproduced the refused early request and
+the two matches at each delayed checkpoint. The checkout replay
+matched the retained audit with SHA-256
+`7783f76e331751274a72e37e8f4c938f8620deca720b3e5946c010a200a60d1d`.
+
+The scheduled historical comparison received both SIP pages at
+14:55:07.714650 and 14:55:08.462819 UTC. At the delayed cutoff, all
+10,286 SPY and 2,210 XLF stream records matched history exactly. One
+historical SPY trade was still absent from the stream view. Its exchange
+timestamp was 14:31:59.986301388 UTC and its local receipt was
+14:47:00.027641 UTC. By the capture deadline, all 10,287 SPY and 2,210
+XLF records matched the two historical pages, with zero unmatched IDs
+or shared IDs with changed terms. The checkout reproduced the
+scheduled comparison from the retained bytes. [Comparison verifier](../../scripts/compare_delayed_sip_trades.py)
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| Historical SIP receipt archive | `299fd90a756a1d0b9fb763392f4f87524ba9ab65457ce3037ca39b596ad2eb4a` |
+| Historical comparison | `50536e3de7f6199ece5b72e88e7a78fe69fe05f20d5d5701a896a81cf2d83863` |
+
 ## Synthetic VWAP-recovery comparison
 
 This rehearsal fixes both opening references over the first two

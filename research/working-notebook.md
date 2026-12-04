@@ -1810,3 +1810,14 @@ both SPY and XLF, while supplying no core opening imbalance messages.
 The archive verified the older message layout and makes the sample's
 coverage limit explicit.
 [Public packet sample](reviews/2026-12-04-arca-opening-imbalance.md#public-packet-sample-from-june-2018)
+
+### E113. An opening print and its independent auction confirmation arrive separately
+
+On December 4 the first successful auction poll followed the matching
+Arca prints in the delayed SIP stream. The later replay matched both
+ETF auction prints at both delayed checkpoints. The original
+9:32 a.m. Eastern cutoff still had no verified auction evidence.
+The historical reconciliation matched all trades by the capture
+deadline. One SPY trade arrived 27.641 ms past the local delayed cutoff
+and appeared only in the later receipt-time view.
+[December 4 delayed auction observations](reviews/2026-12-04-opening-vwap-definition.md#december-4-delayed-observations)
