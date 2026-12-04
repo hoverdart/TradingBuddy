@@ -10,10 +10,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_employment_cutoffs as cutoffs  # noqa: E402
+import audit_employment_entry_quote_context as entry_context  # noqa: E402
 import audit_employment_quote_window as quotes  # noqa: E402
 import observe_employment_entry_quotes as entry_quotes  # noqa: E402
 import observe_employment_iex_quotes as stream  # noqa: E402
 import observe_employment_release as payroll  # noqa: E402
+from compare_iex_opening_quotes import quote_request  # noqa: E402
 
 
 def test_employment_reference_skips_the_thanksgiving_early_close(tmp_path):
@@ -24,6 +26,69 @@ def test_employment_reference_skips_the_thanksgiving_early_close(tmp_path):
     with pytest.raises(ValueError, match="still pending"):
         quotes.audit(tmp_path, before_historical_receipt - timedelta(microseconds=1), fetch=True)
     assert not list(tmp_path.iterdir())
+
+
+def test_entry_quote_context_needs_all_history_pages_at_its_own_replay_clock(tmp_path, monkeypatch):
+    session, comparison = date(2025, 12, 5), date(2025, 12, 12)
+    monkeypatch.setattr(entry_quotes, "SESSIONS", {session: "release", comparison: "comparison"})
+    mark = pd.Timestamp(entry_quotes.cutoff_for(session))
+    minute = pd.Timedelta(minutes=1)
+    book = {"bp": 100, "ap": 101, "bs": 1, "as": 1, "bx": "V", "ax": "V"}
+    snapshot_row = {**book, "ap": 102, "t": (mark - pd.Timedelta(seconds=1)).isoformat()}
+    snapshot_body = json.dumps({"quotes": {"SPY": snapshot_row, "XLF": snapshot_row}}).encode()
+    receipt_dir = tmp_path / entry_quotes.ARCHIVE / str(session)
+    receipt_dir.mkdir(parents=True)
+    (receipt_dir / "capture.json").write_text(
+        json.dumps(
+            {
+                "endpoint": entry_quotes.URL,
+                "parameters": entry_quotes.PARAMETERS,
+                "session_date_et": str(session),
+                "request_started_at_utc": (mark - pd.Timedelta(seconds=2)).isoformat(),
+                "response_received_at_utc": mark.isoformat(),
+                "http_status": 200,
+                "transport_error": None,
+                "body_sha256": sha256(snapshot_body).hexdigest(),
+                "body": base64.b64encode(snapshot_body).decode(),
+            }
+        )
+    )
+    request = quote_request("SPY", mark - minute, mark + minute)
+    last_receipt = mark + 3 * minute
+    pages = []
+    for event, asked, token, received in (
+        (mark - minute, request, "next", mark + 2 * minute),
+        (mark, {**request, "page_token": "next"}, None, last_receipt),
+    ):
+        payload = {"quotes": {"SPY": [{**book, "t": event.isoformat()}]}, "next_page_token": token}
+        body = json.dumps(payload).encode()
+        pages.append(
+            {
+                "body": base64.b64encode(body).decode(),
+                "sha256": sha256(body).hexdigest(),
+                "request": asked,
+                "retrieved_at_utc": received.isoformat(),
+            }
+        )
+    history = tmp_path / entry_context.ARCHIVE / str(session) / "SPY.json"
+    history.parent.mkdir(parents=True)
+    history.write_text(json.dumps({"kind": "quotes", "request": request, "pages": pages}))
+
+    at_snapshot = entry_context.audit(tmp_path, mark)["sessions"][str(session)]
+    assert at_snapshot["original_snapshot"]["status"] == "verified"
+    assert at_snapshot["historical_event_time"]["SPY"]["status"] == "pending"
+    after_first = entry_context.audit(tmp_path, last_receipt - pd.Timedelta(microseconds=1))
+    assert after_first["sessions"][str(session)]["historical_event_time"]["SPY"]["status"] == (
+        "not_observed"
+    )
+    assert after_first["sessions"][str(comparison)]["original_snapshot"]["status"] == "pending"
+    verified = entry_context.audit(tmp_path, last_receipt)["sessions"][str(session)]
+    spy = verified["historical_event_time"]["SPY"]
+    assert spy["archive"]["page_receipts_utc"][-1] == last_receipt.isoformat()
+    assert spy["before"]["spread_sampling"]["sampled_seconds"] == 1
+    assert spy["after"]["spread_sampling"]["sampled_seconds"] == 1
+    assert verified["historical_event_time"]["XLF"]["status"] == "not_observed"
+    assert verified["snapshot_minus_preceding_minute_median_spread_bps"] == {"SPY": 98.517314}
 
 
 def test_exact_release_quote_counts_after_and_excludes_the_final_boundary():

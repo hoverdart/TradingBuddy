@@ -479,6 +479,38 @@ quote cutoff. The capture uses the original local receipt clock.
 | 15:04:06 | NIST | +0.467 ± 33.480 ms | `241ae76a5fc3c9b48399f2f1b4ad615237a9f2cdd9ca4bfb3845d6938c2c2fb0` |
 | 15:04:06 | Apple | +0.678 ± 5.732 ms | `7c69b02c7abebc251b6321fc7b3c49543ebafb52ada4b85b8cee09d122d2245f` |
 
+### Event-time quote context around the entry cutoff
+
+The context audit uses the original IEX snapshot and later IEX
+history for the same two ETFs. It queries the full interval from
+9:59 to 10:01 a.m. Eastern, with 10:01 excluded. Each second
+contributes at most one spread from the latest unambiguous
+two-sided book, and an empty second contributes no sample. Each
+historical report becomes visible after receipt of the final
+page. The history leaves original market quote receipt times
+unobserved. [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Context audit](../../scripts/audit_employment_entry_quote_context.py)
+
+| December 4 | Snapshot spread (bp) | Historical median (bp), before → after | Eligible seconds, before → after | Longest historical update gap (ms), before → after |
+| --- | ---: | ---: | ---: | ---: |
+| SPY | 4.643667 | 2.321596 → 4.030112 | 59 → 60 | 681.863 → 325.978 |
+| XLF | 3.517411 | 1.758551 → 1.758551 | 53 → 59 | 1,467.798 → 830.584 |
+
+The snapshot spread exceeded the preceding-minute median for
+both symbols. SPY's historical median widened across 10:00.
+XLF's median held steady while it had more eligible seconds and
+a shorter longest gap. The archived sample spans 17,079 quote
+records across three pages. The two scheduled dates share the
+same audit clocks and spread rule. December 11 remains pending.
+Its historical context collection is scheduled for 10:20 a.m.
+Eastern.
+
+At the December 4 replay cutoff of 15:02 UTC, the original
+snapshot was visible and both later historical windows were
+unobserved. The first complete readout, as of
+`2026-12-04T19:12:58.987309Z`, reproduced the original receipt
+and all three historical page receipts. Its SHA-256 is
+`632bd394a12aac3bd9048d1036eecfd5159cbc75f84658c852143b85d29db995`.
+
 ### Other scheduled announcements at the entry cutoff
 
 The December 4 calendar check found scheduled releases at the 10:00 a.m.

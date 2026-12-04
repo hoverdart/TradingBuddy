@@ -2261,3 +2261,14 @@ spread change at either clock once both captures at that clock
 verify and all four minute medians exist for the symbol. The
 December 9 and December 16 captures are pending.
 [Live comparison readout](reviews/2026-12-04-fomc-quote-calendar.md#live-comparison-readout)
+
+### E159. An on-time snapshot can be wider than most of its minute
+
+Both December 4 IEX snapshot spreads exceeded the preceding
+minute's median across eligible seconds. SPY's historical median
+rose from 2.32 to 4.03 bp across 10:00 a.m. Eastern. XLF's stayed
+near 1.76 bp even as eligible seconds increased from 53 to 59.
+The snapshot keeps its original receipt clock. The surrounding
+history has exchange event times and later retrieval receipts.
+The December 11 comparison is pending.
+[Entry quote context](reviews/2026-12-04-employment-quote-window.md#event-time-quote-context-around-the-entry-cutoff)

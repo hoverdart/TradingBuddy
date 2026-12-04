@@ -189,15 +189,18 @@ def compare_multiplicity(stream, historical):
     }
 
 
-def history_rows(source, symbol, opening, end, finished, client, *, feed="iex"):
+def history_rows(source, symbol, opening, end, finished, client, *, feed="iex", available_by=None):
+    """Validate a complete query, or withhold it until all its pages were retrieved."""
     if _check(source, collection=True) != source:
         raise ValueError("Historical quote path contains a symlink")
     request = quote_request(symbol, opening, end, feed=feed)
     raw = archived_response_bytes(source, "quotes", request, client)
     capture = json.loads(raw)
+    clocks = [timestamp({"t": page["retrieved_at_utc"]}) for page in capture["pages"]]
+    if available_by is not None and any(clock > available_by for clock in clocks):
+        return None
     pages = decode_archived_pages(capture, source.name, "quotes", request, parse_float=Decimal)
     rows = market_rows(pages, "quotes", symbols=(symbol,))[symbol]
-    clocks = [timestamp({"t": page["retrieved_at_utc"]}) for page in capture["pages"]]
     if clocks != sorted(clocks) or clocks[0] <= finished or clocks[-1] > pd.Timestamp.now(tz="UTC"):
         raise ValueError("Historical quote page receipts disagree with the comparison clock")
     return rows, {
