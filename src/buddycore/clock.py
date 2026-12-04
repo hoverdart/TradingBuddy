@@ -1,6 +1,8 @@
 """Calendar-aware availability filtering, independent of intraday strategy policy."""
 
+from bisect import bisect_right
 from datetime import datetime, timedelta
+from itertools import pairwise
 from typing import Protocol
 
 import exchange_calendars as xcals
@@ -29,6 +31,7 @@ class ReplayClock:
         )
         self.bar_interval = bar_interval
         self._bars = tuple(sorted(bars, key=lambda item: (item.available_at, item.event_time)))
+        release_times = []
         for observation in self._bars:
             bar = observation.bar
             if bar is None or bar.end - bar.start != bar_interval:
@@ -41,11 +44,16 @@ class ReplayClock:
                 raise ValueError("bar crosses session close")
             if observation.session_date is None or observation.session_date != session.date():
                 raise ValueError("missing or incorrect exchange session date")
+            release_times.append(max(observation.available_at, bar.end))
+        self._release_times = tuple(release_times)
+        self._ordered_releases = all(first <= second for first, second in pairwise(release_times))
 
     def visible_bars(self, as_of: datetime) -> tuple[MarketObservation, ...]:
         cutoff = utc(as_of)
+        if self._ordered_releases:
+            return self._bars[: bisect_right(self._release_times, cutoff)]
         return tuple(
             item
-            for item in self._bars
-            if item.available_at <= cutoff and item.bar is not None and item.bar.end <= cutoff
+            for item, release in zip(self._bars, self._release_times, strict=True)
+            if release <= cutoff
         )

@@ -101,6 +101,16 @@ daylight-saving offsets. SPY passed all 162,147 replay-clock cutoffs and
 4,170 feature-input checkpoints. The XLF part of the paired report
 reproduced the original receipt exactly.
 
+The replay clock indexes the later of each bar's close and reported
+availability. When those times are ordered, each query can take the
+visible prefix directly. Shared receipt times retain event order.
+A fixture with an early timestamp still waits for the bar close.
+On this machine, 20 clock checks of the May 29 validation session
+took 0.377 seconds with the index, down from 2.654 seconds. The
+full paired audit ran in 87.57 seconds and reproduced the retained
+receipt with the SHA-256 recorded below.
+[Replay clock](../src/buddycore/clock.py) · [Cutoff boundary tests](../tests/test_clock.py)
+
 The exchange calendar agreed with NYSE's notices across all 435 weekdays
 in the two intervals. The notices account for 18 full closures and five
 1:00 p.m. Eastern closes. The full closures include January 9, 2025,
