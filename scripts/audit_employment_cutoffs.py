@@ -12,6 +12,7 @@ import observe_employment_entry_quotes as entry
 import observe_employment_iex_quotes as live
 import observe_employment_news_copy as news_copy
 import observe_employment_release as payroll
+import observe_entry_cutoff_releases as publishers
 import observe_nasdaq_halt_board as halt_board
 import probe_alpaca_stream as opening_stream
 import verify_alpaca_stream as opening_verifier
@@ -200,8 +201,40 @@ def payroll_at(directory, as_of):
     }
 
 
+def entry_publication_context(root, at):
+    sessions = {}
+    for day in entry.SESSIONS:
+        directory = safe_path(root / publishers.ARCHIVE / day.isoformat())
+        entry_cutoff = entry.cutoff_for(day)
+        sources = {}
+        for name in publishers.source_names(day):
+            release = publishers.SOURCES[name]
+            cutoffs = {
+                "at_scheduled_release": release.scheduled_at,
+                "at_entry": entry_cutoff,
+                "at_audit": at,
+            }
+            visible = {
+                cutoff: publishers.audit_source(directory, name, cutoff)
+                for cutoff in set(cutoffs.values())
+                if cutoff <= at
+            }
+            sources[name] = {
+                label: visible.get(cutoff, {"status": "pending", "as_of_utc": cutoff.isoformat()})
+                for label, cutoff in cutoffs.items()
+            }
+        sessions[day.isoformat()] = sources
+    return sessions
+
+
 def audit(
-    root, as_of, *, include_dol_copy=False, compare_entry_quotes=False, include_market_context=False
+    root,
+    as_of,
+    *,
+    include_dol_copy=False,
+    compare_entry_quotes=False,
+    include_market_context=False,
+    include_entry_publications=False,
 ):
     at = utc(as_of)
     mark = sip.anchor(sip.RELEASE)
@@ -261,6 +294,8 @@ def audit(
         }
     if compare_entry_quotes:
         report["regular_entry_comparison"] = compare_regular_quotes(report["regular_entry_iex"])
+    if include_entry_publications:
+        report["entry_publications"] = entry_publication_context(root, at)
     if include_market_context:
         opening, deadline = opening_stream.opening_bounds(
             sip.RELEASE, minutes=opening_stream.MODEL_MINUTES
@@ -290,6 +325,7 @@ def main():
     parser.add_argument("--include-dol-copy", action="store_true")
     parser.add_argument("--compare-entry-quotes", action="store_true")
     parser.add_argument("--include-market-context", action="store_true")
+    parser.add_argument("--include-entry-publications", action="store_true")
     args = parser.parse_args()
     now = datetime.now(UTC)
     at = args.as_of or now
@@ -305,6 +341,7 @@ def main():
             include_dol_copy=args.include_dol_copy,
             compare_entry_quotes=args.compare_entry_quotes,
             include_market_context=args.include_market_context,
+            include_entry_publications=args.include_entry_publications,
         )
         if args.retain:
             suffix = "-with-dol-copy" if args.include_dol_copy else ""
@@ -312,6 +349,8 @@ def main():
                 suffix += "-with-entry-comparison"
             if args.include_market_context:
                 suffix += "-with-market-context"
+            if args.include_entry_publications:
+                suffix += "-with-entry-publications"
             publish(safe_path(root / ARCHIVE / f"{at:%Y%m%dT%H%M%S%fZ}{suffix}.json"), report)
     except UNREADABLE as error:
         parser.error(str(error))

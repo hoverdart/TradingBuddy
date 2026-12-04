@@ -340,6 +340,30 @@ uv run --no-sync python scripts/observe_entry_cutoff_releases.py audit \
   --as-of 2026-12-04T15:00:00Z
 ```
 
+#### December 11 publisher receipts
+
+The Census observer uses the current release page's issue date and
+reference month. The New York Fed observer uses the dated forecast
+listing on the publisher's DSGE archive and verifies its official link.
+The archive listing establishes when the collector saw the forecast
+listed. [Census release schedule](https://www.census.gov/econ/bfs/release_schedule.html) · [Census current release](https://www.census.gov/econ/bfs/current/index.html) · [New York Fed DSGE archive](https://libertystreeteconomics.newyorkfed.org/dsge/)
+
+Both sources returned HTTP 200 in the December 4 preflight. The December 11
+Census job is loaded for 9:58, 10:00, 10:01, 10:05, and 10:15 a.m. Eastern.
+The DSGE job is loaded for 8:58, 9:00, 9:01, 9:05, 9:15, and 9:58 a.m.
+Eastern.
+
+| Source | Issue at preflight | Received December 4 UTC | Receipt SHA-256 |
+| --- | --- | --- | --- |
+| Census | October 2026, dated November 12 | 13:01:59.245438 | `463714dd6dec1ec1e7f3fd8add1c1a6a954ac9600c5d59999e082f3464f19e93` |
+| New York Fed DSGE | September 2026, dated September 18 | 13:01:59.178810 | `272469614369b7a3577424da7eb3bd3be300d2fc4532b72b3362928092e112c6` |
+
+The combined audit's `--include-entry-publications` view is loaded at all
+four scheduled triggers. It replays each source at its own scheduled
+release time, the session's quote cutoff, and the audit time. The private
+preflight reported all four new issues pending. Its receipt SHA-256 is
+`f98a6e03c777a020184fd42ffcc0dae3fa6c3fe5cd5b50cc290912398027575f`.
+
 ## Replaying the evidence at each cutoff
 
 The audit reconstructs BLS and FRED availability at 8:30, 8:31 and

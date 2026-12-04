@@ -8,15 +8,32 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_employment_cutoffs as combined  # noqa: E402
 import observe_entry_cutoff_releases as observer  # noqa: E402
 
 MICHIGAN = "michigan_consumer_sentiment"
 FED = "new_york_fed_supply_chain_pressure"
-MARK = observer.MARK
+CENSUS = "census_business_formation"
+DSGE = "new_york_fed_dsge"
+MARK = observer.SOURCES[MICHIGAN].scheduled_at
 SECOND = timedelta(seconds=1)
 OLD_MICHIGAN = b"<h1>Final Results for November 2026</h1><td>Index of Consumer Sentiment</td>"
 TARGET_MICHIGAN = OLD_MICHIGAN.replace(b"Final", b"Preliminary").replace(b"November", b"December")
 TARGET_FED = b"Date,46327,46357\n31-Oct-2026,1,2\n30-Nov-2026,,3\n"
+TARGET_CENSUS = (
+    b"<h4>FOR IMMEDIATE RELEASE: Friday, December 11, 2026</h4>"
+    b"<span>Business Applications for November 2026, adjusted for seasonal variation</span>"
+)
+TARGET_DSGE = """
+<div class="ts-blog-strap">December 11, 2026</div>
+<div class="entry">
+  <h2 class="ts-blog-article-title">
+    <a href="https://libertystreeteconomics.newyorkfed.org/2026/12/the-new-york-fed-dsge-model-forecast-december-2026/">
+      The New York Fed DSGE Model Forecast—December 2026
+    </a>
+  </h2>
+</div>
+""".encode()
 
 
 def response(url, requested, received, body, *, status=200, error=None):
@@ -122,3 +139,79 @@ def test_capture_keeps_the_exact_source_response_and_hash(tmp_path, monkeypatch)
     assert observer.capture(tmp_path, MICHIGAN) == existing
     observation = observer.replay(existing, MICHIGAN, MARK + SECOND)
     assert observation["receipt_sha256"] == sha256(existing.read_bytes()).hexdigest()
+
+
+def test_comparison_publisher_parsers_check_title_dates_and_official_link():
+    assert observer.census_issue(TARGET_CENSUS) == {
+        "reference_month": "2026-11-01",
+        "issue_date": "2026-12-11",
+    }
+    with pytest.raises(ValueError, match="one issue date"):
+        observer.census_issue(TARGET_CENSUS + TARGET_CENSUS)
+    assert observer.dsge_issue(TARGET_DSGE) == {
+        "edition_month": "2026-12-01",
+        "issue_date": "2026-12-11",
+    }
+    with pytest.raises(ValueError, match="link disagrees"):
+        observer.dsge_issue(
+            TARGET_DSGE.replace(b"libertystreeteconomics.newyorkfed.org", b"example.com")
+        )
+    with pytest.raises(ValueError, match="date disagrees"):
+        observer.dsge_issue(TARGET_DSGE.replace(b"December 11, 2026", b"November 11, 2026"))
+
+
+def test_comparison_receipts_use_separate_release_clocks_and_session(tmp_path):
+    release_census = observer.SOURCES[CENSUS]
+    release_dsge = observer.SOURCES[DSGE]
+    quote_cutoff = release_census.scheduled_at
+    dsge_mark = release_dsge.scheduled_at
+    retain(
+        tmp_path,
+        CENSUS,
+        response(release_census.url, dsge_mark, dsge_mark + SECOND, TARGET_CENSUS),
+    )
+    retain(
+        tmp_path,
+        CENSUS,
+        response(release_census.url, quote_cutoff - SECOND, quote_cutoff + SECOND, TARGET_CENSUS),
+    )
+    retain(
+        tmp_path,
+        DSGE,
+        response(release_dsge.url, dsge_mark, dsge_mark + SECOND, TARGET_DSGE),
+    )
+    as_of = observer.audit(tmp_path, quote_cutoff, observer.COMPARISON)
+    assert as_of["entry_cutoff_utc"] == quote_cutoff.isoformat()
+    assert set(as_of["sources"]) == {CENSUS, DSGE}
+    assert as_of["sources"][CENSUS]["observations"][0]["status"] == "target_before_schedule"
+    assert as_of["sources"][CENSUS]["first_target_observation"] is None
+    assert as_of["sources"][DSGE]["scheduled_at_utc"] == dsge_mark.isoformat()
+    assert (
+        as_of["sources"][DSGE]["first_target_observation"]["received_at_utc"]
+        == (dsge_mark + SECOND).isoformat()
+    )
+    after = observer.audit(tmp_path, quote_cutoff + SECOND, observer.COMPARISON)["sources"]
+    assert (
+        after[CENSUS]["first_target_observation"]["received_at_utc"]
+        == (quote_cutoff + SECOND).isoformat()
+    )
+
+
+def test_combined_report_keeps_release_entry_and_audit_cutoffs_separate(tmp_path):
+    comparison = observer.COMPARISON.isoformat()
+    directory = tmp_path / observer.ARCHIVE / comparison
+    dsge = observer.SOURCES[DSGE]
+    received = dsge.scheduled_at + SECOND
+    retain(directory, DSGE, response(dsge.url, dsge.scheduled_at, received, TARGET_DSGE))
+
+    before_entry = combined.entry_publication_context(tmp_path, received)[comparison]
+    assert before_entry[DSGE]["at_scheduled_release"]["first_target_observation"] is None
+    assert before_entry[DSGE]["at_entry"]["status"] == "pending"
+    assert before_entry[DSGE]["at_audit"]["first_target_observation"]["status"] == "target_observed"
+
+    at_entry = combined.entry_publication_context(tmp_path, observer.SOURCES[CENSUS].scheduled_at)[
+        comparison
+    ]
+    assert at_entry[DSGE]["at_entry"]["first_target_observation"]["received_at_utc"] == (
+        received.isoformat()
+    )
