@@ -1482,3 +1482,12 @@ about $0.995 per unit for both the money-market line and U.S. dollar
 cash. The cash line exposes the denominator problem. The workbook
 still leaves the money-market NAV unresolved.
 [XLF money-market source check](reviews/2026-12-04-xlf-basket-source.md#can-xlf-holdings-weights-recover-the-money-market-nav)
+
+### E80. Creation-unit cash and fund cash answer different questions
+
+The trust uses balancing cash to reconcile a one-unit deposit with
+creation-unit NAV. XLF's portfolio valuation needs the fund's own cash
+and margin. The readiness fixture kept the fund cash requirement open
+until a dated fund record arrived, even with a verified creation-unit
+file already present.
+[Creation-unit sources and fixture](reviews/2026-12-04-xlf-basket-source.md#creation-unit-files-and-fund-balances)

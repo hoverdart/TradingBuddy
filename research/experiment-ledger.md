@@ -303,6 +303,11 @@ under rounded weights and a $1 unit-value assumption. The published
 weight denominator and the dated money-market NAV remain open.
 [Weight source check](reviews/2026-12-04-xlf-basket-source.md#can-xlf-holdings-weights-recover-the-money-market-nav)
 
+State Street's balancing-cash file describes a creation-unit deposit.
+The readiness fixture accepted a dated fund balance only after local
+receipt, while a dated creation-unit record left that input open.
+[Creation-unit source check](reviews/2026-12-04-xlf-basket-source.md#creation-unit-files-and-fund-balances)
+
 The December 3 equity quote sample found 72 of 76 constituents on SIP
 and 38 on IEX in five seconds, and 76 and 75 in the full preceding
 minute. The archive leaves original local receipt times and non-equity

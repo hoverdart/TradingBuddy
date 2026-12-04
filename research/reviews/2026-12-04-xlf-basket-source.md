@@ -165,6 +165,34 @@ The private `20261204T094636172205Z-weight-denominator.json` comparison
 records both December 4 receipt times, inputs and calculations. Its
 SHA-256 is `a508e68a39b73f52a18e327d571653a58bf427a50ba50c366169194761752d94`.
 
+## Creation-unit files and fund balances
+
+State Street directs authorized participants to a credentialed SFTP
+service for creation baskets, cash-in-lieu and balancing cash. The trust
+filing describes the standard NSCC file as a pre-open deposit list
+published for one creation unit. The list can reflect anticipated
+portfolio changes, and the cash component can include security
+substitutions and an amount that reconciles the deposit with creation-unit
+NAV. DTCC also describes a full-fund holdings product for some ETFs.
+Current XLF coverage for that product and receipt of a December 4
+creation-unit file remain unverified.
+[State Street authorized-participant resources](https://www.ssga.com/us/en/institutional/resources/authorized-participants) · [Select Sector SPDR Trust filing](https://www.sec.gov/Archives/edgar/data/1064641/000119312526027312/d15107d485bpos.htm) · [DTCC portfolio service](https://www.dtcc.com/products-and-services/data-services/corporate-actions-reference-data/etf-portfolio-data-service) · [DTCC data overview](https://www.dtcc.com/-/media/Files/Downloads/Data-Services/dtccdata/Exchange-Traded-Funds-Data-Overview.pdf#page=1)
+
+The private `xlf-basket-non-equity-v1` archive now holds the State
+Street access page and the DTCC service page, received at 10:39:46
+and 10:40:27 UTC on December 4. Both response digests were verified.
+The archived pages describe access and file scope.
+
+The readiness check now requires a fund disclosure for XLF holdings,
+shares outstanding, futures positions and cash and margin. The
+money-market line requires the identified share class's published
+transaction NAV. A fixture gave a creation-unit file and a shadow NAV
+valid source receipts and the required date. They left the related
+inputs unresolved. A later-received fund balance cleared the cash
+requirement only after its receipt became visible. A subsequent
+correction to the fund balance still blocked the check.
+[Readiness tests](../../tests/test_xlf_basket_readiness.py)
+
 ## Prospective GBP/USD quote observation
 
 A public Live-Rates preflight on December 4 returned one two-sided

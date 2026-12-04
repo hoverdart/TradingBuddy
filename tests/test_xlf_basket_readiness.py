@@ -48,6 +48,7 @@ def references():
     return tuple(
         BasketReferenceEvidence(
             kind=kind,
+            basis="published_transaction_nav" if kind == "money_market_nav" else "fund_disclosure",
             effective_date=PRIOR,
             verified=True,
             source_sha256="b" * 64,
@@ -137,4 +138,41 @@ def test_prior_date_position_identity_and_cash_reconciliation_are_independent(
         ("futures_position", "reference_date_mismatch"),
         ("money_market_nav", "reference_unverified"),
         ("cash_and_margin", "no_visible_reference"),
+    )
+
+
+def test_creation_basket_and_shadow_nav_cannot_supply_fund_references(received_quotes, references):
+    holdings, shares, futures, money_market, cash = references
+    # These inputs carry verified source receipts and the correct date for their own use.
+    creation = holdings.model_copy(update={"basis": "creation_unit_basket"})
+    balancing = cash.model_copy(update={"basis": "creation_unit_basket"})
+    shadow = money_market.model_copy(update={"basis": "shadow_nav"})
+    assert check(received_quotes, (creation, shares, futures, shadow, balancing)).blockers == (
+        ("holdings", "reference_basis_mismatch"),
+        ("money_market_nav", "reference_basis_mismatch"),
+        ("cash_and_margin", "reference_basis_mismatch"),
+    )
+
+    # Keep old receipt records readable. A digest and a verification flag alone cannot clear.
+    unclassified = BasketReferenceEvidence.model_validate(cash.model_dump(exclude={"basis"}))
+    inferred = money_market.model_copy(update={"basis": "inferred"})
+    assert check(received_quotes, (holdings, shares, futures, inferred, unclassified)).blockers == (
+        ("money_market_nav", "reference_basis_mismatch"),
+        ("cash_and_margin", "reference_basis_mismatch"),
+    )
+
+    later_cash = cash.model_copy(update={"available_at": CUTOFF + MILLISECOND})
+    later_basket = balancing.model_copy(update={"available_at": CUTOFF})
+    missing_until_receipt = (holdings, shares, futures, money_market, later_basket, later_cash)
+    assert check(received_quotes, missing_until_receipt).blockers == (
+        ("cash_and_margin", "reference_basis_mismatch"),
+    )
+    recent_quotes = tuple(
+        quote(item.symbol, item.feed, event=CUTOFF - MILLISECOND) for item in received_quotes
+    )
+    assert check(recent_quotes, missing_until_receipt, CUTOFF + MILLISECOND).ready
+    assert check(received_quotes, (*references, later_basket)).ready
+    invalidated_cash = cash.model_copy(update={"available_at": CUTOFF, "verified": False})
+    assert check(received_quotes, (*references, later_basket, invalidated_cash)).blockers == (
+        ("cash_and_margin", "reference_unverified"),
     )

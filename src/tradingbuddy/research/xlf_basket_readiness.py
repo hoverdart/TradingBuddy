@@ -16,6 +16,9 @@ from tradingbuddy.data.calendar import schedule
 ReferenceKind = Literal[
     "holdings", "shares_outstanding", "futures_position", "money_market_nav", "cash_and_margin"
 ]
+ReferenceBasis = Literal[
+    "fund_disclosure", "published_transaction_nav", "creation_unit_basket", "shadow_nav", "inferred"
+]
 REFERENCES: tuple[ReferenceKind, ...] = (
     "holdings",
     "shares_outstanding",
@@ -49,6 +52,7 @@ class BasketQuoteEvidence(Record):
 
 class BasketReferenceEvidence(Record):
     kind: ReferenceKind
+    basis: ReferenceBasis | None = None
     effective_date: date
     verified: bool
     source_sha256: Digest
@@ -83,11 +87,17 @@ def quote_issue(quotes, cutoff, session, max_quote_age):
     return None
 
 
-def reference_issue(receipts, expected_date):
+def reference_issue(receipts, kind, expected_date):
     if not receipts:
         return "no_visible_reference"
-    received = max(item.available_at for item in receipts)
-    latest = [item for item in receipts if item.available_at == received]
+    expected_basis = (
+        "published_transaction_nav" if kind == "money_market_nav" else "fund_disclosure"
+    )
+    eligible = [item for item in receipts if item.basis == expected_basis]
+    if not eligible:
+        return "reference_basis_mismatch"
+    received = max(item.available_at for item in eligible)
+    latest = [item for item in eligible if item.available_at == received]
     if any(item != latest[0] for item in latest[1:]):
         return "conflicting_references"
     if latest[0].effective_date != expected_date:
@@ -148,6 +158,6 @@ def check_basket_readiness(
         if issue := quote_issue(visible_quotes[symbol], cutoff, session, max_quote_age):
             blockers.append((symbol, issue))
     for kind in REFERENCES:
-        if issue := reference_issue(visible_references[kind], previous_session):
+        if issue := reference_issue(visible_references[kind], kind, previous_session):
             blockers.append((kind, issue))
     return BasketReadiness(not blockers, tuple(blockers))
