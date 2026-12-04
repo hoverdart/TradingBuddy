@@ -157,6 +157,7 @@ entries:
   - Use an official schedule observed before the decision and track changes to it
   - Confirm publication independently if it enters the rule
   - Match the baseline entry clock and common risk checks
+  - Predeclare the calendar sources and how releases scheduled at the same cutoff affect the comparison
   expected_failure_modes:
   - An official scheduled time is mistaken for the first received release
   - A premarket spread pattern fails to reach the regular-session decision window

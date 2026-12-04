@@ -378,6 +378,12 @@ from IEX as one batch, checking receipt time before computing quote age
 and spread. The transport preflight returned previous-session quotes.
 [Regular-session quote receipts](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
 
+The advance calendar check found two other releases scheduled at the
+December 4 cutoff and one at the December 11 cutoff. Both observations
+can characterize quoting conditions. Isolating the Employment Situation
+would require a protocol that accounts for the coincident releases.
+[Comparison calendar evidence](reviews/2026-12-04-employment-quote-window.md#other-scheduled-announcements-at-the-entry-cutoff)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the

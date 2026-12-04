@@ -1599,3 +1599,13 @@ receiver by 10:00 a.m. December 4 and the following full Friday use the
 same IEX request and decision time. Both capture times were fixed before
 the first regular-session observation.
 [Regular-session quote receipts](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
+
+### E92. An employment comparison can have its own announcement
+
+The December 11 comparison date has Census Business Formation Statistics
+at the 10:00 a.m. Eastern cutoff. On December 4, the Michigan survey and
+the New York Fed supply-chain index are both scheduled for that time.
+The Census release was visible on its publisher's calendar. If quotes
+differ across the two Fridays, these schedules leave several plausible
+explanations. Capture timing can be evaluated on both dates.
+[Comparison calendar evidence](reviews/2026-12-04-employment-quote-window.md#other-scheduled-announcements-at-the-entry-cutoff)

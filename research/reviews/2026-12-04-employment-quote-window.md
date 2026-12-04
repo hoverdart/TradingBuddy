@@ -18,8 +18,8 @@ each side of this scheduled time for XLF and SPY using historical SIP
 quotes. The second window begins at 8:30 and ends just before 8:31.
 The reference is the nearest prior full
 Friday without an Employment Situation release. The calendar selected
-November 20 because November 27 was an early close. Other news on the
-reference date remains unverified.
+November 20 because November 27 was an early close. The calendar check
+below records the reference day's tracked announcements.
 [BLS release schedule](https://www.bls.gov/schedule/news_release/empsit.htm) · [NYSE trading calendar](https://www.nyse.com/trade/hours-calendars) · [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1)
 
 The direct BLS calendar and news-release web pages returned HTTP 403
@@ -170,3 +170,48 @@ uv run --no-sync python scripts/observe_employment_entry_quotes.py verify \
 ```
 
 [Entry quote observer](../../scripts/observe_employment_entry_quotes.py) · [Cutoff tests](../../tests/test_employment_quote_window.py)
+
+### Other scheduled announcements at the entry cutoff
+
+The December 4 calendar check found scheduled releases at the 10:00 a.m.
+Eastern quote cutoff on both dates. The receiver starts each request at
+9:59:58 a.m. Eastern, two seconds ahead of those scheduled times. Quote
+conditions may reflect anticipation before the cutoff. The scheduled
+times establish calendar context. Actual publication and receipt times
+for these additional releases remain unobserved.
+
+| Session date (Eastern) | Scheduled time (Eastern) | Scheduled time (UTC) | Calendar entries |
+| --- | --- | --- | --- |
+| December 4 | 8:30 a.m. | 13:30 | BLS Employment Situation |
+| December 4 | 10:00 a.m. | 15:00 | University of Michigan preliminary Surveys of Consumers and New York Fed Global Supply Chain Pressure Index |
+| December 11 | 9:00 a.m. | 14:00 | New York Fed DSGE Model |
+| December 11 | 10:00 a.m. | 15:00 | Census Business Formation Statistics |
+
+The Census calendar was the sole source checked that lists the 10:00
+a.m. December 11 release. A future comparison would need a declared set
+of calendars and a rule for coincident releases. Keep
+December 11 as the scheduled comparison for collecting quote evidence.
+Any quote difference between the two snapshots leaves the employment
+release effect unresolved.
+[BLS schedule](https://www.bls.gov/schedule/news_release/empSit.htm) · [New York Fed December calendar](https://www.newyorkfed.org/research/calendars/i-dec26.html) · [University of Michigan release dates](https://data.sca.isr.umich.edu/fetchdoc.php?docid=79628) · [Census release calendar](https://www.census.gov/economic-indicators/calendar-listview-2026.html)
+
+For the earlier November 20 premarket reference, the New York Fed
+calendar lists the final Michigan survey at 10:00 a.m. Eastern and has
+no entry at the 8:30 a.m. reference window. That observation covers the
+events tracked by this source.
+[New York Fed November calendar](https://www.newyorkfed.org/research/calendars/i-nov26.html)
+
+The private publication archive retains these pre-cutoff HTTP attempts
+under `comparison-calendars`. The New York Fed, Michigan and Census
+documents returned HTTP 200 at 11:31 UTC on December 4 and were checked
+from those saved bodies. The local BLS request returned HTTP 403. Its
+scheduled time was verified on the public calendar and corroborated by
+the archived New York Fed December calendar.
+
+| Receipt | SHA-256 |
+| --- | --- |
+| New York Fed, December | `513f254069dcb92cc49f12e9669fb99c42d9cfeff643b2ca815d9d5b04ddc079` |
+| New York Fed, November | `58d07005eef95facbebfd0582370cac3fd8b3e8301b3af79cfde25c084b9cb9c` |
+| University of Michigan | `d771c6c4ce5461d47a185b99b40f70804b0e92a0de27053de40706ae5980df32` |
+| U.S. Census Bureau | `06881d9303c949aa4765366a79f9d00aca9bdb3aad8107551fd1078da42d9ebd` |
+| BLS request | `f683619b8119e6a3e5f7f48cb5e2ec2ae4fe41ad98f56f93976b8f4a9ffe6809` |
