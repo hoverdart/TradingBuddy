@@ -51,3 +51,22 @@ A December 7–11 observer is loaded to request both sources at
 9:56 a.m. Eastern. A synthetic two-page response completed one
 microsecond after the cutoff and stayed outside the original view.
 [Receipt tests](../../tests/test_c3_mark_receipts.py)
+
+## Trade count at the opening cutoff
+
+The paper screened historical SPY sessions using the full-day TAQ
+trade count, with a minimum of 500. The receipt audit measures the
+trade counts reported in IEX's first 30 minute bars at the time
+those bars became visible. The research protocol still needs a
+prospective eligibility definition. [Gao et al., Market Intraday Momentum](https://www.sciencedirect.com/science/article/pii/S0304405X18301351) · [Alpaca minute-bar schema](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+| December 4 SPY opening evidence | Minutes with a reported count | Trades reported in those minutes |
+| --- | ---: | ---: |
+| 10:00:00 a.m. Eastern | 29 of 30 | 2,182 |
+| 10:00:45 a.m. capture deadline | 30 of 30 | 2,210 |
+
+The stream carried no SPY bar updates in this capture. A synthetic
+update that reduced a minute's count changed the later revised
+subtotal. The original cutoff kept its first-published count.
+An invalid count in a later update flagged that minute in the later
+view. [Count receipt tests](../../tests/test_c3_mark_receipts.py)

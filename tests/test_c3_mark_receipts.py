@@ -5,8 +5,11 @@ from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_c3_mark_receipts as c3  # noqa: E402
+import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
 
 
@@ -182,3 +185,59 @@ def test_empty_matching_issuer_observation_retains_its_receipt(tmp_path):
     assert report["status"] == "no_matching_record_in_observation"
     assert report["available_at_utc"] == received.isoformat()
     assert report["source_sha256"] == digest
+
+
+def test_opening_count_retains_initial_receipts_and_versions_at_their_cutoffs(tmp_path):
+    session = date(2026, 12, 4)
+    _, market = c3.market_sessions(session)
+    opening = market.open
+    cutoff = opening + c3.HALF_HOUR
+    tick = timedelta(microseconds=1)
+    deadline = cutoff + timedelta(seconds=45)
+
+    def bar(tag, start, **fields):
+        return {
+            "T": tag,
+            "S": "SPY",
+            "t": start.isoformat(),
+            "o": 100,
+            "h": 101,
+            "l": 99,
+            "c": 100,
+            "v": 100,
+            **fields,
+        }
+
+    rows = [
+        (opening + c3.MINUTE, bar("b", opening, n=7)),
+        (opening + 2 * c3.MINUTE, bar("b", opening + c3.MINUTE)),
+        (cutoff + tick, bar("u", opening, n=2)),
+        (cutoff + 2 * tick, bar("b", cutoff - c3.MINUTE, n=5)),
+        (cutoff + 3 * tick, bar("u", opening + c3.MINUTE, n=-1)),
+        (cutoff + c3.MINUTE, bar("b", cutoff, n=900)),
+    ]
+    frames = tmp_path / "frames.jsonl"
+    frames.write_bytes(
+        b"".join(
+            (json.dumps({"received_at": at.isoformat(), "raw": json.dumps([row])}) + "\n").encode()
+            for at, row in rows
+        )
+    )
+    verification = {"frames_sha256": sha256(frames.read_bytes()).hexdigest(), "bar_revisions": {}}
+    report = trade_counts.audit(tmp_path, session, opening, cutoff, deadline, "SPY", verification)
+    early = report["checkpoints"]["opening_mark"]
+    assert early["first_published"] == early["latest_visible"]
+    assert early["first_published"]["reported_trades"] == 7
+    assert early["first_published"]["invalid_count_minutes_utc"] == []
+    assert early["first_published"]["missing_count_minutes_utc"] == [
+        (opening + c3.MINUTE).isoformat()
+    ]
+    late = report["checkpoints"]["capture_deadline"]
+    assert late["first_published"]["reported_trades"] == 12
+    assert late["latest_visible"]["reported_trades"] == 7
+    assert late["latest_visible"]["invalid_count_minutes_utc"] == [
+        (opening + c3.MINUTE).isoformat()
+    ]
+    frames.write_bytes(frames.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="disagree with the verified bar frames"):
+        trade_counts.audit(tmp_path, session, opening, cutoff, deadline, "SPY", verification)

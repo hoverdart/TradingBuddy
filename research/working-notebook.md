@@ -2110,3 +2110,12 @@ audit queries by processing date and checks the returned ex-dates
 and effective dates for the interval between sessions. It keeps
 the price-normalization policy open.
 [Corporate-action receipt check](reviews/2026-12-04-c3-price-mark-receipts.md#corporate-action-evidence-by-the-opening-cutoff)
+
+### E144. An opening trade subtotal has a receipt clock
+
+IEX's published SPY minute bars supplied counts for 29 minutes at
+10:00 a.m. Eastern on December 4, totaling 2,182 reported trades.
+At the capture deadline the final minute brought the subtotal to
+2,210. A synthetic later revision showed why a revised subtotal
+can fall while the original cutoff retains its earlier evidence.
+[Trade count at the opening cutoff](reviews/2026-12-04-c3-price-mark-receipts.md#trade-count-at-the-opening-cutoff)

@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import c3_opening_trade_counts as trade_counts
 import check_c3_action_receipts as actions
 import check_opening_research_receipts as opening_research
 import observe_employment_entry_quotes as entry_quote
@@ -77,6 +78,9 @@ def opening_bar_mark(root, session, cutoff, as_of):
         "status": "observed" if bar.available_at <= cutoff else "late",
         "source_frame_sha256": bar.vendor_response_hash,
         "available_at_utc": bar.available_at.isoformat(),
+        "trade_count_evidence": trade_counts.audit(
+            attempt, session, opened, cutoff, deadline, SYMBOL, report
+        ),
     }
 
 
