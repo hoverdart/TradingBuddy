@@ -57,8 +57,9 @@ def test_delayed_reference_replays_latest_visible_audit_and_reports_coverage(tmp
         },
     }
 
-    def replay(root, day, cutoff):
+    def replay(root, day, cutoff, *, with_closes):
         assert (root, day, cutoff) == (tmp_path, session, audited)
+        assert not with_closes
         return report
 
     monkeypatch.setattr(receipts.auction, "audit_reference_clocks", replay)
@@ -128,3 +129,65 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         "same_event_and_book": 1,
         "historical_newer_received_after_boundary": 1,
     }
+
+
+def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):
+    session = receipts.EXTENDED_SESSION
+    opened, _ = receipts.opening_bounds(session, minutes=receipts.RESEARCH_MINUTES)
+    result = receipts.session_status(tmp_path, session, opened + timedelta(minutes=36))
+    expected = {
+        "c1_delayed_sip_reference": (35, "not_observed"),
+        "c1_delayed_sip_candles": (37, "pending"),
+        "c2_iex_opening_quotes": (48, "pending"),
+        "c2_iex_historical_quotes": (76, "pending"),
+    }
+    for name, (offset, status) in expected.items():
+        row = result[name]
+        assert row["scheduled_at_utc"] == (opened + timedelta(minutes=offset)).isoformat()
+        assert row["status"] == status
+
+    old_iex = receipts.opening_archive(tmp_path, session, receipts.MODEL_MINUTES) / "iex-legacy"
+    old_iex.mkdir(parents=True)
+    (old_iex / "manifest.json").write_text("invalid")
+    status = receipts.session_status(tmp_path, session, opened + timedelta(minutes=76))
+    assert status["c2_iex_opening_quotes"]["status"] == "not_observed"
+    assert status["c1_delayed_sip_candles"]["status"] == "not_observed"
+
+
+def test_late_candles_bind_to_the_reference_capture_without_reclassifying_original_close(
+    tmp_path, monkeypatch
+):
+    session = receipts.EXTENDED_SESSION
+    opened, _ = receipts.opening_bounds(session, minutes=receipts.RESEARCH_MINUTES)
+    checked_at = opened + timedelta(minutes=37)
+    manifest_sha256 = "fixture-source"
+    monkeypatch.setattr(
+        receipts.auction, "visible_stream_attempt", lambda *_: (tmp_path, manifest_sha256)
+    )
+    result = {
+        "manifest_sha256": manifest_sha256,
+        "windows": [
+            {
+                "cutoffs": {
+                    "scheduled_close": {
+                        "symbols": {"SPY": {"status": "unavailable"}, "XLF": {"status": "ready"}}
+                    },
+                    "capture_deadline": {
+                        "symbols": {symbol: {"status": "ready"} for symbol in receipts.SYMBOLS}
+                    },
+                }
+            },
+        ],
+    }
+    (tmp_path / "candle-replay.json").write_text(json.dumps(result))
+    monkeypatch.setattr(receipts.candle_replay, "replay_attempt", lambda *_a, **_k: result)
+    reference = {"status": "incomplete", "capture_manifest_sha256": manifest_sha256}
+    row = receipts.delayed_candles(tmp_path, session, checked_at, reference)
+    assert row["status"] == "late"
+    assert (
+        row["windows"][0]["cutoffs"]["scheduled_close"]["symbols"]["SPY"]["status"] == "unavailable"
+    )
+    with pytest.raises(ValueError, match="identify different captures"):
+        receipts.delayed_candles(
+            tmp_path, session, checked_at, {"capture_manifest_sha256": "another"}
+        )

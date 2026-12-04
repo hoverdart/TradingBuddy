@@ -572,6 +572,26 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
     )
     assert comparison["cutoffs"][31]["symbols"]["SPY"]["status"] == "same_event_and_book"
 
+    (archive / "quote-history-reconciliation.json").write_text(json.dumps(comparison))
+    reviewed_at = opening + timedelta(minutes=76)
+    stream = research_receipts.iex_opening(
+        tmp_path, session, reviewed_at, opening, deadline, minutes
+    )
+    assert stream["status"] == "verified"
+    assert stream["bar_capture_status"] == "incomplete"
+    assert stream["quote_boundary_coverage"] == report["quote_boundary_coverage"]
+    reconciled = research_receipts.iex_history(
+        tmp_path, session, reviewed_at, opening, deadline, stream, minutes
+    )
+    assert reconciled["status"] == "verified"
+    assert reconciled["boundary_status_counts_by_window"] == {
+        "opening_range": {"same_event_and_book": 60},
+        "after_opening_range": {
+            "same_event_and_book": 29,
+            "historical_newer_received_after_boundary": 1,
+        },
+    }
+
 
 def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_later():
     opening = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)

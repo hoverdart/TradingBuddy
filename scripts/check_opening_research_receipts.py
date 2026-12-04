@@ -9,14 +9,23 @@ from pathlib import Path
 
 import audit_opening_auction_timeline as auction
 import compare_iex_opening_quotes as quote_history
+import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
-from probe_alpaca_stream import FEED, MODEL_MINUTES, SYMBOLS, opening_archive, opening_bounds
+from probe_alpaca_stream import (
+    FEED,
+    MODEL_MINUTES,
+    RESEARCH_MINUTES,
+    SYMBOLS,
+    opening_archive,
+    opening_bounds,
+)
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
 
-SESSIONS = tuple(date(2026, 12, day) for day in (7, 8, 9, 10))
+EXTENDED_SESSION = date(2026, 12, 11)
+SESSIONS = tuple(date(2026, 12, day) for day in range(7, 12))
 STATUS_ARCHIVE = Path("data/quarantine/opening-research-receipts")
 STAMP = "%Y%m%dT%H%M%S%fZ"
 
@@ -38,8 +47,8 @@ def scheduled(check, scheduled_at, checked_at):
     return {"scheduled_at_utc": scheduled_at.isoformat(), **result}
 
 
-def opening_capture(root, session, checked_at):
-    parent = checked_path(opening_archive(root, session, MODEL_MINUTES))
+def opening_capture(root, session, checked_at, minutes=MODEL_MINUTES):
+    parent = checked_path(opening_archive(root, session, minutes))
     visible = []
     for attempt in sorted(parent.glob(f"{FEED}-*")):
         state, manifest = opening_stream.opening_attempt_receipt(
@@ -55,8 +64,8 @@ def opening_capture(root, session, checked_at):
     return attempt, manifest, "capture_unfinished" if manifest is None else None
 
 
-def iex_opening(root, session, checked_at, opening, deadline):
-    attempt, manifest, blocker = opening_capture(root, session, checked_at)
+def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINUTES):
+    attempt, manifest, blocker = opening_capture(root, session, checked_at, minutes)
     if blocker:
         status = "incomplete" if attempt else "not_observed"
         return {"status": status, "reason": blocker}
@@ -64,26 +73,28 @@ def iex_opening(root, session, checked_at, opening, deadline):
         raw = opening_stream.safe_read(attempt / "verification.json")
     except FileNotFoundError:
         return {"status": "not_observed", "reason": "verification_not_observed"}
-    verified = opening_stream.verify_attempt(
-        attempt, session, opening, deadline, minutes=MODEL_MINUTES
-    )
+    verified = opening_stream.verify_attempt(attempt, session, opening, deadline, minutes=minutes)
     if json.loads(raw) != verified or sha256(manifest).hexdigest() != verified["manifest_sha256"]:
         raise ValueError("Retained IEX verification disagrees with capture replay")
-    bar_outcome, _ = opening_stream.cutoff_outcome(verified)
     quotes = verified.get("quote_observations", {"status": "not_observed"})
     result = {
         "status": quotes["status"],
-        "bar_cutoff_outcome": bar_outcome,
         "capture_finished_at_utc": opening_stream.parse_utc(
             json.loads(manifest)["finished_at"]
         ).isoformat(),
         "manifest_sha256": verified["manifest_sha256"],
         "verification_sha256": sha256(raw).hexdigest(),
     }
+    if minutes == MODEL_MINUTES:
+        result["bar_cutoff_outcome"], _ = opening_stream.cutoff_outcome(verified)
+    else:
+        result["bar_capture_status"] = verified["status"]
+        if quotes["status"] == "verified":
+            result["quote_boundary_coverage"] = verified["quote_boundary_coverage"]
     if quotes["status"] == "verified":
         result.update(
             quote_frames_sha256=quotes["frames_sha256"],
-            expected_boundaries=MODEL_MINUTES,
+            expected_boundaries=minutes,
             both_symbols_two_sided=quotes["both_symbols_two_sided"],
             both_symbols_two_sided_from_completed_minute=quotes[
                 "both_symbols_two_sided_from_completed_minute"
@@ -94,10 +105,14 @@ def iex_opening(root, session, checked_at, opening, deadline):
     return result
 
 
-def iex_history(root, session, checked_at, opening, deadline, stream):
+def boundary_status_counts(rows):
+    return dict(Counter(row["symbols"][symbol]["status"] for row in rows for symbol in SYMBOLS))
+
+
+def iex_history(root, session, checked_at, opening, deadline, stream, minutes=MODEL_MINUTES):
     if stream["status"] != "verified":
         return {"status": "incomplete", "reason": "opening_quote_verification_unavailable"}
-    attempt, _, blocker = opening_capture(root, session, checked_at)
+    attempt, _, blocker = opening_capture(root, session, checked_at, minutes)
     if blocker:
         raise ValueError("IEX opening attempt changed during the receipt check")
     try:
@@ -117,26 +132,33 @@ def iex_history(root, session, checked_at, opening, deadline, stream):
     if retained["stream_verification_sha256"] != stream["verification_sha256"]:
         raise ValueError("IEX quote verification changed during the receipt check")
     replay = quote_history.compare(
-        attempt, session, opening, deadline, MODEL_MINUTES, None, preflight=False
+        attempt, session, opening, deadline, minutes, None, preflight=False
     )
     if replay != retained:
         raise ValueError("Retained IEX quote reconciliation disagrees with replay")
-    counts = Counter(
-        row["symbols"][symbol]["status"] for row in replay["cutoffs"] for symbol in SYMBOLS
-    )
-    return {
+    cutoffs = replay["cutoffs"]
+    result = {
         "status": "verified",
         "reconciliation_sha256": sha256(raw).hexdigest(),
         "last_historical_page_received_at_utc": latest_page.isoformat(),
-        "boundary_status_counts": dict(counts),
+        "boundary_status_counts": boundary_status_counts(cutoffs),
     }
+    if minutes == RESEARCH_MINUTES:
+        result["boundary_status_counts_by_window"] = {
+            "opening_range": boundary_status_counts(cutoffs[:MODEL_MINUTES]),
+            "after_opening_range": boundary_status_counts(cutoffs[MODEL_MINUTES:]),
+        }
+    return result
 
 
-def delayed_reference(root, session, checked_at):
+def delayed_reference(root, session, checked_at, *, with_closes=False):
     minutes = auction.stream.REFERENCE_MINUTES
-    parent = checked_path(
-        root / auction.ARCHIVE / f"reference-{minutes[-1]}m" / session.isoformat()
+    subdirectory = (
+        f"comparison-{auction.stream.COMPARISON_MINUTES}m"
+        if with_closes
+        else f"reference-{minutes[-1]}m"
     )
+    parent = checked_path(root / auction.ARCHIVE / subdirectory / session.isoformat())
     archives = []
     for path in parent.glob("*.json"):
         try:
@@ -154,7 +176,10 @@ def delayed_reference(root, session, checked_at):
     audited_at = parse_utc(retained["as_of_utc"])
     if parse_utc(retained.pop("audit_available_at_utc")) != available or audited_at > available:
         raise ValueError("Retained delayed SIP audit has inconsistent receipt clocks")
-    if auction.audit_reference_clocks(root, session, audited_at) != retained:
+    if (
+        auction.audit_reference_clocks(root, session, audited_at, with_closes=with_closes)
+        != retained
+    ):
         raise ValueError("Retained delayed SIP audit disagrees with replay")
     checkpoints = {}
     for length in minutes:
@@ -187,36 +212,89 @@ def delayed_reference(root, session, checked_at):
         status = "unverified"
     else:
         status = "incomplete"
-    return {
+    result = {
         "status": status,
         "audit_available_at_utc": available.isoformat(),
         "audit_sha256": sha256(raw).hexdigest(),
         "capture_status": capture_status,
         "checkpoints": checkpoints,
     }
+    if with_closes and "manifest_sha256" in retained["stream_capture"]:
+        result["capture_manifest_sha256"] = retained["stream_capture"]["manifest_sha256"]
+    return result
+
+
+def delayed_candles(root, session, checked_at, reference):
+    visible = auction.visible_stream_attempt(
+        root, session, checked_at, auction.stream.COMPARISON_MINUTES
+    )
+    if visible is None:
+        return {"status": "not_observed", "reason": "delayed_comparison_capture_not_observed"}
+    attempt, manifest_sha256 = visible
+    try:
+        raw = opening_stream.safe_read(attempt / "candle-replay.json")
+    except FileNotFoundError:
+        return {"status": "not_observed", "reason": "candle_replay_not_observed"}
+    expected = reference.get("capture_manifest_sha256")
+    if expected is not None and expected != manifest_sha256:
+        raise ValueError("Delayed reference and candle receipts identify different captures")
+    result = candle_replay.replay_attempt(attempt, preflight=False)
+    if result != json.loads(raw) or result["manifest_sha256"] != manifest_sha256:
+        raise ValueError("Retained delayed SIP candles disagree with replay")
+    windows = result["windows"]
+
+    def complete(phase):
+        return all(
+            row["cutoffs"][phase]["symbols"][symbol]["status"] == "ready"
+            for row in windows
+            for symbol in SYMBOLS
+        )
+
+    if complete("scheduled_close"):
+        status = "verified"
+    elif complete("capture_deadline"):
+        status = "late"
+    else:
+        status = "incomplete"
+    return {
+        "status": status,
+        "manifest_sha256": manifest_sha256,
+        "candle_replay_sha256": sha256(raw).hexdigest(),
+        "windows": windows,
+    }
 
 
 def session_status(root, session, checked_at):
-    opening, deadline = opening_bounds(session, minutes=MODEL_MINUTES)
+    extended = session == EXTENDED_SESSION
+    minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
+    opening, deadline = opening_bounds(session, minutes=minutes)
     stream = scheduled(
-        lambda: iex_opening(root, session, checked_at, opening, deadline),
-        opening + timedelta(minutes=33),
+        lambda: iex_opening(root, session, checked_at, opening, deadline, minutes),
+        opening + timedelta(minutes=minutes + 3),
         checked_at,
     )
-    return {
+    reference = scheduled(
+        lambda: delayed_reference(root, session, checked_at, with_closes=extended),
+        opening + timedelta(minutes=35),
+        checked_at,
+    )
+    report = {
         "session_date_et": session.isoformat(),
-        "c1_delayed_sip_reference": scheduled(
-            lambda: delayed_reference(root, session, checked_at),
-            opening + timedelta(minutes=35),
-            checked_at,
-        ),
+        "c1_delayed_sip_reference": reference,
         "c2_iex_opening_quotes": stream,
         "c2_iex_historical_quotes": scheduled(
-            lambda: iex_history(root, session, checked_at, opening, deadline, stream),
-            opening + timedelta(minutes=59),
+            lambda: iex_history(root, session, checked_at, opening, deadline, stream, minutes),
+            opening + timedelta(minutes=76 if extended else 59),
             checked_at,
         ),
     }
+    if extended:
+        report["c1_delayed_sip_candles"] = scheduled(
+            lambda: delayed_candles(root, session, checked_at, reference),
+            opening + timedelta(minutes=37),
+            checked_at,
+        )
+    return report
 
 
 def main():

@@ -52,26 +52,31 @@ def inspect_auction(root, session, poll, cutoff, as_of):
         return {"status": "unverified", "error": str(error)}, {}
 
 
+def visible_stream_attempt(root, session, as_of, opening_minutes):
+    parent = stream.opening_archive_parent(root, session, opening_minutes)
+    if _check(parent, collection=True) != parent:
+        raise ValueError("Symlink in delayed SIP session archive")
+    candidates = []
+    for attempt in sorted(parent.glob("attempt-*")):
+        try:
+            manifest = safe_read(attempt / "manifest.json")
+        except FileNotFoundError:
+            continue
+        if parse_utc(json.loads(manifest)["finished_at"]) <= as_of:
+            candidates.append((attempt, sha256(manifest).hexdigest()))
+    if len(candidates) > 1:
+        raise ValueError("Expected exactly one visible delayed SIP capture")
+    return candidates[0] if candidates else None
+
+
 def inspect_stream(root, session, as_of, deadline, *, opening_minutes=stream.OPENING_MINUTES):
     if as_of < deadline:
         return {"status": "pending"}, {}
-    parent = stream.opening_archive_parent(root, session, opening_minutes)
     try:
-        if _check(parent, collection=True) != parent:
-            raise ValueError("Symlink in delayed SIP session archive")
-        candidates = []
-        for attempt in sorted(parent.glob("attempt-*")):
-            try:
-                manifest = safe_read(attempt / "manifest.json")
-            except FileNotFoundError:
-                continue
-            if parse_utc(json.loads(manifest)["finished_at"]) <= as_of:
-                candidates.append((attempt, sha256(manifest).hexdigest()))
-        if not candidates:
+        visible = visible_stream_attempt(root, session, as_of, opening_minutes)
+        if visible is None:
             return {"status": "not_observed"}, {}
-        if len(candidates) != 1:
-            raise ValueError("Expected exactly one visible delayed SIP capture")
-        ((attempt, expected_digest),) = candidates
+        attempt, expected_digest = visible
         report = stream.verify(attempt)
         if (
             report["manifest_sha256"] != expected_digest

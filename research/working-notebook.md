@@ -2061,3 +2061,13 @@ The last minute completed the SPY candle 18.767 ms later and the
 XLF candle 21.299 ms later. The replay retained the original
 12:15–12:20 p.m. exchange interval for both candles.
 [Five-minute receipt replay](reviews/2026-12-04-opening-vwap-definition.md#building-the-completed-candle-from-its-minute-receipts)
+
+### E139. Two receipt reports must identify the same capture
+
+The December 11 summary binds the delayed SIP auction and candle
+reports to the same capture checksum when both are present. It
+reports nominal and later candle availability and counts IEX
+reconciliation outcomes separately before and after the opening
+range. The December 4 preflight showed all four December 11
+receipts pending.
+[December 11 opening research summary](../reports/v1-forward-observer-operations.md#december-11-opening-research-summary)
