@@ -1225,3 +1225,11 @@ though they sold on the ex-date. The receipt arrived after the payable-day
 opening, so a purchase at that opening could use neither the $5 receivable
 nor the $80 in unsettled sale proceeds. The two credits became spendable
 at separate times. [Cash distribution rehearsal](reviews/2026-12-04-spy-distribution-rehearsal.md)
+
+### E49. Two target allocations can lead to the same filled position
+
+In the synthetic SPY sale, one arm wanted to cut five shares to two and
+the other wanted to cut to one. The bid showed two shares, so both ended
+with three. Record requested holdings, order size and filled holdings
+before interpreting how much the allocation rule changed exposure.
+[SPY allocation rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md)

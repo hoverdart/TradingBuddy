@@ -147,3 +147,9 @@ payable-day opening, the recorded receivable and unsettled sale proceeds
 could not fund a $25 purchase. The matching dividend receipt funded the
 purchase later that morning. The sale proceeds settled on their own date.
 [Cash distribution rehearsal](reviews/2026-12-04-spy-distribution-rehearsal.md)
+
+The synthetic variable and fixed arms now share a quote cutoff and
+settled-cash constraints. An observed distribution receipt changed what
+the variable arm could buy. In a separate sale, two different targets
+led to the same fill because the available bid showed only two shares.
+[Allocation rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md)

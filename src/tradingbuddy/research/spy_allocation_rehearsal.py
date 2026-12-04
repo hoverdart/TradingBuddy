@@ -1,0 +1,259 @@
+"""Compare supplied synthetic SPY allocations with common cash and quote constraints."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import Field
+
+from buddycore.accounting import CashAccount, Position
+from buddycore.contracts import Fill, MarketObservation, OrderIntent, Record, utc
+from buddycore.execution.sim import SubsequentQuoteSimulator
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.research.distribution_rehearsal import (
+    EASTERN,
+    ClosingHolding,
+    DistributionNotice,
+    DistributionPayment,
+    DistributionState,
+    MatchedCredit,
+    rehearse_distribution,
+)
+
+SYMBOL = "SYNTHETIC_SPY"
+ZERO = Decimal(0)
+
+
+class AllocationTarget(Record):
+    weight: Annotated[Decimal, Field(ge=0, le=1)]
+
+
+@dataclass(frozen=True)
+class DistributionEvidence:
+    closing_holding: ClosingHolding | None
+    notices: tuple[DistributionNotice, ...]
+    payment: DistributionPayment | None = None
+
+
+@dataclass(frozen=True)
+class AllocationAccount:
+    cash: CashAccount
+    credits: tuple[MatchedCredit, ...] = ()
+
+    @property
+    def shares(self) -> int:
+        return self.cash.position.shares if self.cash.position else 0
+
+    def apply_credit(self, credit: MatchedCredit | None) -> "AllocationAccount":
+        if credit is None:
+            return self
+        prior = next((item for item in self.credits if item.receipt_id == credit.receipt_id), None)
+        if prior is not None:
+            if prior != credit:
+                raise ValueError("Conflicting synthetic distribution credit receipt")
+            return self
+        cash = self.cash.model_copy(update={"settled_cash": self.cash.settled_cash + credit.amount})
+        return AllocationAccount(cash, (*self.credits, credit))
+
+
+@dataclass(frozen=True)
+class AllocationArm:
+    account: AllocationAccount
+    target: AllocationTarget
+    distribution: DistributionEvidence | None = None
+
+
+@dataclass(frozen=True)
+class AllocationResult:
+    account: AllocationAccount
+    status: str
+    target_shares: int | None = None
+    planned_delta: int = 0
+    fill: Fill | None = None
+
+
+def visible_quote(row, *, session, opened, cutoff, max_age):
+    if row is None or row.available_at > cutoff:
+        return None
+    if row.feed != "synthetic" or row.symbol != SYMBOL:
+        raise ValueError("Allocation rehearsal accepts synthetic SPY observations only")
+    quote = row.quote
+    if (
+        quote is None
+        or row.session_date != session
+        or row.availability_basis != "observed_receipt"
+        or row.adjustment != "raw"
+        or quote.timestamp != row.event_time
+        or quote.bid > quote.ask
+        or not opened <= quote.timestamp <= cutoff
+        or cutoff - quote.timestamp > max_age
+        or not quote.bid_size
+        or not quote.ask_size
+    ):
+        return None
+    return quote
+
+
+def projected_distribution(evidence, cutoff):
+    if evidence is None:
+        return DistributionState("absent")
+    return rehearse_distribution(
+        cutoff,
+        closing_holding=evidence.closing_holding,
+        notices=evidence.notices,
+        payment=evidence.payment,
+    )
+
+
+def size_arm(account, target, receivable, quote):
+    cash = account.cash
+    held = account.shares
+    midpoint = (quote.bid + quote.ask) / 2
+    pending = sum((credit.amount for credit in cash.pending), ZERO)
+    sizing_base = cash.settled_cash + pending + receivable + held * midpoint
+    desired = int(target.weight * sizing_base // midpoint)
+    difference = desired - held
+    if difference > 0:
+        delta = min(difference, int(cash.settled_cash // quote.ask), int(quote.ask_size))
+    else:
+        delta = -min(-difference, int(quote.bid_size))
+    return desired, delta
+
+
+def post_fixture_fill(account, fill, side, settles_on):
+    cash = account.cash
+    shares = int(fill.quantity)
+    if side == "buy":
+        flat = cash.model_copy(update={"position": None})
+        spent = flat.buy(SYMBOL, shares, fill.price, fill.fees)
+        updated = spent.model_copy(
+            update={"position": Position(symbol=SYMBOL, shares=account.shares + shares)}
+        )
+    else:
+        updated = cash.sell(SYMBOL, shares, fill.price, fill.fees, settles_on)
+    return replace(account, cash=updated)
+
+
+def rehearse_spy_allocations(
+    arms: Mapping[str, AllocationArm],
+    *,
+    decision_at: datetime,
+    decision_quote: MarketObservation | None,
+    fill_quote: MarketObservation | None,
+    as_of: datetime,
+    expires_at: datetime,
+    max_quote_age: timedelta,
+) -> dict[str, AllocationResult]:
+    """Replay independent accounts from their original pre-session cash snapshots."""
+    decision_at, as_of, expires_at = map(utc, (decision_at, as_of, expires_at))
+    day = decision_at.astimezone(EASTERN).date()
+    calendar = schedule(day.replace(day=1).isoformat(), (day + timedelta(days=14)).isoformat())
+    current, following = calendar.iloc[:2].itertuples()
+    if (
+        not arms
+        or day != current.Index.date()
+        or decision_at != current.open + timedelta(minutes=2)
+        or not decision_at < expires_at <= current.close
+        or as_of < decision_at
+        or max_quote_age < timedelta(0)
+    ):
+        raise ValueError(
+            "Require a scheduled synthetic opening decision and valid execution bounds"
+        )
+    for arm in arms.values():
+        position = arm.account.cash.position
+        if arm.account.cash.session_date >= day or (
+            position is not None and position.symbol != SYMBOL
+        ):
+            raise ValueError("Use original pre-session cash snapshots for synthetic SPY")
+
+    states = {
+        name: projected_distribution(arm.distribution, decision_at) for name, arm in arms.items()
+    }
+    accounts = {
+        name: replace(arm.account, cash=arm.account.cash.advance(day)).apply_credit(
+            states[name].credit
+        )
+        for name, arm in arms.items()
+    }
+    quote = visible_quote(
+        decision_quote, session=day, opened=current.open, cutoff=decision_at, max_age=max_quote_age
+    )
+    if quote is None or any(
+        arm.target.available_at > decision_at or arm.target.session_date != day
+        for arm in arms.values()
+    ):
+        return {
+            name: AllocationResult(account, "decision_inputs_unavailable")
+            for name, account in accounts.items()
+        }
+    if any(
+        state.status
+        in {
+            "awaiting_notice",
+            "awaiting_prior_close_holding",
+            "payment_unreconciled",
+            "credited_terms_changed",
+        }
+        for state in states.values()
+    ):
+        return {
+            name: AllocationResult(account, "distribution_unresolved")
+            for name, account in accounts.items()
+        }
+
+    fill_cutoff = (
+        fill_quote.available_at
+        if fill_quote is not None and decision_at < fill_quote.available_at <= as_of
+        else None
+    )
+    if fill_cutoff is not None and (
+        fill_cutoff >= expires_at
+        or visible_quote(
+            fill_quote, session=day, opened=current.open, cutoff=fill_cutoff, max_age=max_quote_age
+        )
+        is None
+    ):
+        fill_cutoff = None
+    results = {}
+    simulator = SubsequentQuoteSimulator()
+    for name, arm in arms.items():
+        account = accounts[name]
+        desired, delta = size_arm(account, arm.target, states[name].receivable, quote)
+        if delta == 0:
+            status = "target_met" if account.shares == desired else "no_fundable_change"
+            results[name] = AllocationResult(account, status, desired)
+            continue
+        side = "buy" if delta > 0 else "sell"
+        identity = f"synthetic-spy:{day}:{name}"
+        intent = OrderIntent(
+            event_time=decision_at,
+            available_at=decision_at,
+            session_date=day,
+            client_order_id=identity,
+            decision_id=identity,
+            risk_id=identity,
+            mode="replay",
+            symbol=SYMBOL,
+            side=side,
+            notional=None,
+            quantity=abs(delta),
+            order_type="market",
+            price_constraint=quote.ask if side == "buy" else quote.bid,
+            status="proposed",
+            submission_deadline=expires_at,
+        )
+        fill = (
+            simulator.fill(intent, fill_quote, as_of=fill_cutoff, fees=ZERO)
+            if fill_cutoff
+            else None
+        )
+        if fill is not None:
+            account = post_fixture_fill(account, fill, side, following.Index.date())
+            status = "filled"
+        else:
+            status = "execution_expired" if as_of >= expires_at else "execution_unavailable"
+        results[name] = AllocationResult(account, status, desired, delta, fill)
+    return results
