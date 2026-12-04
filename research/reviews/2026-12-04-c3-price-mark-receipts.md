@@ -70,3 +70,42 @@ update that reduced a minute's count changed the later revised
 subtotal. The original cutoff kept its first-published count.
 An invalid count in a later update flagged that minute in the later
 view. [Count receipt tests](../../tests/test_c3_mark_receipts.py)
+
+## Closing auction clocks
+
+State Street lists SPY on NYSE Arca. On a regular session, Alpaca
+documents that its `cls` closing-auction orders, including
+market-on-close and limit-on-close, are rejected between 3:50 and
+7:00 p.m. Eastern. Requests after 7:00 p.m. queue for the next
+trading day's closing auction. The exact 3:50 p.m. boundary remains
+unverified, so the audit labels only strictly earlier clocks as
+before the published boundary. [State Street SPY listing](https://www.ssga.com/us/en/institutional/etfs/state-street-spdr-sp-500-etf-trust-spy) · [Alpaca order documentation](https://docs.alpaca.markets/us/docs/orders-at-alpaca)
+
+| Regular SPY session checkpoint | Eastern time | December 4 UTC |
+| --- | --- | --- |
+| Source study's late-window start | 3:30 p.m. | 20:30 |
+| Alpaca `cls` submission boundary | 3:50 p.m. | 20:50 |
+| Arca closing imbalance freeze starts | 3:59 p.m. | 20:59 |
+| Arca scheduled closing auction | 4:00 p.m. | 21:00 |
+
+The published clocks leave a nominal 20 minutes between the study's
+late-window start and the documented broker boundary. An input needs
+to be visible by the chosen decision time. The current session's
+issuer close cannot inform a submission before the broker boundary
+because its underlying close is later. Arca restricts new market-on-close
+and limit-on-close orders during the freeze to those that offset the
+imbalance and rejects cancellation requests for those order types.
+The broker cutoff therefore matters even while the exchange still
+accepts qualifying orders. [NYSE Arca auction schedule](https://www.nyse.com/trade/auctions)
+
+Arca Rule 7.35-E puts the freeze one minute before the scheduled
+auction. On December 24 that gives 12:59 p.m. Eastern ahead of the
+scheduled 1:00 p.m. close. The audit leaves Alpaca's boundary open
+on shortened sessions. The synthetic clock checks cover winter and
+summer UTC conversion and the exact regular-session boundary.
+[Arca Rule 7.35-E summary](https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-filings/federal-registers/2025/SR-NYSEArca-2025-67%2C_90_FR_43676_%289-10-25%29.pdf#page=3) · [NYSE holiday hours](https://www.nyse.com/trade/hours-calendars) · [Receipt tests](../../tests/test_c3_mark_receipts.py)
+
+Account-level eligibility, fill treatment and operating time margins
+remain open for a separately registered protocol. TradingBuddy v0
+requires the account to be flat by 3:55 p.m. Eastern.
+[Current v0 configuration](../../configs/risk_v0.yaml)

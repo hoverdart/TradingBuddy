@@ -2,9 +2,10 @@
 
 import argparse
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from hashlib import sha256
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import c3_opening_trade_counts as trade_counts
 import check_c3_action_receipts as actions
@@ -22,6 +23,7 @@ from tradingbuddy.research.registration import publish
 ARCHIVE = actions.ARCHIVE
 SYMBOL = "SPY"
 HALF_HOUR = 30 * MINUTE
+NEW_YORK = ZoneInfo("America/New_York")
 
 
 def market_sessions(session):
@@ -110,6 +112,32 @@ def late_path(root, session):
     return opening_research.checked_path(root / ARCHIVE / session.isoformat() / "late-quote.json")
 
 
+def closing_auction_clock(market, as_of):
+    """Report reference clock boundaries from the December 4, 2026 documentation review."""
+    close = market.close.tz_convert(NEW_YORK)
+    report = {
+        "scheduled_arca_close_utc": market.close.isoformat(),
+        "scheduled_arca_freeze_utc": (market.close - MINUTE).isoformat(),
+        "alpaca_documented_cls_boundary_utc": None,
+        "alpaca_boundary_at_audit_as_of": "nonstandard_session_unresolved",
+    }
+    if close.time() != time(16) or market.open.tz_convert(NEW_YORK).time() != time(9, 30):
+        return report
+
+    boundary = datetime.combine(close.date(), time(15, 50), tzinfo=NEW_YORK).astimezone(UTC)
+    if as_of < boundary:
+        state = "before_boundary"
+    elif as_of == boundary:
+        state = "boundary_inclusivity_unresolved"
+    else:
+        state = "after_boundary"
+    return {
+        **report,
+        "alpaca_documented_cls_boundary_utc": boundary.isoformat(),
+        "alpaca_boundary_at_audit_as_of": state,
+    }
+
+
 def audit(root, session, as_of):
     previous, current = market_sessions(session)
     morning = current.open + HALF_HOUR
@@ -130,6 +158,7 @@ def audit(root, session, as_of):
         "late_window_iex_quote": quote_mark(
             late_path(root, session), session, late, as_of, "c3_late_mark"
         ),
+        "closing_auction_reference_clock": closing_auction_clock(current, as_of),
         "current_official_close": current_close(versions, current, as_of),
         "corporate_action_check": actions.audit(
             root, previous.Index.date(), session, morning, as_of

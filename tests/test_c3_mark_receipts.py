@@ -1,7 +1,7 @@
 import base64
 import json
 import sys
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
@@ -33,6 +33,42 @@ def test_prior_close_selects_previous_exchange_session_and_only_visible_versions
         == "later_revision"
     )
     assert c3.current_close(versions, current, cutoff)["status"] == "pending"
+
+
+@pytest.mark.parametrize(
+    ("session", "boundary_hour"), [(date(2026, 12, 4), 20), (date(2027, 7, 8), 19)]
+)
+def test_closing_auction_clock_keeps_broker_boundary_separate_from_arca_freeze(
+    session, boundary_hour
+):
+    _, market = c3.market_sessions(session)
+    boundary = datetime(session.year, session.month, session.day, boundary_hour, 50, tzinfo=UTC)
+    tick = timedelta(microseconds=1)
+    before = c3.closing_auction_clock(market, boundary - tick)
+    assert before == {
+        "scheduled_arca_close_utc": (boundary + timedelta(minutes=10)).isoformat(),
+        "scheduled_arca_freeze_utc": (boundary + timedelta(minutes=9)).isoformat(),
+        "alpaca_documented_cls_boundary_utc": boundary.isoformat(),
+        "alpaca_boundary_at_audit_as_of": "before_boundary",
+    }
+    assert (
+        c3.closing_auction_clock(market, boundary)["alpaca_boundary_at_audit_as_of"]
+        == "boundary_inclusivity_unresolved"
+    )
+    assert (
+        c3.closing_auction_clock(market, boundary + tick)["alpaca_boundary_at_audit_as_of"]
+        == "after_boundary"
+    )
+
+
+def test_closing_auction_clock_leaves_early_close_broker_boundary_unresolved():
+    _, market = c3.market_sessions(date(2026, 12, 24))
+    assert c3.closing_auction_clock(market, market.close - timedelta(minutes=30)) == {
+        "scheduled_arca_close_utc": "2026-12-24T18:00:00+00:00",
+        "scheduled_arca_freeze_utc": "2026-12-24T17:59:00+00:00",
+        "alpaca_documented_cls_boundary_utc": None,
+        "alpaca_boundary_at_audit_as_of": "nonstandard_session_unresolved",
+    }
 
 
 def test_late_window_quote_has_its_own_cutoff_and_retains_a_late_response(tmp_path):

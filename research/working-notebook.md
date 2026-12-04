@@ -2119,3 +2119,13 @@ At the capture deadline the final minute brought the subtotal to
 2,210. A synthetic later revision showed why a revised subtotal
 can fall while the original cutoff retains its earlier evidence.
 [Trade count at the opening cutoff](reviews/2026-12-04-c3-price-mark-receipts.md#trade-count-at-the-opening-cutoff)
+
+### E145. The broker's cutoff comes before the exchange freeze
+
+On a regular SPY session, Alpaca's documented closing-order boundary
+is 3:50 p.m. Eastern. NYSE Arca starts its freeze at 3:59 and schedules
+the auction for 4:00. The current official close is therefore too late
+to inform a submission before the broker boundary. The C3 receipt
+audit now places those clocks on the same timeline. It leaves Alpaca's
+early-close cutoff and account-level auction eligibility open.
+[Closing auction clocks](reviews/2026-12-04-c3-price-mark-receipts.md#closing-auction-clocks)
