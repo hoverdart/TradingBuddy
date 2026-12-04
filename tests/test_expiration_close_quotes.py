@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_expiration_close_auctions as auctions  # noqa: E402
 import audit_expiration_close_quotes as expiration  # noqa: E402
+import audit_expiration_open_interest as open_interest  # noqa: E402
 import audit_expiration_option_series as option_series  # noqa: E402
 import observe_expiration_close_quotes as live  # noqa: E402
 from compare_iex_opening_quotes import quote_request  # noqa: E402
@@ -128,6 +129,45 @@ def test_occ_rejects_a_second_row_for_the_same_series():
     ).encode()
     with pytest.raises(ValueError, match="Duplicate OCC option series"):
         option_series.series_counts(body, "XLF", (day,))
+
+
+def test_expired_catalog_keeps_missing_and_distinct_open_interest_dates_separate():
+    expiry = date(2026, 11, 20)
+    prior = date(2026, 11, 19)
+    base = {
+        "expiration_date": str(expiry),
+        "underlying_symbol": "SPY",
+        "root_symbol": "SPY",
+        "type": "call",
+        "status": "inactive",
+    }
+    terms = [
+        ("0", "2026-11-19"),
+        ("140", "2026-11-18"),
+        ("20", "2026-11-20"),
+        ("17", None),
+        (None, "2026-11-19"),
+        (None, None),
+    ]
+    rows = [
+        {**base, "symbol": f"SPY{index}", "open_interest": count, "open_interest_date": effective}
+        for index, (count, effective) in enumerate(terms)
+    ]
+    first = {"option_contracts": rows[:3]}
+    last = {"option_contracts": rows[3:]}
+    report = open_interest.coverage([first, last], "SPY", expiry, prior)
+    assert report["series"] == 6
+    assert report["source_dates"] == {"2026-11-18": 1, "2026-11-19": 2, "2026-11-20": 1}
+    assert report["open_interest_coverage"] == {
+        "previous_session_value": 1,
+        "dated_earlier_value": 1,
+        "dated_later_value": 1,
+        "value_without_date": 1,
+        "date_without_value": 1,
+        "no_value_or_date": 1,
+    }
+    with pytest.raises(ValueError, match="duplicate option catalog identity"):
+        open_interest.coverage([first, first], "SPY", expiry, prior)
 
 
 def test_closing_quote_comparison_keeps_feed_and_empty_minutes_separate(tmp_path, monkeypatch):

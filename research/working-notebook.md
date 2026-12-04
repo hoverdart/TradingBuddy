@@ -2401,3 +2401,14 @@ available. The public file lacks an effective date for the
 reported open interest, so the comparison records only listed
 series coverage.
 [OCC series evidence](reviews/2026-12-04-expiration-close-quotes.md#listed-option-series)
+
+### E171. Dated open interest covered 1,645 of 2,008 expired contracts
+
+Alpaca returned contracts for both ETFs on all four historical
+C10 Fridays, including both comparisons. Every populated
+open-interest field was dated to the preceding exchange
+session. The other 363 contracts had missing fields. The
+historical request receipts establish when this audit could
+first use the catalog. Original publication times remain
+unknown.
+[Historical option catalog coverage](reviews/2026-12-04-expiration-close-quotes.md#historical-option-catalog-coverage)

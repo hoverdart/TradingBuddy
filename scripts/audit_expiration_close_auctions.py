@@ -70,7 +70,7 @@ def read_pages(path, kind, request, end, client):
     pages = list(decode_archived_pages(capture, path.name, kind, request, parse_float=Decimal))
     clocks = [timestamp({"t": page["retrieved_at_utc"]}) for page in capture["pages"]]
     if clocks != sorted(clocks) or not end < clocks[0] <= clocks[-1] <= pd.Timestamp.now(tz="UTC"):
-        raise ValueError("Closing record retrieval clocks disagree with the observation window")
+        raise ValueError("Historical receipt clocks disagree with the observation window")
     return pages, {
         "archive_sha256": sha256(raw).hexdigest(),
         "page_receipts_utc": [clock.isoformat() for clock in clocks],

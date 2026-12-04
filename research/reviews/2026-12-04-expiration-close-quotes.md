@@ -122,6 +122,39 @@ forward archive. The report SHA-256 is
 uv run --no-sync python scripts/audit_expiration_close_auctions.py --retain
 ```
 
+## Historical option catalog coverage
+
+Alpaca's option-contracts endpoint returned 2,008 inactive
+contracts under the exact SPY and XLF roots across the four
+study dates. Of those, 1,645 had an open-interest value dated
+to the preceding exchange session. The remaining 363 had
+neither an open-interest value nor a date. The audit preserved
+those missing fields. Both comparison Fridays had contracts
+expiring that day for each ETF.
+[Alpaca option-contracts endpoint](https://docs.alpaca.markets/us/reference/get-options-contracts) · [Coverage audit](../../scripts/audit_expiration_open_interest.py)
+
+| Expiry | Open-interest source session | SPY dated / listed | XLF dated / listed |
+| --- | --- | ---: | ---: |
+| October 9 | October 8 | 291 / 366 | 58 / 74 |
+| October 16 | October 15 | 394 / 474 | 88 / 104 |
+| November 13 | November 12 | 269 / 342 | 66 / 76 |
+| November 20 | November 19 | 390 / 474 | 89 / 98 |
+
+These are later catalog retrievals, one page per ETF and expiry.
+The effective dates identify the day of the open-interest data.
+The original publication and local receipt clocks remain
+unobserved. Any prospective use needs its own receipt before
+the chosen decision time. Coverage applies to the returned
+contracts under the two roots.
+
+The private archive under `data/quarantine/expiration-open-interest-v1/`
+retains the eight endpoint responses. The report SHA-256 is
+`a399d032e19d4eb5cb24ecb5e10cbe2fa337abfd04381357549b1e13cd3a3b5a`.
+
+```sh
+uv run --no-sync python scripts/audit_expiration_open_interest.py
+```
+
 ## December comparison
 
 December 18 and December 11 are the corresponding prospective
@@ -162,6 +195,11 @@ The two original bodies and report are retained under
 `data/quarantine/expiration-option-series-v1/2026-12-04/` in
 the private forward archive. The report SHA-256 is
 `dd0fc8b2c908b6531174f8334ed103b0053a5ccae43a99c5fe6f1e72701d7eed`.
+
+The scheduled December 11 and 18 OCC requests start at 3:42 p.m.
+Eastern. The records must arrive before the 3:49 p.m. reference
+window. The private runtime reproduced the preflight before the
+job was loaded. Both scheduled snapshots are pending.
 
 ```sh
 uv run --no-sync python scripts/audit_expiration_option_series.py --observation 2026-12-04
