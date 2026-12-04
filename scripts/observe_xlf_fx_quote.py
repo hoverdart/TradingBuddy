@@ -106,13 +106,15 @@ def fetch_quote(directory, cutoff):
     return path
 
 
-def verify_archive(path, cutoff):
+def verify_archive(path, cutoff, *, available_by=None):
     receipt = safe_path(path).read_bytes()
     record = json.loads(receipt)
+    received = utc(datetime.fromisoformat(record["received_at_utc"]))
+    if available_by is not None and received > utc(available_by):
+        return None
     body = base64.b64decode(record["body"], validate=True)
     if record["source_url"] != URL or record["sha256"] != sha256(body).hexdigest():
         raise ValueError("Archived FX request or body checksum disagrees")
-    received = utc(datetime.fromisoformat(record["received_at_utc"]))
     request_at = record.get("requested_at_utc")
     if request_at is None and cutoff is not None:
         raise ValueError("A cutoff observation requires the local request timestamp")

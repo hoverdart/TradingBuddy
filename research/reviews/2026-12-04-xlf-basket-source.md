@@ -303,6 +303,16 @@ latest issuer holdings it can verify by the cutoff. A missing or
 damaged source leaves its own status in the report. Before the cutoff,
 the scheduled observation is marked pending.
 
+The audit distinguishes the market cutoff from the time it runs.
+The holdings selector filters on each workbook's receipt time before
+checking its contents, even when the attempt began earlier. The
+combined replay also waits for equity, NAV and FX receipts to reach
+the audit clock before inspecting their contents. Synthetic checks
+reproduced the earlier holdings selection despite a later damaged
+workbook and exposed damaged equity and NAV evidence only when
+their receipts became visible. An available receipt can still be late
+for the market cutoff.
+
 The December 4 preflight replayed 77 equity rows and the earlier
 indicative GBP/USD quote. It verified 934,095,427 shares outstanding
 dated December 3. The equity cohort came from December 2 holdings,

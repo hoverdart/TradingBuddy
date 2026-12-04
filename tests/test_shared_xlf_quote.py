@@ -29,7 +29,7 @@ def retain_quotes(tmp_path, monkeypatch):
         "synthetic-issuer-checksum",
         ("A", "XLF"),
     )
-    monkeypatch.setattr(basket, "issuer_cohort", lambda _: cohort)
+    monkeypatch.setattr(basket, "issuer_cohort", lambda _, **kwargs: cohort)
 
     def retain(source, row, received=CUTOFF, *, valid_checksum=True):
         body = json.dumps({"quotes": {"XLF": row}}).encode()

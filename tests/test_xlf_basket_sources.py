@@ -92,6 +92,12 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     issuer_snapshot(CUTOFF - timedelta(seconds=8), "C", "02-Dec-2026")
     issuer_snapshot(CUTOFF - timedelta(seconds=7), "D", "04-Dec-2026")
     later = issuer_snapshot(CUTOFF + timedelta(microseconds=1), "B")
+    crossing_attempt = issuer_snapshot(CUTOFF - timedelta(seconds=3), "F")
+    hidden_holdings = crossing_attempt / "holdings.json"
+    hidden_holdings.write_text(
+        json.dumps({"retrieved_at_utc": (CUTOFF + timedelta(seconds=1)).isoformat(), "body": "??"})
+    )
+    (later / "holdings.json").write_text("unreadable future receipt")
     (issuer_root / f"{CUTOFF:%Y%m%dT%H%M%S%fZ}").mkdir()  # A concurrent issuer retrieval.
     nav = workbook(
         [
@@ -157,6 +163,8 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     }
     fx_path = fx_root / f"{CUTOFF:%Y%m%dT%H%M%S%fZ}.json"
     fx_path.write_text(json.dumps(fx_record))
+    future_fx = CUTOFF + timedelta(seconds=30)
+    (fx_root / f"{future_fx:%Y%m%dT%H%M%S%fZ}.json").write_text("unreadable future receipt")
     assessed_at = CUTOFF + timedelta(seconds=5)
     combined = cutoff_audit.audit(tmp_path, SESSION, assessed_at)
     assert combined["inputs"]["holdings"]["attempt"] == chosen.name
@@ -187,6 +195,49 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     assert corrupt["blockers"]["equity_quotes"] == "unverifiable"
     assert corrupt["blockers"]["fx_quote"] == "received_after_cutoff"
     assert corrupt["inputs"]["holdings"]["attempt"] == chosen.name
+
+
+def test_xlf_cutoff_audit_hides_future_bodies_and_validation_errors(tmp_path):
+    day = SESSION.isoformat()
+    prefix = audit.ARCHIVE / day / f"{CUTOFF - timedelta(seconds=2):%Y%m%dT%H%M%S%fZ}"
+    issuer_folder = tmp_path / prefix
+    issuer_folder.mkdir(parents=True)
+    holdings = workbook(
+        [
+            ["Fund Name:", "Example XLF"],
+            ["Ticker Symbol:", "XLF"],
+            ["Holdings:", "As of 03-Dec-2026"],
+            HEADER,
+            ["Stock", "A", "ID1", "-", "100", "-", "50", "USD"],
+        ]
+    )
+    (issuer_folder / "holdings.json").write_text(
+        json.dumps(
+            {
+                "source_url": audit.BASE_URL + audit.SOURCES["holdings"],
+                "symbol": "XLF",
+                "content_type": audit.WORKBOOK_TYPE,
+                "retrieved_at_utc": (CUTOFF - timedelta(seconds=1)).isoformat(),
+                "body": base64.b64encode(holdings).decode("ascii"),
+                "sha256": sha256(holdings).hexdigest(),
+            }
+        )
+    )
+    received = CUTOFF + timedelta(microseconds=1)
+    equity_path = tmp_path / equity_observer.ARCHIVE / day / "capture.json"
+    equity_path.parent.mkdir(parents=True)
+    equity_path.write_text(json.dumps({"received_at_utc": received.isoformat(), "body": "??"}))
+    (issuer_folder / "nav.json").write_text(
+        json.dumps({"retrieved_at_utc": received.isoformat(), "body": "??"})
+    )
+
+    earlier = cutoff_audit.audit(tmp_path, SESSION, CUTOFF)
+    assert earlier["inputs"]["holdings"]["status"] == "observed"
+    assert earlier["blockers"]["shares_outstanding"] == "missing"
+    assert earlier["blockers"]["equity_quotes"] == "missing"
+    after = cutoff_audit.audit(tmp_path, SESSION, received)
+    assert after["blockers"]["shares_outstanding"] == "unverifiable"
+    assert after["blockers"]["equity_quotes"] == "unverifiable"
 
 
 def test_cutoff_audit_distinguishes_pending_from_missing_observations(tmp_path):

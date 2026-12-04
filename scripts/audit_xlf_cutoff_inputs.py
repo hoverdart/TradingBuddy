@@ -19,11 +19,16 @@ ARCHIVE = Path("data/quarantine/xlf-cutoff-inputs-v1")
 UNOBSERVED = ("futures_quote", "futures_position", "money_market_nav", "cash_and_margin")
 
 
-def fx_receipt(root, day, attempt):
+def fx_receipt(root, day, attempt, available_by):
     if attempt:
         return safe_path(root / fx.ARCHIVE / "preflight" / f"{attempt}.json")
     directory = safe_path(root / fx.ARCHIVE / day)
-    paths = [path for path in directory.iterdir() if equity.ATTEMPT.fullmatch(path.stem)]
+    paths = [
+        path
+        for path in directory.iterdir()
+        if equity.ATTEMPT.fullmatch(path.stem)
+        and datetime.strptime(path.stem, "%Y%m%dT%H%M%S%fZ").replace(tzinfo=UTC) <= available_by
+    ]
     if not paths:
         raise FileNotFoundError("No scheduled FX receipt")
     if len(paths) != 1:
@@ -38,10 +43,13 @@ def unavailable(error):
     }
 
 
-def check_shares(issuer_root, cohort, preceding, as_of):
+def check_shares(issuer_root, cohort, preceding, cutoff, as_of):
     try:
-        raw, received, digest = read_source(issuer_root / cohort.attempt / "nav.json", "nav")
-        if received > as_of:
+        source = read_source(issuer_root / cohort.attempt / "nav.json", "nav", available_by=as_of)
+        if source is None:
+            raise FileNotFoundError("No NAV receipt available at audit time")
+        raw, received, digest = source
+        if received > cutoff:
             return {"status": "received_after_assessment", "received_at_utc": received.isoformat()}
         shares = share_history(raw).get(preceding)
     except INCOMPLETE as error:
@@ -87,11 +95,12 @@ def audit(root, session, as_of, *, preflight=None):
         else equity_root / "capture.json"
     )
     try:
-        cohort, stock_report = equity.replay_capture(
-            stock_path, issuer_root, session, capture_cutoff
+        stock_receipt = equity.replay_capture(
+            stock_path, issuer_root, session, capture_cutoff, available_by=as_of
         )
-        if utc(datetime.fromisoformat(stock_report["response_received_at_utc"])) > as_of:
-            raise ValueError("IEX receipt time is after the audit")
+        if stock_receipt is None:
+            raise FileNotFoundError("No IEX quote receipt available at audit time")
+        cohort, stock_report = stock_receipt
     except INCOMPLETE as error:
         inputs["equity_quotes"] = unavailable(error)
         cohort = None
@@ -121,12 +130,16 @@ def audit(root, session, as_of, *, preflight=None):
             "received_at_utc": cohort.received.isoformat(),
             "receipt_sha256": cohort.digest,
         }
-        inputs["shares_outstanding"] = check_shares(issuer_root, cohort, preceding, visible_by)
+        inputs["shares_outstanding"] = check_shares(
+            issuer_root, cohort, preceding, visible_by, as_of
+        )
 
     try:
-        fx_report = fx.verify_archive(fx_receipt(root, day, fx_attempt), capture_cutoff)
-        if utc(datetime.fromisoformat(fx_report["received_at_utc"])) > as_of:
-            raise ValueError("FX receipt time is after the audit")
+        fx_report = fx.verify_archive(
+            fx_receipt(root, day, fx_attempt, as_of), capture_cutoff, available_by=as_of
+        )
+        if fx_report is None:
+            raise FileNotFoundError("No FX receipt available at audit time")
     except INCOMPLETE as error:
         inputs["fx_quote"] = unavailable(error)
     else:

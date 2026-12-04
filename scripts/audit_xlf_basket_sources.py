@@ -171,9 +171,12 @@ def archive_source(path, key):
     )
 
 
-def read_source(path, key):
+def read_source(path, key, *, available_by=None):
     receipt = safe_path(path).read_bytes()
     record = json.loads(receipt)
+    received = utc(datetime.fromisoformat(record["retrieved_at_utc"]))
+    if available_by is not None and received > utc(available_by):
+        return None
     raw = base64.b64decode(record["body"], validate=True)
     if (
         record["source_url"] != BASE_URL + SOURCES[key]
@@ -182,7 +185,6 @@ def read_source(path, key):
         or record["sha256"] != sha256(raw).hexdigest()
     ):
         raise ValueError("Issuer receipt does not match the requested file and digest")
-    received = utc(datetime.fromisoformat(record["retrieved_at_utc"]))
     return raw, received, sha256(receipt).hexdigest()
 
 

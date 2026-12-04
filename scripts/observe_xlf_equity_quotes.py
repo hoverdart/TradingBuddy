@@ -46,10 +46,13 @@ class IssuerCohort:
         return {"symbols": ",".join(self.symbols), "feed": FEED}
 
 
-def issuer_cohort(folder):
+def issuer_cohort(folder, *, available_by=None):
     if not ATTEMPT.fullmatch(folder.name):
         raise ValueError("Unexpected issuer attempt name")
-    raw, received, digest = read_source(safe_path(folder / "holdings.json"), "holdings")
+    source = read_source(folder / "holdings.json", "holdings", available_by=available_by)
+    if source is None:
+        return None
+    raw, received, digest = source
     effective, records = holdings_table(raw)
     symbols, _ = equity_tickers(records)
     return IssuerCohort(folder.name, effective, received, digest, tuple(sorted((*symbols, "XLF"))))
@@ -63,14 +66,18 @@ def preceding_session(session):
 
 
 def latest_issuer_cohort(parent, as_of, *, effective_through):
+    as_of = utc(as_of)
     visible = []
     for folder in safe_path(parent).iterdir():
         if not ATTEMPT.fullmatch(folder.name):
             continue
+        attempt = datetime.strptime(folder.name, "%Y%m%dT%H%M%S%fZ").replace(tzinfo=UTC)
+        if attempt > as_of:
+            continue
         if not safe_path(folder / "holdings.json").is_file():
             continue
-        cohort = issuer_cohort(folder)
-        if cohort.received <= as_of and cohort.effective <= effective_through:
+        cohort = issuer_cohort(folder, available_by=as_of)
+        if cohort is not None and cohort.effective <= effective_through:
             visible.append(cohort)
     if not visible:
         raise ValueError("No XLF holdings receipt was available before the quote request")
@@ -122,15 +129,19 @@ def quote_coverage(body, symbols, received, as_of):
     }
 
 
-def replay_capture(path, issuer_root, session, cutoff):
+def replay_capture(path, issuer_root, session, cutoff, *, available_by=None):
     original = safe_path(path).read_bytes()
     record = json.loads(original)
+    received = utc(datetime.fromisoformat(record["received_at_utc"]))
+    if available_by is not None and received > utc(available_by):
+        return None
     attempt = record["issuer_attempt"]
     if not ATTEMPT.fullmatch(attempt):
         raise ValueError("Unexpected archived issuer attempt name")
-    cohort = issuer_cohort(safe_path(issuer_root / attempt))
     requested = utc(datetime.fromisoformat(record["requested_at_utc"]))
-    received = utc(datetime.fromisoformat(record["received_at_utc"]))
+    cohort = issuer_cohort(safe_path(issuer_root / attempt), available_by=requested)
+    if cohort is None:
+        raise ValueError("Pinned XLF holdings were unavailable when the request began")
     body = base64.b64decode(record["body"], validate=True)
     if (
         record["endpoint"] != URL
