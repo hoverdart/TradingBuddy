@@ -13,7 +13,7 @@ from decimal import Decimal
 
 import pytest
 
-from buddycore.accounting import CashAccount, CashCredit
+from buddycore.accounting import CashAccount, CashCredit, Position
 from buddycore.contracts import Fill, MarketObservation, Quote
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
@@ -419,3 +419,68 @@ def test_reconciliation_requires_an_available_complete_snapshot_and_resolved_pla
     assert check_snapshot(unavailable, reported, reported.available_at).reasons == (
         "journal_unavailable",
     )
+
+
+def test_settlement_date_alone_does_not_release_recovered_sale_cash(
+    tmp_path, opening, partial_fill
+):
+    before_sale = CashAccount(
+        session_date=DECISION.date(), settled_cash=0, position=Position(symbol=SYMBOL, shares=4)
+    )
+    intent = opening.intent.model_copy(update={"side": "sell", "price_constraint": Decimal(99)})
+    fixture = opening.model_copy(
+        update={"opening": AllocationAccount(before_sale), "intent": intent}
+    )
+    path = tmp_path / "sale.sqlite3"
+    writer = SyntheticOrderJournal.initialize(path, RUN, fixture)
+    assert writer.append(update("activate", 100, 100))
+    assert writer.append(partial_fill)
+    assert writer.append(update("cancel", 1500, 1600))
+    recovered = SyntheticOrderJournal(path, RUN)
+
+    morning = DECISION + timedelta(days=1)
+    scheduled = CashCredit(settles_on=fixture.settles_on, amount=100)
+    before_receipt = independent_snapshot(
+        morning, held=3, cash=0, reserved=0, orders=()
+    ).model_copy(update={"session_date": fixture.settles_on, "pending_sale_credits": (scheduled,)})
+    pending = check_snapshot(recovered, before_receipt, before_receipt.available_at)
+    assert pending.ready_for_new_decision
+    assert pending.decision_cash is not None
+    assert pending.decision_cash.settled_cash == 0
+    assert pending.decision_cash.pending == (scheduled,)
+
+    afternoon = morning.replace(hour=20, minute=0)
+    receipt = independent_snapshot(afternoon, held=3, cash=100, reserved=0, orders=()).model_copy(
+        update={"session_date": fixture.settles_on}
+    )
+    assert check_snapshot(recovered, receipt, receipt.event_time).reasons == (
+        "snapshot_unavailable",
+    )
+    cleared = check_snapshot(recovered, receipt, receipt.available_at)
+    assert cleared.ready_for_new_decision
+    assert cleared.decision_cash is not None
+    assert cleared.decision_cash.settled_cash == 100
+    assert cleared.decision_cash.pending == ()
+    assert check_snapshot(recovered, receipt, receipt.available_at) == cleared
+
+    inconsistent = receipt.model_copy(update={"settled_cash": Decimal(99)})
+    mismatch = check_snapshot(recovered, inconsistent, inconsistent.available_at)
+    assert mismatch.reasons == ("settled_cash_mismatch",)
+    assert mismatch.decision_cash is None
+
+    partial = receipt.model_copy(
+        update={
+            "settled_cash": Decimal(40),
+            "pending_sale_credits": (CashCredit(settles_on=fixture.settles_on, amount=60),),
+        }
+    )
+    unsupported = check_snapshot(recovered, partial, partial.available_at)
+    assert unsupported.reasons == ("settled_cash_mismatch", "pending_sale_credits_mismatch")
+    assert unsupported.decision_cash is None
+
+    premature = independent_snapshot(
+        DECISION + timedelta(seconds=2), held=3, cash=100, reserved=0, orders=()
+    )
+    early = check_snapshot(recovered, premature, premature.available_at)
+    assert "pending_sale_credits_mismatch" in early.reasons
+    assert early.decision_cash is None

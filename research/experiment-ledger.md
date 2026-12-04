@@ -176,3 +176,8 @@ holidays. Five settled one day after the date implied by counting XNYS
 sessions with the applicable T+1 or T+2 lag. A synthetic cash account
 blocked a holiday purchase that needed the still-pending sale proceeds.
 [Settlement calendar review](reviews/2026-12-04-equity-settlement-calendar.md)
+
+A separate restart rehearsal recovered $100 in pending sale proceeds.
+The settlement-morning snapshot still showed zero spendable cash.
+The afternoon snapshot released the full amount at its recorded receipt.
+[Cash confirmation after restart](reviews/2026-12-04-equity-settlement-calendar.md#cash-confirmation-after-restart)

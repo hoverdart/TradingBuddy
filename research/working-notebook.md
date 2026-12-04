@@ -1266,3 +1266,11 @@ in five of twelve published cases even with the correct settlement lag.
 In the synthetic cash check, Friday's sale remained pending through the
 Monday exchange session and could fund a purchase on Tuesday.
 [Settlement calendar review](reviews/2026-12-04-equity-settlement-calendar.md)
+
+### E54. The account can still show pending cash on the due date
+
+A restarted synthetic account still showed $100 pending on the scheduled
+settlement morning. The later snapshot showed the pending credit gone and
+the full $100 settled. The balance became available at the snapshot's
+receipt time. A $99 balance and an early credit each failed reconciliation.
+[Cash confirmation after restart](reviews/2026-12-04-equity-settlement-calendar.md#cash-confirmation-after-restart)

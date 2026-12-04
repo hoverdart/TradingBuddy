@@ -37,3 +37,21 @@ credit into settled cash and allowed the purchase. The published date
 and the test establish day-level synthetic behavior. The time a specific
 broker makes a settlement credit spendable still requires account evidence.
 [Settlement calendar tests](../../tests/test_settlement_calendar.py)
+
+## Cash confirmation after restart
+
+A separate synthetic sale left $100 pending after a one-share fill and
+cancellation of the remaining shares. The order journal recovered that
+credit. A complete account snapshot on the scheduled settlement morning
+still showed the $100 pending and zero spendable cash. The afternoon
+snapshot showed the pending credit gone and exactly $100 in settled cash.
+The recovered account exposed the $100 for the next decision at the
+snapshot's receipt time. Repeating the same snapshot produced the same
+balance. [Journal recovery tests](../../tests/test_synthetic_order_journal.py)
+
+The reconciliation matches the full pending amount for each due date.
+It withheld decision cash when the snapshot showed $99 settled or when
+it reported a credit clearing before its due date. This rehearsal treats
+each due-date balance as a single group. A partial release within a group
+requires more detailed settlement evidence.
+[Snapshot reconciliation](../../src/tradingbuddy/research/synthetic_order_reconciliation.py)
