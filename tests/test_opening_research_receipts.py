@@ -138,6 +138,7 @@ def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):
     expected = {
         "c1_delayed_sip_reference": (35, "not_observed"),
         "c1_delayed_sip_candles": (37, "pending"),
+        "c1_delayed_sip_historical_bars": (39, "pending"),
         "c2_iex_opening_quotes": (48, "pending"),
         "c2_iex_historical_quotes": (76, "pending"),
     }
@@ -152,6 +153,7 @@ def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):
     status = receipts.session_status(tmp_path, session, opened + timedelta(minutes=76))
     assert status["c2_iex_opening_quotes"]["status"] == "not_observed"
     assert status["c1_delayed_sip_candles"]["status"] == "not_observed"
+    assert status["c1_delayed_sip_historical_bars"]["status"] == "not_observed"
 
 
 def test_late_candles_bind_to_the_reference_capture_without_reclassifying_original_close(
@@ -191,3 +193,52 @@ def test_late_candles_bind_to_the_reference_capture_without_reclassifying_origin
         receipts.delayed_candles(
             tmp_path, session, checked_at, {"capture_manifest_sha256": "another"}
         )
+
+
+def test_delayed_sip_history_stays_hidden_until_its_last_page_and_binds_capture(
+    tmp_path, monkeypatch
+):
+    session = receipts.EXTENDED_SESSION
+    opened, _ = receipts.opening_bounds(session, minutes=receipts.RESEARCH_MINUTES)
+    arrived = opened + timedelta(minutes=39, seconds=1)
+    monkeypatch.setattr(receipts.auction, "visible_stream_attempt", lambda *_: (tmp_path, "one"))
+    result = {
+        "manifest_sha256": "one",
+        "archive": {"page_receipts_utc": [arrived.isoformat()]},
+        "symbols": {
+            "SPY": {
+                "expected_minutes": 10,
+                "coverage": {"exact_pairs": 10, "unique_stream_after_cutoff": 10},
+            }
+        },
+    }
+    retained = tmp_path / "sip-bar-comparison.json"
+    retained.write_text(json.dumps(result))
+    monkeypatch.setattr(
+        receipts.bar_history,
+        "audit",
+        lambda *_a, **_k: pytest.fail("Future SIP history was replayed"),
+    )
+    reference = {"capture_manifest_sha256": "one"}
+    candles = {"status": "late", "manifest_sha256": "one"}
+    assert (
+        receipts.delayed_history(
+            tmp_path, session, arrived - timedelta(microseconds=1), reference, candles
+        )["status"]
+        == "not_observed"
+    )
+
+    def replay(attempt, client, *, preflight, session):
+        assert attempt == tmp_path and client is None and not preflight
+        assert session == receipts.EXTENDED_SESSION
+        return result
+
+    monkeypatch.setattr(receipts.bar_history, "audit", replay)
+    row = receipts.delayed_history(tmp_path, session, arrived, reference, candles)
+    assert row["status"] == "verified"
+    assert row["symbols"]["SPY"]["coverage"]["unique_stream_after_cutoff"] == 10
+    with pytest.raises(ValueError, match="different captures"):
+        receipts.delayed_history(tmp_path, session, arrived, reference, {"manifest_sha256": "two"})
+    retained.write_text(json.dumps({**result, "unexpected": True}))
+    with pytest.raises(ValueError, match="disagrees with replay"):
+        receipts.delayed_history(tmp_path, session, arrived, reference, candles)

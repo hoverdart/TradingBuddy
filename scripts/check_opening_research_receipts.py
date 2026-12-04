@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import audit_delayed_sip_bar_versions as bar_history
 import audit_opening_auction_timeline as auction
 import compare_iex_opening_quotes as quote_history
 import replay_delayed_sip_candles as candle_replay
@@ -242,6 +243,48 @@ def delayed_candles(root, session, checked_at, reference):
     }
 
 
+def delayed_history(root, session, checked_at, reference, candles):
+    visible = auction.visible_stream_attempt(
+        root, session, checked_at, auction.stream.COMPARISON_MINUTES
+    )
+    if visible is None:
+        return {"status": "not_observed", "reason": "delayed_comparison_capture_not_observed"}
+    attempt, manifest_sha256 = visible
+    try:
+        raw = opening_stream.safe_read(attempt / "sip-bar-comparison.json")
+    except FileNotFoundError:
+        return {"status": "not_observed", "reason": "historical_sip_comparison_not_observed"}
+    retained = json.loads(raw)
+    latest_page = max(
+        opening_stream.parse_utc(stamp) for stamp in retained["archive"]["page_receipts_utc"]
+    )
+    if latest_page > checked_at:
+        return {"status": "not_observed", "reason": "historical_sip_pages_after_check"}
+    linked = reference.get("capture_manifest_sha256"), candles.get("manifest_sha256")
+    if retained["manifest_sha256"] != manifest_sha256 or any(
+        identity is not None and identity != manifest_sha256 for identity in linked
+    ):
+        raise ValueError(
+            "Delayed SIP reference, candle, and historical receipts identify different captures"
+        )
+    result = bar_history.audit(attempt, None, preflight=False, session=session)
+    if result != retained:
+        raise ValueError("Retained historical SIP bar comparison disagrees with replay")
+    return {
+        "status": "verified",
+        "comparison_sha256": sha256(raw).hexdigest(),
+        "manifest_sha256": manifest_sha256,
+        "last_historical_page_received_at_utc": latest_page.isoformat(),
+        "symbols": {
+            symbol: {
+                "expected_minutes": evidence["expected_minutes"],
+                "coverage": evidence["coverage"],
+            }
+            for symbol, evidence in result["symbols"].items()
+        },
+    }
+
+
 def session_status(root, session, checked_at):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
@@ -267,9 +310,15 @@ def session_status(root, session, checked_at):
         ),
     }
     if extended:
-        report["c1_delayed_sip_candles"] = scheduled(
+        candles = scheduled(
             lambda: delayed_candles(root, session, checked_at, reference),
             opening + timedelta(minutes=37),
+            checked_at,
+        )
+        report["c1_delayed_sip_candles"] = candles
+        report["c1_delayed_sip_historical_bars"] = scheduled(
+            lambda: delayed_history(root, session, checked_at, reference, candles),
+            opening + timedelta(minutes=39),
             checked_at,
         )
     return report

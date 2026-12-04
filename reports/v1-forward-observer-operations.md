@@ -879,15 +879,17 @@ nominal delayed cutoffs. The December 11 run is pending.
 #### December 11 opening research summary
 
 The read-only summary runs at 10:53 a.m. Eastern. It verifies the
-delayed SIP trade and auction references, the reconstructed candles,
-the 45-minute IEX quote record, and the later IEX history comparison.
-When both delayed SIP reports are present, the summary requires
-them to identify the same captured frames through the manifest
-checksum. Candle inputs completed after the scheduled cutoff are
-marked late. IEX historical differences are counted separately for
-the opening range and the 15 later boundaries.
+delayed SIP trade and auction references, reconstructed candles,
+historical SIP bar comparison, the 45-minute IEX quote record,
+and the later IEX history comparison. The delayed SIP reports
+must identify the same capture through its manifest checksum.
+Candle inputs completed after the scheduled cutoff are marked
+late. The summary preserves both historical bar agreement and
+original SIP receipt delays. IEX historical differences are
+counted separately for the opening range and the 15 later
+boundaries.
 
-The local job is loaded. The December 4 preflight reports all four
+The local job is loaded. The December 4 preflight reports all five
 December 11 receipts as pending and makes no market requests.
 
 ```sh
