@@ -77,3 +77,15 @@ metadata. Exit 0 is a qualified batch. Exit 3 is a published batch attempt
 that missed a requirement. Missing or unverifiable evidence exits 2. The
 separate preflight mode reports transport and quote shape. The raw captures
 stay in the private quarantine archive.
+
+## December 7–10 operational follow-up
+
+The next four sessions are the remaining dates in the predeclared
+full-opening IEX observer window. Each session gets one latest-quote
+request for the same eleven funds, starting at 9:32:01 a.m. Eastern.
+The December 4 rules carry forward: a response by 9:32:05, usable
+two-sided quotes and a two-second maximum quote age at receipt.
+Preserve missing, late and unusable receipts when reporting the
+number of qualifying sessions. This tests whether the common quote
+clock can be repeated during the same routine collection week.
+[Full-opening observer](../../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)
