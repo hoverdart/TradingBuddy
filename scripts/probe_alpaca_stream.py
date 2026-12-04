@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 from collections import Counter
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256 as hash_bytes
 from importlib.metadata import version
@@ -30,6 +31,7 @@ URL = "wss://stream.data.alpaca.markets/v2/iex"
 ARCHIVE = Path("data/quarantine/alpaca-stream-readiness")
 PROBE_MINUTES = 2
 MODEL_MINUTES = 30
+LIVE_CUTOFF_FILE = "live-cutoff.json"
 
 
 class StreamError(ValueError):
@@ -194,6 +196,54 @@ def websocket():
     return connect(URL, open_timeout=5, close_timeout=2, max_size=256 * 1024)
 
 
+def initial_cutoff_grid(initial, opening, cutoff, minutes):
+    keys = [(item.symbol, item.event_time) for item in initial if item.available_at <= cutoff]
+    found = set(keys)
+    expected = [
+        (symbol, opening + index * MINUTE) for symbol in SYMBOLS for index in range(minutes)
+    ]
+    missing = [
+        [symbol, stamp.isoformat()] for symbol, stamp in expected if (symbol, stamp) not in found
+    ]
+    return {
+        "initial_bars_by_symbol": {
+            symbol: sum(name == symbol for name, _ in found) for symbol in SYMBOLS
+        },
+        "missing_initial_bars": missing,
+        "complete_initial_grid": not missing and len(keys) == len(found),
+    }
+
+
+@dataclass
+class CutoffPrefix:
+    cutoff: datetime
+    transcript: bytearray = field(default_factory=bytearray)
+    initial: list[MarketObservation] = field(default_factory=list)
+    last_fsync: datetime | None = None
+    sealed: bool = False
+
+    def track(self, line, selected, committed_at):
+        self.sealed |= committed_at > self.cutoff
+        if not self.sealed:
+            self.transcript.extend(line.encode("utf-8"))
+            self.initial.extend(item for channel, item in selected if channel == "b")
+            self.last_fsync = committed_at
+
+    def snapshot(self, session, opening, recorded_at, minutes):
+        self.sealed = True
+        return {
+            "session_date_et": session.isoformat(),
+            "cutoff_at_utc": self.cutoff.isoformat(),
+            "observed_at_utc": recorded_at.isoformat(),
+            "frames_prefix_bytes": len(self.transcript),
+            "frames_prefix_sha256": hash_bytes(self.transcript).hexdigest(),
+            "last_prefix_fsync_return_at_utc": self.last_fsync.isoformat()
+            if self.last_fsync
+            else None,
+            **initial_cutoff_grid(self.initial, opening, self.cutoff, minutes),
+        }
+
+
 async def capture(
     archive,
     session,
@@ -207,6 +257,18 @@ async def capture(
     frames = archive / "frames.jsonl"
     started = datetime.now(UTC)
     subscriptions, interruptions, arrivals, revisions = [], [], [], []
+    checkpoint = CutoffPrefix(opening + minutes * MINUTE) if minutes == MODEL_MINUTES else None
+    checkpoint_path = archive / LIVE_CUTOFF_FILE
+    publication = None
+
+    def observe_cutoff(now):
+        nonlocal publication
+        if checkpoint is not None and publication is None and checkpoint.cutoff <= now <= deadline:
+            evidence = checkpoint.snapshot(session, opening, now, minutes)
+            publication = asyncio.create_task(
+                asyncio.to_thread(write_json, checkpoint_path, evidence)
+            )
+
     with frames.open("x", encoding="utf-8") as output:
         for _ in range(2):
             if datetime.now(UTC) >= deadline:
@@ -216,17 +278,23 @@ async def capture(
                     subscriptions.append(
                         await subscribe(stream, credentials, include_updates=include_updates)
                     )
-                    while (remaining := (deadline - datetime.now(UTC)).total_seconds()) > 0:
-                        capture_timeout = asyncio.timeout(remaining)
+                    while (now := datetime.now(UTC)) < deadline:
+                        observe_cutoff(now)
+                        waiting_for_cutoff = checkpoint is not None and publication is None
+                        next_deadline = checkpoint.cutoff if waiting_for_cutoff else deadline
+                        capture_timeout = asyncio.timeout((next_deadline - now).total_seconds())
                         try:
                             async with capture_timeout:
                                 raw, received, messages = await receive(stream)
                         except TimeoutError:
                             if not capture_timeout.expired():
                                 raise
+                            if waiting_for_cutoff:
+                                continue
                             break
                         if received > deadline:
                             break
+                        observe_cutoff(received)
                         selected = opening_bar_events(
                             raw,
                             messages,
@@ -237,11 +305,14 @@ async def capture(
                             include_updates=include_updates,
                         )
                         if selected:
-                            output.write(
+                            line = (
                                 json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n"
                             )
+                            output.write(line)
                             output.flush()
                             os.fsync(output.fileno())
+                            if checkpoint is not None and publication is None:
+                                checkpoint.track(line, selected, datetime.now(UTC))
                             for channel, item in selected:
                                 destination = arrivals if channel == "b" else revisions
                                 destination.append(arrival_record(item))
@@ -251,6 +322,8 @@ async def capture(
                 break
             except (OSError, TimeoutError, WebSocketException) as error:
                 interruptions.append(type(error).__name__)
+    if publication is not None:
+        await publication
     counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
     expected = [
         (symbol, (opening + i * MINUTE).isoformat()) for symbol in SYMBOLS for i in range(minutes)
@@ -291,6 +364,11 @@ async def capture(
             "bar_before_end": early,
             "arrivals": arrivals,
             "frames_sha256": sha256(frames),
+            **(
+                {"live_cutoff_sha256": sha256(checkpoint_path) if publication else None}
+                if checkpoint is not None
+                else {}
+            ),
             **(
                 {"subscription_frames": subscriptions, "revision_arrivals": revisions}
                 if include_updates

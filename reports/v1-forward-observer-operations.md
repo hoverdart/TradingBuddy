@@ -446,6 +446,28 @@ retained December 2 archive has SHA-256
 `7ca2d1271dc8ad65497121a2117ca7bcd88abdbbc796e6d5d0d0a7ed22eeb6bc`.
 The five scheduled sessions still showed pending before their due slots.
 
+### Live receipt for the committed opening grid
+
+The 30-minute probe now records a `live-cutoff.json` checkpoint inside
+the same IEX connection. It commits a digest of the contiguous raw
+frame bytes whose disk sync completed by 10:00 a.m. Eastern. The
+receipt also includes the local observation time and the last
+completed disk sync. The capture then continues to its normal deadline.
+
+The verifier reconstructs the initial minute grid from that exact
+prefix and checks its digest against the final raw archive. It also
+compares the result with the separate reconstruction from local
+receive times. A fixture received the final bars by the cutoff but
+finished syncing them a microsecond later. The replay showed 30 bars
+per symbol and the committed checkpoint showed 29. The cutoff gate
+returned `3` for the late commit. A missing or invalid checkpoint in
+a new archive returns `1`. Legacy receipts still replay in their
+original format.
+
+The deployed scripts reproduced the retained December 2 verifier
+receipt exactly. The first market-session checkpoint is pending the
+next full-opening capture.
+
 ### Initial versus later IEX bars
 
 The December 2 capture has 30 initial IEX bars for each of XLF and SPY.

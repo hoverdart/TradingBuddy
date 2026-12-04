@@ -11,7 +11,13 @@ from uuid import uuid4
 from check_forward_coverage import DEFAULT_ROOT
 from opening_decision_trace import trace_opening
 from probe_alpaca_stream import FEED, MINUTE, MODEL_MINUTES, opening_archive, opening_bounds
-from verify_alpaca_stream import cutoff_readiness, read_attempt, record_cutoff_readiness, safe_read
+from verify_alpaca_stream import (
+    cutoff_outcome,
+    cutoff_readiness,
+    read_attempt,
+    record_cutoff_readiness,
+    safe_read,
+)
 
 from buddycore.contracts import Decision, utc
 from tradingbuddy.data.access import _check
@@ -145,12 +151,15 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
             {**timing, "capture_status": "invalid", "capture_error": str(error)}
         )
 
-    ready = check["model_input_cutoff"]["complete_minute_grid_at_cutoff"]
+    readiness_reason, readiness_code = cutoff_outcome(check)
     capture_status = "incomplete"
     available = None
     if check["status"] == "verified":
-        available = max(item.available_at for item in observations)
-        capture_status = "ready" if ready else "late"
+        if readiness_code == 1:
+            capture_status = "cutoff_unverified"
+        else:
+            available = max(item.available_at for item in observations)
+            capture_status = "ready" if readiness_code == 0 else "late"
     try:
         receipts = verification_status(archive, check, recover=recover)
     except (OSError, ValueError, KeyError, TypeError) as error:
@@ -170,6 +179,9 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
         "frames_sha256": check["frames_sha256"],
         "verification": receipts,
     }
+    if "live_cutoff_observation" in check:
+        result["live_cutoff_observation"] = check["live_cutoff_observation"]
+        result["cutoff_gate_reason"] = readiness_reason
     if available is None or receipts["status"] != "verified":
         return without_verified_inputs(result)
     result["offline_no_trade_trace"] = stamp_audit_trace(

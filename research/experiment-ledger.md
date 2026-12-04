@@ -324,3 +324,10 @@ two missing-capture abstentions. The retained December 2 archive replay
 matched all four input hashes and recorded the audit-time availability
 of the reconstructed decisions.
 [Full-opening abstention audit](../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)
+
+The full-opening probe now saves a live checksum of the raw frame
+prefix committed by the model cutoff on the same connection. The cutoff
+verifier distinguishes a late receipt, a late disk commit and absent
+or invalid checkpoint evidence. The legacy December 2 receipt
+reproduced exactly with the deployed verifier.
+[Live cutoff receipt](../reports/v1-forward-observer-operations.md#live-receipt-for-the-committed-opening-grid)

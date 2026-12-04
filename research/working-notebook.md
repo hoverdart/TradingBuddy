@@ -1457,3 +1457,12 @@ bars and become visible at the audit timestamp. The deployed replay
 also reproduced December 2's four input hashes and kept the original
 receipt intact.
 [Full-opening abstention audit](../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)
+
+### E77. A received bar can still be missing from the committed grid
+
+The opening probe now records its committed raw frame prefix at the
+cutoff. In the fixture, the final bars' receive times cleared the
+cutoff while the disk sync finished a microsecond later. The replay
+counted 30 bars per symbol. The committed grid counted 29 and the
+cutoff stayed blocked.
+[Live cutoff receipt](../reports/v1-forward-observer-operations.md#live-receipt-for-the-committed-opening-grid)

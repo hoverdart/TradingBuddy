@@ -224,6 +224,88 @@ def test_capture_and_verify_updates_on_same_connection_after_the_decision(tmp_pa
         verify.read_attempt(tmp_path, session, opening, deadline)
 
 
+def test_full_capture_records_committed_prefix_before_resuming_the_stream(tmp_path, monkeypatch):
+    session = date(2026, 12, 1)
+    minutes = probe.MODEL_MINUTES
+    opening, deadline = probe.opening_bounds(session, minutes=minutes)
+    cutoff = opening + minutes * probe.MINUTE
+    bars = [
+        {"T": "b", "S": symbol, "t": (opening + offset * probe.MINUTE).isoformat(), **BAR_VALUES}
+        for offset in range(minutes)
+        for symbol in probe.SYMBOLS
+    ]
+
+    class Clock(datetime):
+        current = opening - probe.MINUTE
+
+        @classmethod
+        def now(cls, _):
+            return cls.current
+
+    class Stream:
+        frames = iter(
+            [
+                (opening - probe.MINUTE, [{"T": "success", "msg": "connected"}]),
+                (opening - probe.MINUTE, [{"T": "success", "msg": "authenticated"}]),
+                (opening, [{"T": "subscription", **probe.requested_channels(True)}]),
+                (cutoff - timedelta(milliseconds=10), bars[:-2]),
+            ]
+        )
+        paused_at_cutoff = False
+        delivered_final = False
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            Clock.current = deadline
+
+        async def send(self, _):
+            pass
+
+        async def recv(self):
+            frame = next(self.frames, None)
+            if frame is not None:
+                Clock.current, payload = frame
+                return json.dumps(payload)
+            if not self.paused_at_cutoff:
+                try:
+                    await asyncio.Future()
+                except asyncio.CancelledError:
+                    self.paused_at_cutoff = True
+                    Clock.current = cutoff
+                    raise
+            if not self.delivered_final:
+                self.delivered_final = True
+                Clock.current = cutoff + timedelta(milliseconds=97)
+                return json.dumps(bars[-2:])
+            Clock.current = deadline + timedelta(milliseconds=1)
+            return json.dumps(bars[-2:])
+
+    monkeypatch.setattr(probe, "datetime", Clock)
+    monkeypatch.setattr(probe, "websocket", Stream)
+    code = asyncio.run(
+        probe.capture(
+            tmp_path,
+            session,
+            opening,
+            deadline,
+            Credentials("key", "secret"),
+            minutes=minutes,
+            include_updates=True,
+        )
+    )
+    assert code == 0
+    result = verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
+    assert result["status"] == "verified" and result["record_count"] == 60
+    live = result["live_cutoff_observation"]
+    assert live["status"] == "verified"
+    assert live["observed_at_utc"] == cutoff.isoformat()
+    assert live["initial_bars_by_symbol"] == {"XLF": 29, "SPY": 29}
+    assert live["frames_prefix_bytes"] < (tmp_path / "frames.jsonl").stat().st_size
+    assert verify.cutoff_outcome(result) == ("opening_bars_unavailable_at_cutoff", 3)
+
+
 def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240):
     session = date(2026, 12, 1)
     opening, deadline = probe.opening_bounds(session, minutes=minutes)
@@ -299,6 +381,71 @@ def test_model_window_separates_delivery_from_decision_cutoff(tmp_path, omit_fin
     assert probe.opening_archive(tmp_path, bounds[0], model_minutes) != probe.opening_archive(
         tmp_path, bounds[0], probe.PROBE_MINUTES
     )
+
+
+@pytest.mark.parametrize("fsync_delay", [timedelta(0), timedelta(microseconds=1)])
+def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(tmp_path, fsync_delay):
+    session = date(2026, 12, 1)
+    minutes = probe.MODEL_MINUTES
+    archive = probe.opening_archive(tmp_path, session, minutes) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, opening, deadline = save_opening(archive, minutes, final_delay_ms=0)
+    cutoff = opening + minutes * probe.MINUTE
+    state = probe.CutoffPrefix(cutoff)
+    for line in (archive / "frames.jsonl").read_text().splitlines(keepends=True):
+        envelope = json.loads(line)
+        received = verify.parse_utc(envelope["received_at"])
+        raw = envelope["raw"]
+        events = probe.opening_bar_events(
+            raw, probe.decode_message(raw), received, opening, session, minutes=minutes
+        )
+        state.track(line, events, received + fsync_delay)
+    stamp = cutoff + timedelta(milliseconds=2)
+    receipt = state.snapshot(session, opening, stamp, minutes)
+    live_path = archive / probe.LIVE_CUTOFF_FILE
+    live_path.write_text(json.dumps(receipt))
+    manifest_path = archive / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["live_cutoff_sha256"] = sha256(live_path)
+    manifest_path.write_text(json.dumps(manifest))
+
+    result = verify.verify_attempt(archive, session, opening, deadline, minutes=minutes)
+    assert result["model_input_cutoff"]["complete_minute_grid_at_cutoff"]
+    count = 29 if fsync_delay else 30
+    assert result["live_cutoff_observation"]["initial_bars_by_symbol"] == {
+        "XLF": count,
+        "SPY": count,
+    }
+    expected = (
+        ("opening_bars_not_committed_at_cutoff", 3)
+        if fsync_delay
+        else ("opening_minute_grid_available", 0)
+    )
+    assert verify.cutoff_outcome(result) == expected
+    report, code = opening_batch.audit(
+        tmp_path, session, session, deadline + 4 * probe.MINUTE, recover=True
+    )
+    assert code == expected[1]
+    assert report["sessions"][str(session)]["capture_status"] == (
+        "late" if fsync_delay else "ready"
+    )
+
+    live_path.write_text(
+        json.dumps({**receipt, "frames_prefix_bytes": receipt["frames_prefix_bytes"] + 1})
+    )
+    manifest["live_cutoff_sha256"] = sha256(live_path)
+    manifest_path.write_text(json.dumps(manifest))
+    changed = verify.verify_attempt(archive, session, opening, deadline, minutes=minutes)
+    assert changed["status"] == "verified"
+    assert "prefix" in changed["live_cutoff_observation"]["reason"]
+    assert verify.cutoff_outcome(changed) == ("live_cutoff_observation_unverified", 1)
+
+    live_path.unlink()
+    manifest["live_cutoff_sha256"] = None
+    manifest_path.write_text(json.dumps(manifest))
+    absent = verify.verify_attempt(archive, session, opening, deadline, minutes=minutes)
+    assert absent["live_cutoff_observation"] == {"status": "not_recorded"}
+    assert verify.cutoff_outcome(absent) == ("live_cutoff_observation_unverified", 1)
 
 
 @pytest.mark.parametrize(

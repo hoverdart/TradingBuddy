@@ -10,6 +10,7 @@ from pathlib import Path
 from check_forward_coverage import DEFAULT_ROOT
 from probe_alpaca_stream import (
     FEED,
+    LIVE_CUTOFF_FILE,
     MINUTE,
     MODEL_MINUTES,
     PROBE_MINUTES,
@@ -18,6 +19,7 @@ from probe_alpaca_stream import (
     arrival_record,
     check_subscription,
     decode_message,
+    initial_cutoff_grid,
     opening_archive,
     opening_bar_events,
     opening_bounds,
@@ -38,6 +40,71 @@ def safe_read(path: Path) -> bytes:
 
 def parse_utc(value):
     return utc(datetime.fromisoformat(value))
+
+
+def verify_live_cutoff(
+    archive, expected_digest, frames, session, opening, deadline, include_updates
+):
+    path = archive / LIVE_CUTOFF_FILE
+    try:
+        if _check(path, collection=True) != path:
+            raise ValueError("Live cutoff receipt path contains a symlink")
+        if expected_digest is None and not path.exists():
+            return {"status": "not_recorded"}
+        raw = safe_read(path)
+        if sha256(raw).hexdigest() != expected_digest:
+            raise ValueError("Live cutoff receipt checksum mismatch")
+        receipt = json.loads(raw)
+        cutoff = opening + MODEL_MINUTES * MINUTE
+        if (
+            receipt["session_date_et"] != session.isoformat()
+            or parse_utc(receipt["cutoff_at_utc"]) != cutoff
+        ):
+            raise ValueError("Live cutoff window or session mismatch")
+        if not cutoff <= parse_utc(receipt["observed_at_utc"]) <= deadline:
+            raise ValueError("Live cutoff observation time is outside its recording window")
+
+        size = receipt["frames_prefix_bytes"]
+        if type(size) is not int or not 0 <= size <= len(frames):
+            raise ValueError("Invalid raw frame prefix length")
+        prefix = frames[:size]
+        if (prefix and not prefix.endswith(b"\n")) or (
+            sha256(prefix).hexdigest() != receipt["frames_prefix_sha256"]
+        ):
+            raise ValueError("Raw frame prefix checksum or boundary mismatch")
+        synced = receipt["last_prefix_fsync_return_at_utc"]
+        if not prefix and synced is not None:
+            raise ValueError("An empty raw prefix has no frame commit time")
+        last_fsync = parse_utc(synced) if prefix else None
+        if last_fsync is not None and last_fsync > cutoff:
+            raise ValueError("Raw frame prefix was committed after the cutoff")
+
+        initial = []
+        for line in prefix.splitlines():
+            envelope = json.loads(line)
+            received = parse_utc(envelope["received_at"])
+            if received > last_fsync:
+                raise ValueError("Raw frame receipt is after its prefix commit")
+            frame = envelope["raw"]
+            initial.extend(
+                item
+                for channel, item in opening_bar_events(
+                    frame,
+                    decode_message(frame),
+                    received,
+                    opening,
+                    session,
+                    minutes=MODEL_MINUTES,
+                    include_updates=include_updates,
+                )
+                if channel == "b"
+            )
+        grid = initial_cutoff_grid(initial, opening, cutoff, MODEL_MINUTES)
+        if any(receipt.get(key) != value for key, value in grid.items()):
+            raise ValueError("Live cutoff grid disagrees with the raw prefix")
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return {"status": "invalid", "reason": str(error)}
+    return {**receipt, "status": "verified", "receipt_sha256": expected_digest}
 
 
 def revision_projection(observations, revisions, cutoff):
@@ -207,6 +274,16 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             "missing_at_cutoff": at_cutoff,
             "complete_minute_grid_at_cutoff": not (blockers or at_cutoff),
         }
+        if "live_cutoff_sha256" in manifest:
+            result["live_cutoff_observation"] = verify_live_cutoff(
+                archive,
+                manifest["live_cutoff_sha256"],
+                frames,
+                session,
+                opening,
+                deadline,
+                include_updates,
+            )
     if include_updates:
         result["bar_revisions"] = {
             "received_count": len(revisions),
@@ -229,14 +306,23 @@ def verify_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES
     return result
 
 
-def cutoff_readiness(result, verification_sha256):
+def cutoff_outcome(result):
     cutoff = result["model_input_cutoff"]
+    live = result.get("live_cutoff_observation")
     if result["status"] != "verified":
-        reason, code = "capture_incomplete", 1
-    elif not cutoff["complete_minute_grid_at_cutoff"]:
-        reason, code = "opening_bars_unavailable_at_cutoff", 3
-    else:
-        reason, code = "opening_minute_grid_available", 0
+        return "capture_incomplete", 1
+    if live is not None and live["status"] != "verified":
+        return "live_cutoff_observation_unverified", 1
+    if not cutoff["complete_minute_grid_at_cutoff"]:
+        return "opening_bars_unavailable_at_cutoff", 3
+    if live is not None and not live["complete_initial_grid"]:
+        return "opening_bars_not_committed_at_cutoff", 3
+    return "opening_minute_grid_available", 0
+
+
+def cutoff_readiness(result, verification_sha256):
+    reason, code = cutoff_outcome(result)
+    live = result.get("live_cutoff_observation")
     receipt = {
         "scope": "opening_minute_grid",
         "session_date_et": result["session_date_et"],
@@ -244,7 +330,8 @@ def cutoff_readiness(result, verification_sha256):
         "status": "ready" if code == 0 else "blocked",
         "reason": reason,
         "verification_sha256": verification_sha256,
-        "model_input_cutoff": cutoff,
+        "model_input_cutoff": result["model_input_cutoff"],
+        **({"live_cutoff_observation": live} if live is not None else {}),
     }
     return receipt, code
 
