@@ -1780,3 +1780,13 @@ capture for XLF supplied two usable updates within a single second
 of the after minute. This observation records source availability and
 quote coverage across the clock boundary.
 [December 4 employment evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)
+
+### E111. The SIP archive and IEX stream have different clocks
+
+The delayed December 4 SIP archive recorded usable XLF quote events
+in 6 of 60 seconds in the before minute and 43 of 60 seconds in the
+after minute. The separate IEX stream received usable XLF updates
+in 0 and 1 seconds respectively. The two feeds support different
+coverage descriptions. The SIP download preserves event timestamps
+and the IEX archive preserves when this collector received each frame.
+[Delayed SIP observations](reviews/2026-12-04-employment-quote-window.md#observed-december-4-delayed-sip-quotes) · [IEX receipt observations](reviews/2026-12-04-employment-quote-window.md#observed-december-4-premarket-iex-quotes)

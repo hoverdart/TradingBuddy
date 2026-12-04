@@ -104,6 +104,31 @@ uv run --no-sync python scripts/audit_employment_quote_window.py \
   --reference-only --include-event-cadence
 ```
 
+### Observed December 4 delayed SIP quotes
+
+The scheduled retrieval retained two verified pages. The first page
+arrived at 13:48:06.599330 UTC and the last at 13:48:07.319142 UTC.
+The counts and spreads below use the SIP event clock. Original receiver
+times for the archived quote events remain unobserved.
+
+| ETF | Updates before | Seconds with a usable update before | Median spread before | Updates after | Seconds with a usable update after | Median spread after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| SPY | 609 | 46 of 60 | 3.265 bp | 12,150 | 58 of 60 | 1.900 bp |
+| XLF | 21 | 6 of 60 | 17.489 bp | 592 | 43 of 60 | 12.215 bp |
+
+All XLF updates were usable. The longest interval between usable XLF
+updates, including the minute boundaries, was 21.178 seconds before
+8:30 a.m. Eastern and 3.491 seconds after it. The SIP reference and
+release-day observations provide one descriptive pair on the same
+feed. The separately recorded IEX observations use local receipt
+times.
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| December 4 SIP archive | `df6f0136ba394331c7345b3a4dd04fd1e989d15403624e4334c4fbbc209ddcd9` |
+| Scheduled report | `0c09e8873bb6a44e2457ffb7523ffc3e3c8282e79b6048941d8bc60a8b77fd75` |
+| Event cadence report | `abab636cc714e00fee9dc590649acccb3c71f42f4f5e1985b1bc96aa9a424b5c` |
+
 ## Live IEX receipt observation
 
 On December 4, the read-only latest-quotes request for SPY and XLF
@@ -248,6 +273,8 @@ The first BLS target response SHA-256 is
 `f13ee3be3c2694031185ec996c5c1e2cddd670a5192c7729aa3ac0ca81d31fd0`.
 The 8:31 FRED receipt SHA-256 is
 `8d27c1565a30f45e151942047a04a46c9c3499715633708666307493d5529b1a`.
+The 8:45 FRED receipt still ended in October. Its SHA-256 is
+`094ac1cd99a787e277911edae25933bf0cc722b468832d7cf02af31ac59a06f8`.
 
 ### Employment Situation feed preflight
 
@@ -292,6 +319,14 @@ UTC still showed the failed retrieval and no verified November copy.
 The first successful copy receipt SHA-256 is
 `556542fdf7621a225805c87539d5f754f7632b841f11ec5c841477dd5991ae33`.
 [December 4 PDF at DOL](https://www.dol.gov/newsroom/economicdata/empsit_12042026.pdf#page=1)
+
+Table B-1 in the retained PDF and the first BLS API response carrying
+November agree exactly on seasonally adjusted total nonfarm payrolls
+in thousands. The PDF cell is explicitly preliminary. The separate
+comparison receipt binds the two original responses and identifies
+the table, row and column. Its SHA-256 is
+`9ee0543aa9bcca074574d19db789e3e7a60361d30a7e285eedfb31cf07366748`.
+[DOL copy, Table B-1](https://www.dol.gov/newsroom/economicdata/empsit_12042026.pdf#page=28) · [BLS public API](https://www.bls.gov/developers/api_signature_v2.htm)
 
 In the synthetic replay, the new link was visible at the scheduled
 release cutoff, while the PDF arrived one second later. The earlier
@@ -495,6 +530,17 @@ SIP report and both regular-session quote cutoffs were still pending.
 
 The checkout replay matched the scheduled report with SHA-256
 `5f76f4c6c9c90f78cf64ab713393ab29674ddd4bbc4a707cbef53efe48fb113d`.
+An additional request to the original BLS news page after the release
+returned HTTP 403 at 13:35:17.138423 UTC. The request receipt SHA-256
+is `a88431cd17ee2cb99c5af3cff77de084e179494d92538cabd0b15e22dde208d4`.
+[Original BLS news page](https://www.bls.gov/news.release/empsit.nr0.htm)
+
+The scheduled 8:50 a.m. Eastern audit verified both delayed SIP
+archives and reproduced the earlier IEX evidence. FRED still had
+no observed November point at that audit. The regular-session
+observations remained pending. The checkout replay matched the
+scheduled audit with SHA-256
+`45a837ed662a9aaeec513f9bf581291fdc8b8e92c3927b994e7e29a50729dbe6`.
 
 The audit reconstructs BLS and FRED availability at 8:30, 8:31 and
 10:00 a.m. Eastern on December 4, plus the time of the audit. Each
