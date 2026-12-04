@@ -46,6 +46,13 @@ Fresh full-session requests reproduced the absence of IEX bars for
 both ETFs on that date despite regular-sale records at the open.
 [Missing opening minutes](phase-1-approved-replay-clock.md#trade-evidence-at-missing-iex-opening-minutes)
 
+The March 10 IEX gap extended across the entire Eastern calendar day
+at one-minute resolution and across all 78 regular-session five-minute
+slots. Both daily bars were present. SIP returned the full regular
+five-minute grid for both ETFs. Intraday readiness depends on
+coverage at the requested interval.
+[Bar timeframe comparison](phase-1-approved-replay-clock.md#which-bar-timeframes-had-the-march-10-gap)
+
 March 10 IEX history contained two-sided books for both ETFs in
 every one of the first 30 minutes. The latest XLF timestamp carried
 two bid sizes at the 9:59 a.m. boundary. The March 7 comparison had

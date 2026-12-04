@@ -12,6 +12,7 @@ from tradingbuddy.data.calendar import expected_minutes, schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_feed_coverage as audit  # noqa: E402
+import audit_iex_gap_bar_timeframes as timeframes  # noqa: E402
 import audit_iex_gap_session_quote_grid as gap_grid  # noqa: E402
 import audit_iex_opening_gap_quotes as quotes  # noqa: E402
 import audit_iex_opening_gap_trades as gaps  # noqa: E402
@@ -235,3 +236,51 @@ def test_opening_quote_grid_keeps_earlier_two_sided_books_distinct_from_boundary
         gap_grid.opening_quote_grid(
             [*rows, (opening + 3 * quotes.MINUTE, valid)], opening, minutes=3
         )
+
+
+@pytest.mark.parametrize(("day", "daily_hour"), [("2025-03-07", 5), ("2025-03-10", 4)])
+def test_daily_bars_use_eastern_midnight_and_five_minute_bars_use_regular_session(day, daily_hour):
+    (session,) = schedule(day, day).itertuples()
+    start, end, daily = timeframes.timeframe_window(day, session, "1Day")
+    assert start == pd.Timestamp(day, tz="UTC") + pd.Timedelta(hours=daily_hour)
+    assert end == start + pd.Timedelta(days=1)
+    assert list(daily) == [start]
+    regular_open, regular_close, five_minute = timeframes.timeframe_window(day, session, "5Min")
+    assert (regular_open, regular_close) == (session.open, session.close)
+    assert len(five_minute) == 78
+
+    bar = {"o": 100, "h": 101, "l": 99, "c": 100, "v": 1}
+    assert timeframes.bar_coverage([(start, bar)], daily) == {
+        "expected_bars": 1,
+        "records": 1,
+        "positive_volume_bars": 1,
+    }
+    assert timeframes.bar_coverage([], five_minute)["records"] == 0
+    assert (
+        timeframes.bar_coverage([(regular_open, {**bar, "v": 0})], five_minute)[
+            "positive_volume_bars"
+        ]
+        == 0
+    )
+    with pytest.raises(ValueError, match="outside the requested timeframe"):
+        timeframes.bar_coverage([(start, bar)], five_minute)
+    with pytest.raises(ValueError, match="duplicate"):
+        timeframes.bar_coverage([(start, bar), (start, bar)], daily)
+
+
+def test_eastern_calendar_day_preserves_the_three_minute_bar_segments():
+    day = "2025-03-10"
+    (session,) = schedule(day, day).itertuples()
+    one_minute = pd.Timedelta(minutes=1)
+    rows = [
+        (session.open - one_minute, {"v": 1}),
+        (session.open, {"v": 0}),
+        (session.close - one_minute, {"v": 1}),
+        (session.close, {"v": 1}),
+    ]
+
+    assert timeframes.minute_segments(rows, session) == {
+        "before_regular_open": {"records": 1, "positive_volume_bars": 1},
+        "regular": {"records": 2, "positive_volume_bars": 1},
+        "after_regular_close": {"records": 1, "positive_volume_bars": 1},
+    }

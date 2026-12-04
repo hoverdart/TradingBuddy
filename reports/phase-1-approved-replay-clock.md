@@ -211,6 +211,40 @@ The command reproduces two receipts under
 | `opening-gap-trades.json` | `49beb04572172841473d17bccb5a2c6d781b7018d3aca3f48180e446cbf518a5` |
 | `opening-gap-session-rechecks.json` | `cfdeb5735ef733f755f0688e381c39bfee4270f00a5377f00e614bbbd3d07546` |
 
+### Which bar timeframes had the March 10 gap
+
+The same three dates were checked with raw one-minute bars for the
+entire Eastern calendar day, regular-session five-minute bars,
+and one daily bar per Eastern date. Each feed was requested and
+verified independently.
+[Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+
+| Date and feed | All-day 1-minute bars, XLF / SPY | Regular 5-minute bars, XLF / SPY | Daily bars, XLF / SPY |
+| --- | ---: | ---: | ---: |
+| March 7 IEX | 395 / 387 | 78 / 78 | 1 / 1 |
+| March 10 IEX | 0 / 0 | 0 / 0 | 1 / 1 |
+| March 11 IEX | 390 / 396 | 78 / 78 | 1 / 1 |
+| March 7 SIP | 551 / 841 | 78 / 78 | 1 / 1 |
+| March 10 SIP | 644 / 925 | 78 / 78 | 1 / 1 |
+| March 11 SIP | 596 / 903 | 78 / 78 | 1 / 1 |
+
+All returned bars had positive volume. The whole-day IEX query
+reproduced the earlier regular-session minute counts for both
+ETFs on all three dates. On March 10 it also returned no minute
+bars before the regular open or at and after the close. Both
+daily bars were present. Alpaca documents direct trade aggregation
+for minute and daily bars, with longer intraday bars derived from
+minute aggregates. The evidence narrows the observed discrepancy
+to the intraday bar responses. The cause remains unresolved.
+[Alpaca aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+```sh
+uv run --no-sync python scripts/audit_iex_gap_bar_timeframes.py
+```
+
+The retained `opening-gap-bar-timeframe-diagnostic.json` has SHA-256
+`b04bc62b72154713d4e4f82da5095833a319fe41d1605686adb4b21c45f58703`.
+
 ## Quote coverage in the same IEX bar gaps
 
 The quote audit used the 53 symbol-minutes selected before looking

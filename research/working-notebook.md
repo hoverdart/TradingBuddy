@@ -1937,3 +1937,12 @@ displayed positive size. Different prices with an equal midpoint
 blocked both versions. A size update received after the boundary
 left the earlier sample intact.
 [Synthetic agreement-rule comparison](reviews/2026-12-04-failed-breakout-path.md#synthetic-comparison-of-quote-agreement-rules)
+
+### E126. Daily bars can be present during a complete intraday bar gap
+
+On March 10, 2025, Alpaca returned an IEX daily bar for XLF and
+SPY. It returned zero IEX one-minute bars across the entire
+Eastern date and zero regular-session five-minute bars. SIP had
+the full regular-session five-minute grid for both ETFs. Daily
+coverage and intraday coverage require separate evidence.
+[Bar timeframe comparison](../reports/phase-1-approved-replay-clock.md#which-bar-timeframes-had-the-march-10-gap)

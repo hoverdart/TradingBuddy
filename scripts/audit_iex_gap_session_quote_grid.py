@@ -87,11 +87,16 @@ def opening_quote_grid(rows, opening, *, minutes=MODEL_MINUTES):
     }
 
 
-def audit(archive, client):
+def read_bar_gap_case(archive):
     source = safe_read(archive / "opening-gap-session-rechecks.json")
     if sha256(source).hexdigest() != BAR_RECHECK_SHA256:
-        raise ValueError("Opening quote dates must match the retained IEX bar recheck")
+        raise ValueError("Study dates must match the retained IEX bar recheck")
     (case,) = json.loads(source)["cases"]
+    return case
+
+
+def audit(archive, client):
+    case = read_bar_gap_case(archive)
     result = {
         "scope": "historical_iex_opening_quote_grid_for_full_session_bar_gap_and_adjacent_sessions",
         "gap_session_et": case["gap_session_et"],
