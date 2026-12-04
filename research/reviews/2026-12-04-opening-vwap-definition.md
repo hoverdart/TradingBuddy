@@ -419,3 +419,23 @@ both symbols on the trades and bars channels. One XLF bar arrived
 bar arrived 21.686 ms after. A separate connection check acknowledged
 the IEX and delayed SIP subscriptions concurrently. The December 11
 opening run is pending. [December 11 schedule](../../reports/v1-forward-observer-operations.md#december-11-delayed-vwap-close-receipts) · [Alpaca stream documentation](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+#### Rehearsing the reference and close cutoffs together
+
+The delayed rehearsal keeps the 9:35 and 9:40 market boundaries
+separate from the 9:50 and 9:55 reference receipt cutoffs. A trade
+with a 9:35 event time and a receipt at 9:50 enters the second
+reference only. An older trade received one nanosecond after 9:50
+also enters the second reference only. A trade received after
+9:55 stays outside both, even when it is visible by the final
+close cutoff.
+
+An independent SIP auction receipt confirms the identity of an
+opening print already present in the delayed trade window. The
+VWAP prices and weights come from the delayed stream. A receipt
+that arrives after the first reference cutoff leaves that pair
+unavailable. A synthetic five-minute close arriving one microsecond
+after 10:00 likewise leaves the comparison unavailable at 10:00.
+Replaying it at the actual receipt time admits the close and
+retains the original references. The future collection measures
+these inputs independently. [Delayed clock rehearsal](../../tests/test_vwap_recovery.py)

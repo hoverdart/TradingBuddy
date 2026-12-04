@@ -2043,3 +2043,12 @@ a.m. Eastern. The candidate closes use nominal delayed cutoffs at
 bars 11.829 ms and 21.686 ms after nominal delayed completion.
 The December 11 capture will track both clocks on the same feed.
 [Delayed close receipts](reviews/2026-12-04-opening-vwap-definition.md#completed-closes-on-the-delayed-clock)
+
+### E137. A delayed close does not move the VWAP reference cutoff
+
+In the synthetic replay, a trade received after 9:55 stayed
+outside both reference windows, even though it was visible by
+10:00. A close available one microsecond after 10:00 completed the
+comparison at its receipt time. The reference windows retained
+their original event and receipt cutoffs.
+[Reference and close checks](reviews/2026-12-04-opening-vwap-definition.md#rehearsing-the-reference-and-close-cutoffs-together)

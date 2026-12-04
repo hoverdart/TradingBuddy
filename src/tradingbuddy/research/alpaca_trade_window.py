@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -13,6 +13,7 @@ VOLUME_ONLY = frozenset("BCHINPRUVZ47")
 NO_BAR_UPDATE = frozenset("MQ9")
 TAPE_B = PRICE_AND_VOLUME | VOLUME_ONLY | NO_BAR_UPDATE
 FEEDS = frozenset({"sip", "iex", "delayed_sip"})
+DELAYED_SIP_LAG = timedelta(minutes=15)
 NEW_YORK = "America/New_York"
 
 

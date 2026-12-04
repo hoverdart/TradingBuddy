@@ -51,8 +51,13 @@ def opening_vwap_references(
     if available > window.as_of:
         return OpeningReferences("auction_receipt_unavailable", inclusive)
     event = utc_timestamp(auction.event_at)
+    # A SIP auction receipt can identify a print already present in the delayed trade window.
+    compatible_auction_source = auction.feed == window.feed or (window.feed, auction.feed) == (
+        "delayed_sip",
+        "sip",
+    )
     if (
-        auction.feed != window.feed
+        not compatible_auction_source
         or auction.symbol != window.symbol
         or auction.venue != ARCA
         or not window.start <= event < window.start + pd.Timedelta(minutes=1)

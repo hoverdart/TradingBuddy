@@ -22,14 +22,14 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, MissingCredentials
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.snapshots import sha256, write_json
-from tradingbuddy.research.alpaca_trade_window import utc_timestamp
+from tradingbuddy.research.alpaca_trade_window import DELAYED_SIP_LAG, utc_timestamp
 from tradingbuddy.research.registration import publish
 
 FEED = "delayed_sip"
 URL = f"wss://stream.data.alpaca.markets/v2/{FEED}"
 ARCHIVE = Path("data/quarantine/alpaca-delayed-sip-opening-trades")
 MINUTE = timedelta(minutes=1)
-DELAY = 15 * MINUTE
+DELAY = DELAYED_SIP_LAG
 OPENING_LENGTH = 2 * MINUTE
 OPENING_MINUTES = OPENING_LENGTH // MINUTE
 REFERENCE_MINUTES = (5, 10)

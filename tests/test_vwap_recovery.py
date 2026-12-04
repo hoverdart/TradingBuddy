@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import timedelta
 from decimal import Decimal
 
@@ -17,10 +18,10 @@ NS = pd.Timedelta(nanoseconds=1)
 TICK = timedelta(microseconds=1)
 
 
-def trade(stamp, key, price, *, condition=" "):
+def trade(stamp, key, price, *, condition=" ", available=None, feed="sip"):
     return TradeReceipt(
-        "sip",
-        stamp,
+        feed,
+        stamp if available is None else available,
         {
             "T": "t",
             "S": "XLF",
@@ -35,16 +36,27 @@ def trade(stamp, key, price, *, condition=" "):
     )
 
 
-def close(start, price, *, interval=MINUTE, low=None, high=None, volume=10, source="synthetic"):
+def close(
+    start,
+    price,
+    *,
+    interval=MINUTE,
+    low=None,
+    high=None,
+    volume=10,
+    source="synthetic",
+    available=None,
+    feed="sip",
+):
     end = start + interval
-    available = end + TICK
+    available = end + TICK if available is None else available
     return MarketObservation(
         event_time=start,
         available_at=available,
         session_date=OPEN.date(),
         instrument_id="XLF",
         symbol="XLF",
-        feed="sip",
+        feed=feed,
         exchange_timestamp=start,
         received_time=available,
         retrieval_time=available,
@@ -88,6 +100,8 @@ def test_recovery_uses_two_different_references_on_the_same_completed_closes():
     assert result.status == "paired"
     assert result.earlier.reference_cutoff == FIRST
     assert result.later.reference_cutoff == SECOND
+    assert result.earlier.reference_receipt_cutoff == FIRST
+    assert result.later.reference_receipt_cutoff == SECOND
     assert result.earlier.references == result.later.references
     assert result.later.references.including_auction.price == 102
     assert result.later.references.excluding_auction.price == 104
@@ -261,3 +275,75 @@ def test_five_minute_comparison_checks_wick_geometry_after_the_same_recovery(low
     assert result.including_auction_recovered is True
     assert result.excluding_auction_recovered is False
     assert result.later_matches_h2_wick_geometry is matches_wick
+
+
+def delayed_five_minute_inputs():
+    feed = "delayed_sip"
+    interval = 5 * MINUTE
+    first_start = OPEN + interval
+    second_start = first_start + interval
+    first_reference = pd.Timestamp("2026-12-04T14:50:00Z")
+    second_reference = pd.Timestamp("2026-12-04T14:55:00Z")
+    last_cutoff = pd.Timestamp("2026-12-04T15:00:00Z")
+    first = close(first_start, 101, interval=interval, available=second_reference, feed=feed)
+    last = close(second_start, 103, interval=interval, available=last_cutoff + TICK, feed=feed)
+    delayed_open = pd.Timestamp("2026-12-04T14:45:00Z")
+    tape = [
+        trade(OPEN, 1, 100, condition="O", available=delayed_open, feed=feed),
+        trade(OPEN + NS, 2, 104, available=delayed_open + NS, feed=feed),
+        trade(first_start, 3, 90, available=first_reference, feed=feed),
+        trade(first_start - NS, 4, 110, available=first_reference + NS, feed=feed),
+        trade(second_start - NS, 5, 150, available=last_cutoff - NS, feed=feed),
+    ]
+    return tape, {
+        "earlier": first,
+        "later": last,
+        "earlier_cutoff": second_reference,
+        "later_cutoff": last_cutoff + TICK,
+    }
+
+
+def test_delayed_vwap_fixes_event_and_receipt_boundaries_independently_of_the_close():
+    tape, inputs = delayed_five_minute_inputs()
+    evidence = auction(available=pd.Timestamp("2026-12-04T14:46:05Z"))
+    nominal_close = pd.Timestamp("2026-12-04T15:00:00Z")
+    original = rehearse_vwap_recovery(tape, evidence, **{**inputs, "later_cutoff": nominal_close})
+    assert original.status == "close_unavailable"
+    assert original.later.close is None
+    assert original.later.references is None
+    result = rehearse_vwap_recovery(tape, evidence, **inputs)
+
+    assert result.status == "paired"
+    assert result.earlier == original.earlier
+    assert result.earlier.reference_cutoff == OPEN + 5 * MINUTE
+    assert result.earlier.reference_receipt_cutoff == pd.Timestamp("2026-12-04T14:50:00Z")
+    assert result.later.reference_cutoff == OPEN + 10 * MINUTE
+    assert result.later.reference_receipt_cutoff == pd.Timestamp("2026-12-04T14:55:00Z")
+    assert result.earlier.references.including_auction.price == 102
+    assert result.earlier.references.excluding_auction.price == 104
+    assert result.earlier.references.including_auction.eligible_shares == 200
+    assert result.later.references.including_auction.price == 101
+    assert result.later.references.excluding_auction.price == Decimal(304) / 3
+    assert result.later.references.including_auction.eligible_shares == 400
+    assert result.excluding_auction_recovered is True
+    assert result.excluding_auction_frozen_recovered is False
+
+
+def test_independent_auction_receipt_requires_a_visible_matching_delayed_trade():
+    tape, inputs = delayed_five_minute_inputs()
+    first_reference = pd.Timestamp("2026-12-04T14:50:00Z")
+    on_time = auction(available=first_reference)
+    after = replace(on_time, available_at=first_reference + NS)
+    assert rehearse_vwap_recovery(tape, on_time, **inputs).status == "paired"
+    late = rehearse_vwap_recovery(tape, after, **inputs)
+    assert late.status == "reference_pair_unavailable"
+    assert late.earlier.references.status == "auction_receipt_unavailable"
+    assert late.later.references.status == "paired"
+
+    mismatched = rehearse_vwap_recovery(tape, replace(on_time, price=Decimal(999)), **inputs)
+    assert mismatched.earlier.references.status == "auction_trade_unmatched"
+    assert mismatched.earlier.references.including_auction.price == 102
+    with pytest.raises(ValueError, match="disagrees with the window"):
+        rehearse_vwap_recovery(tape, replace(on_time, feed="iex"), **inputs)
+    with pytest.raises(ValueError, match="disagrees with feed"):
+        rehearse_vwap_recovery([replace(tape[0], feed="sip"), *tape[1:]], on_time, **inputs)

@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -11,6 +12,7 @@ from buddycore.contracts import MarketObservation
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.features import MINUTE
 from tradingbuddy.research.alpaca_trade_window import (
+    DELAYED_SIP_LAG,
     TradeReceipt,
     project_trade_window,
     utc_timestamp,
@@ -31,6 +33,7 @@ class RecoverySample:
     close_cutoff: pd.Timestamp
     close: Decimal | None
     references: OpeningReferences | None = None
+    reference_receipt_cutoff: pd.Timestamp | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +57,7 @@ def rehearse_vwap_recovery(
     earlier_cutoff: pd.Timestamp,
     later_cutoff: pd.Timestamp,
 ) -> RecoveryComparison:
-    """Compare updated and frozen VWAPs on the same pair of completed closes."""
+    """Compare VWAPs using separate event, reference receipt, and close receipt cutoffs."""
     first_cut, second_cut = map(utc_timestamp, (earlier_cutoff, later_cutoff))
     first, second = earlier.bar, later.bar
     day = earlier.session_date
@@ -88,21 +91,25 @@ def rehearse_vwap_recovery(
         raise ValueError("Expected equal consecutive regular-session bars and ordered cutoffs")
 
     tape = tuple(receipts)
+    reference_lag = DELAYED_SIP_LAG if earlier.feed == "delayed_sip" else timedelta()
 
     def project(observation, cutoff):
         boundary = utc_timestamp(observation.bar.start)
-        if observation.available_at > cutoff or observation.bar.volume <= 0:
-            return RecoverySample(boundary, cutoff, None)
+        reference_receipt = boundary + reference_lag
+        if cutoff < max(reference_receipt, observation.available_at) or observation.bar.volume <= 0:
+            return RecoverySample(
+                boundary, cutoff, None, reference_receipt_cutoff=reference_receipt
+            )
         window = project_trade_window(
             tape,
             feed=observation.feed,
             symbol=observation.symbol,
             start=session.open,
             end=boundary,
-            as_of=boundary,
+            as_of=reference_receipt,
         )
         pair = opening_vwap_references(window, auction)
-        return RecoverySample(boundary, cutoff, observation.bar.close, pair)
+        return RecoverySample(boundary, cutoff, observation.bar.close, pair, reference_receipt)
 
     first_sample = project(earlier, first_cut)
     second_sample = project(later, second_cut)
