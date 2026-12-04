@@ -170,6 +170,14 @@ def quote_blockers(report):
     }
 
 
+def read_verified_quote_rows(path, report):
+    raw = safe_path(path).read_bytes()
+    if sha256(raw).hexdigest() != report["receipt_sha256"]:
+        raise ValueError("Entry REST archive changed during quote reconciliation")
+    body = base64.b64decode(json.loads(raw)["body"], validate=True)
+    return json.loads(body, parse_float=Decimal, object_pairs_hook=unique_object)["quotes"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("preflight", "capture", "verify"))

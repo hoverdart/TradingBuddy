@@ -511,6 +511,26 @@ unobserved. The first complete readout, as of
 and all three historical page receipts. Its SHA-256 is
 `632bd394a12aac3bd9048d1036eecfd5159cbc75f84658c852143b85d29db995`.
 
+#### Exact matches between the REST snapshot and IEX history
+
+The December 4 REST books for SPY and XLF each have one exact
+match in the completed IEX history. Identity includes the
+nanosecond event timestamp, top of book, tape and quote
+conditions. The history contains no newer quote timestamp for
+either symbol by the 14:59:58.433422 UTC REST response time.
+It contains 33 newer SPY timestamps and 19 newer XLF timestamps
+after that response and strictly before 15:00:00 UTC.
+Repeated records at a timestamp count once toward these totals.
+
+These comparisons use historical exchange event timestamps and
+the original local REST response time. The later events' local
+receipt times remain unobserved for December 4. The audit
+becomes available after the last historical response page.
+The combined readout reproduced the December 4 result at
+`2026-12-04T19:12:58.987309Z` with SHA-256
+`de3a3dacb495dbaddf88ddea4ce8024857457be3cf390624ad00d502a760d6cd`.
+[Reconciliation code](../../scripts/audit_employment_entry_quote_context.py)
+
 #### December 11 original stream at the entry cutoff
 
 The December 11 readout also checks the existing 45-minute
@@ -537,9 +557,9 @@ SPY and 56 and 54 for XLF. These preflight receipts came from
 pending.
 [Stream replay](../../scripts/employment_entry_stream.py) · [Opening capture tests](../../tests/test_alpaca_stream_probe.py)
 
-The local December 11 job includes this replay in its existing
-10:20 a.m. readout. Its retained report has a separate
-`-with-original-stream.json` suffix.
+The local December 11 job includes both reconciliations in its
+existing 10:20 a.m. readout. The retained report ends in
+`-with-original-stream-and-rest-history-reconciliation.json`.
 
 ### Other scheduled announcements at the entry cutoff
 

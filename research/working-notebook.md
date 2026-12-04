@@ -2285,3 +2285,14 @@ match. The December 4 live preflight supplied eligible spreads
 on both sides of its afternoon checkpoint. December 11 remains
 pending.
 [Original stream context](reviews/2026-12-04-employment-quote-window.md#december-11-original-stream-at-the-entry-cutoff)
+
+### E161. History can place newer quotes after a REST response
+
+The December 4 snapshot book for each ETF matched one exact
+IEX historical record. The completed history shows zero newer
+quote timestamps by the REST response and 33 SPY and 19 XLF
+timestamps afterward, before 10:00 a.m. Eastern. The original
+local receipt times of those later quotes remain unobserved.
+The December 11 readout will also have an original stream to
+check when matching books reached the receiver.
+[Exact snapshot reconciliation](reviews/2026-12-04-employment-quote-window.md#exact-matches-between-the-rest-snapshot-and-iex-history)

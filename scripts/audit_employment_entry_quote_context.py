@@ -13,9 +13,11 @@ import observe_employment_entry_quotes as entry
 import pandas as pd
 from audit_employment_cutoffs import UNREADABLE, regular_iex, snapshot
 from check_forward_coverage import DEFAULT_ROOT
+from check_sector_data_pilot import timestamp
 from compare_iex_opening_quotes import history_rows
 from opening_quote_clock import MINUTE, checkpoint_cadence
 from public_http_receipt import stamp
+from quote_record_identity import quote_key
 from quote_second_spreads import spread_sampling
 from verify_alpaca_stream import safe_read
 
@@ -35,7 +37,29 @@ def historical_rows(root, session, symbol, mark, *, at=None, client=None):
     return history_rows(path, symbol, start, end, end, client, feed=entry.FEED, available_by=at)
 
 
-def history_at(root, session, symbol, mark, at):
+def compare_historical_rest(rows, quote, response, mark):
+    event = timestamp(quote)
+    if not mark - MINUTE <= event < mark:
+        return {"status": "event_outside_preceding_minute"}
+    if not event <= response <= mark:
+        raise ValueError("REST quote event, response, and cutoff clocks disagree")
+
+    identity = quote_key(event.value, quote)
+    at_event = [row for when, row in rows if when == event]
+    exact = sum(quote_key(event.value, row) == identity for row in at_event)
+    newer = {when for when, _ in rows if event < when < mark}
+    return {
+        "status": "compared",
+        "exact_records_at_snapshot_event": exact,
+        "other_records_at_snapshot_event": len(at_event) - exact,
+        "newer_event_timestamps_by_rest_response": sum(when <= response for when in newer),
+        "newer_event_timestamps_after_response_before_cutoff": sum(
+            when > response for when in newer
+        ),
+    }
+
+
+def history_at(root, session, symbol, mark, at, *, rest_quote=None, rest_received=None):
     mark = pd.Timestamp(mark)
     observed = historical_rows(root, session, symbol, mark, at=at)
     if observed is None:
@@ -45,7 +69,7 @@ def history_at(root, session, symbol, mark, at):
         raise ValueError("Historical entry quote events are out of order")
     before = [(when, quote) for when, quote in rows if when < mark]
     after = [(when, quote) for when, quote in rows if when >= mark]
-    return {
+    report = {
         "status": "verified" if rows else "empty",
         "archive": evidence,
         **{
@@ -56,6 +80,11 @@ def history_at(root, session, symbol, mark, at):
             for side, part, boundary in (("before", before, mark), ("after", after, mark + MINUTE))
         },
     }
+    if rest_quote is not None:
+        report["rest_record_match"] = compare_historical_rest(
+            before, rest_quote, rest_received, mark
+        )
+    return report
 
 
 def snapshot_minus_history(receipt, histories):
@@ -72,17 +101,31 @@ def snapshot_minus_history(receipt, histories):
     return offsets
 
 
-def audit(root, at, *, include_original_stream=False):
+def audit(root, at, *, include_original_stream=False, reconcile_rest_history=False):
     sessions = {}
     for session, role in entry.SESSIONS.items():
         mark = entry.cutoff_for(session)
         path = root / entry.ARCHIVE / session.isoformat() / "capture.json"
         receipt = snapshot(at, mark, partial(regular_iex, path, session, at))
+        rest, rest_received = {}, None
+        if reconcile_rest_history and receipt["status"] == "verified":
+            original = receipt["report"]
+            rest = entry.read_verified_quote_rows(path, original)
+            rest_received = pd.Timestamp(original["response_received_at_utc"])
         histories = {
             symbol: snapshot(
                 at,
                 mark + MINUTE,
-                partial(history_at, root, session, symbol, mark, at),
+                partial(
+                    history_at,
+                    root,
+                    session,
+                    symbol,
+                    mark,
+                    at,
+                    rest_quote=rest.get(symbol),
+                    rest_received=rest_received,
+                ),
             )
             for symbol in entry.SYMBOLS
         }
@@ -133,6 +176,11 @@ def main():
     parser.add_argument(
         "--include-original-stream", action="store_true", help="Replay the December 11 IEX stream"
     )
+    parser.add_argument(
+        "--reconcile-rest-history",
+        action="store_true",
+        help="Match the original REST book against completed historical pages",
+    )
     args = parser.parse_args()
     if args.as_of is not None and args.fetch:
         parser.error("Fetching requires the current receipt clock")
@@ -148,13 +196,23 @@ def main():
             client = HistoricalClient(Credentials.from_environment())
             errors = collect(root, now, client)
         at = args.as_of or datetime.now(UTC)
-        report = audit(root, at, include_original_stream=args.include_original_stream)
+        report = audit(
+            root,
+            at,
+            include_original_stream=args.include_original_stream,
+            reconcile_rest_history=args.reconcile_rest_history,
+        )
         if args.include_original_stream:
             observed = report["sessions"][str(entry.COMPARISON)]["original_iex_stream"]
             if observed["status"] not in {"pending", "verified"}:
                 errors.append(f"{entry.COMPARISON} original IEX stream: {observed['status']}")
         if args.retain:
-            variant = "-with-original-stream" if args.include_original_stream else ""
+            modes = []
+            if args.include_original_stream:
+                modes.append("original-stream")
+            if args.reconcile_rest_history:
+                modes.append("rest-history-reconciliation")
+            variant = f"-with-{'-and-'.join(modes)}" if modes else ""
             destination = root / ARCHIVE / "reports" / f"{at:%Y%m%dT%H%M%S%fZ}{variant}.json"
             if _check(destination, collection=True) != destination:
                 raise ValueError("Employment entry quote readout path contains a symlink")

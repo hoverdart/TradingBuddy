@@ -77,11 +77,15 @@ def test_entry_quote_context_needs_all_history_pages_at_its_own_replay_clock(tmp
     at_snapshot = entry_context.audit(tmp_path, mark)["sessions"][str(session)]
     assert at_snapshot["original_snapshot"]["status"] == "verified"
     assert at_snapshot["historical_event_time"]["SPY"]["status"] == "pending"
-    after_first = entry_context.audit(tmp_path, last_receipt - pd.Timedelta(microseconds=1))
+    after_first = entry_context.audit(
+        tmp_path, last_receipt - pd.Timedelta(microseconds=1), reconcile_rest_history=True
+    )
     assert after_first["sessions"][str(session)]["historical_event_time"]["SPY"]["status"] == (
         "not_observed"
     )
     assert after_first["sessions"][str(comparison)]["original_snapshot"]["status"] == "pending"
+    first_page_only = after_first["sessions"][str(session)]["historical_event_time"]["SPY"]
+    assert "rest_record_match" not in first_page_only
     verified = entry_context.audit(tmp_path, last_receipt)["sessions"][str(session)]
     spy = verified["historical_event_time"]["SPY"]
     assert spy["archive"]["page_receipts_utc"][-1] == last_receipt.isoformat()
@@ -89,6 +93,49 @@ def test_entry_quote_context_needs_all_history_pages_at_its_own_replay_clock(tmp
     assert spy["after"]["spread_sampling"]["sampled_seconds"] == 1
     assert verified["historical_event_time"]["XLF"]["status"] == "not_observed"
     assert verified["snapshot_minus_preceding_minute_median_spread_bps"] == {"SPY": 98.517314}
+    assert "rest_record_match" not in spy
+    compared = entry_context.audit(tmp_path, last_receipt, reconcile_rest_history=True)["sessions"]
+    spy_match = compared[str(session)]["historical_event_time"]["SPY"]["rest_record_match"]
+    assert spy_match == {
+        "status": "compared",
+        "exact_records_at_snapshot_event": 0,
+        "other_records_at_snapshot_event": 0,
+        "newer_event_timestamps_by_rest_response": 0,
+        "newer_event_timestamps_after_response_before_cutoff": 0,
+    }
+
+
+def test_entry_quote_record_identity_and_later_event_counts_use_distinct_boundaries():
+    mark = pd.Timestamp("2026-12-04T15:00:00Z")
+    response = mark - pd.Timedelta(milliseconds=500)
+    event = mark - pd.Timedelta(seconds=1)
+    later = response + pd.Timedelta(nanoseconds=1)
+    snapshot_row = {
+        "t": event.isoformat(),
+        "bp": 100,
+        "ap": 101,
+        "bs": 1,
+        "as": 2,
+        "bx": "V",
+        "ax": "V",
+        "z": "B",
+        "c": ["R"],
+    }
+    rows = [
+        (event, snapshot_row),
+        (event, {**snapshot_row, "bs": 3}),
+        (response, {**snapshot_row, "t": response.isoformat()}),
+        (later, {**snapshot_row, "t": later.isoformat()}),
+        (later, {**snapshot_row, "t": later.isoformat(), "bs": 3}),
+        (mark, {**snapshot_row, "t": mark.isoformat()}),
+    ]
+    assert entry_context.compare_historical_rest(rows, snapshot_row, response, mark) == {
+        "status": "compared",
+        "exact_records_at_snapshot_event": 1,
+        "other_records_at_snapshot_event": 1,
+        "newer_event_timestamps_by_rest_response": 1,
+        "newer_event_timestamps_after_response_before_cutoff": 1,
+    }
 
 
 def test_exact_release_quote_counts_after_and_excludes_the_final_boundary():

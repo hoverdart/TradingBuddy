@@ -1,9 +1,7 @@
 """Replay the December 11 entry quote window from the scheduled opening stream."""
 
-import base64
 import json
 from datetime import timedelta
-from decimal import Decimal
 from hashlib import sha256
 
 import observe_employment_entry_quotes as entry
@@ -86,12 +84,8 @@ def read_window(root, session, mark, at, receipt):
     rest, response = None, None
     if receipt["status"] == "verified":
         path = root / entry.ARCHIVE / session.isoformat() / "capture.json"
-        archived = safe_read(path)
         report = receipt["report"]
-        if sha256(archived).hexdigest() != report["receipt_sha256"]:
-            raise ValueError("Entry REST archive changed during stream comparison")
-        body = base64.b64decode(json.loads(archived)["body"], validate=True)
-        rest = json.loads(body, parse_float=Decimal)["quotes"]
+        rest = entry.read_verified_quote_rows(path, report)
         response = pd.Timestamp(report["response_received_at_utc"])
         evidence["rest_receipt_sha256"] = report["receipt_sha256"]
 
