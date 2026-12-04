@@ -1217,3 +1217,11 @@ responses showed December 2 as the latest effective date. A revised
 observation enters the rate history when the collector receives it, so
 the earlier opening can be reconstructed from the version it had.
 [Timestamped New York Fed observations](reviews/2026-12-03-spy-cash-rate-coverage.md#timestamped-new-york-fed-observations)
+
+### E48. An ex-date sale leaves the distribution entitlement attached to the prior holding
+
+In the synthetic SPY rehearsal, four shares earned a $5 distribution even
+though they sold on the ex-date. The receipt arrived after the payable-day
+opening, so a purchase at that opening could use neither the $5 receivable
+nor the $80 in unsettled sale proceeds. The two credits became spendable
+at separate times. [Cash distribution rehearsal](reviews/2026-12-04-spy-distribution-rehearsal.md)

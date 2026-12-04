@@ -139,3 +139,11 @@ December 4 both saw December 2 as the latest effective date. It will
 audit the 39 opening cutoffs through February 1 alongside the issuer
 price observations.
 [Timestamped EFFR observations](reviews/2026-12-03-spy-cash-rate-coverage.md#timestamped-new-york-fed-observations)
+
+## December 4, 2026 SPY accounting feasibility
+
+A synthetic ex-date sale preserved the distribution entitlement. At the
+payable-day opening, the recorded receivable and unsettled sale proceeds
+could not fund a $25 purchase. The matching dividend receipt funded the
+purchase later that morning. The sale proceeds settled on their own date.
+[Cash distribution rehearsal](reviews/2026-12-04-spy-distribution-rehearsal.md)
