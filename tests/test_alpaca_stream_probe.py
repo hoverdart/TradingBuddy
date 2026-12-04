@@ -442,6 +442,137 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
     assert "disagree with the capture record" in damaged["quote_observations"]["reason"]
 
 
+def test_research_capture_verifies_opening_and_post_range_quotes_independently_of_bars(
+    tmp_path, monkeypatch
+):
+    session = date(2026, 12, 1)
+    minutes = probe.RESEARCH_MINUTES
+    opening, deadline = probe.opening_bounds(session, minutes=minutes)
+    archive = probe.opening_archive(tmp_path, session, minutes) / "iex-test"
+    assert archive.parent != probe.opening_archive(tmp_path, session, probe.MODEL_MINUTES)
+    archive.mkdir(parents=True)
+    late_boundary = opening + (probe.MODEL_MINUTES + 1) * probe.MINUTE
+    before_open = opening - probe.MINUTE
+
+    def book(symbol, stamp):
+        return {
+            "T": "q",
+            "S": symbol,
+            "t": stamp.isoformat(),
+            "c": ["R"],
+            "z": "B",
+            "bx": "V",
+            "bp": 101,
+            "bs": 1,
+            "ax": "V",
+            "ap": 102,
+            "as": 2,
+        }
+
+    quotes = []
+    for offset in range(1, minutes + 1):
+        boundary = opening + offset * probe.MINUTE
+        stamp = boundary - timedelta(seconds=1)
+        for symbol in probe.SYMBOLS:
+            received = boundary
+            if symbol == "SPY" and boundary == late_boundary:
+                received += timedelta(microseconds=1)
+            quotes.append((received, [book(symbol, stamp)]))
+
+    class Clock(datetime):
+        current = before_open
+
+        @classmethod
+        def now(cls, _):
+            return cls.current
+
+    class Stream:
+        frames = iter(
+            [
+                (before_open, [{"T": "success", "msg": "connected"}]),
+                (before_open, [{"T": "success", "msg": "authenticated"}]),
+                (
+                    opening,
+                    [{"T": "subscription", **probe.requested_channels(False, include_quotes=True)}],
+                ),
+                *quotes,
+                (deadline + timedelta(microseconds=1), [book("XLF", deadline)]),
+            ]
+        )
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            pass
+
+        async def send(self, _):
+            pass
+
+        async def recv(self):
+            Clock.current, payload = next(self.frames)
+            return json.dumps(payload)
+
+    monkeypatch.setattr(probe, "datetime", Clock)
+    monkeypatch.setattr(probe, "websocket", Stream)
+    assert (
+        asyncio.run(
+            probe.capture(
+                archive,
+                session,
+                opening,
+                deadline,
+                Credentials("key", "secret"),
+                minutes=minutes,
+                include_quotes=True,
+            )
+        )
+        == 0
+    )
+    assert (archive / probe.CAPTURE_START_FILE).is_file()
+    monkeypatch.setattr(verify, "datetime", Clock)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["verify", "--root", str(tmp_path), "--session", str(session), "--minutes", str(minutes)],
+    )
+    assert verify.main() == 0
+    report = json.loads((archive / "verification.json").read_bytes())
+    assert report["status"] == "incomplete"
+    assert report["quote_observations"]["status"] == "verified"
+    assert "model_input_cutoff" not in report
+    assert report["quote_boundary_coverage"] == {
+        "opening_range": {
+            "expected_boundaries": 30,
+            "both_symbols_two_sided": 30,
+            "both_symbols_two_sided_from_completed_minute": 30,
+        },
+        "after_opening_range": {
+            "expected_boundaries": 15,
+            "both_symbols_two_sided": 15,
+            "both_symbols_two_sided_from_completed_minute": 14,
+        },
+    }
+
+    def history(source, symbol, start, end, finished, client):
+        assert (start, end, client) == (opening, opening + minutes * probe.MINUTE, None)
+        assert source.parent == archive / "same-feed-history"
+        rows = [(pd.Timestamp(row["t"]), row) for _, (row,) in quotes if row["S"] == symbol]
+        return rows, {"page_receipts_utc": [(finished + probe.MINUTE).isoformat()]}
+
+    monkeypatch.setattr(quote_reconciliation, "history_rows", history)
+    comparison = quote_reconciliation.compare(
+        archive, session, opening, deadline, minutes, None, preflight=False
+    )
+    assert comparison["opening_range_minutes"] == 30
+    assert len(comparison["cutoffs"]) == 45
+    assert (
+        comparison["cutoffs"][30]["symbols"]["SPY"]["status"]
+        == "historical_newer_received_after_boundary"
+    )
+    assert comparison["cutoffs"][31]["symbols"]["SPY"]["status"] == "same_event_and_book"
+
+
 def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_later():
     opening = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)
     first = opening + probe.MINUTE

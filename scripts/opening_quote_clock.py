@@ -51,6 +51,22 @@ def boundary_state(book, boundary):
     }
 
 
+def boundary_coverage(cutoffs):
+    return {
+        "both_symbols_two_sided": sum(
+            all(item["status"] == "two_sided_quote" for item in row["symbols"].values())
+            for row in cutoffs
+        ),
+        "both_symbols_two_sided_from_completed_minute": sum(
+            all(
+                item["status"] == "two_sided_quote" and item["event_in_completed_minute"]
+                for item in row["symbols"].values()
+            )
+            for row in cutoffs
+        ),
+    }
+
+
 def quote_clock(
     frames,
     *,
@@ -133,16 +149,6 @@ def quote_clock(
         "quote_frames": frame_count,
         "observed_quote_messages": {symbol: counts[symbol] for symbol in SYMBOLS},
         "event_after_receipt_count": {symbol: clock_conflicts[symbol] for symbol in SYMBOLS},
-        "both_symbols_two_sided": sum(
-            all(item["status"] == "two_sided_quote" for item in row["symbols"].values())
-            for row in cutoffs
-        ),
-        "both_symbols_two_sided_from_completed_minute": sum(
-            all(
-                item["status"] == "two_sided_quote" and item["event_in_completed_minute"]
-                for item in row["symbols"].values()
-            )
-            for row in cutoffs
-        ),
+        **boundary_coverage(cutoffs),
         "cutoffs": cutoffs,
     }

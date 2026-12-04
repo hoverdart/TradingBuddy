@@ -2025,3 +2025,12 @@ crossed both frozen references, while the updated references had
 risen above 104. The distinction held on one- and five-minute
 fixtures with and without the auction print.
 [Frozen and updated VWAP comparison](reviews/2026-12-04-opening-vwap-definition.md#frozen-and-updated-references-on-the-same-closes)
+
+### E135. An opening range needs later receipts to show recovery
+
+The 30-minute IEX capture ends before the first minute boundary
+after the range. A separate December 11 capture is scheduled to
+record 15 more boundaries on the same connection. In the synthetic
+check, a SPY quote showed up in the later IEX history for 10:01 but
+its original receipt arrived one microsecond after that cutoff.
+[Post-range observation](reviews/2026-12-04-failed-breakout-path.md#post-range-quote-observation)

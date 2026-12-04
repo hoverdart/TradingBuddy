@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from check_forward_coverage import DEFAULT_ROOT
-from opening_quote_clock import quote_clock
+from opening_quote_clock import boundary_coverage, quote_clock
 from probe_alpaca_stream import (
     CAPTURE_START_FILE,
     FEED,
@@ -17,6 +17,7 @@ from probe_alpaca_stream import (
     MODEL_MINUTES,
     PROBE_MINUTES,
     QUOTE_FRAMES_FILE,
+    RESEARCH_MINUTES,
     SYMBOLS,
     URL,
     arrival_record,
@@ -276,6 +277,8 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
     include_updates = "updatedBars" in manifest["subscription"]
     include_status = "statuses" in manifest["subscription"]
     include_quotes = "quotes" in manifest["subscription"]
+    if minutes == RESEARCH_MINUTES and not include_quotes:
+        raise ValueError("The 45-minute research capture requires quotes")
     channels = requested_channels(include_updates, include_status, include_quotes=include_quotes)
     expected_metadata = {
         "provider": URL,
@@ -484,6 +487,15 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             subscriptions=subscriptions,
             mixed_frames=mixed_quote_frames,
         )
+        if minutes == RESEARCH_MINUTES and result["quote_observations"]["status"] == "verified":
+            cutoffs = result["quote_observations"]["cutoffs"]
+            result["quote_boundary_coverage"] = {
+                name: {"expected_boundaries": len(rows), **boundary_coverage(rows)}
+                for name, rows in (
+                    ("opening_range", cutoffs[:MODEL_MINUTES]),
+                    ("after_opening_range", cutoffs[MODEL_MINUTES:]),
+                )
+            }
     return result, observations
 
 
@@ -535,7 +547,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=date.fromisoformat, required=True)
     parser.add_argument(
-        "--minutes", type=int, choices=(PROBE_MINUTES, MODEL_MINUTES), default=PROBE_MINUTES
+        "--minutes",
+        type=int,
+        choices=(PROBE_MINUTES, MODEL_MINUTES, RESEARCH_MINUTES),
+        default=PROBE_MINUTES,
     )
     parser.add_argument(
         "--require-cutoff",
@@ -565,6 +580,8 @@ def main():
         publish(destination, result)
         if args.require_cutoff:
             result, code = record_cutoff_readiness(destination, result)
+        elif args.minutes == RESEARCH_MINUTES:
+            code = int(result["quote_observations"]["status"] != "verified")
         else:
             code = int(result["status"] != "verified")
     except (OSError, ValueError, KeyError, TypeError) as error:

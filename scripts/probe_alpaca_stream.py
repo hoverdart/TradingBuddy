@@ -1,4 +1,4 @@
-"""Capture opening minutes of Alpaca IEX bar arrivals for a readiness check."""
+"""Capture Alpaca IEX opening receipts and optional post-range quotes."""
 
 import argparse
 import asyncio
@@ -32,6 +32,7 @@ URL = "wss://stream.data.alpaca.markets/v2/iex"
 ARCHIVE = Path("data/quarantine/alpaca-stream-readiness")
 PROBE_MINUTES = 2
 MODEL_MINUTES = 30
+RESEARCH_MINUTES = 45
 LIVE_CUTOFF_FILE = "live-cutoff.json"
 CAPTURE_START_FILE = "capture-start.json"
 QUOTE_FRAMES_FILE = "quote-frames.jsonl"
@@ -211,6 +212,8 @@ def opening_archive(root, session, minutes):
     base = root / ARCHIVE
     if minutes == MODEL_MINUTES:
         base /= "full-opening"
+    elif minutes == RESEARCH_MINUTES:
+        base /= f"opening-research-{RESEARCH_MINUTES}m"
     return base / session.isoformat()
 
 
@@ -281,7 +284,9 @@ async def capture(
     frames = archive / "frames.jsonl"
     quote_frames = archive / QUOTE_FRAMES_FILE
     started = datetime.now(UTC)
-    if minutes == MODEL_MINUTES:
+    if minutes == RESEARCH_MINUTES and not include_quotes:
+        raise ValueError("The 45-minute research capture requires quotes")
+    if minutes in (MODEL_MINUTES, RESEARCH_MINUTES):
         write_json(
             archive / CAPTURE_START_FILE,
             {
@@ -467,6 +472,14 @@ async def capture(
     )
     print(f"{len(expected) - len(missing)}/{len(expected)} opening bars observed")
     print(f"Readiness receipt: {archive / 'manifest.json'}")
+    if minutes == RESEARCH_MINUTES:
+        continuous_quotes = (
+            len(subscriptions) == 1
+            and datetime.fromisoformat(subscription_times[0]) <= opening
+            and not interruptions
+            and finished >= deadline
+        )
+        return int(not continuous_quotes)
     return int(not passed)
 
 
@@ -495,7 +508,10 @@ def main():
     mode.add_argument("--session", type=date.fromisoformat)
     mode.add_argument("--preflight", action="store_true")
     parser.add_argument(
-        "--minutes", type=int, choices=(PROBE_MINUTES, MODEL_MINUTES), default=PROBE_MINUTES
+        "--minutes",
+        type=int,
+        choices=(PROBE_MINUTES, MODEL_MINUTES, RESEARCH_MINUTES),
+        default=PROBE_MINUTES,
     )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument(
@@ -504,6 +520,8 @@ def main():
     parser.add_argument("--include-status", action="store_true")
     parser.add_argument("--include-quotes", action="store_true")
     args = parser.parse_args()
+    if args.minutes == RESEARCH_MINUTES and (args.preflight or not args.include_quotes):
+        parser.error("--minutes 45 requires --session and --include-quotes")
     try:
         credentials = Credentials.from_environment()
         if args.preflight:
@@ -518,7 +536,8 @@ def main():
             return 0
         session = args.session
         opening, deadline = opening_bounds(session, minutes=args.minutes)
-        if not opening - 2 * MINUTE <= datetime.now(UTC) < deadline:
+        latest_start = opening if args.minutes == RESEARCH_MINUTES else deadline
+        if not opening - 2 * MINUTE <= datetime.now(UTC) < latest_start:
             raise ValueError("The probe must start during its opening window")
         root = _check(args.root, collection=True)
         if not root.is_dir():

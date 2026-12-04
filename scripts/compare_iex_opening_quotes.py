@@ -23,6 +23,7 @@ from probe_alpaca_stream import (
     MINUTE,
     MODEL_MINUTES,
     QUOTE_FRAMES_FILE,
+    RESEARCH_MINUTES,
     SYMBOLS,
     decode_message,
     opening_archive,
@@ -235,6 +236,8 @@ def compare(archive, session, opening, deadline, minutes, client, *, preflight):
             del rows
 
     result = compare_window(frames, historical_quotes(), opening, minutes, proof)
+    if minutes == RESEARCH_MINUTES:
+        result["opening_range_minutes"] = MODEL_MINUTES
     return {
         "scope": "iex_regular_session_preflight_quote_comparison"
         if preflight
@@ -254,9 +257,12 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--session", type=date.fromisoformat)
+    parser.add_argument("--minutes", type=int, choices=(MODEL_MINUTES, RESEARCH_MINUTES))
     parser.add_argument("--fetch", action="store_true", help="Collect absent same-feed history")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
+    if args.preflight and args.minutes is not None:
+        parser.error("--minutes requires --session")
     try:
         root = _check(args.root, collection=True)
         if args.preflight:
@@ -265,7 +271,7 @@ def main():
             opening, minutes = PREFLIGHT_START.to_pydatetime(), 1
             deadline = opening + pd.Timedelta(seconds=65)
         else:
-            session, minutes = args.session, MODEL_MINUTES
+            session, minutes = args.session, args.minutes or MODEL_MINUTES
             opening, deadline = opening_bounds(session, minutes=minutes)
             parent = opening_archive(root, session, minutes)
             if _check(parent, collection=True) != parent:

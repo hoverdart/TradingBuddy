@@ -756,6 +756,31 @@ remaining signed in. If the Mac sleeps, launchd can run a missed
 calendar job on wake, after its market receipt window has passed.
 [Apple scheduling documentation](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html)
 
+#### Post-range IEX quote receipts on December 11
+
+The first 30 minute boundaries end at 10:00 a.m. Eastern. To
+observe later boundaries on the same connection, the December 11
+collector starts at 9:29 a.m. and retains quotes through the
+10:15 a.m. boundary, with a 45-second capture buffer. December 11
+is the next exchange session after the four scheduled 30-minute
+captures. The extra fifteen minutes are an observation window.
+The candidate's decision schedule is still open.
+
+Independent verification runs at 10:18 a.m. and reports two-sided
+quote coverage separately for the opening and the fifteen later
+boundaries. At 10:46 a.m., a second check compares each boundary
+with same-feed IEX history. The 45-minute files have their own
+`opening-research-45m` directory. A temporary AC assertion through
+11:00 a.m. was verified on the collection Mac. The three jobs are
+loaded and their market runs are pending.
+
+The synthetic capture supplied all 45 boundary checks. A SPY quote
+received one microsecond after 10:01 stayed out of that boundary's
+receipt view. The historical comparison identified it as a later
+arrival. The deployed scripts also reproduced the real December 4
+30-minute verification and transport comparison exactly.
+[C2 observation window](../research/reviews/2026-12-04-failed-breakout-path.md#post-range-quote-observation)
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the

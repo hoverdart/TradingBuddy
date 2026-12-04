@@ -132,6 +132,20 @@ whether the historical event clock would have supplied a different
 input at any scheduled boundary.
 [Same-feed reconciliation](../../reports/v1-forward-observer-operations.md#comparing-original-receipts-with-later-iex-quote-history)
 
+### Post-range quote observation
+
+The 30-minute opening capture stops before the first post-range
+minute boundary. A path that uses all 30 opening samples needs at
+least three later boundaries to observe a breakout, a return and
+a recovery. A separate December 11 capture will keep one IEX
+connection through 10:15 a.m. Eastern and report coverage for the
+first 30 boundaries and the 15 later ones separately. Historical
+IEX pages will be compared against the same original boundaries.
+The scheduled capture is pending. The extra coverage will show
+which inputs were visible. The decision cutoff and quote age limit
+still need a prospective protocol.
+[December 11 collection times](../../reports/v1-forward-observer-operations.md#post-range-iex-quote-receipts-on-december-11)
+
 The March 10, 2025, IEX history supplied a two-sided quote in every
 opening minute for both ETFs. Its latest XLF timestamp before
 9:59 a.m. Eastern carried two bids with the same price and different
