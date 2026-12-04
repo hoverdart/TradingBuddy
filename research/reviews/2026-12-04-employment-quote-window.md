@@ -121,3 +121,20 @@ raw observations. The two preflight receipt SHA-256 hashes are
 `91bd0b6b7fd4b4392ac11db40123f078101e2a319652ed81bea680e51b02a57d` for BLS
 and `accf29cb2ced510aa37c2c2e452513610ea9312c6fa6defdc3f8cdf3c9cb8a33` for FRED.
 [Payroll receipt observer](../../scripts/observe_employment_release.py)
+
+### Employment Situation feed preflight
+
+The production Employment Situation RSS URL returned HTTP 403 at
+11:20 UTC. The feed linked from the alternate BLS host returned HTTP
+200 and a valid Atom document with the expected feed identifier. All
+12 entries were labeled as tests. The newest entry was dated June 30,
+2026. A responding government host and the matching feed identifier
+were insufficient to establish a production news receipt. The BLS
+public data API and FRED collection continue on their existing schedule.
+[Production RSS link on the BLS program page](https://www.bls.gov/ces/) · [Alternate BLS feed directory](https://blsmon1.bls.gov/feed/)
+
+Both raw HTTP attempts are archived under `rss-source-preflight` in this
+session's private publication archive. The production receipt SHA-256 is
+`722d696d63bbbf1d15da28869f93ea0a1bd1d22e9d3d6af3c2109d1f4442f999`.
+The alternate receipt SHA-256 is
+`bc40d87d44f0f4a5bbc42d902f3bb45bd150ff84ed212d5c9f2009c09a5382d0`.

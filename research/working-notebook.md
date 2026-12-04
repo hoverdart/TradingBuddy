@@ -1572,3 +1572,11 @@ evaluation price. Any simulated auction fill also needs timely order
 eligibility and a separate fill rule. The existing XLF screen models an
 exit during continuous trading using a pre-close bar.
 [XLF listing](https://www.ssga.com/us/en/individual/etfs/state-street-financial-select-sector-spdr-etf-xlf) · [NYSE Arca auction rules](https://www.nyse.com/trade/auctions) · [Existing XLF screen](../reports/v1-fixed-window-research.md)
+
+### E89. A responding feed can contain test publications
+
+The production Employment Situation RSS request returned HTTP 403.
+An alternate BLS host returned a valid feed with the same identifier,
+but all 12 entries were labeled as tests. For release evidence, check
+the actual issue in the feed before assigning it a receipt time.
+[Employment Situation feed preflight](reviews/2026-12-04-employment-quote-window.md#employment-situation-feed-preflight)
