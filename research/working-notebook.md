@@ -1638,3 +1638,13 @@ assigns that clock to Monday's trade date. The regular-session loader
 uses the exchange calendar. In the prelaunch reference, Blue Ocean ATS
 had Sunday quotes while consolidated SIP returned an empty window.
 [Overnight quote review](reviews/2026-12-04-overnight-quote-rollout.md)
+
+### E96. Effective date and receipt time both govern a holdings refresh
+
+The newer issuer response supplied December 3 holdings and the matching
+share count before the December 4 cutoff. The quote collector now ranks
+eligible holdings by effective date, then by receipt time within each
+date. The SEC filing list still showed only October money-market filings
+at the check. Those filings describe market-based NAV and leave the
+workbook's identifier and transaction NAV unresolved.
+[Holdings and filing receipts](reviews/2026-12-04-xlf-basket-source.md#pre-cutoff-holdings-refresh-and-the-money-market-filing-clock)

@@ -356,6 +356,13 @@ non-equity evidence, even though December 3 shares outstanding were
 present.
 [Exact-contract and basket readiness](reviews/2026-12-04-xlf-basket-source.md#exact-contract-quotes-and-basket-readiness)
 
+A later pre-cutoff issuer response verified the December 3 holdings
+and share count. The selector keeps the newest eligible holdings date
+when an older workbook is received later. The SEC filing check found
+ten October reports and no November entry in the registrant's recent
+list. The dated transaction NAV remains open.
+[Holdings and filing receipts](reviews/2026-12-04-xlf-basket-source.md#pre-cutoff-holdings-refresh-and-the-money-market-filing-clock)
+
 ## December 4, 2026 employment announcement feasibility
 
 C7 proposes testing an extra liquidity check at the regular-session

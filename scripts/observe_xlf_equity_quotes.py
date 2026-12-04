@@ -55,7 +55,14 @@ def issuer_cohort(folder):
     return IssuerCohort(folder.name, effective, received, digest, tuple(sorted((*symbols, "XLF"))))
 
 
-def latest_issuer_cohort(parent, as_of):
+def preceding_session(session):
+    calendar = schedule(str(session - timedelta(days=14)), session.isoformat())
+    if len(calendar) < 2 or calendar.index[-1].date() != session:
+        raise ValueError("A preceding exchange session is required for the XLF holdings")
+    return calendar.index[-2].date()
+
+
+def latest_issuer_cohort(parent, as_of, *, effective_through):
     visible = []
     for folder in safe_path(parent).iterdir():
         if not ATTEMPT.fullmatch(folder.name):
@@ -63,12 +70,12 @@ def latest_issuer_cohort(parent, as_of):
         if not safe_path(folder / "holdings.json").is_file():
             continue
         cohort = issuer_cohort(folder)
-        if cohort.received <= as_of:
+        if cohort.received <= as_of and cohort.effective <= effective_through:
             visible.append(cohort)
     if not visible:
         raise ValueError("No XLF holdings receipt was available before the quote request")
-    latest = max(cohort.received for cohort in visible)
-    candidates = [cohort for cohort in visible if cohort.received == latest]
+    latest = max((cohort.effective, cohort.received) for cohort in visible)
+    candidates = [cohort for cohort in visible if (cohort.effective, cohort.received) == latest]
     if len(candidates) != 1:
         raise ValueError("Ambiguous latest XLF holdings receipt")
     return candidates[0]
@@ -137,8 +144,7 @@ def replay_capture(path, issuer_root, session, cutoff):
         and not cutoff - REQUEST_LEAD <= requested < cutoff
     ):
         raise ValueError("XLF quote archive provenance disagrees")
-    previous = schedule(str(session - timedelta(days=14)), str(session)).index[-2].date()
-    basis_matches = cohort.effective == previous
+    basis_matches = cohort.effective == preceding_session(session)
     coverage = None
     error = record["transport_error"]
     if record["http_status"] == 200 and error is None:
@@ -174,6 +180,7 @@ def verify_capture(path, issuer_root, session, cutoff):
 
 def capture(path, issuer_root, session, cutoff):
     credentials = Credentials.from_environment()
+    previous = preceding_session(session)
     now = datetime.now(UTC)
     if cutoff is not None:
         prepare_at = cutoff - timedelta(seconds=6)
@@ -182,7 +189,7 @@ def capture(path, issuer_root, session, cutoff):
             raise ValueError("Outside the XLF equity quote preparation window")
         if delay > 0:
             time.sleep(delay)
-    cohort = latest_issuer_cohort(issuer_root, datetime.now(UTC))
+    cohort = latest_issuer_cohort(issuer_root, datetime.now(UTC), effective_through=previous)
     if cutoff is not None:
         delay = (cutoff - REQUEST_LEAD - datetime.now(UTC)).total_seconds()
         if delay > 0:

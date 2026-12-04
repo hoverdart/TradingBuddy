@@ -72,14 +72,14 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
             )
         )
 
-    def issuer_snapshot(received, stock):
+    def issuer_snapshot(received, stock, effective="03-Dec-2026"):
         folder = issuer_root / f"{received:%Y%m%dT%H%M%S%fZ}"
         folder.mkdir(parents=True)
         raw = workbook(
             [
                 ["Fund Name:", "Example XLF"],
                 ["Ticker Symbol:", "XLF"],
-                ["Holdings:", "As of 03-Dec-2026"],
+                ["Holdings:", f"As of {effective}"],
                 HEADER,
                 ["Stock", stock, "ID1", "-", "100", "-", "50", "USD"],
             ]
@@ -87,7 +87,10 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
         write_issuer_receipt(folder, "holdings", raw, received)
         return folder
 
+    issuer_snapshot(CUTOFF - timedelta(seconds=12), "E")
     chosen = issuer_snapshot(CUTOFF - timedelta(seconds=10), "A")
+    issuer_snapshot(CUTOFF - timedelta(seconds=8), "C", "02-Dec-2026")
+    issuer_snapshot(CUTOFF - timedelta(seconds=7), "D", "04-Dec-2026")
     later = issuer_snapshot(CUTOFF + timedelta(microseconds=1), "B")
     (issuer_root / f"{CUTOFF:%Y%m%dT%H%M%S%fZ}").mkdir()  # A concurrent issuer retrieval.
     nav = workbook(
@@ -183,6 +186,7 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     corrupt = cutoff_audit.audit(tmp_path, SESSION, assessed_at)
     assert corrupt["blockers"]["equity_quotes"] == "unverifiable"
     assert corrupt["blockers"]["fx_quote"] == "received_after_cutoff"
+    assert corrupt["inputs"]["holdings"]["attempt"] == chosen.name
 
 
 def test_cutoff_audit_distinguishes_pending_from_missing_observations(tmp_path):

@@ -317,3 +317,51 @@ uv run --no-sync python scripts/audit_xlf_cutoff_inputs.py --session 2026-12-04 
 Omit `--preflight` to assess the scheduled session. Results are written
 under `xlf-cutoff-inputs-v1` in the private archive.
 [Cutoff audit](../../scripts/audit_xlf_cutoff_inputs.py) · [Source tests](../../tests/test_xlf_basket_sources.py)
+
+## Pre-cutoff holdings refresh and the money-market filing clock
+
+The next issuer request returned holdings dated December 3 at
+11:50:48.999 UTC and the matching shares-outstanding file at
+11:50:49.152 UTC. Both preceded the December 4 decision cutoff. The
+deployed selector verified a 78-symbol IEX request cohort, including
+XLF, and the December 3 count of 934,095,427 fund shares outstanding.
+The December 3 cohort added `RKT` to the 77-symbol December 2 request.
+The workbook still lists `IXAZ6` and the money-market identifier
+`924QSGII3`. The exact futures position and mark, the money-market
+identifier mapping and NAV, and cash and margin remain unverified.
+[Issuer holdings](https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx) · [Issuer NAV history](https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlf.xlsx)
+
+The capture now chooses the newest eligible holdings date before
+using receipt time to choose between versions of that date. A fixture
+reproduced the earlier selection of an ineligible December 4 file.
+With the fix, a later delivery of a December 2 workbook and an
+unavailable correction could not displace the eligible December 3
+workbook. The read-only cutoff audit uses the same rule when no
+verified IEX receipt supplies the exact issuer attempt.
+[Cohort selector](../../scripts/observe_xlf_equity_quotes.py) · [Source tests](../../tests/test_xlf_basket_sources.py)
+
+EDGAR separately identifies the money market fund as series
+`S000010701` and Class G as `C000146109` (`SSOXX`). Form N-MFP Item B.6
+reports a market-based end-of-day NAV for each covered business day.
+The filing identifier establishes the public share class. The monthly
+filing provides neither a crosswalk to the workbook's identifier nor a
+December 3 transaction NAV for the basket cutoff.
+[EDGAR Class G identifiers](https://www.sec.gov/Archives/edgar/data/1107414/000141036826091017/0001410368-26-091017-index.html) · [Form N-MFP](https://www.sec.gov/files/formn-mfp.pdf#page=6)
+
+The archived SEC submissions response received at 11:50:03.552 UTC
+listed ten October reports and zero November reports among the
+registrant's recent N-MFP filings. The rule calls for filing by the
+fifth business day of the next month. The follow-up check is loaded for
+December 8 at 9:00 a.m. Eastern. These observations measure filing-list
+availability. The December 3 valuation requirement remains open.
+[SEC submissions endpoint](https://data.sec.gov/submissions/CIK0001107414.json) · [Monthly reporting rule](https://www.ecfr.gov/current/title-17/chapter-II/part-270/section-270.30b1-7)
+
+The issuer report SHA-256 is
+`e649e00301d65f56bf26a2d074270bcb543166c18f1955c1f5206d58f698aef6`.
+The replayed EDGAR report SHA-256 is
+`7bbfd4524ba73e227c0a8e214cad9174508160c0e45af5777d6e46b845f3eada`.
+
+```sh
+uv run --no-sync python scripts/audit_xlf_money_market_filings.py verify \
+  --attempt 20261204T115003161818Z
+```

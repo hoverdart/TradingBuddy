@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import observe_xlf_equity_quotes as equity
@@ -13,7 +13,6 @@ from check_forward_coverage import DEFAULT_ROOT
 
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/xlf-cutoff-inputs-v1")
@@ -75,7 +74,7 @@ def audit(root, session, as_of, *, preflight=None):
         return {**report, "status": "pending", "inputs": {}}
 
     visible_by = as_of if preflight else cutoff
-    preceding = schedule(str(session - timedelta(days=14)), day).index[-2].date()
+    preceding = equity.preceding_session(session)
     issuer_root = safe_path(root / ISSUER_ARCHIVE / day)
     equity_root = safe_path(root / equity.ARCHIVE / day)
     capture_cutoff = None if preflight else cutoff
@@ -108,7 +107,9 @@ def audit(root, session, as_of, *, preflight=None):
         inputs["equity_quotes"] = {"status": status, "evidence": stock_report}
 
     try:
-        cohort = cohort or equity.latest_issuer_cohort(issuer_root, visible_by)
+        cohort = cohort or equity.latest_issuer_cohort(
+            issuer_root, visible_by, effective_through=preceding
+        )
     except INCOMPLETE as error:
         inputs["holdings"] = unavailable(error)
         inputs["shares_outstanding"] = {"status": "issuer_attempt_unavailable"}
