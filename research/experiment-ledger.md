@@ -67,3 +67,11 @@ complete snapshots. Matching invested dollars alone left a median
 10-cent funding gap. Requiring every control sleeve to hold a share
 left a $1.02 median gap and still produced substantial deviations from
 the equal-sleeve target. [Whole-share exposure matching](reviews/2026-12-03-sector-exposure-matching.md)
+
+The 52-week-high input audit found all 3,927 scheduled vendor daily
+closes in each of the raw and split-only SIP series, covering six
+monthly formation windows. Five funds had the same approximate 2-for-1
+scale throughout the span, consistent with the issuer's December 2025
+splits. Official-close provenance and original quote receipt times remain
+open. The high-water-mark candidate remains unscored.
+[Daily-input and split coverage](reviews/2026-12-03-sector-52-week-data.md)

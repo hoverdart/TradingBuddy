@@ -1077,3 +1077,13 @@ sleeve kept all eleven funds represented, but the largest sleeve
 deviation was still about half an equal sleeve in the median case. Measure
 both the invested dollars and their allocation when comparing portfolios.
 [Whole-share exposure matching](reviews/2026-12-03-sector-exposure-matching.md)
+
+### E33. A high-water mark needs the whole window
+
+Six monthly windows had every scheduled close for all eleven sector
+funds. Five of the funds traded on a different nominal scale in the
+current split-adjusted history because of a later split. A common
+multiplier leaves a ratio to the same series' high unchanged before
+rounding. It still changes what a share appears to cost, so the price
+used to reconstruct an order must be in the units that traded at the
+time. [Daily-input and split coverage](reviews/2026-12-03-sector-52-week-data.md)
