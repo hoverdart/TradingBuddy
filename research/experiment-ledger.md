@@ -11,3 +11,13 @@
 Prior scope audit found the historical XLF studies used SPY as context. The existing Huber account gate had insufficient historical closes in the later samples. The original fixed-clock Huber quote registration still has its separate two-cost gate. No previous four-ETF timing registration appeared in the checkout's reports or research registry. The blocked development attempt and its unsuccessful DBC re-fetch are retained. No alternative entry clock, threshold, universe or lookback was tested.
 
 [Commands, tested cases, output hashes and decisions](../reports/weekend-research-2026-11-28.md)
+
+## December 3, 2026 sector feasibility
+
+The first shared month for the eleven-fund ranking has all 77 SIP month-end
+observations and 11 first quotes. The exact opening minute is present for ten
+funds. A second retrieval confirmed the XLC gap. State Street reconciled all
+32 vendor distributions by ex-date and amount and supplied payable dates.
+Point-in-time publication evidence, a common execution convention and
+comparable funded exposure for the whole-share controls remain open.
+[Coverage findings and reproduction](reviews/2026-12-03-sector-data-pilot.md)

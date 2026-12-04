@@ -991,3 +991,18 @@ update counts once. (4) The earlier listing still needs dated evidence.
 
 The [source-review ledger](reviews/2026-11-21-market-data.yaml) records the
 sections consulted and what remains unverified.
+
+### E25. A quote can exist during a missing trade bar
+
+In the January 2019 sector pilot, XLC had 58 SIP quote updates in the first
+five seconds of the 9:32 a.m. Eastern minute. The SIP bar archive omitted that
+minute in two requests and supplied the surrounding minutes. Quotes record
+displayed prices and sizes. Minute bars summarize eligible trades. A quote can
+arrive without a trade that contributes to a bar, and the historical quote's
+event time leaves its original receipt time unknown.
+
+The distribution records showed a separate timing problem. A vendor record
+identified each ex-date and amount. State Street supplied the date when the
+cash was payable. A strategy that rebalances between those dates has to keep
+the dividend receivable separate from cash available for purchases.
+[Sector data pilot](reviews/2026-12-03-sector-data-pilot.md)
