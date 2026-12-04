@@ -30,6 +30,11 @@ def bounds(session):
 
 
 def verify(attempt, session, start, cutoff):
+    report, _ = read_window(attempt, session, start, cutoff)
+    return report
+
+
+def read_window(attempt, session, start, cutoff):
     raw = safe_read(attempt / "frames.jsonl")
     manifest = json.loads(safe_read(attempt / "manifest.json"))
     digest = sha256(raw).hexdigest()
@@ -67,13 +72,13 @@ def verify(attempt, session, start, cutoff):
     if len(frames) != manifest["frame_count"]:
         raise ValueError("C3 stream frame count disagrees")
     if report["interruption"] is not None:
-        return {**report, "transport_status": "incomplete"}
+        return {**report, "transport_status": "incomplete"}, []
     if len(frames) < 3:
         raise ValueError("Incomplete IEX handshake without a recorded interruption")
     subscribed, _ = transport.replay_subscription(frames)
     deadline = cutoff + transport.GRACE
     if subscribed > start or finished < deadline:
-        return {**report, "transport_status": "incomplete", "reason": "window_not_covered"}
+        return {**report, "transport_status": "incomplete", "reason": "window_not_covered"}, []
 
     observed = []
     clock_conflicts = 0
@@ -97,7 +102,7 @@ def verify(attempt, session, start, cutoff):
         latest_event = visible[-1][0]
         received = min(received for event, _, received in visible if event == latest_event)
         visible_cadence["first_receipt_of_latest_event_at_utc"] = received.isoformat()
-    return {
+    report = {
         **report,
         "transport_status": "verified",
         "subscribed_at_utc": subscribed.isoformat(),
@@ -106,6 +111,7 @@ def verify(attempt, session, start, cutoff):
         "in_window_records_received_after_cutoff": len(observed) - len(visible),
         "in_window_event_after_receipt_conflicts": clock_conflicts,
     }
+    return report, observed
 
 
 def main():

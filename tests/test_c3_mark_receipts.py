@@ -8,12 +8,15 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from tradingbuddy.data.alpaca import Page
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_c3_mark_receipts as c3  # noqa: E402
 import audit_c3_quote_cadence as cadence  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
 import observe_c3_late_iex_quotes as late_stream  # noqa: E402
+import reconcile_c3_late_quotes as reconciliation  # noqa: E402
 
 
 def test_prior_close_selects_previous_exchange_session_and_only_visible_versions():
@@ -176,7 +179,7 @@ def test_historical_cadence_keeps_future_windows_out_of_the_fetch(tmp_path, monk
 
 
 def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tmp_path):
-    day = date(2026, 12, 4)
+    day = date(2025, 11, 3)
     start, cutoff = late_stream.bounds(day)
     tick = timedelta(microseconds=1)
     began = start - timedelta(minutes=1)
@@ -195,7 +198,9 @@ def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tm
         json.dumps({"received_at": at.isoformat(), "raw": json.dumps([message])}) + "\n"
         for at, message in incoming
     ).encode()
-    (tmp_path / "frames.jsonl").write_bytes(raw)
+    attempt = tmp_path / c3.ARCHIVE / day.isoformat() / "late-stream-v1"
+    attempt.mkdir(parents=True)
+    (attempt / "frames.jsonl").write_bytes(raw)
     manifest = {
         "endpoint": late_stream.URL,
         "feed": late_stream.FEED,
@@ -211,9 +216,9 @@ def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tm
         "frames_sha256": sha256(raw).hexdigest(),
         "interruption": None,
     }
-    source = tmp_path / "manifest.json"
+    source = attempt / "manifest.json"
     source.write_text(json.dumps(manifest))
-    result = late_stream.verify(tmp_path, day, start, cutoff)
+    result = late_stream.verify(attempt, day, start, cutoff)
     assert result["transport_status"] == "verified"
     assert result["in_window_records_received_after_cutoff"] == 1
     assert result["in_window_event_after_receipt_conflicts"] == 1
@@ -222,10 +227,83 @@ def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tm
     assert visible["first_receipt_of_latest_event_at_utc"] == cutoff.isoformat()
     assert visible["latest_event"]["event_age_ns"] == 3000
 
+    snapshot = {**book, "t": (cutoff - 3 * tick).isoformat()}
+    body = json.dumps({"quotes": {"SPY": snapshot}}).encode()
+    c3.late_path(tmp_path, day).write_text(
+        json.dumps(
+            {
+                "endpoint": c3.entry_quote.URL,
+                "parameters": c3.entry_quote.PARAMETERS,
+                "session_date_et": day.isoformat(),
+                "request_started_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
+                "response_received_at_utc": (cutoff - tick).isoformat(),
+                "http_status": 200,
+                "transport_error": None,
+                "body_sha256": sha256(body).hexdigest(),
+                "body": base64.b64encode(body).decode(),
+            }
+        )
+    )
+
+    class RetainedHistory:
+        def pages(self, kind, request):
+            assert kind == "quotes" and request["feed"] == "iex"
+            quotes = [snapshot, {**book, "t": (cutoff - tick).isoformat()}]
+            body = json.dumps({"quotes": {"SPY": quotes}, "next_page_token": None}).encode()
+            yield Page(body, {}, request, (finished + tick).isoformat())
+
+    checked_at = finished + timedelta(minutes=1)
+    report = reconciliation.audit(tmp_path, day, RetainedHistory(), checked_at)
+    assert report["status"] == "reconciled"
+    assert report["history_vs_stream"]["matched_stream_by_cutoff"] == 1
+    assert report["history_vs_stream"]["matched_stream_after_cutoff"] == 1
+    assert report["rest_snapshot_comparison"]["exact_historical_records"] == 1
+    assert not report["rest_snapshot_comparison"]["exact_stream_record_visible_at_rest_receipt"]
+    assert reconciliation.audit(tmp_path, day, None, checked_at) == report
+
     source.write_text(json.dumps({**manifest, "interruption": "ConnectionClosedError"}))
-    interrupted = late_stream.verify(tmp_path, day, start, cutoff)
+    interrupted = late_stream.verify(attempt, day, start, cutoff)
     assert interrupted["transport_status"] == "incomplete"
     assert "received_by_cutoff" not in interrupted
+    assert reconciliation.audit(tmp_path, day, None, checked_at)["status"] == "stream_unavailable"
+    source.write_text(json.dumps(manifest))
+    c3.late_path(tmp_path, day).write_text("invalid receipt")
+    partial = reconciliation.audit(tmp_path, day, None, checked_at)
+    assert partial["status"] == "snapshot_unavailable"
+    assert partial["rest_snapshot"]["status"] == "unverifiable"
+    assert partial["history_vs_stream"] == report["history_vs_stream"]
+
+
+def test_late_reconciliation_preserves_record_identity_multiplicity_and_receipt_clocks():
+    cutoff = pd.Timestamp("2026-12-04T20:30:00Z")
+    tick = pd.Timedelta(microseconds=1)
+    first, second, third = cutoff - 4 * tick, cutoff - 3 * tick, cutoff - 2 * tick
+    book = {"bp": 100, "ap": 101, "bx": "V", "ax": "V", "bs": 1, "as": 1, "c": ["R"]}
+    history = [(first, book), (first, book), (second, book), (third, book)]
+    stream = [
+        (first, book, cutoff),
+        (first, book, cutoff + tick),
+        (second, {**book, "c": ["I"]}, cutoff),
+    ]
+    report = reconciliation.classify_historical_records(history, stream, cutoff)
+    assert report["historical_records"] == 4
+    assert report["matched_stream_by_cutoff"] == 1
+    assert report["matched_stream_after_cutoff"] == 1
+    assert report["unmatched_in_captured_stream"] == 2
+    multiplicity = report["all_captured_stream_vs_history"]
+    assert multiplicity["timestamps_with_unmatched_quotes_in_both_sources"] == 1
+    assert (multiplicity["exact_matches"], multiplicity["stream_only"]) == (2, 1)
+
+    rest = {**book, "t": first.isoformat()}
+    evidence = {"response_received_at_utc": (cutoff - tick).isoformat()}
+    start = cutoff - c3.MINUTE
+    assert reconciliation.match_snapshot(rest, evidence, stream, history, start, cutoff) == {
+        "status": "compared",
+        "exact_historical_records": 2,
+        "first_exact_stream_receipt_utc": cutoff.isoformat(),
+        "exact_stream_record_visible_at_rest_receipt": False,
+        "exact_stream_record_visible_at_cutoff": True,
+    }
 
 
 def vendor_snapshot(path, session, pages):

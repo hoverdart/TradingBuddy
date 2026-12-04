@@ -188,3 +188,21 @@ and the observation period after it. A synthetic quote received
 exactly at the cutoff qualified. A newer event received one
 microsecond later only increased the late count. The scheduled
 provider run is pending. [Receipt tests](../../tests/test_c3_mark_receipts.py)
+
+## Reconciliation across stream, snapshot and history
+
+The December 4 follow-up is scheduled at 4:25 p.m. Eastern. It
+requests all historical IEX pages for the same SPY minute, verifies
+the original stream archive and reads the separate REST receipt.
+It matches exchange timestamps, bid and ask prices and sizes,
+venues, tape and quote conditions. Repeated copies of an identical
+record are counted individually. [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Reconciliation audit](../../scripts/reconcile_c3_late_quotes.py)
+
+Each historical record can match a stream receipt by 3:30 p.m.,
+match one during the ten seconds afterward, or remain unmatched in
+the captured stream. The latter case leaves its original receipt
+time unknown. The REST check records when the identical quote first
+appeared in the stream and whether it was present by the snapshot's
+own receipt time. A synthetic three-source replay verified both
+cutoffs and preserved a later historical match. The scheduled
+December 4 comparison is pending. [Reconciliation tests](../../tests/test_c3_mark_receipts.py)

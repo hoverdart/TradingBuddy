@@ -20,6 +20,10 @@ REFERENCE_START = "2026-12-01"
 REFERENCE_END = "2026-12-04"
 
 
+def history_path(root, day, checkpoint):
+    return root / ARCHIVE / day / "historical-iex-quotes" / f"{checkpoint}.json"
+
+
 def checkpoint_cadence(rows, cutoff):
     start = cutoff - MINUTE
     candidates = []
@@ -60,7 +64,7 @@ def audit(root, client, started_at):
             if cutoff >= started_at:
                 checkpoints[label] = {**timing, "status": "pending"}
                 continue
-            path = root / ARCHIVE / day / "historical-iex-quotes" / f"{label}.json"
+            path = history_path(root, day, label)
             if _check(path, collection=True) != path:
                 raise ValueError("Quote archive path contains a symlink")
             if client is None and not path.exists():

@@ -2158,3 +2158,13 @@ snapshot remains useful as a single real observation. Synthetic
 frames verified that a late receipt cannot replace the latest quote
 visible by the cutoff. The scheduled provider run is pending.
 [Live receipt pilot](reviews/2026-12-04-c3-price-mark-receipts.md#live-receipt-pilot-at-the-late-checkpoint)
+
+### E149. An identical quote can arrive at different times on two transports
+
+The December 4 follow-up matches exact quote records across the
+IEX stream, REST snapshot and historical pages for the same minute.
+Synthetic replay confirmed that a quote matched in history and the
+stream can still have reached the stream after the REST response.
+Historical records with no captured match retain an unknown live
+receipt time. The 4:25 p.m. Eastern comparison is pending.
+[Quote reconciliation](reviews/2026-12-04-c3-price-mark-receipts.md#reconciliation-across-stream-snapshot-and-history)
