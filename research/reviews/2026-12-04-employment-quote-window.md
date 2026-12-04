@@ -520,6 +520,18 @@ collector. The replay exposes only responses fully received by its UTC cutoff.
 | Michigan | November 2026 final | 12:58:27.932264 | `3920480821abc92b5fb6165f2c5907c819edf48a3fd9e9d8b2d0e427062ed2bb` |
 | New York Fed | October 2026 reference month, November 2026 vintage | 12:58:27.873647 | `83503c23057eef41238ac9ca063fa307715e0ee956aceda3d9edb0a86a85406f` |
 
+At the 9:58 a.m. poll, Michigan served its refresh notice for the
+10:00 a.m. release. The replay records this as
+`publication_pending_notice` and leaves the December issue unobserved.
+It still requires the expected issue heading and results table for
+confirmation. The New York Fed response continued to identify the
+October reference month and November vintage.
+
+| Source | Received UTC | Receipt SHA-256 |
+| --- | --- | --- |
+| Michigan refresh notice | 14:58:06.331841 | `5fa68d807fbc905a096a7ea2c97edc262e50c63749adc2de36c30caebffabbf1` |
+| New York Fed previous issue | 14:58:06.627353 | `10346984633c4c8d25b5ad54743286aab66bbf0447f449e3a45e180d598190d8` |
+
 The date-specific observer is scheduled for 9:58, 10:00, 10:01, 10:05, and
 10:15 a.m. Eastern on December 4. The study uses these receipts as
 publication context. A first receipt after the quote cutoff shows when this

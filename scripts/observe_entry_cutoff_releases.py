@@ -37,6 +37,7 @@ NEW_YORK_FED = (
 CENSUS = "https://www.census.gov/econ/bfs/current/index.html"
 DSGE = "https://libertystreeteconomics.newyorkfed.org/dsge/"
 HEADING = re.compile(r"(Preliminary|Final) Results for ([A-Za-z]+ [0-9]{4})")
+MICHIGAN_WAITING_NOTICE = "Please refresh your browser at 10:00 AM Eastern"
 CENSUS_DATE = re.compile(r"FOR IMMEDIATE RELEASE:\s*([A-Za-z]+, [A-Za-z]+ [0-9]{1,2}, [0-9]{4})")
 CENSUS_MONTH = re.compile(r"\bBusiness Applications for ([A-Za-z]+ [0-9]{4}),")
 DSGE_TITLE = re.compile(r"The New York Fed DSGE Model Forecast\s*[—–-]\s*([A-Za-z]+ [0-9]{4})")
@@ -52,10 +53,21 @@ def michigan_issue(body):
         for heading in page.select("h1")
         if (match := HEADING.fullmatch(heading.get_text(" ", strip=True)))
     ]
+    waiting = page.select("div#waiting")
+    has_results_table = "Index of Consumer Sentiment" in page.get_text(" ", strip=True)
+    if waiting:
+        if (
+            len(waiting) != 1
+            or waiting[0].get_text(" ", strip=True) != MICHIGAN_WAITING_NOTICE
+            or matches
+            or has_results_table
+        ):
+            raise ValueError("Michigan homepage has an ambiguous release notice")
+        return {"publication_notice": MICHIGAN_WAITING_NOTICE}
     if len(matches) != 1:
         raise ValueError("Michigan homepage must identify one survey issue")
     stage, period = matches[0].groups()
-    if "Index of Consumer Sentiment" not in page.get_text(" ", strip=True):
+    if not has_results_table:
         raise ValueError("Michigan survey results table is absent")
     return {
         "reference_month": str(datetime.strptime(period, "%B %Y").date()),
@@ -228,7 +240,9 @@ def replay(path, source, cutoff):
     if receipt["http_status"] != 200 or receipt["error"] is not None:
         return {**evidence, "status": "request_failed", "error": receipt["error"]}
     identity = release.identify(body)
-    if identity == release.target:
+    if "publication_notice" in identity:
+        status = "publication_pending_notice"
+    elif identity == release.target:
         status = "target_observed" if received >= release.scheduled_at else "target_before_schedule"
     elif identity == release.previous:
         status = "previous_issue"

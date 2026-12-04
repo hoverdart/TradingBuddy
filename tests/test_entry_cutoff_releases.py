@@ -19,6 +19,7 @@ MARK = observer.SOURCES[MICHIGAN].scheduled_at
 SECOND = timedelta(seconds=1)
 OLD_MICHIGAN = b"<h1>Final Results for November 2026</h1><td>Index of Consumer Sentiment</td>"
 TARGET_MICHIGAN = OLD_MICHIGAN.replace(b"Final", b"Preliminary").replace(b"November", b"December")
+WAITING_MICHIGAN = b'<div id="waiting">Please refresh your browser at 10:00 AM Eastern</div>'
 TARGET_FED = b"Date,46327,46357\n31-Oct-2026,1,2\n30-Nov-2026,,3\n"
 TARGET_CENSUS = (
     b"<h4>FOR IMMEDIATE RELEASE: Friday, December 11, 2026</h4>"
@@ -112,6 +113,35 @@ def test_receipt_clock_and_source_failures_are_independent(tmp_path):
     assert (
         after[FED]["first_target_observation"]["received_at_utc"] == (MARK + 2 * SECOND).isoformat()
     )
+
+
+def test_michigan_publication_notice_is_visible_after_receipt_and_carries_no_issue(tmp_path):
+    retain(
+        tmp_path,
+        MICHIGAN,
+        response(observer.MICHIGAN, MARK - 4 * SECOND, MARK - 3 * SECOND, WAITING_MICHIGAN),
+    )
+    retain(
+        tmp_path,
+        MICHIGAN,
+        response(observer.MICHIGAN, MARK, MARK + SECOND, TARGET_MICHIGAN),
+    )
+    assert observer.audit_source(tmp_path, MICHIGAN, MARK - 4 * SECOND)["observations"] == []
+
+    cutoff = observer.audit_source(tmp_path, MICHIGAN, MARK)
+    (notice,) = cutoff["observations"]
+    assert notice["status"] == "publication_pending_notice"
+    assert notice["publication_notice"] == "Please refresh your browser at 10:00 AM Eastern"
+    assert "reference_month" not in notice
+    assert cutoff["first_target_observation"] is None
+    assert cutoff["invalid_attempts"] == []
+
+    later = observer.audit_source(tmp_path, MICHIGAN, MARK + SECOND)
+    assert later["first_target_observation"]["status"] == "target_observed"
+    with pytest.raises(ValueError, match="ambiguous release notice"):
+        observer.michigan_issue(WAITING_MICHIGAN + TARGET_MICHIGAN)
+    with pytest.raises(ValueError, match="ambiguous release notice"):
+        observer.michigan_issue(WAITING_MICHIGAN.replace(b"10:00", b"11:00"))
 
 
 def test_pre_schedule_target_and_damaged_later_receipt(tmp_path):
