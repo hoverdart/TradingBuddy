@@ -106,6 +106,37 @@ subtotal. The original cutoff kept its first-published count.
 An invalid count in a later update flagged that minute in the later
 view. [Count receipt tests](../../tests/test_c3_mark_receipts.py)
 
+### Historical SIP trade-count coverage
+
+The December 1–3 SPY snapshots from the existing forward archive
+contained all 1,170 regular-session minute counts. The audit
+grouped the vendor's `n` field by when each exchange minute
+ended. Alpaca applies trade-condition filters in its bar
+construction. The resulting SIP bar counts are a separate
+measurement from the paper's TAQ screen.
+[Alpaca minute-bar construction](https://alpaca.markets/learn/stock-minute-bars) · [SIP archive audit](../../scripts/audit_c3_historical_trade_counts.py)
+
+| December 2026 | Through 10:00 a.m. | Through 3:30 p.m. | Through 4:00 p.m. |
+| --- | ---: | ---: | ---: |
+| 1 | 71,989 | 455,619 | 548,141 |
+| 2 | 58,122 | 388,873 | 463,109 |
+| 3 | 55,551 | 406,068 | 476,678 |
+
+The corresponding archive pages arrived at 22:00:10.190360,
+22:05:37.802099 and 22:00:11.817294 UTC on those dates. The
+whole archive enters the audit after its final page receipt.
+Each subtotal describes the minutes in that part of the session.
+Only the original IEX frames above supply local receipts at a
+live checkpoint. The prospective eligibility rule remains open.
+The December 4 SIP archive was pending at this check.
+
+The private report under `data/quarantine/c3-historical-sip-counts-v1/`
+has SHA-256 `b9a6cbdb02db207ebca21d4236c4e62b4e11d6da28783596f4bf5845391fe310`.
+
+```sh
+uv run --no-sync python scripts/audit_c3_historical_trade_counts.py --as-of 2026-12-04T20:33:00Z
+```
+
 ## Closing auction clocks
 
 State Street lists SPY on NYSE Arca. On a regular session, Alpaca

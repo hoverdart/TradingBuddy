@@ -2443,3 +2443,13 @@ records from the observed minute. The next ten seconds supplied
 93.393 ms old at cutoff. The REST snapshot's was 1,681.671 ms
 old. The recorded arrival times preserve that distinction.
 [Original late-window receipts](reviews/2026-12-04-c3-price-mark-receipts.md#december-4-original-receipts)
+
+### E175. Historical SIP counts have their own archive clock
+
+SPY's December 1–3 forward SIP snapshots had valid counts for
+every regular-session minute. The opening half-hours reported
+55,551–71,989 trades under Alpaca's bar rules. Every source page
+arrived after its session close. This establishes historical
+coverage for the sampled clocks while preserving the separate
+IEX receipt evidence for the live opening count.
+[SIP count coverage](reviews/2026-12-04-c3-price-mark-receipts.md#historical-sip-trade-count-coverage)

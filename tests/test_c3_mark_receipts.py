@@ -11,12 +11,48 @@ import pytest
 from tradingbuddy.data.alpaca import Page
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_c3_historical_trade_counts as historical_counts  # noqa: E402
 import audit_c3_mark_receipts as c3  # noqa: E402
 import audit_c3_quote_cadence as cadence  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
 import observe_c3_late_iex_quotes as late_stream  # noqa: E402
 import reconcile_c3_late_quotes as reconciliation  # noqa: E402
+
+
+def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monkeypatch):
+    session = date(2026, 12, 2)
+    _, market = c3.market_sessions(session)
+    day = str(session)
+    folder = tmp_path / historical_counts.ARCHIVE / day / "SPY"
+    snapshot = folder / "bars-SPY-example"
+    snapshot.mkdir(parents=True)
+    (folder / "snapshot.json").write_text(json.dumps({"path": str(snapshot.relative_to(tmp_path))}))
+    first = market.close + timedelta(minutes=1)
+    last = first + timedelta(microseconds=1)
+    pages = [{"retrieval_time_utc": stamp.isoformat()} for stamp in (first, last)]
+    (snapshot / "manifest.json").write_text(json.dumps({"pages": pages}))
+
+    monkeypatch.setattr(
+        historical_counts, "verify_snapshot", lambda *_: pytest.fail("Snapshot checked too early")
+    )
+    assert historical_counts.session_counts(tmp_path, market, first) == {
+        "status": "not_observed",
+        "reason": "snapshot_pages_after_check",
+    }
+
+
+def test_historical_counts_keep_missing_and_invalid_values_out_of_subtotals():
+    minutes = pd.date_range("2026-12-02T14:30:00Z", periods=5, freq="min")
+    counts = {minutes[0]: 0, minutes[1]: 11, minutes[2]: None, minutes[3]: True}
+    assert historical_counts.summarize(counts, minutes) == {
+        "expected_minutes": 5,
+        "minutes_with_valid_counts": 2,
+        "missing_bar_minutes_utc": [minutes[4].isoformat()],
+        "missing_count_minutes_utc": [minutes[2].isoformat()],
+        "invalid_count_minutes_utc": [minutes[3].isoformat()],
+        "reported_trade_subtotal": 11,
+    }
 
 
 def test_prior_close_selects_previous_exchange_session_and_only_visible_versions():
