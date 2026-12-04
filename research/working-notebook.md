@@ -1523,3 +1523,12 @@ still held December 3 quotes. The December 4 release-window observer
 will count arrivals by each minute's end. The fixture showed how a
 quote can fall in the right event minute and still arrive too late.
 [Live IEX receipt preflight](reviews/2026-12-04-employment-quote-window.md#live-iex-receipt-observation)
+
+### E85. Two payroll feeds can receive the same release on different clocks
+
+The BLS public data API and FRED returned October before the scheduled
+release. The audit follows the first November observation and later
+versions separately on each endpoint. The receiving clock gives an
+upper bound for local availability, while the original news-release
+receipt remains open.
+[Payroll-series receipts](reviews/2026-12-04-employment-quote-window.md#payroll-series-publication-receipts)

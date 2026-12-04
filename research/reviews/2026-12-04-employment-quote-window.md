@@ -22,11 +22,11 @@ November 20 because November 27 was an early close. Other news on the
 reference date remains unverified.
 [BLS release schedule](https://www.bls.gov/schedule/news_release/empsit.htm) · [NYSE trading calendar](https://www.nyse.com/trade/hours-calendars) · [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1)
 
-The direct BLS calendar and release requests from the private collector
-returned HTTP 403. The calendar entry was reviewed separately in the
-published BLS schedule. This supplies the scheduled timestamp. The
-first actual release receipt and the original market quote receipt
-times remain unverified. The private schedule observation SHA-256 is
+The direct BLS calendar and news-release web pages returned HTTP 403
+from the private collector. The calendar entry was reviewed separately
+in the published BLS schedule. This supplies the scheduled timestamp.
+The first actual news-release receipt and the original historical
+market quote receipt times remain unverified. The private schedule observation SHA-256 is
 `00d254326c8fd8cdf4344f21948e732e19c0c97e847a7fb912cb2c076bf20dc2`.
 
 ## November 20 reference observations
@@ -87,3 +87,37 @@ uv run --no-sync python scripts/observe_employment_iex_quotes.py verify \
 ```
 
 [IEX observer](../../scripts/observe_employment_iex_quotes.py)
+
+## Payroll-series publication receipts
+
+The BLS public data API returned the seasonally adjusted nonfarm
+payroll series `CES0000000001`, and FRED returned `PAYEMS`. The two
+pre-release responses both ended with October 2026. The BLS response
+reached the observer at 11:05:05.393 UTC and the FRED response at
+11:05:05.065 UTC. Replay verified both bodies and their target-month
+absence. The public API gives us a way to observe a BLS data update
+even while the news-release pages return 403.
+[BLS public API](https://www.bls.gov/developers/api_signature_v2.htm) · [FRED PAYEMS series](https://fred.stlouisfed.org/series/PAYEMS)
+
+Seven read-only checks are loaded for December 4 from 8:29 through
+11:15 a.m. Eastern. Each archives the original body and local receipt
+time separately for BLS and FRED. The audit reports whether each
+response had the November observation and preserves later changes by
+receipt time. A test showed the BLS series arriving before FRED and
+kept a later BLS revision out of the earlier view. A failed HTTP
+response supplied no payroll observation.
+
+The first successful response containing November would establish when
+that value had reached this observer through each endpoint. The exact
+start of publisher availability and first news-release receipt remain
+unverified. Reproduce the audit without another request with
+
+```sh
+uv run --no-sync python scripts/observe_employment_release.py audit
+```
+
+The private `employment-release-publications-v1` archive holds the
+raw observations. The two preflight receipt SHA-256 hashes are
+`91bd0b6b7fd4b4392ac11db40123f078101e2a319652ed81bea680e51b02a57d` for BLS
+and `accf29cb2ced510aa37c2c2e452513610ea9312c6fa6defdc3f8cdf3c9cb8a33` for FRED.
+[Payroll receipt observer](../../scripts/observe_employment_release.py)

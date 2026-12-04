@@ -360,6 +360,12 @@ equivalent returned a subscription error. A separate IEX stream
 observation is loaded for the two minutes around the scheduled release.
 [Live IEX receipts](reviews/2026-12-04-employment-quote-window.md#live-iex-receipt-observation)
 
+The BLS public data API and FRED supplied verifiable pre-release
+receipts ending in October. The scheduled observations will track
+November separately through the two data endpoints. Actual
+news-release timing remains unverified.
+[Payroll-series receipts](reviews/2026-12-04-employment-quote-window.md#payroll-series-publication-receipts)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the

@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 from datetime import date, timedelta
@@ -9,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_employment_quote_window as quotes  # noqa: E402
 import observe_employment_iex_quotes as stream  # noqa: E402
+import observe_employment_release as payroll  # noqa: E402
 
 
 def test_employment_reference_skips_the_thanksgiving_early_close(tmp_path):
@@ -101,3 +103,74 @@ def test_stream_replay_keeps_late_quotes_out_of_each_original_receipt_window(tmp
     (tmp_path / "frames.jsonl").write_text("{}\n")
     with pytest.raises(ValueError, match="provenance disagrees"):
         stream.verify(tmp_path)
+
+
+def test_payroll_receipts_keep_source_arrivals_and_revisions_visible_on_their_own_clocks(tmp_path):
+    mark = quotes.anchor(quotes.RELEASE)
+    one_second = timedelta(seconds=1)
+
+    def bls_payload(november=None):
+        series = [{"year": "2026", "period": "M10", "value": "100"}]
+        if november is not None:
+            series.append({"year": "2026", "period": "M11", "value": november})
+        return json.dumps(
+            {
+                "status": "REQUEST_SUCCEEDED",
+                "Results": {"series": [{"seriesID": payroll.BLS_SERIES, "data": series}]},
+            }
+        ).encode()
+
+    def save(source, received, body, *, status=200):
+        endpoint, params = payroll.SOURCES[source]
+        path = tmp_path / f"{received:%Y%m%dT%H%M%S%fZ}-{source}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "source": source,
+                    "endpoint": endpoint,
+                    "request": params,
+                    "requested_at_utc": (received - one_second).isoformat(),
+                    "received_at_utc": received.isoformat(),
+                    "http_status": status,
+                    "error": None,
+                    "sha256": sha256(body).hexdigest(),
+                    "body": base64.b64encode(body).decode("ascii"),
+                }
+            )
+        )
+        return path
+
+    fred_october = b"observation_date,PAYEMS\n2026-10-01,100.0\n2026-11-01,.\n"
+    save("bls", mark - one_second, bls_payload())
+    save("fred", mark - one_second, fred_october)
+    save("bls", mark + one_second, bls_payload("101"))
+    save("fred", mark + one_second, fred_october)
+    save("bls", mark + 2 * one_second, bls_payload("999"), status=500)
+    save("bls", mark + 3 * one_second, bls_payload("102"))
+    save("fred", mark + 4 * one_second, fred_october.replace(b"2026-11-01,.", b"2026-11-01,102"))
+
+    initial = payroll.audit(tmp_path, mark)["sources"]
+    assert all(source["first_response_with_target"] is None for source in initial.values())
+    at_boundary = payroll.audit(tmp_path, mark + one_second)["sources"]
+    assert at_boundary["bls"]["first_response_with_target"]["target_value"] == "101"
+    assert at_boundary["fred"]["first_response_with_target"] is None
+
+    result = payroll.audit(tmp_path, mark + 4 * one_second)
+    assert result["actual_bls_news_release_receipt"] == "unverified"
+    bls, fred = (result["sources"][name] for name in ("bls", "fred"))
+    assert [row["target_value"] for row in bls["target_value_changes"]] == ["101", "102"]
+    assert (
+        bls["last_response_without_target_before_first"]["received_at_utc"]
+        == (mark - one_second).isoformat()
+    )
+    assert bls["errors"][0]["reason"] == "Payroll request returned 500"
+    assert (
+        fred["first_response_with_target"]["received_at_utc"] == (mark + 4 * one_second).isoformat()
+    )
+
+
+def test_payroll_csv_refuses_wrong_identity_and_duplicate_months():
+    with pytest.raises(ValueError, match="series header"):
+        payroll.read_fred(b"observation_date,PAYNSA\n2026-11-01,1\n")
+    with pytest.raises(ValueError, match="distinct month-start"):
+        payroll.read_fred(b"observation_date,PAYEMS\n2026-11-01,1\n2026-11-01,2\n")
