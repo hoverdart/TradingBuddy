@@ -1507,3 +1507,11 @@ shares outstanding. The former left the cohort unresolved, even with
 the latter available. The fixture also showed that a later FX receipt
 and late issuer NAV file kept their own cutoff failures.
 [Combined cutoff audit](reviews/2026-12-04-xlf-basket-source.md#combined-cutoff-audit)
+
+### E83. A release calendar supplies the scheduled clock
+
+The BLS schedule placed the Employment Situation at 8:30 a.m. Eastern.
+Direct automated access returned HTTP 403. The reference-date SIP
+replay supplied both equity symbols around that clock. The market
+comparison and first actual release receipt remain open.
+[Employment quote-window review](reviews/2026-12-04-employment-quote-window.md)

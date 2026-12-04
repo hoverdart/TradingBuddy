@@ -139,3 +139,25 @@ entries:
   - The ETF moves ahead of its underlying marks, so the apparent discount signals further repricing
   - The spread and decision-to-execution delay absorb the apparent price difference
   forward_evidence_shown: false
+- source_url: https://www.federalreserve.gov/econres/feds/macroeconomic-news-announcements-systemic-risk-financial-market-volatility-and-jumps.htm
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by Fed research on scheduled macroeconomic releases
+  claim: 'C7 asks whether an Employment Situation release day needs an extra quote-liquidity
+    check before a regular-session XLF entry. The initial premarket study measures quote
+    coverage and spreads around the published release schedule.'
+  entry_pseudocode: 'Future proposal only. Freeze the eligible announcement type and receipt
+    rules. At the existing regular-session decision clock, apply the extra liquidity check
+    on applicable dates. Compare against identical decisions with the ordinary risk checks.'
+  exit_pseudocode: 'The event filter affects entry eligibility. The eventual protocol must
+    specify common exits, costs and the treatment of decisions skipped by the filter.'
+  conditions:
+  - Separate future experiment outside v0 and the registered XLF Huber study
+  - Use an official schedule observed before the decision and track changes to it
+  - Confirm publication independently if it enters the rule
+  - Match the baseline entry clock and common risk checks
+  expected_failure_modes:
+  - An official scheduled time is mistaken for the first received release
+  - A premarket spread pattern fails to reach the regular-session decision window
+  - Other announcements and changing venue participation confound the comparison
+  - A small number of release dates leaves the effect uncertain
+  forward_evidence_shown: false

@@ -345,6 +345,15 @@ non-equity evidence, even though December 3 shares outstanding were
 present.
 [Exact-contract and basket readiness](reviews/2026-12-04-xlf-basket-source.md#exact-contract-quotes-and-basket-readiness)
 
+## December 4, 2026 employment announcement feasibility
+
+C7 proposes testing an extra liquidity check at the regular-session
+entry clock on Employment Situation dates. The November 20 full-Friday
+reference replayed 7,692 SPY quote updates and 50 XLF updates across
+two premarket minutes. The December 4 release-window retrieval is
+scheduled; actual BLS receipt timing remains unverified.
+[Employment quote-window review](reviews/2026-12-04-employment-quote-window.md)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the
