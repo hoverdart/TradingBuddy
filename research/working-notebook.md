@@ -1282,3 +1282,12 @@ on both reads. Both responses omitted settled-cash and withdrawal
 fields, and the account had no fills. The preflight can report which
 fields it saw. It leaves the actual settlement gate unverified.
 [Broker cash field review](reviews/2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)
+
+### E56. A bar's reported volume can exceed the volume used in its VWAP
+
+All twelve sampled minutes reproduced the published SIP VWAP using
+fewer shares than the reported bar volume. The Arca opening trade
+accounted for 12.5% to 39.2% of first-minute VWAP-eligible shares, and
+its price agreed with the first bar open in one of six symbol-sessions.
+A VWAP recovery test needs to define which trades its reference includes.
+[Opening VWAP review](reviews/2026-12-04-opening-vwap-definition.md)

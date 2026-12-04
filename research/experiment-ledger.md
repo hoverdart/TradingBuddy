@@ -186,3 +186,12 @@ Two read-only observations of the pinned paper account found numeric
 non-marginable buying power and no direct settled-cash field. The flat
 account had no fill history, so the broker settlement gate remains
 unverified. [Broker cash field review](reviews/2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)
+
+## December 4, 2026 opening VWAP source feasibility
+
+Historical SIP trade reconstruction matched all twelve sampled SPY and
+XLF minute VWAPs at six decimals. Each VWAP used fewer shares than the
+reported bar volume. The primary auction price agreed with the first
+bar open in one of six symbol-sessions. The recovery candidate now has
+a proposed comparison that varies whether the primary auction enters
+the eligible-trade VWAP. [Opening VWAP review](reviews/2026-12-04-opening-vwap-definition.md)
