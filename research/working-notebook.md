@@ -1715,3 +1715,12 @@ the comparison incomplete. With both valid receipts, the audit
 reported differences in quote age and spread for each symbol, tied
 to their original receipt hashes.
 [Paired cutoff comparison](reviews/2026-12-04-employment-quote-window.md#pairing-the-two-regular-session-observations)
+
+### E104. A current halt board can contain older open notices
+
+The December 4 Nasdaq snapshot contained 22 notices. The most recent
+halt dates were December 3 and the oldest was in 2019. The current
+and historical feeds use different field names for the listing venue.
+The observer retains the local time of each snapshot and keeps prior
+notices visible at the cutoffs where they were originally received.
+[Public halt notice observations](reviews/2026-12-04-exchange-status-rehearsal.md#current-public-halt-notices-and-their-receipt-times)

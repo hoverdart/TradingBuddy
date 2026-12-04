@@ -57,6 +57,52 @@ paginated SIP requests. Reproduce with
 The `resumption-coverage.json` SHA-256 is
 `243eb087964fcc14ddd5c861cf90d532d8723adc5ba8081f49b971cccf5b4bae`.
 
+## Current public halt notices and their receipt times
+
+Nasdaq Trader's current RSS feed covers Nasdaq-listed securities and
+securities listed at other exchanges. The service updates once per
+minute. The recorder serializes captures and checks for a full minute
+since the previous request. It preserves the provider's publication
+clock, the local receipt clock, the dated halt notice and any announced
+quotation or trading resumption times.
+[Nasdaq RSS guide](https://www.nasdaqtrader.com/Trader.aspx?id=TradeHaltRSS) · [Public notice observer](../../scripts/observe_nasdaq_halt_board.py)
+
+The December 4 observation reached the host at 12:34:05.537689 UTC.
+The feed's stated publication time was 12:34:02 UTC. All 22 notices
+matched the declared count. Ten had December 3 halt dates, and the
+oldest dated to February 2019. Neither SPY nor XLF appeared in this
+snapshot. The current feed uses `Market` for the listing venue, while
+the previous dated historical responses use `Mkt`. The shared parser
+accepts both forms and the historical SIP comparison reproduced its
+original receipt exactly.
+
+The NYSE public board and Nasdaq's dated archive also identify two
+NYSE Arca cases with matching halt times to the second. DMXU appeared
+on December 2 at 10:00:03 a.m. Eastern, and DGZ on December 3 at
+3:27:49 p.m. Eastern. The corresponding Nasdaq records preserve the
+additional `.523` and `.716` seconds. Each pair listed the same
+scheduled trading resumption. The NYSE landing page returned HTTP 200
+to the host. Its raw HTML lacked the rendered current table, so the
+NYSE comparison used the exchange's indexed dated views.
+[NYSE December 2 board](https://www.nyse.com/trade/trading-halts?os=ios) · [NYSE December 3 board](https://www.nyse.com/trade/trading-halts?_sp=2980eaad-8285-462c-b0e8-b931e5c33441)
+
+Replay retains a visible notice if it disappears from a later board
+snapshot. It keeps a scheduled resumption separate from an actual
+received status transition. The December 4 public observation leaves
+the exchange status receipt unverified for both target symbols.
+[Receipt tests](../../tests/test_nasdaq_halt_board.py)
+
+```sh
+uv run --no-sync python scripts/observe_nasdaq_halt_board.py audit \
+  --as-of 2026-12-04T12:34:05.537689Z
+```
+
+The private snapshot receipt SHA-256 is
+`856a53dd6c9a52674e414ccbdc654fa7d6c2ccdc9600303e88ab77d9ed1e7db6`.
+The deployed auditor reproduced the 22 baseline notices. The December 4
+capture job is loaded for 8:29, 8:31, 9:29, 9:31, 9:59 and 10:01 a.m.
+Eastern, bracketing the employment, market-open and regular-entry clocks.
+
 ## Restart readiness after a trading resumption
 
 The combined synthetic check uses a status receipt and a reconciled

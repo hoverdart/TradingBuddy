@@ -2,8 +2,7 @@
 
 import argparse
 import json
-from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from hashlib import sha256 as hash_bytes
 from pathlib import Path
 from xml.etree import ElementTree
@@ -11,6 +10,7 @@ from xml.etree import ElementTree
 import pandas as pd
 from check_sector_data_pilot import archived_pages, market_rows, usable_quote
 from compare_delayed_sip_trades import SipTradeHistory
+from nasdaq_halt_notices import ENDPOINT, notices
 from verify_alpaca_stream import safe_read
 
 from tradingbuddy.data.access import _check
@@ -21,66 +21,7 @@ from tradingbuddy.research.registration import publish
 
 ROOT = Path("data/quarantine/nasdaq-trade-halts-december-2026")
 DAYS = tuple(date(2026, 12, day) for day in (1, 2, 3))
-ENDPOINT = "https://www.nasdaqtrader.com/rss.aspx"
-NS = {"ndaq": "http://www.nasdaqtrader.com/"}
 FOLLOW_UP = pd.Timedelta(seconds=30)
-
-
-@dataclass(frozen=True)
-class HaltNotice:
-    symbol: str
-    market: str
-    reason: str
-    halt_at: pd.Timestamp
-    quote_at: pd.Timestamp | None
-    trade_at: pd.Timestamp | None
-
-
-def eastern_timestamp(day, stamp):
-    return (
-        pd.Timestamp(f"{day.isoformat()} {''.join(stamp.split())}")
-        .tz_localize("America/New_York")
-        .tz_convert("UTC")
-    )
-
-
-def notices(raw: bytes, session: date):
-    channel = ElementTree.fromstring(raw).find("channel")
-    if channel is None:
-        raise ValueError("Nasdaq halt RSS channel missing")
-    items = channel.findall("item")
-    count = channel.findtext("ndaq:numItems", namespaces=NS)
-    if count is None or int(count) != len(items):
-        raise ValueError("Nasdaq halt RSS count disagrees with the enclosed items")
-
-    result = []
-    for item in items:
-        fields = {
-            element.tag.split("}")[-1]: element.text
-            for element in item
-            if element.tag.startswith("{")
-        }
-        symbol = fields["IssueSymbol"]
-        day = datetime.strptime(fields["HaltDate"], "%m/%d/%Y").date()
-        if not symbol or day != session:
-            raise ValueError("Unexpected Nasdaq halt symbol or date")
-        reopened = fields["ResumptionDate"]
-        reopen_day = datetime.strptime(reopened, "%m/%d/%Y").date() if reopened else None
-        quote = fields["ResumptionQuoteTime"]
-        trade = fields["ResumptionTradeTime"]
-        if reopen_day is None and (quote or trade):
-            raise ValueError("Nasdaq resumption time requires a date")
-        result.append(
-            HaltNotice(
-                symbol,
-                fields["Mkt"],
-                fields["ReasonCode"],
-                eastern_timestamp(day, fields["HaltTime"]),
-                eastern_timestamp(reopen_day, quote) if quote else None,
-                eastern_timestamp(reopen_day, trade) if trade else None,
-            )
-        )
-    return result
 
 
 def load_notices(root, session):

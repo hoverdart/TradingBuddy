@@ -473,6 +473,15 @@ The offline shutdown rehearsal remains the source of account-control
 evidence.
 [Paper market calendar evidence](reviews/2026-12-04-exchange-status-rehearsal.md#comparison-with-alpacas-paper-market-calendar)
 
+## December 4, 2026 public halt notice coverage
+
+The Nasdaq current feed listed 22 notices with halt dates across several
+years. There was no SPY or XLF notice in the premarket receipt. Separate
+historical exchange views agreed on the published halt and scheduled
+resumption times for two NYSE Arca examples. An actual exchange status
+receipt is still needed to establish trading eligibility at a cutoff.
+[Public halt notice observations](reviews/2026-12-04-exchange-status-rehearsal.md#current-public-halt-notices-and-their-receipt-times)
+
 ## December 4, 2026 failed-breakout feasibility
 
 C2 now has a synthetic rehearsal for an initial breakout, a close
