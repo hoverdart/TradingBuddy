@@ -1619,3 +1619,13 @@ already verified. The report withheld evidence for future market
 captures. An archived stream handshake did not count as a market
 observation.
 [Cutoff replay evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)
+
+### E94. Two trade dates can share one settlement date
+
+NSCC assigns the October 9 and October 12, 2026 trades to October 13,
+and the November 10 and November 11 trades to November 12. The simulated
+account kept both credits pending until their common settlement day. The
+lookup uses explicit trade-date pairs. Annual closure schedules support
+year-end planning, and the broker's receipt still governs actual cash
+availability.
+[2026 double settlement dates](reviews/2026-12-04-equity-settlement-calendar.md#2026-double-settlement-days)

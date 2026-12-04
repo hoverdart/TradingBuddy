@@ -23,7 +23,8 @@ lag still yielded a date one calendar day early in five cases.
 | 2019-11-08 | T+2 | 2019-11-12 | 2019-11-13 |
 | 2025-10-10 | T+1 | 2025-10-13 | 2025-10-14 |
 
-The research lookup covers the twelve listed trade dates. Its input is
+The research lookup covers the listed trade dates, including the four
+additional 2026 dates below. Its input is
 the New York trade date and a timezone-aware cutoff. The notices give a
 publication day, so the check uses midnight Eastern at the start of the
 following day as the earliest eligible cutoff. A trade date outside the
@@ -37,6 +38,37 @@ credit into settled cash and allowed the purchase. The published date
 and the test establish day-level synthetic behavior. The time a specific
 broker makes a settlement credit spendable still requires account evidence.
 [Settlement calendar tests](../../tests/test_settlement_calendar.py)
+
+## 2026 double settlement days
+
+NSCC's holiday notices give exact dates for regular-way equity and ETF
+trades. The October 9 and October 12 trades both settle on October 13.
+The November 10 and November 11 trades both settle on November 12.
+Each holiday was an exchange trading session. With these four dates
+included, counting XNYS sessions alone resolves seven of the sixteen
+published pairs one calendar day too early.
+[NSCC Columbus Day notice](https://files.dtcc.com/download/assets/a9824/f3f7da2eb14811f189eac6d844b54df3#page=1) · [NSCC Veterans Day notice](https://files.dtcc.com/download/assets/a9837/4e1ad20ac81311f1bc5496aa4f97f152#page=1)
+
+In the fixture, two sales on separate trade dates add two credits with
+the same settlement date. Earlier proceeds remain pending during the
+bank-holiday exchange session. Advancing the simulated account to the
+published settlement day releases both credits once. A real broker
+account still needs its own cash receipt to establish intraday access.
+[Settlement tests](../../tests/test_settlement_calendar.py)
+
+The anticipated DTC schedule marks December 25 closed. The anticipated
+NSCC 2027 schedule also marks January 1 closed, while its Columbus Day
+and Veterans Day entries carry service-restriction footnotes. Applying
+the first-business-day delivery rule to the year-end calendars suggests
+December 28 for a December 24 trade and January 4 for a December 31
+trade. The lookup reserves those dates for a notice with explicit pairs.
+[DTC 2026 schedule](https://files.dtcc.com/download/assets/23036-25/9fd437c6cea411f0b57c0aec4933d5f6#page=1) · [NSCC 2027 schedule](https://files.dtcc.com/download/assets/a9854/78ba7964dc7e11f1aaaf3a4dd749b5ad#page=1) · [NYSE hours](https://www.nyse.com/trade/hours-calendars) · [FINRA delivery rule](https://www.finra.org/rules-guidance/rulebooks/finra-rules/11320)
+
+The original PDFs were retained and checked from the private
+`settlement-publications-v1/2026-12-04` archive. The Columbus Day and
+Veterans Day notice SHA-256 hashes are, respectively,
+`57ca3eefc504793166264a717275758636ca14cfaf065487f58aeefe81ac7286`
+and `51e21917b3bc795d539896eff97ae0c9d0c0ee75fec9dc98500a088465d40fce`.
 
 ## Cash confirmation after restart
 

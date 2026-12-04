@@ -13,10 +13,16 @@ class PublishedSettlementDate:
     source_url: str
 
 
-# Both notices specify the publication date. The lookup uses the start of the
+# The notices specify the publication date. The lookup uses the start of the
 # following New York day as a conservative availability bound.
 _FINRA_2019 = "https://www.finra.org/sites/default/files/notice_doc_file_ref/Information-Notice-122118.pdf#page=3"
 _NSCC_2025 = "https://www.dtcc.com/-/media/Files/pdf/2025/9/3/a9637.pdf#page=1"
+_NSCC_COLUMBUS_2026 = (
+    "https://files.dtcc.com/download/assets/a9824/f3f7da2eb14811f189eac6d844b54df3#page=1"
+)
+_NSCC_VETERANS_2026 = (
+    "https://files.dtcc.com/download/assets/a9837/4e1ad20ac81311f1bc5496aa4f97f152#page=1"
+)
 
 _NOTICES = (
     (
@@ -41,6 +47,22 @@ _NOTICES = (
         (
             ("2025-10-10", "2025-10-14"),
             ("2025-10-13", "2025-10-14"),
+        ),
+    ),
+    (
+        _NSCC_COLUMBUS_2026,
+        datetime(2026, 9, 16, 4, tzinfo=UTC),
+        (
+            ("2026-10-09", "2026-10-13"),
+            ("2026-10-12", "2026-10-13"),
+        ),
+    ),
+    (
+        _NSCC_VETERANS_2026,
+        datetime(2026, 10, 15, 4, tzinfo=UTC),
+        (
+            ("2026-11-10", "2026-11-12"),
+            ("2026-11-11", "2026-11-12"),
         ),
     ),
 )

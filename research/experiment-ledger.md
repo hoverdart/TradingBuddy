@@ -177,6 +177,11 @@ sessions with the applicable T+1 or T+2 lag. A synthetic cash account
 blocked a holiday purchase that needed the still-pending sale proceeds.
 [Settlement calendar review](reviews/2026-12-04-equity-settlement-calendar.md)
 
+Two 2026 NSCC notices add four explicit trade-to-settlement pairs. Each
+notice groups two trading dates onto one settlement date. The expanded
+check found seven early dates when counting exchange sessions alone.
+[2026 double settlement dates](reviews/2026-12-04-equity-settlement-calendar.md#2026-double-settlement-days)
+
 A separate restart rehearsal recovered $100 in pending sale proceeds.
 The settlement-morning snapshot still showed zero spendable cash.
 The afternoon snapshot released the full amount at its recorded receipt.

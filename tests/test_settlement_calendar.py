@@ -22,6 +22,10 @@ def test_published_dates_expose_exchange_calendar_disagreement():
         ("2019-11-11", 2, "2019-11-13", "2019-11-13"),
         ("2025-10-10", 1, "2025-10-14", "2025-10-13"),
         ("2025-10-13", 1, "2025-10-14", "2025-10-14"),
+        ("2026-10-09", 1, "2026-10-13", "2026-10-12"),
+        ("2026-10-12", 1, "2026-10-13", "2026-10-13"),
+        ("2026-11-10", 1, "2026-11-12", "2026-11-11"),
+        ("2026-11-11", 1, "2026-11-12", "2026-11-12"),
     )
     exchange = xcals.get_calendar("XNYS")
     for trade, lag, expected, exchange_only in cases:
@@ -73,3 +77,45 @@ def test_sale_proceeds_stay_pending_on_the_trading_only_holiday():
     purchase = cleared.buy("SYNTHETIC_SPY", 1, price, fees)
     assert purchase.position == opening.position
     assert purchase.settled_cash == 0
+
+
+@pytest.mark.parametrize(
+    ("trades", "due", "known_at", "notice"),
+    [
+        (("2026-10-09", "2026-10-12"), "2026-10-13", "2026-09-16T04:00:00+00:00", "a9824"),
+        (("2026-11-10", "2026-11-11"), "2026-11-12", "2026-10-15T04:00:00+00:00", "a9837"),
+    ],
+)
+def test_two_trade_days_share_one_published_settlement_day(trades, due, known_at, notice):
+    prior_day, bank_holiday = map(date.fromisoformat, trades)
+    due_day = date.fromisoformat(due)
+    published = datetime.fromisoformat(known_at)
+    for trade in (prior_day, bank_holiday):
+        assert published_settlement_date(trade, as_of=published - timedelta(microseconds=1)) is None
+        evidence = published_settlement_date(trade, as_of=published)
+        assert evidence is not None
+        assert evidence.settles_on == due_day
+        assert f"/{notice}/" in evidence.source_url
+
+    account = CashAccount(
+        session_date=prior_day,
+        settled_cash=0,
+        position=Position(symbol="SYNTHETIC_SPY", shares=2),
+    )
+    fees = Decimal(0)
+    account = account.sell("SYNTHETIC_SPY", 1, Decimal(100), fees, due_day).advance(bank_holiday)
+    account = account.sell("SYNTHETIC_SPY", 1, Decimal(110), fees, due_day)
+    assert [credit.settles_on for credit in account.pending] == [due_day, due_day]
+    assert account.settled_cash == 0
+    with pytest.raises(ValueError, match="settled cash"):
+        account.buy("SYNTHETIC_SPY", 1, Decimal(100), fees)
+    released = account.advance(due_day)
+    assert released.settled_cash == Decimal(210)
+    assert released.pending == ()
+    assert released.advance(due_day) == released
+
+
+def test_anticipated_holiday_schedules_leave_exact_trade_mappings_unresolved():
+    as_of = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    for trade in (date(2026, 12, 24), date(2026, 12, 31), date(2027, 10, 8), date(2027, 11, 10)):
+        assert published_settlement_date(trade, as_of=as_of) is None
