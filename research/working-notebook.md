@@ -1199,3 +1199,12 @@ archive. Each opening-day archive added a newer effective date. A daily
 vintage shows the dates under which a value was archived and leaves its
 availability at 9:32 a.m. unresolved. Broker cash credits need their own
 account evidence. [Cash rate vintage audit](reviews/2026-12-03-spy-cash-rate-coverage.md)
+
+### E46. A larger budget makes share steps finer and demands more depth
+
+The $1,000 SPY reference budget could afford only three or four whole shares
+on the sampled 2019 opening quotes. At $100,000, the share steps were roughly
+one hundredth as large, and displayed depth fell short of the full-budget
+quantity on five of twelve dates. Measure both limits before comparing a
+variable allocation with a fixed mix.
+[SPY whole-share sizing audit](reviews/2026-12-03-spy-whole-share-sizing.md)

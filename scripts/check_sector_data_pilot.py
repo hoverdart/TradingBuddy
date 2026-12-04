@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 from collections import Counter, defaultdict
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -65,7 +66,7 @@ def timestamp(row):
 
 
 def positive(value):
-    return type(value) in (int, float) and math.isfinite(value) and value > 0
+    return type(value) in (int, float, Decimal) and math.isfinite(value) and value > 0
 
 
 def usable_quote(row):

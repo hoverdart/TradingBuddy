@@ -126,3 +126,9 @@ ALFRED vintage. Each same-day vintage added a newer effective date, with
 its exact intraday availability unresolved. This supports a benchmark
 coverage check. The account's actual cash-credit terms remain open.
 [Cash rate vintage audit](reviews/2026-12-03-spy-cash-rate-coverage.md)
+
+At $1,000, each whole SPY share represented roughly 25 to 31 percentage
+points on the 2019 opening quotes. At $100,000, the displayed size covered
+all affordable whole shares on seven of twelve dates. Both limits matter
+when matching the fixed and variable SPY exposures.
+[Whole-share sizing audit](reviews/2026-12-03-spy-whole-share-sizing.md)
