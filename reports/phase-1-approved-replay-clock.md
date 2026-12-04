@@ -404,3 +404,37 @@ under the forward runtime. Its `both.json` receipt records all
 four manifests, exact requests, and retrieval bounds. The receipt
 SHA-256 is
 `28cc8250d71d10107c9a13c9e5f61e1e64f403b2785a9db6763927dc02d7e394`.
+
+## Original source page lineage
+
+Every approved bar's recorded response hash and retrieval time
+matched one page in its original collection manifest. The audit
+checks each parent snapshot checksum against the approved manifest.
+It also verifies that the stored page retrieval time follows the
+bar end. These are historical HTTP retrieval times.
+[Lineage audit](../scripts/audit_approved_bar_lineage.py)
+
+The original collection requests span beyond the approved dates.
+Alpaca orders the single-symbol responses by timestamp. The audit
+uses an approved row in the last referenced page to bound the
+earlier pages. It verifies every earlier raw page's checksum and
+continuation token, then rebuilds the regular-session prices,
+volume, and clock fields. The last referenced page for each ETF
+stays unopened. The independent SIP recheck covers its approved
+minutes.
+[Alpaca historical pagination](https://docs.alpaca.markets/us/reference/stockbars)
+
+| Symbol | Bars linked to original page receipts | Earlier original pages verified | Bars rebuilt directly | Boundary bars linked through manifest |
+| --- | ---: | ---: | ---: | ---: |
+| XLF | 161,730 | 22 | 159,552 | 2,178 |
+| SPY | 161,730 | 35 | 159,027 | 2,703 |
+| Total | 323,460 | 57 | 318,579 | 4,881 |
+
+```sh
+uv run --no-sync python scripts/audit_approved_bar_lineage.py
+```
+
+The report is retained as
+`data/quarantine/approved-bar-lineage-v1/original-page-receipts.json`
+under the forward runtime. Its SHA-256 is
+`e3c3af122cfaadac7118ef9a14cb0626d93e16ca6538c65d997a27398c2776b5`.

@@ -2318,3 +2318,13 @@ normalized data from all 59 retained response pages. The
 agreement verifies historical reproducibility. The original
 market receipt clocks remain unknown.
 [SIP replay data recheck](../reports/phase-1-approved-replay-clock.md#independent-sip-retrieval-on-the-approved-replay-dates)
+
+### E164. The frozen bars carry their original response receipts
+
+The approved dataset's 323,460 SIP bars matched their original
+page hashes and retrieval clocks. The audit rebuilt 318,579 bars
+from 57 original pages. The final referenced page for each ETF
+stayed unopened and supplied manifest linkage for the remaining
+4,881 approved bars. The separate, date-bounded SIP recheck
+matched those minutes as well.
+[Original page lineage](../reports/phase-1-approved-replay-clock.md#original-source-page-lineage)

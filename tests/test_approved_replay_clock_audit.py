@@ -19,6 +19,7 @@ from tradingbuddy.data.snapshots import fetch_snapshot
 from tradingbuddy.strategies import synthetic_runner
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_approved_bar_lineage as lineage  # noqa: E402
 import audit_approved_replay_clock as audit  # noqa: E402
 import audit_approved_sip_recheck as recheck  # noqa: E402
 
@@ -162,6 +163,53 @@ def test_sip_recheck_keeps_missing_minutes_and_field_changes_separate():
     assert result["recheck_zero_volume_minutes"] == 1
     with pytest.raises(ValueError, match="unambiguous new bars"):
         recheck.compare_bars(frozen, pd.concat([returned, returned.tail(1)]), day, day)
+
+
+def test_original_page_lineage_leaves_the_last_approved_response_unopened(tmp_path):
+    day = "2024-11-29"
+    request = bar_parameters("XLF", "sip", day, day)
+    start = pd.Timestamp(request["start"])
+    boundary_event = start + audit.MINUTE
+    root = tmp_path / "quarantine"
+    root.mkdir()
+
+    def pages(kind, received_request):
+        assert kind == "bars" and received_request == request
+        for event, token in ((start, "next"), (boundary_event, None)):
+            bar = {"t": event.isoformat(), "o": 10, "h": 11, "l": 9, "c": 10, "v": 1}
+            payload = {"bars": {"XLF": [bar]}, "next_page_token": token}
+            ask = request if token else {**request, "page_token": "next"}
+            yield Page(json.dumps(payload).encode(), payload, ask, datetime.now(UTC).isoformat())
+
+    path = fetch_snapshot(SimpleNamespace(pages=pages), root, "bars", request)
+    snapshot = pd.concat(
+        [pd.read_parquet(page) for page in sorted((path / "normalized").glob("*.parquet"))],
+        ignore_index=True,
+    )
+    checksum = json.loads((path / "manifest.json").read_bytes())["checksum"]
+    manifest, _ = lineage.read_manifest(path, "XLF", checksum)
+    with pytest.raises(ValueError, match="approved source"):
+        lineage.read_manifest(path, "XLF", "other")
+    groups = lineage.approved_pages(snapshot, manifest)
+    (path / "raw/000001.json").unlink()
+    end = start + 2 * audit.MINUTE
+    report = lineage.verify_original_pages(path, manifest, snapshot, groups, start, end)
+    assert report["original_pages_rebuilt"] == 1
+    assert report["approved_bars_linked_to_page_receipts"] == 2
+    assert report["approved_bars_rebuilt_from_original_pages"] == 1
+    assert report["boundary_page_approved_bars"] == 1
+
+    invalid_clock = snapshot.copy()
+    invalid_clock.loc[1, "retrieval_time"] = start.isoformat()
+    with pytest.raises(ValueError, match="original page receipt clock"):
+        lineage.approved_pages(invalid_clock, manifest)
+    with pytest.raises(ValueError, match="do not bound"):
+        lineage.verify_original_pages(path, manifest, snapshot, groups, start, boundary_event)
+    modified = snapshot.copy()
+    modified.loc[0, "volume"] = 2
+    changed_groups = lineage.approved_pages(modified, manifest)
+    with pytest.raises(ValueError, match="differ from original SIP page 0"):
+        lineage.verify_original_pages(path, manifest, modified, changed_groups, start, end)
 
 
 def test_market_context_must_match_availability_grid():
