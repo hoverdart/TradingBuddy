@@ -10,12 +10,12 @@ from io import BytesIO
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-import requests
 from audit_employment_quote_window import NEW_YORK, RELEASE, anchor
 from audit_xlf_basket_sources import safe_path
 from bs4 import BeautifulSoup
 from check_forward_coverage import DEFAULT_ROOT
 from observe_employment_release import SERIES_MONTH
+from public_http_receipt import now_utc, request, stamp, verify_response
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
@@ -33,14 +33,6 @@ EMBARGO = re.compile(
 )
 ATTEMPT = re.compile(r"[0-9]{8}T[0-9]{12}Z\.json")
 UNREADABLE = (OSError, ValueError, KeyError, TypeError, OverflowError, PyPdfError)
-
-
-def now_utc():
-    return datetime.now(UTC)
-
-
-def stamp(value):
-    return utc(datetime.fromisoformat(value))
 
 
 def index_document(body):
@@ -88,43 +80,6 @@ def pdf_header(body):
     if not reader.pages:
         raise ValueError("DOL PDF has no first page")
     return header(reader.pages[0].extract_text())
-
-
-def request(url):
-    started = now_utc()
-    response, failure = None, None
-    try:
-        response = requests.get(url, timeout=(4, 8), allow_redirects=False)
-    except requests.RequestException as error:
-        failure = type(error).__name__
-    received = now_utc()
-    body = response.content if response is not None else b""
-    return {
-        "url": url,
-        "requested_at_utc": started.isoformat(),
-        "received_at_utc": received.isoformat(),
-        "http_status": response.status_code if response is not None else None,
-        "error": failure,
-        "headers": {
-            field: response.headers[field]
-            for field in ("Date", "Content-Type", "Age", "Last-Modified", "ETag")
-            if response is not None and field in response.headers
-        },
-        "body_sha256": sha256(body).hexdigest(),
-        "body": base64.b64encode(body).decode("ascii"),
-    }
-
-
-def verify_response(record, url, cutoff):
-    requested, received = stamp(record["requested_at_utc"]), stamp(record["received_at_utc"])
-    if record["url"] != url or requested > received:
-        raise ValueError("DOL response request or receipt provenance disagrees")
-    if cutoff < received:
-        return None, received
-    body = base64.b64decode(record["body"], validate=True)
-    if record["body_sha256"] != sha256(body).hexdigest():
-        raise ValueError("DOL response body checksum mismatch")
-    return body, received
 
 
 def eligible_request(linked, timestamp):

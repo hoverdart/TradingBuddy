@@ -307,6 +307,39 @@ the archived New York Fed December calendar.
 | U.S. Census Bureau | `06881d9303c949aa4765366a79f9d00aca9bdb3aad8107551fd1078da42d9ebd` |
 | BLS request | `f683619b8119e6a3e5f7f48cb5e2ec2ae4fe41ad98f56f93976b8f4a9ffe6809` |
 
+#### December 4 publisher receipts around 10:00 a.m.
+
+The publisher observer uses the issue heading on Michigan's homepage and the
+reference month and vintage label in the CSV that feeds the New York Fed's
+public chart. The new issue identities are December preliminary results for
+Michigan and the November reference month in the December New York Fed
+vintage. The vintage label identifies an edition. The first qualifying local
+receipt is the first confirmed observation on this collector's clock.
+[Michigan Surveys of Consumers](https://www.sca.isr.umich.edu/) · [New York Fed index](https://www.newyorkfed.org/research/policy/gscpi) · [New York Fed chart data](https://www.newyorkfed.org/medialibrary/research/interactives/data/gscpi/gscpi_interactive_data.csv)
+
+Both publishers returned HTTP 200 with their previous issues at preflight.
+The observer stores the original bodies, request and receipt times, HTTP
+headers when present, and checksums under
+`data/quarantine/employment-entry-publications-v1/2026-12-04` in the private
+collector. The replay exposes only responses fully received by its UTC cutoff.
+
+| Source | Issue at preflight | Received UTC | Receipt SHA-256 |
+| --- | --- | --- | --- |
+| Michigan | November 2026 final | 12:58:27.932264 | `3920480821abc92b5fb6165f2c5907c819edf48a3fd9e9d8b2d0e427062ed2bb` |
+| New York Fed | October 2026 reference month, November 2026 vintage | 12:58:27.873647 | `83503c23057eef41238ac9ca063fa307715e0ee956aceda3d9edb0a86a85406f` |
+
+The date-specific observer is scheduled for 9:58, 10:00, 10:01, 10:05, and
+10:15 a.m. Eastern on December 4. The study uses these receipts as
+publication context. A first receipt after the quote cutoff shows when this
+collector received the release and gives an upper bound on when that copy
+was published. The exact posting time and any effect on the quote remain
+unresolved.
+
+```sh
+uv run --no-sync python scripts/observe_entry_cutoff_releases.py audit \
+  --as-of 2026-12-04T15:00:00Z
+```
+
 ## Replaying the evidence at each cutoff
 
 The audit reconstructs BLS and FRED availability at 8:30, 8:31 and
