@@ -59,9 +59,35 @@ cancelled. The account retained four shares and recorded $100 as sale
 proceeds due the next exchange session. A distinct fill after the
 cancellation was reported as inconsistent evidence. The rehearsal uses
 explicit synthetic fill and cancellation receipts to verify accounting.
-The fill model and broker behavior still need their own evidence.
 [Sector partial-fill rehearsal](2026-12-03-sector-partial-fills.md)
+
+## Local restart rehearsal
+
+The synthetic journal stores the planned instruction and opening account
+along with its run identity and a digest. Receipt appends use an immediate
+SQLite transaction and full synchronous commits. The journal checks the
+receipt against the existing replay before committing. Identical retries
+reuse the existing record. A changed payload under the same identifier
+requires reconciliation. Reopening verifies the stored fixture and receipt
+digests and rebuilds the state at the requested cutoff.
+
+The test generated a four-share limit instruction with the SPY fixture,
+started a child process, and committed an activation and one partial
+fill. It sent `SIGKILL` after the child reported the commit. A fresh
+process recovered one share, $405 of settled cash, and a $303 reservation
+for the three open shares. A cutoff before the fill receipt recovered the
+original $404 reservation. The restarted process retried the fill,
+committed a late cancellation receipt, and released the reservation only
+when that receipt became visible. The share and settled balance stayed
+in the rebuilt account.
+
+Separate tests exercised concurrent identical deliveries, a conflicting
+receipt, an out-of-order receipt, a missing file, a mismatched run, and a
+changed stored payload. This establishes local recovery from committed
+synthetic receipts. The separate supervised broker drill and real broker
+reconciliation still need evidence.
 
 ```bash
 uv run pytest tests/test_spy_allocation_rehearsal.py tests/test_distribution_rehearsal.py tests/test_sector_rebalance.py
+uv run pytest tests/test_synthetic_order_journal.py
 ```

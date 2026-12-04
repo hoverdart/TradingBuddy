@@ -159,3 +159,8 @@ cancellation receipts. A partly filled buy retained $303 of reserved
 cash until the cancellation was visible. A cancelled remainder on a
 sale left the completed share sold and its $100 credit pending.
 [SPY partial-fill checks](reviews/2026-12-04-spy-allocation-rehearsal.md#partial-fills-and-cancellation-receipts)
+
+A fresh process recovered a committed synthetic partial fill and its
+$303 reservation after the writer was killed. A duplicate receipt left
+the recovered balances intact, and cancellation released just the open
+reservation. [Local restart rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md#local-restart-rehearsal)

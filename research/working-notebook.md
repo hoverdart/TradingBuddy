@@ -1241,3 +1241,11 @@ reserved $303. A cancellation event and a passed submission deadline
 each left that reservation intact until the cancellation receipt arrived.
 The completed fill remained in the account.
 [SPY partial-fill checks](reviews/2026-12-04-spy-allocation-rehearsal.md#partial-fills-and-cancellation-receipts)
+
+### E51. A restart has to recover the open reservation as well as the fill
+
+The synthetic order journal rebuilt the first filled share and $303 still
+reserved after the writer was killed. The restarted process ignored a
+duplicate copy of the same receipt. It released the reservation only
+when it received the cancellation.
+[Local restart rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md#local-restart-rehearsal)

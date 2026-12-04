@@ -1,0 +1,150 @@
+"""Persist synthetic SPY execution receipts for an offline restart rehearsal."""
+
+import os
+import sqlite3
+from contextlib import closing
+from datetime import date, datetime
+from hashlib import sha256
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict
+
+from buddycore.contracts import Fill, OrderIntent, UTCDateTime, utc
+from tradingbuddy.data.access import _check
+from tradingbuddy.research.limit_rehearsal import OrderUpdate, replay_limit_evidence
+from tradingbuddy.research.spy_allocation_rehearsal import SYMBOL, AllocationAccount
+
+Receipt = Fill | OrderUpdate
+
+
+class SyntheticLimitFixture(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    opening: AllocationAccount
+    intent: OrderIntent
+    close_at: UTCDateTime
+    settles_on: date
+
+    def replay(self, evidence: tuple[Receipt, ...], as_of: datetime):
+        cutoff = utc(as_of)
+        account, decision = self.opening.cash, self.intent.available_at
+        if (
+            cutoff < decision
+            or self.settles_on <= account.session_date
+            or (account.position is not None and account.position.symbol != SYMBOL)
+        ):
+            raise ValueError("Invalid synthetic opening balance, cutoff, or settlement date")
+        return replay_limit_evidence(
+            self.opening,
+            symbols=(SYMBOL,),
+            intents=(self.intent,),
+            evidence=evidence,
+            decision_at=decision,
+            as_of=cutoff,
+            close_at=self.close_at,
+            settles_on=self.settles_on,
+        )
+
+
+def digest(payload: str) -> str:
+    return sha256(payload.encode()).hexdigest()
+
+
+def receipt_key(event: Receipt) -> tuple[str, str]:
+    if isinstance(event, Fill):
+        return "fill", event.fill_id
+    return "update", event.event_id
+
+
+class SyntheticOrderJournal:
+    """Rebuild the fixture wallet from its opening state and committed receipts."""
+
+    def __init__(self, path: Path, run_id: str):
+        if not run_id.strip():
+            raise ValueError("A synthetic journal run identifier is required")
+        self.path = _check(path, collection=True)
+        self.run_id = run_id
+
+    @classmethod
+    def initialize(cls, path: Path, run_id: str, fixture: SyntheticLimitFixture):
+        fixture.replay((), fixture.intent.available_at)
+        journal = cls(path, run_id)
+        fd = os.open(journal.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(fd)
+        with closing(journal._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """CREATE TABLE fixture (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    run_id TEXT NOT NULL, payload TEXT NOT NULL, sha256 TEXT NOT NULL
+                )"""
+            )
+            connection.execute(
+                """CREATE TABLE receipts (
+                    sequence INTEGER PRIMARY KEY,
+                    kind TEXT NOT NULL CHECK (kind IN ('fill', 'update')),
+                    event_id TEXT NOT NULL, payload TEXT NOT NULL, sha256 TEXT NOT NULL,
+                    UNIQUE (kind, event_id)
+                )"""
+            )
+            payload = fixture.model_dump_json()
+            connection.execute(
+                "INSERT INTO fixture VALUES (1, ?, ?, ?)", (run_id, payload, digest(payload))
+            )
+        return journal
+
+    def _connect(self, mode: str = "rw"):
+        connection = sqlite3.connect(f"{self.path.as_uri()}?mode={mode}", uri=True, timeout=5)
+        try:
+            if mode == "rw":
+                connection.execute("PRAGMA synchronous=FULL")
+        except sqlite3.Error:
+            connection.close()
+            raise
+        return connection
+
+    def _load(self, connection) -> tuple[SyntheticLimitFixture, tuple[Receipt, ...]]:
+        row = connection.execute(
+            "SELECT run_id, payload, sha256 FROM fixture WHERE singleton = 1"
+        ).fetchone()
+        if row is None or row[0] != self.run_id or digest(row[1]) != row[2]:
+            raise ValueError("Synthetic journal identity or fixture digest disagrees")
+        fixture = SyntheticLimitFixture.model_validate_json(row[1])
+        receipts = []
+        for kind, identifier, payload, expected in connection.execute(
+            "SELECT kind, event_id, payload, sha256 FROM receipts ORDER BY sequence"
+        ):
+            if kind not in {"fill", "update"} or digest(payload) != expected:
+                raise ValueError("Synthetic journal receipt digest or type disagrees")
+            event = (Fill if kind == "fill" else OrderUpdate).model_validate_json(payload)
+            if receipt_key(event) != (kind, identifier):
+                raise ValueError("Synthetic journal receipt identifier disagrees")
+            receipts.append(event)
+        return fixture, tuple(receipts)
+
+    def append(self, event: Receipt) -> bool:
+        """Commit a new admissible receipt. Report an identical retry as already present."""
+        key = receipt_key(event)
+        with closing(self._connect()) as connection, connection:
+            connection.execute("BEGIN IMMEDIATE")
+            fixture, receipts = self._load(connection)
+            previous = next((item for item in receipts if receipt_key(item) == key), None)
+            if previous is not None:
+                if previous != event:
+                    raise ValueError("Conflicting receipt requires reconciliation")
+                return False
+            if receipts and event.available_at < receipts[-1].available_at:
+                raise ValueError("Receipt predates the committed journal cutoff")
+            fixture.replay((*receipts, event), event.available_at)
+            payload = event.model_dump_json()
+            connection.execute(
+                "INSERT INTO receipts (kind, event_id, payload, sha256) VALUES (?, ?, ?, ?)",
+                (*key, payload, digest(payload)),
+            )
+        return True
+
+    def replay(self, as_of: datetime):
+        with closing(self._connect("ro")) as connection, connection:
+            connection.execute("BEGIN")
+            fixture, receipts = self._load(connection)
+        return fixture.replay(receipts, as_of)
