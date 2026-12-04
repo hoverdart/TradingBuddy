@@ -2412,3 +2412,13 @@ historical request receipts establish when this audit could
 first use the catalog. Original publication times remain
 unknown.
 [Historical option catalog coverage](reviews/2026-12-04-expiration-close-quotes.md#historical-option-catalog-coverage)
+
+### E172. The latest retrievable open interest can lag a session
+
+Alpaca and OCC agreed on the 1,114 listed contracts in the four
+December 4 snapshot comparisons. Alpaca supplied 925 dated
+open-interest values. Every one carried December 2, even though
+December 3 was the latest completed session. The catalog's
+receipt clock and the vendor's effective date are both needed
+to tell when a particular value was observable and how old it was.
+[Prospective dated coverage](reviews/2026-12-04-expiration-close-quotes.md#dated-open-interest-before-the-quote-window)

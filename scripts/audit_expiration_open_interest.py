@@ -1,4 +1,4 @@
-"""Audit dated open-interest coverage for the four historical expiration study Fridays."""
+"""Audit dated open-interest coverage for the expiration study."""
 
 import argparse
 import json
@@ -9,7 +9,10 @@ from pathlib import Path
 import requests
 from audit_expiration_close_auctions import HISTORICAL_DAYS, read_pages
 from audit_expiration_close_quotes import SYMBOLS, checked, session_windows
+from audit_expiration_option_series import OBSERVATIONS, PREFLIGHT, study_bounds
 from check_forward_coverage import DEFAULT_ROOT
+from observe_expiration_close_quotes import SESSIONS
+from public_http_receipt import now_utc, stamp
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, Page
@@ -21,17 +24,17 @@ ARCHIVE = Path("data/quarantine/expiration-open-interest-v1")
 KIND = "option_contracts"
 
 
-def contract_request(symbol, expiry):
+def contract_request(symbol, expiry, status):
     return {
         "underlying_symbols": symbol,
         "root_symbol": symbol,
         "expiration_date": str(expiry),
-        "status": "inactive",
+        "status": status,
         "limit": 1000,
     }
 
 
-class ExpiredContracts:
+class OptionCatalog:
     def __init__(self, credentials):
         self.headers = {
             "APCA-API-KEY-ID": credentials.key,
@@ -41,7 +44,10 @@ class ExpiredContracts:
 
     def pages(self, kind, parameters):
         if kind != KIND or parameters not in (
-            contract_request(symbol, expiry) for symbol in SYMBOLS for expiry in HISTORICAL_DAYS
+            contract_request(symbol, expiry, status)
+            for symbol in SYMBOLS
+            for status, expiries in (("inactive", HISTORICAL_DAYS), ("active", SESSIONS))
+            for expiry in expiries
         ):
             raise ValueError("Option catalog requests must use a fixed study expiry and root")
         query, seen = parameters, set()
@@ -87,7 +93,7 @@ def open_interest_status(row, prior_session):
     return "dated_earlier_value" if reported < prior_session else "dated_later_value"
 
 
-def coverage(pages, symbol, expiry, prior_session):
+def coverage(pages, symbol, expiry, prior_session, *, status):
     statuses, source_dates, sides = Counter(), Counter(), Counter()
     identities = set()
     for payload in pages:
@@ -100,7 +106,7 @@ def coverage(pages, symbol, expiry, prior_session):
                 row["expiration_date"] != str(expiry)
                 or row["underlying_symbol"] != symbol
                 or row["root_symbol"] != symbol
-                or row["status"] != "inactive"
+                or row["status"] != status
                 or side not in {"call", "put"}
                 or not isinstance(designation, str)
                 or not designation
@@ -120,24 +126,79 @@ def coverage(pages, symbol, expiry, prior_session):
     }
 
 
+def preceding_session(day):
+    before = schedule(str(day - timedelta(days=7)), str(day - timedelta(days=1)))
+    return before.index[-1].date()
+
+
 def audit(root, client):
     sessions = {}
     for expiry in HISTORICAL_DAYS:
         _, close = session_windows(expiry)["final_regular_minute"]
-        before = schedule(str(expiry - timedelta(days=7)), str(expiry - timedelta(days=1)))
-        prior = before.index[-1].date()
+        prior = preceding_session(expiry)
         observed = {}
         for symbol in SYMBOLS:
             path = root / ARCHIVE / str(expiry) / f"{symbol}.json"
-            pages, source = read_pages(path, KIND, contract_request(symbol, expiry), close, client)
-            observed[symbol] = {**coverage(pages, symbol, expiry, prior), "archive": source}
+            request = contract_request(symbol, expiry, "inactive")
+            pages, source = read_pages(path, KIND, request, close, client)
+            observed[symbol] = {
+                **coverage(pages, symbol, expiry, prior, status="inactive"),
+                "archive": source,
+            }
         sessions[str(expiry)] = {"preceding_exchange_session": str(prior), "symbols": observed}
     return {"sessions": sessions, "original_publication_or_receipt_times": "unobserved"}
+
+
+def prospective_symbol(path, symbol, expiry, prior, start, cutoff, client):
+    checked(path)
+    if not path.exists():
+        if client is None:
+            return {"status": "missing_receipt"}
+        if not start <= now_utc() < cutoff:
+            raise ValueError("Option catalog collection is outside the observation window")
+    request = contract_request(symbol, expiry, "active")
+    pages, source = read_pages(path, KIND, request, start - timedelta(microseconds=1), client)
+    available = stamp(source["page_receipts_utc"][-1])
+    if available >= cutoff:
+        return {"status": "unavailable_at_cutoff"}
+    return {
+        "status": "observed",
+        "available_at_utc": available.isoformat(),
+        **coverage(pages, symbol, expiry, prior, status="active"),
+        "archive": source,
+    }
+
+
+def prospective(folder, observation, client):
+    start, cutoff = study_bounds(observation)
+    prior = preceding_session(observation)
+    expiries = SESSIONS if observation == PREFLIGHT else (observation,)
+    return {
+        "observation_session_et": str(observation),
+        "preceding_exchange_session": str(prior),
+        "reference_window_start_utc": cutoff.isoformat(),
+        "expirations": {
+            str(expiry): {
+                symbol: prospective_symbol(
+                    folder / str(expiry) / f"{symbol}.json",
+                    symbol,
+                    expiry,
+                    prior,
+                    start,
+                    cutoff,
+                    client,
+                )
+                for symbol in SYMBOLS
+            }
+            for expiry in expiries
+        },
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--observation", type=date.fromisoformat, choices=OBSERVATIONS)
     parser.add_argument("--fetch", action="store_true")
     parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
@@ -145,13 +206,27 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing private archive")
-        client = ExpiredContracts(Credentials.from_environment()) if args.fetch else None
-        report = audit(root, client)
-        if args.retain:
-            publish(checked(root / ARCHIVE / "historical-report.json"), report)
+        client = OptionCatalog(Credentials.from_environment()) if args.fetch else None
+        if args.observation is None:
+            report = audit(root, client)
+            path = root / ARCHIVE / "historical-report.json"
+            complete = True
+        else:
+            folder = checked(root / ARCHIVE / "prospective" / str(args.observation))
+            report = prospective(folder, args.observation, client)
+            path = folder / "report.json"
+            complete = all(
+                result["status"] == "observed"
+                for results in report["expirations"].values()
+                for result in results.values()
+            )
+        if args.retain and complete:
+            publish(checked(path), report)
     except (OSError, KeyError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
+    if args.fetch and not complete:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

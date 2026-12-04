@@ -155,7 +155,7 @@ def test_expired_catalog_keeps_missing_and_distinct_open_interest_dates_separate
     ]
     first = {"option_contracts": rows[:3]}
     last = {"option_contracts": rows[3:]}
-    report = open_interest.coverage([first, last], "SPY", expiry, prior)
+    report = open_interest.coverage([first, last], "SPY", expiry, prior, status="inactive")
     assert report["series"] == 6
     assert report["source_dates"] == {"2026-11-18": 1, "2026-11-19": 2, "2026-11-20": 1}
     assert report["open_interest_coverage"] == {
@@ -167,7 +167,41 @@ def test_expired_catalog_keeps_missing_and_distinct_open_interest_dates_separate
         "no_value_or_date": 1,
     }
     with pytest.raises(ValueError, match="duplicate option catalog identity"):
-        open_interest.coverage([first, first], "SPY", expiry, prior)
+        open_interest.coverage([first, first], "SPY", expiry, prior, status="inactive")
+
+
+def test_active_catalog_waits_for_the_last_page_before_exposing_coverage(tmp_path, monkeypatch):
+    day = date(2026, 12, 18)
+    prior = date(2026, 12, 17)
+    earliest, cutoff = option_series.study_bounds(day)
+    saved = tmp_path / "SPY.json"
+    saved.touch()
+    latest = cutoff
+    row = {
+        "expiration_date": str(day),
+        "underlying_symbol": "SPY",
+        "root_symbol": "SPY",
+        "symbol": "SPY261218C00650000",
+        "type": "call",
+        "status": "active",
+        "open_interest": "10",
+        "open_interest_date": "2026-12-16",
+    }
+
+    def read(path, kind, request, _, client):
+        assert path == saved and kind == "option_contracts" and client is None
+        assert request == open_interest.contract_request("SPY", day, "active")
+        return [{"option_contracts": [row]}], {
+            "page_receipts_utc": [earliest.isoformat(), latest.isoformat()]
+        }
+
+    monkeypatch.setattr(open_interest, "read_pages", read)
+    result = open_interest.prospective_symbol(saved, "SPY", day, prior, earliest, cutoff, None)
+    assert result == {"status": "unavailable_at_cutoff"}
+    latest -= timedelta(microseconds=1)
+    result = open_interest.prospective_symbol(saved, "SPY", day, prior, earliest, cutoff, None)
+    assert result["available_at_utc"] == latest.isoformat()
+    assert result["open_interest_coverage"] == {"dated_earlier_value": 1}
 
 
 def test_closing_quote_comparison_keeps_feed_and_empty_minutes_separate(tmp_path, monkeypatch):

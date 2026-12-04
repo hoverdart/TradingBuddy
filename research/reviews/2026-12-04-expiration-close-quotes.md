@@ -205,6 +205,35 @@ job was loaded. Both scheduled snapshots are pending.
 uv run --no-sync python scripts/audit_expiration_option_series.py --observation 2026-12-04
 ```
 
+### Dated open interest before the quote window
+
+The December 4 active-contract snapshot matched all 1,114 OCC
+contracts across both expiries and underlyings. A separate check
+normalized OCC's root, expiry, side and strike into Alpaca's
+contract symbol and matched each identity in the original bodies.
+The 925 populated open-interest values all carried a December 2 effective date,
+one exchange session earlier than December 3, the latest
+completed session. Another 189 had neither value nor date.
+The four full responses arrived from 20:12:57.437272 through
+20:12:58.825846 UTC on December 4. The recorded receipt times
+therefore establish when the dated catalog was available. They
+do not change the effective dates of its values.
+[Alpaca option-contracts endpoint](https://docs.alpaca.markets/us/reference/get-options-contracts) · [Dated coverage audit](../../scripts/audit_expiration_open_interest.py)
+
+The report SHA-256 is
+`827f7a83be702c4084ba99eaff09f31598bee970ff385054a0cd048b807cfb7e`.
+The private forward archive retains each original response under
+`data/quarantine/expiration-open-interest-v1/prospective/2026-12-04/`.
+
+The December 11 and 18 dated catalog checks are set for
+3:44 p.m. Eastern. Each requests the active contracts expiring
+that day. Coverage is visible to this audit only when the last
+page arrives before 3:49 p.m. Both same-day checks are pending.
+
+```sh
+uv run --no-sync python scripts/audit_expiration_open_interest.py --observation 2026-12-04
+```
+
 ### Original IEX receipt collection
 
 Each date uses the same two scheduled capture windows. Each IEX
