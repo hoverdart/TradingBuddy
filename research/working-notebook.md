@@ -1135,3 +1135,12 @@ bar end. That equality is an assumption recorded in the file. In a
 separate synthetic check, one completed bar arrived a microsecond after
 the decision. The decision loop omitted it at that cutoff and used it
 at the next one. [Approved replay visibility](../reports/phase-1-approved-replay-clock.md)
+
+### E39. Capture completeness and cutoff readiness answer different questions
+
+The December 2 stream eventually delivered 30 opening bars per symbol.
+The archived timestamps show 29 per symbol at 10:00 a.m. Eastern. The
+last required bar arrived 98.831 ms after the cutoff. Verify completeness
+against the whole capture, then check which records were available at
+the decision time. Both answers can be recovered from the saved frames.
+[IEX opening evidence](../reports/v1-forward-observer-operations.md#first-30-minutes-on-iex)

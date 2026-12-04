@@ -355,6 +355,31 @@ so a late input generates its own receipt and exit status. The Mac
 must be awake and logged in at those times. Installation verified the
 five calendar entries in each job. The scheduled captures are pending.
 
+The batch check rebuilds the visibility result from each capture's raw
+frames and compares it with both saved verification receipts. It treats a
+session as pending until its 7:03 a.m. Pacific verification slot. Thereafter
+it distinguishes missing, unfinished, ambiguous and invalid archives from
+verified captures. A verified capture can be late. The report gives the
+bar count by symbol at the cutoff and the time when the entire grid became
+available. In a private-runtime check using the December 2 capture, the
+command returned `3`, confirmed both existing receipts and reproduced the
+98.831 ms delay for the complete grid.
+
+Run `uv run --no-sync python scripts/check_iex_opening_availability.py`
+for a read-only check of the five-session batch. `--start` and `--end`
+select another date range. The command returns `1` for due evidence that
+needs review, `3` if verified late captures are the only failures, and
+`0` if all sessions are ready or pending. `--recover-verification` can
+rebuild missing receipts from intact archived frames. It preserves
+existing conflicting receipts for review. It makes no broker requests.
+
+The `org.tradingbuddy.iex-opening-availability-status-dec04-10`
+LaunchAgent is loaded for 7:08 a.m. Pacific on those same five days. It
+checks the current session with recovery enabled and saves a new status
+receipt under `data/quarantine/iex-opening-availability-status/`, even
+if the capture is missing or late. The scheduled check is pending its
+first calendar run.
+
 ### Scheduled observation receipts
 
 The December 1 launchd job `org.tradingbuddy.observer-status` is

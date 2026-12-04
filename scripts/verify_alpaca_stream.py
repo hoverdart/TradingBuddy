@@ -158,7 +158,7 @@ def verify_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES
     return result
 
 
-def record_cutoff_readiness(verification, result):
+def cutoff_readiness(result, verification_sha256):
     cutoff = result["model_input_cutoff"]
     if result["status"] != "verified":
         reason, code = "capture_incomplete", 1
@@ -172,9 +172,14 @@ def record_cutoff_readiness(verification, result):
         "feed": FEED,
         "status": "ready" if code == 0 else "blocked",
         "reason": reason,
-        "verification_sha256": sha256(safe_read(verification)).hexdigest(),
+        "verification_sha256": verification_sha256,
         "model_input_cutoff": cutoff,
     }
+    return receipt, code
+
+
+def record_cutoff_readiness(verification, result):
+    receipt, code = cutoff_readiness(result, sha256(safe_read(verification)).hexdigest())
     destination = verification.with_name("cutoff-readiness.json")
     if _check(destination, collection=True) != destination:
         raise ValueError("The cutoff readiness path contains a symlink")

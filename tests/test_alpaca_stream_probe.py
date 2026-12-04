@@ -10,6 +10,7 @@ from tradingbuddy.data.alpaca import Credentials
 from tradingbuddy.data.snapshots import sha256
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import check_iex_opening_availability as opening_batch  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
 import verify_alpaca_stream as verify  # noqa: E402
@@ -238,6 +239,107 @@ def test_full_opening_cutoff_cli_archives_readiness_separately(
     assert receipt["verification_sha256"] == sha256(verification)
     assert receipt == json.loads((archive / "cutoff-readiness.json").read_bytes())
     assert verification.read_bytes() == original
+
+
+def test_batch_waits_until_verifier_schedule_then_distinguishes_absence_and_ambiguity(tmp_path):
+    day = date(2026, 12, 1)
+    open_at, _ = probe.opening_bounds(day, minutes=probe.MODEL_MINUTES)
+    due = open_at + timedelta(minutes=33)
+    date_key = day.isoformat()
+
+    report, code = opening_batch.audit(tmp_path, day, day, due - timedelta(microseconds=1))
+    assert report["counts"] == {"pending": 1} and code == 0
+    report, code = opening_batch.audit(tmp_path, day, day, due)
+    assert report["counts"] == {"missing": 1} and code == 1
+
+    parent = probe.opening_archive(tmp_path, day, probe.MODEL_MINUTES)
+    (parent / "iex-first").mkdir(parents=True)
+    report, code = opening_batch.audit(tmp_path, day, day, due)
+    assert report["counts"] == {"unfinished": 1} and code == 1
+    (parent / "iex-second").mkdir()
+    report, code = opening_batch.audit(tmp_path, day, day, due)
+    assert report["sessions"][date_key]["attempt_count"] == 2
+    assert report["counts"] == {"ambiguous": 1} and code == 1
+
+
+@pytest.mark.parametrize(
+    ("omit_final", "delay", "expected_status", "expected_code", "gap"),
+    [
+        (False, 0, "ready", 0, 0),
+        (False, 1240, "late", 3, 1240),
+        (True, 1240, "incomplete", 1, None),
+    ],
+)
+def test_batch_replays_frames_and_recovers_only_missing_receipts(
+    tmp_path, omit_final, delay, expected_status, expected_code, gap
+):
+    day = date(2026, 12, 1)
+    archive = probe.opening_archive(tmp_path, day, probe.MODEL_MINUTES) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, open_at, _ = save_opening(
+        archive, probe.MODEL_MINUTES, omit_final_spy=omit_final, final_delay_ms=delay
+    )
+    now = open_at + timedelta(minutes=34)
+    report, code = opening_batch.audit(tmp_path, day, day, now)
+    session = report["sessions"][day.isoformat()]
+    assert session["capture_status"] == expected_status
+    assert session["milliseconds_after_cutoff"] == gap
+    assert session["verification"]["status"] == "missing" and code == 1
+    assert not (archive / "verification.json").exists()
+
+    report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
+    assert report["sessions"][day.isoformat()]["verification"] == {
+        "status": "verified",
+        "recovered_files": ("verification.json", "cutoff-readiness.json"),
+    }
+    assert code == expected_code
+    report, code = opening_batch.audit(tmp_path, day, day, now)
+    assert code == expected_code
+    assert report["sessions"][day.isoformat()]["verification"]["recovered_files"] == ()
+
+
+def test_batch_recovery_leaves_conflicting_receipts_and_changed_frames_intact(tmp_path):
+    day = date(2026, 12, 1)
+    archive = probe.opening_archive(tmp_path, day, probe.MODEL_MINUTES) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, open_at, _ = save_opening(archive, probe.MODEL_MINUTES)
+    now = open_at + timedelta(minutes=34)
+    opening_batch.audit(tmp_path, day, day, now, recover=True)
+
+    receipt = archive / "cutoff-readiness.json"
+    altered = b'{"status": "ready"}'
+    receipt.write_bytes(altered)
+    report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
+    assert report["sessions"][str(day)]["verification"]["status"] == "invalid"
+    assert receipt.read_bytes() == altered and code == 1
+
+    transcript = archive / "frames.jsonl"
+    transcript.write_bytes(transcript.read_bytes() + b" ")
+    report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
+    assert report["counts"] == {"invalid": 1} and code == 1
+    assert receipt.read_bytes() == altered
+
+
+def test_batch_cli_can_archive_a_missing_capture_status(tmp_path, monkeypatch, capsys):
+    day = "2026-12-01"
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _):
+            return datetime(2026, 12, 1, 15, 8, tzinfo=UTC)
+
+    monkeypatch.setattr(opening_batch, "datetime", Clock)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["batch", "--root", str(tmp_path), "--start", day, "--end", day, "--write-report"],
+    )
+    assert opening_batch.main() == 1
+    output = json.loads(capsys.readouterr().out)
+    receipt = tmp_path / output.pop("status_receipt")
+    assert receipt.is_relative_to(tmp_path / opening_batch.STATUS_ARCHIVE)
+    assert json.loads(receipt.read_bytes()) == output
+    assert output["counts"] == {"missing": 1}
 
 
 def test_archived_opening_reconstructs_replay_and_refuses_tampered_frame(tmp_path, saved_opening):
