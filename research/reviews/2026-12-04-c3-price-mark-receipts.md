@@ -319,3 +319,21 @@ original historical page receipt clocks in the private archive.
 ```sh
 uv run --no-sync python scripts/reconcile_c3_late_quotes.py --session 2026-12-04 --as-of 2026-12-04T20:30:10Z
 ```
+
+### Timing of the dated issuer close
+
+State Street's SPY fund market price section labels its Closing Price as
+the primary listing exchange's official close. On December 4, the
+responses received at 3:59:28.360630 p.m. and 4:00:06.086287 p.m.
+Eastern both still showed the December 3 close. Both had the same
+response-body SHA-256. The December 4 close was still unobserved in the
+archive at 4:00:53.308072 p.m. Eastern. [State Street SPY fund page](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy)
+
+The pilot samples at 4:10, 4:30, 5:00, 5:30, and 6:00 p.m. Eastern,
+with the regular issuer sample at 6:25 p.m. The audit retains the last
+verified earlier-date receipt before the first verified December 4
+receipt. This interval describes the local observations. Publication
+at the issuer and cache refresh may occur at other times. Unverifiable
+responses are counted separately. The decision's `available_at` comes
+from the first verified receipt for the date it requires.
+[Issuer receipt audit](../../scripts/audit_spy_close_publication.py)

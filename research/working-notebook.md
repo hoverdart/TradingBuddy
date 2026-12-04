@@ -2491,3 +2491,13 @@ capture starts at 9:08 p.m. on the delayed feed, recording
 the reference messages alongside quotes on the same connection.
 Launch receipt evidence is pending.
 [Price-band and status receipts](reviews/2026-12-04-overnight-quote-rollout.md#price-bands-and-trading-status-receipts)
+
+### E180. SPY’s issuer close still showed the prior session just after the bell
+
+The State Street SPY page still showed the December 3 official close
+at 4:00:06.086287 p.m. Eastern on December 4. The response body matched
+the one received before the bell. Five supplemental samples through
+6:00 p.m. add checkpoints around the regular 6:25 p.m. capture. The
+audit records the last earlier-date receipt and the first verified
+receipt for December 4, when available.
+[SPY close receipt review](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)

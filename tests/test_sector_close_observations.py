@@ -2,6 +2,7 @@ import base64
 import gzip
 import hashlib
 import sys
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from tradingbuddy.data.snapshots import write_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_spy_close_publication as publication  # noqa: E402
 import observe_sector_closes as closing  # noqa: E402
 
 
@@ -104,3 +106,37 @@ def test_spy_official_close_uses_an_isolated_cohort(tmp_path):
     assert set(result["versions"]["2026-12-03"]) == {"SPY"}
     with pytest.raises(ValueError, match="Unexpected issuer observation partition"):
         closing.audit(tmp_path, cutoff)
+
+
+def test_spy_publication_brackets_the_first_target_with_verified_receipts(tmp_path):
+    parse = closing.parse_time
+    session = date(2026, 12, 4)
+    for second, label, status in (
+        (1, "Dec 03 2026", 200),
+        (2, "Dec 04 2026", 503),
+        (3, "Dec 04 2026", 200),
+        (4, "Dec 03 2026", 200),
+    ):
+        received = f"2026-12-04T21:00:0{second}Z"
+        path = tmp_path / closing.SPY_ARCHIVE / str(session) / str(second) / "SPY.json"
+        path.parent.mkdir(parents=True)
+        receipt = record(page(symbol="SPY", day=label), received, symbol="SPY")
+        write_json(path, {**receipt, "status_code": status})
+
+    preclose = publication.audit(tmp_path, session, parse("2026-12-04T20:59:59Z"))
+    assert preclose["status"] == "pending"
+    assert preclose["observations"] == []
+    before = publication.audit(tmp_path, session, parse("2026-12-04T21:00:02Z"))
+    assert before["status"] == "not_observed"
+    assert before["first_target_receipt"] is None
+    assert [row["status"] for row in before["observations"]] == [
+        "earlier_close_label",
+        "unverifiable_response",
+    ]
+    at_first_receipt = publication.audit(tmp_path, session, parse("2026-12-04T21:00:03Z"))
+    assert at_first_receipt["status"] == "observed"
+    assert len(at_first_receipt["observations"]) == 3
+    later = publication.audit(tmp_path, session, parse("2026-12-04T21:00:04Z"))
+    assert later["last_earlier_label_before_first_target"] == later["observations"][0]
+    assert later["first_target_receipt"] == later["observations"][2]
+    assert later["receipt_bracket_seconds"] == 2.0
