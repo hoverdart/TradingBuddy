@@ -1331,3 +1331,11 @@ through 30 calendar days after a classified loss sale. The synthetic
 ledger flagged two replacement shares when the loss classification
 arrived. Coverage of the whole window requires its own receipt.
 [Wash-sale evidence](reviews/2026-12-04-wash-sale-evidence.md)
+
+### E62. Overlapping wash-sale windows can point to the same shares
+
+The earlier sale used two shares from a range that also appeared in
+the later sale's review. The matcher gave the later sale the two unused
+eligible shares and kept two sale shares unmatched. The lot's total
+purchase quantity alone could not resolve that allocation.
+[Overlapping disposition windows](reviews/2026-12-04-wash-sale-evidence.md#overlapping-disposition-windows)

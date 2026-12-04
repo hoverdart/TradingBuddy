@@ -229,3 +229,8 @@ same-instrument wash-sale review. The replacement shares entered the
 review at the supplied loss classification's receipt, and both calendar
 endpoints passed. The review keeps history coverage separate from an
 empty purchase list. [Wash-sale evidence](reviews/2026-12-04-wash-sale-evidence.md)
+
+The batch rehearsal matched reviewed share ranges in disposition and
+acquisition order. In the overlapping-range case, two shares allocated
+to the earlier sale were unavailable to the later one.
+[Overlapping disposition windows](reviews/2026-12-04-wash-sale-evidence.md#overlapping-disposition-windows)

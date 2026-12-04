@@ -30,3 +30,29 @@ purchase history for the same account and instrument can then establish
 coverage of the sampled window. Final tax-lot matching, cost-basis
 adjustment, other accounts and substantially identical instruments
 identified outside this ledger remain separate accounting requirements.
+
+## Overlapping disposition windows
+
+Treasury Regulation § 1.1091-1 orders loss dispositions from earliest
+to latest, uses acquisition order for replacement shares, and excludes
+from reuse any share already applied to an earlier loss. If the order
+of dispositions on the same day is unknown, original acquisition order
+determines which goes first. [26 C.F.R. § 1.1091-1(b)–(e)](https://www.ecfr.gov/current/title-26/section-1.1091-1)
+
+The batch rehearsal applies that order to separately reviewed ranges
+of shares in each purchase lot. Explicit ranges matter when two sales
+have different sets of eligible shares in the same purchase. In the
+eight-share synthetic lot, the earlier disposition used two shares.
+The later disposition had a four-share eligible range containing those
+same two shares. It received the two unused eligible shares and left
+two sale shares unmatched. Unused shares outside that reviewed range
+supplied no additional match. [Quantity matcher](../../src/buddycore/wash_sale_matching.py),
+[Batch tests](../../tests/test_wash_sale_matching.py)
+
+The matcher requires covered purchase windows, visible loss
+classifications and a review of each flagged acquisition before it
+projects the supplied batch. An unresolved acquisition order or
+unavailable eligibility receipt leaves the batch open. The result
+records quantities and lot identities for that supplied batch. The
+complete taxpayer-wide disposition history, cross-account eligibility
+and cost-basis adjustments remain future accounting work.
