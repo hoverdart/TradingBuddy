@@ -33,6 +33,7 @@ from probe_alpaca_stream import (
 from buddycore.clock import ReplayClock
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
+from tradingbuddy.research.alpaca_bar_revisions import project_bar_revisions
 from tradingbuddy.research.alpaca_status_projection import (
     StatusReceipt,
     exchange_status_for_readiness,
@@ -191,23 +192,7 @@ def verify_live_cutoff(
 
 
 def revision_projection(observations, revisions, cutoff):
-    originals = {
-        (item.symbol, item.event_time): item for item in observations if item.available_at <= cutoff
-    }
-    latest, unresolved = {}, set()
-    for item in revisions:
-        if item.available_at > cutoff:
-            continue
-        key = (item.symbol, item.event_time)
-        prior = latest.get(key, originals.get(key))
-        if (
-            prior is None
-            or item.received_time < item.bar.end
-            or item.available_at <= prior.available_at
-        ):
-            unresolved.add(key)
-        else:
-            latest[key] = item
+    originals, latest, unresolved = project_bar_revisions(observations, revisions, cutoff)
     return {
         "cutoff_at_utc": cutoff.isoformat(),
         "initial_bars_visible": len(originals),
@@ -223,7 +208,6 @@ def revision_projection(observations, revisions, cutoff):
                 ],
             }
             for key, item in sorted(latest.items())
-            if key not in unresolved
         ],
         "unresolved_minutes": [[symbol, stamp.isoformat()] for symbol, stamp in sorted(unresolved)],
     }

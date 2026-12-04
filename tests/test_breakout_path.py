@@ -7,6 +7,7 @@ from buddycore.contracts import Bar, MarketObservation, Quote
 from tradingbuddy.features import MINUTE
 from tradingbuddy.research.breakout_path import (
     compare_quote_boundary,
+    rehearse_bar_revision_paths,
     rehearse_common_clock_comparison,
     rehearse_quote_boundary,
     rehearse_quote_paths,
@@ -121,6 +122,87 @@ def test_path_rejects_mixed_feeds_and_duplicate_minutes():
         inspect_path([first, minute(1, 11, feed="different")], cutoff)
     with pytest.raises(ValueError, match="duplicate minute bar"):
         inspect_path([first, second, second], cutoff)
+
+
+def compare_bar_paths(observations, revisions, cutoff):
+    return rehearse_bar_revision_paths(
+        observations,
+        revisions,
+        session_open=OPEN,
+        session_close=CLOSE,
+        as_of=cutoff,
+        range_minutes=2,
+    )
+
+
+def test_opening_update_changes_the_later_range_without_changing_the_original_cutoff():
+    cutoff = OPEN + 5 * MINUTE
+    observations = [
+        minute(0, 10),
+        minute(1, 11, high=12),
+        minute(2, 13),
+        minute(3, 12),
+        minute(4, 13),
+    ]
+    revision = minute(1, 11, high=13, received=cutoff + TICK)
+    earlier = compare_bar_paths(observations, [revision], cutoff)
+    assert earlier.latest_visible == earlier.first_published == inspect_path(observations, cutoff)
+    assert earlier.first_published.status == "recovered"
+    assert earlier.revised_starts == ()
+
+    later = compare_bar_paths(observations, [revision], cutoff + TICK)
+    assert later.first_published == earlier.first_published
+    assert later.latest_visible.status == "awaiting_breakout"
+    assert later.latest_visible.range_high == Decimal(13)
+    assert later.revised_starts == (OPEN + MINUTE,)
+
+
+def test_correction_to_an_inside_close_sets_the_knowledge_time_of_later_stages():
+    cutoff = OPEN + 5 * MINUTE
+    observations = [
+        minute(0, 10),
+        minute(1, 11, high=12),
+        minute(2, 13),
+        minute(3, 13),
+        minute(4, 13),
+    ]
+    receipt = cutoff + 2 * TICK
+    later_revision = minute(3, 12, received=receipt)
+    earlier_revision = minute(3, 14, received=receipt - TICK)
+    compared = compare_bar_paths(observations, [later_revision, earlier_revision], receipt)
+    assert compared.first_published.status == "first_breakout"
+    assert compared.latest_visible.status == "recovered"
+    assert compared.latest_visible.events[0] == compared.first_published.events[0]
+    assert [item.bar_end for item in compared.latest_visible.events[-2:]] == [
+        cutoff - MINUTE,
+        cutoff,
+    ]
+    assert [item.available_at for item in compared.latest_visible.events[-2:]] == [receipt, receipt]
+
+
+@pytest.mark.parametrize("include_original", [False, True])
+def test_unmatched_or_competing_updates_leave_the_revised_path_unresolved(include_original):
+    cutoff = OPEN + 3 * MINUTE
+    observations = [minute(0, 10), minute(1, 11, high=12)]
+    updates = [minute(2, 12, received=cutoff + TICK)]
+    if include_original:
+        observations.append(minute(2, 13))
+        updates.append(minute(2, 14, received=cutoff + TICK))
+    result = compare_bar_paths(observations, updates, cutoff + TICK)
+    assert result.first_published == inspect_path(observations, cutoff)
+    assert result.latest_visible is None
+    assert result.revised_starts == ()
+    assert result.unresolved_starts == (OPEN + 2 * MINUTE,)
+
+
+def test_mixed_revision_feed_has_no_effect_before_receipt_and_is_rejected_afterward():
+    cutoff = OPEN + 2 * MINUTE
+    observations = [minute(0, 10), minute(1, 11, high=12)]
+    late = minute(0, 12, feed="iex", received=cutoff + TICK)
+    result = compare_bar_paths(observations, [late], cutoff)
+    assert result.latest_visible == result.first_published
+    with pytest.raises(ValueError, match="one synthetic observed-receipt minute series"):
+        compare_bar_paths(observations, [late], cutoff + TICK)
 
 
 def quote_observation(event, *, available=None, bid=10, ask=12, size=1):

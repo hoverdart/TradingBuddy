@@ -31,6 +31,30 @@ also covered closes equal to either range boundary, intrabar highs
 above the range, a missing range minute and mixed or duplicate inputs.
 [Path rehearsal](../../src/tradingbuddy/research/breakout_path.py) · [Synthetic checks](../../tests/test_breakout_path.py)
 
+### First-published versus updated minute bars
+
+The same synthetic path can be read from first-published bars or
+from the latest valid updates visible at one cutoff. An update
+requires a visible original for that minute and a later receipt.
+Updates with a tied receipt time leave the revised arm unresolved.
+Both arms use the same opening window and path rules.
+
+In one fixture, a revision raised the range high from 12 to 13.
+The first-published path had already recorded a recovery at the
+earlier cutoff. The revised path at the later cutoff had no first
+breakout because its highest later close equaled the revised high.
+In a second fixture, an update supplied an inside-range close and
+made both the return and the recovery knowable at the update's
+receipt time. Replaying the earlier cutoff retained its original
+evidence. [Revision rehearsal and tests](../../tests/test_breakout_path.py)
+
+The same receipt selection code reproduced the retained December 2
+and December 4 stream verifications exactly. In the December 4
+receipt, one bar update was visible at both verification checkpoints.
+The original 10:00 opening-bar result remained blocked by late bars.
+The path comparisons above used only synthetic bars. A prospective
+protocol still needs to choose a revision policy. [Updated IEX bar receipts](../../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)
+
 ## Prospective comparison design
 
 An initial-breakout control can follow the first completed crossing

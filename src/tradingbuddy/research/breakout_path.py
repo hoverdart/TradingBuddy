@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from buddycore.contracts import MarketObservation, utc
 from tradingbuddy.features import MINUTE, complete_minutes, visible_minutes
+from tradingbuddy.research.alpaca_bar_revisions import project_bar_revisions
 
 EASTERN = ZoneInfo("America/New_York")
 Step = Literal["first_breakout", "closed_inside", "recovered", "breached_range_low"]
@@ -36,6 +37,14 @@ class BreakoutPath:
     range_high: Decimal | None = None
     events: tuple[PathEvent, ...] = ()
     missing_start: datetime | None = None
+
+
+@dataclass(frozen=True)
+class BarRevisionComparison:
+    first_published: BreakoutPath
+    latest_visible: BreakoutPath | None
+    revised_starts: tuple[datetime, ...] = ()
+    unresolved_starts: tuple[datetime, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -330,6 +339,75 @@ def _path_step(status: State, price: Decimal, low: Decimal, high: Decimal) -> St
     return None
 
 
+def _completed_visible_bars(
+    observations: Iterable[MarketObservation], opening: datetime, cutoff: datetime
+) -> list[MarketObservation]:
+    return [
+        item
+        for item in observations
+        if item.bar is not None
+        and opening <= item.bar.start
+        and item.bar.end <= cutoff
+        and item.available_at <= cutoff
+    ]
+
+
+def rehearse_bar_revision_paths(
+    observations: Iterable[MarketObservation],
+    revisions: Iterable[MarketObservation],
+    *,
+    session_open: datetime,
+    session_close: datetime,
+    as_of: datetime,
+    range_minutes: int,
+) -> BarRevisionComparison:
+    """Compare synthetic bar paths under the same cutoff and different update rules."""
+    opening, closing, cutoff = map(utc, (session_open, session_close, as_of))
+    day, range_end = _opening_window(opening, closing, cutoff, range_minutes)
+    if cutoff < range_end:
+        waiting = BreakoutPath("awaiting_range")
+        return BarRevisionComparison(waiting, waiting)
+
+    originals = _completed_visible_bars(observations, opening, cutoff)
+    updates = _completed_visible_bars(revisions, opening, cutoff)
+    visible = originals + updates
+    if (
+        any(
+            item.feed != "synthetic"
+            or item.session_date != day
+            or item.availability_basis != "observed_receipt"
+            or item.event_time != item.bar.start
+            or item.bar.end - item.bar.start != MINUTE
+            or (item.bar.start - opening) % MINUTE
+            for item in visible
+        )
+        or len({(item.symbol, item.instrument_id, item.adjustment) for item in visible}) > 1
+    ):
+        raise ValueError("Expected one synthetic observed-receipt minute series for the session")
+
+    def inspect(series):
+        return review_breakout_path(
+            series,
+            session_open=opening,
+            session_close=closing,
+            as_of=cutoff,
+            range_minutes=range_minutes,
+        )
+
+    first = inspect(originals)
+    source, latest, unresolved = project_bar_revisions(
+        originals, sorted(updates, key=lambda item: item.available_at), cutoff
+    )
+    revised_starts = tuple(sorted(start for _, start in latest))
+    unresolved_starts = tuple(sorted(start for _, start in unresolved))
+    return BarRevisionComparison(
+        first,
+        None if unresolved else inspect((source | latest).values()),
+        revised_starts,
+        unresolved_starts,
+    )
+
+
 def review_breakout_path(
     observations: Iterable[MarketObservation],
     *,
@@ -344,14 +422,7 @@ def review_breakout_path(
     if cutoff < range_end:
         return BreakoutPath("awaiting_range")
 
-    available = [
-        item
-        for item in observations
-        if item.bar is not None
-        and opening <= item.bar.start
-        and item.bar.end <= cutoff
-        and item.available_at <= cutoff
-    ]
+    available = _completed_visible_bars(observations, opening, cutoff)
     if any(item.session_date != day for item in available):
         raise ValueError("Expected all observations to belong to the specified session")
     minutes = visible_minutes(available, as_of=cutoff, session_open=opening)

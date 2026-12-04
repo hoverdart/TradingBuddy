@@ -2005,3 +2005,13 @@ fixture verified a comparison that contained a historical quote
 received after its minute boundary. The December 4 archive check
 showed all three records pending for each of the four future sessions.
 [Scheduled observation receipts](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+### E133. A bar update can change which breakout stages are knowable
+
+A synthetic opening-bar update raised the range high to the same
+price as the later closes. The revised view had no breakout while
+the earlier cutoff still showed the first-published recovery. A
+separate update supplied an inside-range close. The return and
+recovery both became knowable at the update's receipt time. The
+shared receipt selection code reproduced the retained December 4
+IEX verification exactly. [Bar revision rehearsal](reviews/2026-12-04-failed-breakout-path.md#first-published-versus-updated-minute-bars)
