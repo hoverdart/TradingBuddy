@@ -1354,3 +1354,11 @@ The synthetic gate remained blocked when quotations resumed. The
 trading-resumption receipt made a new decision eligible under the
 exchange check. On a new connection, the gate waited for fresh status
 from that subscription. [Exchange status rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md)
+
+### E65. A scheduled resumption time gives a window to check
+
+All six sampled news resumption notices listed a five-minute gap
+between scheduled quoting and trading. The historical SIP endpoint
+showed neither quotes nor trades in those gaps. The schedule and the
+recorded market events each answer a different timing question.
+[Scheduled resumption review](reviews/2026-12-04-exchange-status-rehearsal.md#scheduled-resumption-times-and-consolidated-events)

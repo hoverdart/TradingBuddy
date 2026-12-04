@@ -28,3 +28,31 @@ endpoint authenticated and omitted `FAKEPACA` from its acknowledged
 status subscriptions. These checks establish subscription behavior.
 Actual receipt timing for a market halt and resumption remains open.
 [Alpaca subscription protocol](https://docs.alpaca.markets/us/docs/streaming-market-data)
+
+## Scheduled resumption times and consolidated events
+
+Nasdaq Trader's historical RSS responses listed 56, 69 and 160 notices
+for December 1–3. All three enclosed counts matched their headers.
+None listed SPY or XLF. Nasdaq describes the quote and trade resumption
+fields as scheduled times. In 240 volatility-pause notices, the quote
+field was the halt timestamp rounded down to the second. These fields
+provide schedule evidence. [Nasdaq RSS guide](https://www.nasdaqtrader.com/Trader.aspx?id=TradeHaltRSS),
+[Nasdaq field definitions](https://www.nasdaqtrader.com/Trader.aspx?id=TradeHaltCodes)
+
+The historical SIP comparison used every Nasdaq-listed `T3` notice in
+those responses with separate quote and trade times and a quote time at
+or after the halt. Six notices qualified. Each listed a five-minute
+interval before scheduled trading resumption. The historical endpoint
+returned zero quote updates and zero trade reports in all six intervals.
+It returned quotes for all six and trades for five in the first 30
+seconds after the scheduled trade time. SXTPW had two quotes and zero
+trade reports in that 30-second sample. [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1),
+[Alpaca historical trades](https://docs.alpaca.markets/us/reference/stocktrades-1)
+
+The comparison establishes what those archives contained. It leaves
+actual status transitions and subscriber receipt timing unresolved.
+The private archive includes all three RSS responses and 12 fully
+paginated SIP requests. Reproduce with
+`uv run --no-sync python scripts/audit_halt_resumption.py`.
+The `resumption-coverage.json` SHA-256 is
+`243eb087964fcc14ddd5c861cf90d532d8723adc5ba8081f49b971cccf5b4bae`.

@@ -250,3 +250,8 @@ receipt arrived. Quotation resumption and a reconnected stream without
 fresh status remained blocked. IEX and delayed SIP both acknowledged
 the SPY and XLF status subscriptions in a read-only preflight.
 [Exchange status rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md)
+
+Nasdaq's three historical RSS responses contained 285 notices. Six
+Nasdaq-listed news resumption schedules had separate quote and trade
+times. SIP history showed zero quote or trade records in those gaps.
+[Scheduled resumption review](reviews/2026-12-04-exchange-status-rehearsal.md#scheduled-resumption-times-and-consolidated-events)
