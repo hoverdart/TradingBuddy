@@ -2422,3 +2422,13 @@ December 3 was the latest completed session. The catalog's
 receipt clock and the vendor's effective date are both needed
 to tell when a particular value was observable and how old it was.
 [Prospective dated coverage](reviews/2026-12-04-expiration-close-quotes.md#dated-open-interest-before-the-quote-window)
+
+### E173. Matching historical bars can still have been late at the cutoff
+
+The December 4 five-minute preflight matched all ten original
+delayed SIP bars against a later historical SIP request. All
+70 bar fields agreed. Every original bar arrived 17.380–27.605 ms
+after its own nominal delayed cutoff. The historical copy
+reproduced the values, and the earlier frame journal supplied
+their availability times.
+[Same-feed minute comparison](reviews/2026-12-04-opening-vwap-definition.md#same-feed-historical-minute-comparison)

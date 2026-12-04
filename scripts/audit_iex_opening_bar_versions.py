@@ -50,7 +50,7 @@ def bar_fields(stamp, row):
         if value is None and name not in OHLCV.values():
             continue
         if type(value) not in (int, Decimal) or not Decimal(value).is_finite() or value < 0:
-            raise ValueError(f"Invalid {name} in IEX bar")
+            raise ValueError(f"Invalid {name} in stock minute bar")
     Bar(start=stamp, end=stamp + MINUTE, **{name: values[name] for name in OHLCV.values()})
     return values
 
@@ -72,14 +72,14 @@ def captured_rows(frames, availability):
     return rows
 
 
-def historical_rows(pages, expected):
+def historical_rows(pages, expected, *, source="historical IEX opening bar"):
     grouped = market_rows(pages, "bars", symbols=SYMBOLS)
     rows = {}
     for symbol, group in grouped.items():
         for stamp, row in group:
             key = (symbol, stamp)
             if key not in expected or key in rows:
-                raise ValueError("Unexpected or duplicate historical IEX opening bar")
+                raise ValueError(f"Unexpected or duplicate {source}")
             rows[key] = bar_fields(stamp, row)
     return rows
 

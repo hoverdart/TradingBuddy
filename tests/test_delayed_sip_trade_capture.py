@@ -8,6 +8,7 @@ import pytest
 from tradingbuddy.data.snapshots import sha256
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_delayed_sip_bar_versions as bar_versions  # noqa: E402
 import audit_opening_auction_timeline as timeline  # noqa: E402
 import compare_delayed_sip_trades as comparison  # noqa: E402
 import probe_delayed_sip_trades as probe  # noqa: E402
@@ -78,6 +79,44 @@ def test_capture_interruption_and_frame_damage_have_distinct_outcomes(tmp_path):
     frames.write_text(frames.read_text() + "\n")
     with pytest.raises(ValueError, match="frame checksum mismatch"):
         probe.verify(tmp_path)
+
+
+def test_delayed_bar_agreement_keeps_late_and_duplicate_receipts_distinct():
+    minute = probe.opening_time(date(2026, 12, 4))
+    cutoff = minute + probe.MINUTE + probe.DELAY
+    symbols = probe.SYMBOLS
+    expected = {
+        (symbol, minute + offset * probe.MINUTE) for symbol in symbols for offset in range(2)
+    }
+    first = ("SPY", minute)
+    next_minute = ("SPY", minute + probe.MINUTE)
+    alternate = ("XLF", minute)
+    fields = {
+        name: 100 for name in ("open", "high", "low", "close", "volume", "trade_count", "vwap")
+    }
+    late = cutoff + timedelta(microseconds=2)
+    receipts = {
+        first: [(late, fields)],
+        next_minute: [(cutoff + probe.MINUTE, fields)],
+        alternate: [(cutoff, fields), (late, fields)],
+    }
+    history = {key: fields for key in expected}
+    history[next_minute] = {**fields, "volume": 101}
+    paired = bar_versions.compare(expected, receipts, history)
+    spy = paired["SPY"]
+    assert spy["coverage"] == {
+        "unique_stream_after_cutoff": 1,
+        "exact_pairs": 1,
+        "unique_stream_at_cutoff": 1,
+        "pairs_with_changed_fields": 1,
+    }
+    assert spy["minutes"][0]["stream_delay_after_nominal_ms"] == 0.002
+    assert spy["minutes"][0]["stream_receipts_at_cutoff"] == 0
+    assert spy["minutes"][1]["different_fields"] == ["volume"]
+    xlf = paired["XLF"]
+    assert xlf["coverage"] == {"duplicate_stream_minutes": 1, "missing_stream_minutes": 1}
+    assert xlf["minutes"][0]["stream_receipts_at_cutoff"] == 1
+    assert "stream_available_at_utc" not in xlf["minutes"][0]
 
 
 def test_reference_receipt_counts_keep_a_late_fifth_minute_out_of_the_first_cutoff(tmp_path):

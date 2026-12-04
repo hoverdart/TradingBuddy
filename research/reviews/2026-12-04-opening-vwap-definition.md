@@ -464,3 +464,31 @@ SPY 18.767 ms later and XLF 21.299 ms later. Replaying the saved
 journal reproduced the same availability times and component
 digests. The 10:07 a.m. December 11 replay is loaded and pending.
 [December 11 replay schedule](../../reports/v1-forward-observer-operations.md#december-11-delayed-vwap-close-receipts)
+
+#### Same-feed historical minute comparison
+
+A later raw SIP historical request returned bars for the same
+five minutes for both ETFs in the December 4 preflight. The open, high, low,
+close, volume, trade count and VWAP matched each original
+delayed SIP frame, 70 field comparisons in total. All ten
+frames arrived after their own nominal delayed minute cutoff,
+from 17.380 to 27.605 ms late. The last SPY and XLF frame times
+were the five-minute candle availability times reported above.
+[Alpaca delayed SIP stream](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data) · [Historical bars](https://docs.alpaca.markets/us/reference/stockbars) · [Same-feed audit](../../scripts/audit_delayed_sip_bar_versions.py)
+
+The historical page arrived at 20:17:40.589656 UTC. Its values
+agree with the captured first-published bars. The earlier
+frame receipts establish when those bars became observable.
+The minute audit retains duplicate, missing, and changed values
+as separate outcomes. The preflight covered the initial bars
+channel. An intermediate updated-bar record remains unobserved.
+
+The private forward archive retains `historical-sip-bars.json`
+and `sip-bar-comparison.json` alongside the original frames under
+`data/quarantine/alpaca-delayed-sip-five-minute-preflight/20261204T172749609631Z/`.
+The comparison SHA-256 is
+`eeb55edf8c512e82402307931cb472b6dfdbf0b08502338c7c56b5b9ac58758f`.
+
+The December 11 comparison is scheduled for 10:09 a.m. Eastern
+after the delayed tape and candle replay. It covers the two
+five-minute windows and is pending.

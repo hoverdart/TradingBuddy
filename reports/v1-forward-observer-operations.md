@@ -866,6 +866,16 @@ positive-volume bar for every minute. It becomes available at the
 last component's receipt. The retained `candle-replay.json` records
 the availability clock and a digest of the component observations.
 
+The 10:09 a.m. historical SIP comparison audits the ten
+constituent minutes used by the two candles, for both symbols.
+It verifies the same delayed SIP capture and compares the seven
+bar fields against a single later raw SIP request. The report
+records late and ambiguous stream receipts independently from
+historical field differences. The December 4 preflight verified
+ten exact bar matches and ten receipts after their respective
+nominal delayed cutoffs. The December 11 run is pending.
+[Same-feed minute comparison](../research/reviews/2026-12-04-opening-vwap-definition.md#same-feed-historical-minute-comparison)
+
 #### December 11 opening research summary
 
 The read-only summary runs at 10:53 a.m. Eastern. It verifies the
