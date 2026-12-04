@@ -1,6 +1,6 @@
 # Phase 1 review and handoff
 
-Prepared November 5, 2026. Updated December 3 after the scheduled coverage
+Prepared November 5, 2026. Updated December 4 after the replay context
 check. The [issuer evidence review](phase-1-listing-review.md#november-26-2026-public-record-review)
 records the candidate screen and date proposal.
 
@@ -20,8 +20,9 @@ synthetic delayed receipt. [Approved replay visibility](phase-1-approved-replay-
 
 The replay loader itself now applies the historical timestamp checks before
 constructing observations. This loader also rejects a manifest
-symlink into holdout before reading the manifest. The same loader verified
-the first and last approved SPY context sessions in both splits.
+symlink into holdout before reading the manifest. The same loader is used
+for the full SPY market-context audit, which checks the minute and
+availability grids against XLF.
 [Replay entry-point checks](phase-1-approved-replay-clock.md#checks-at-the-replay-entry-point)
 
 The November 30 session supplies context for the registered Huber account

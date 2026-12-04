@@ -1668,3 +1668,12 @@ left the selected receipt unchanged. The private recorder preserves
 the SDK records and local clocks so the same selection can be checked
 after an entitled capture.
 [Stream capture and replay](reviews/2026-12-04-xlf-basket-source.md#exact-futures-stream-capture-and-replay)
+
+### E99. Market context shares the minute clock across both approved splits
+
+The raw SIP snapshots for SPY and XLF match on session date, event
+time, bar end and historical availability for 161,730 paired minutes
+across 417 sessions. Both symbols use the historical bar-end clock.
+The fixture showed that a context row one microsecond late breaks the
+pairing even when its minute label matches.
+[Paired replay audit](../reports/phase-1-approved-replay-clock.md#full-spy-context-clock-and-paired-minute-grid)

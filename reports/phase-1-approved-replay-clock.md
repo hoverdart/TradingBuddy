@@ -61,3 +61,42 @@ original receipt field. Actual approved SPY context data also passed the
 single-session entry point on the first and last sessions of each split.
 Each of those four sessions exposed zero bars at the open and 390 at the
 close. [Phase 1 handoff](phase-1-next-steps.md)
+
+## Full SPY context clock and paired minute grid
+
+The paired audit loads SPY raw SIP bars through the normal approved
+bar loader for the same exploration and validation intervals as XLF.
+It checks the SPY snapshot manifest against its local dataset preparation
+record, along with the normalized page hash and original source snapshot
+ID. The XLF manifest hashes come from the frozen replay approval.
+That approval applies to XLF evaluation. The SPY audit covers market
+context and checks the historical bar-end assumption.
+
+Every SPY minute must match the corresponding XLF session date, event
+time, bar end and availability time. The audit also verifies each SPY
+session through the same replay clock and feature-input checkpoints
+used for XLF. The tests reject missing or late context rows and reject
+a different source snapshot before loading its normalized page.
+
+The grids matched for all 129,360 exploration minutes across 334
+sessions and all 32,370 validation minutes across 83 sessions. This
+includes the five shortened sessions in exploration and both New York
+daylight-saving offsets. SPY passed all 162,147 replay-clock cutoffs and
+4,170 feature-input checkpoints. The XLF part of the paired report
+reproduced the original receipt exactly.
+
+The exchange calendar agreed with NYSE's notices across all 435 weekdays
+in the two intervals. The notices account for 18 full closures and five
+1:00 p.m. Eastern closes. The full closures include January 9, 2025,
+which NYSE announced separately for the national day of mourning.
+[NYSE annual calendar](https://ir.theice.com/press/news-details/2023/NYSE-Group-Announces-2024-2025-and-2026-Holiday-and-Early-Closings-Calendar/default.aspx) · [January 9 closure notice](https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx)
+
+```sh
+uv run --no-sync python scripts/audit_approved_replay_clock.py --include-spy-context
+```
+
+The paired receipt is stored under
+`data/quarantine/approved-replay-clock-v1/both-with-spy-context.json`.
+Its SHA-256 is
+`cda66aaea2c27d57c234ac8a76fb18137530ccbb59a2fc631682db1bb021412f`.
+SPY and XLF remain separate symbol series throughout the check.
