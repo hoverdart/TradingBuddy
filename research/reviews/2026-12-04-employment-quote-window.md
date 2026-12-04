@@ -344,4 +344,32 @@ Use `--include-dol-copy` to reconstruct the separate DOL copy receipts
 at these clocks. Retaining that report writes a distinct
 `-with-dol-copy.json` receipt.
 
+### Market context at the publication and entry cutoffs
+
+The optional market-context report replays the public Nasdaq halt board
+at the release, window-end and regular-entry clocks. It also verifies
+the December 4 full-opening IEX archive once the capture finishes. That
+section binds the raw frames and manifest and includes the original-bar
+cutoff outcome, the status received by 10:00 a.m. Eastern, and the
+status in the verified prefix committed by that time. Later status
+events are available in the full opening replay.
+
+The integrated check on the retained December 2 archive verified the
+capture and reproduced the 29 bars per symbol at 10:00. The opening
+bar input remained blocked for missing bars at that cutoff. In the
+synthetic integration test, a resumption later than 10:00 stayed
+outside the market-context view. Multiple visible opening attempts
+left that part of the report unresolved.
+[Opening status verification](../../reports/v1-forward-observer-operations.md#direct-exchange-status-receipts-through-the-opening-cutoff) · [Public halt notice coverage](2026-12-04-exchange-status-rehearsal.md#current-public-halt-notices-and-their-receipt-times)
+
+```sh
+uv run --no-sync python scripts/audit_employment_cutoffs.py \
+  --include-dol-copy --compare-entry-quotes --include-market-context
+```
+
+All four existing audit triggers are loaded with the market-context
+view. The private preflight reproduced 22 Nasdaq notices and recorded
+the regular-entry opening capture as pending. Its receipt SHA-256 is
+`a4d67042e46785f79b97fe2344fe1b2ba02cf90b71ae56505997e450445ed278`.
+
 [Cutoff audit](../../scripts/audit_employment_cutoffs.py) · [Receipt tests](../../tests/test_employment_quote_window.py)

@@ -12,6 +12,9 @@ import observe_employment_entry_quotes as entry
 import observe_employment_iex_quotes as live
 import observe_employment_news_copy as news_copy
 import observe_employment_release as payroll
+import observe_nasdaq_halt_board as halt_board
+import probe_alpaca_stream as opening_stream
+import verify_alpaca_stream as opening_verifier
 from audit_xlf_basket_sources import safe_path
 from check_forward_coverage import DEFAULT_ROOT
 
@@ -131,6 +134,56 @@ def compare_regular_quotes(snapshots):
     }
 
 
+def opening_at_entry(root, session, at, opening, deadline):
+    """Verify the completed capture before exposing its earlier model cutoff evidence."""
+    minutes = opening_stream.MODEL_MINUTES
+    parent = safe_path(opening_stream.opening_archive(root, session, minutes))
+    candidates, unfinished = [], []
+    for attempt in sorted(parent.glob(f"{opening_stream.FEED}-*")):
+        path = safe_path(attempt / "manifest.json")
+        try:
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            unfinished.append(attempt.name)
+            continue
+        metadata = json.loads(raw)
+        if stored_time(metadata["finished_at"]) <= at:
+            candidates.append((attempt, sha256(raw).hexdigest(), metadata["finished_at"]))
+    if unfinished:
+        return {"status": "unfinished", "attempts_without_manifest": unfinished}
+    if len(candidates) > 1:
+        raise ValueError("Multiple opening market captures are visible at this audit cutoff")
+    if not candidates:
+        return None
+    ((attempt, manifest_hash, finished),) = candidates
+    verified = opening_verifier.verify_attempt(attempt, session, opening, deadline, minutes=minutes)
+    if verified["manifest_sha256"] != manifest_hash:
+        raise ValueError("Opening manifest changed during the audit")
+    reason, _ = opening_verifier.cutoff_outcome(verified)
+    bar_cutoff = verified["model_input_cutoff"]
+    status_capture = verified.get("trading_status_observations", {})
+    status_at_cutoff = next(
+        (
+            checkpoint
+            for checkpoint in status_capture.get("cutoffs", ())
+            if checkpoint["as_of_utc"] == bar_cutoff["cutoff_at_utc"]
+        ),
+        None,
+    )
+    return {
+        "status": verified["status"],
+        "capture_finished_at_utc": finished,
+        "attempt": attempt.name,
+        "manifest_sha256": manifest_hash,
+        "frames_sha256": verified["frames_sha256"],
+        "opening_bar_cutoff_reason": reason,
+        "model_input_cutoff": bar_cutoff,
+        "live_cutoff_observation": verified.get("live_cutoff_observation"),
+        "trading_status_received_by_cutoff": status_at_cutoff,
+        "continuous_status_subscription": status_capture.get("continuous_subscription"),
+    }
+
+
 def payroll_at(directory, as_of):
     report = payroll.audit(directory, as_of)
     return {
@@ -147,7 +200,9 @@ def payroll_at(directory, as_of):
     }
 
 
-def audit(root, as_of, *, include_dol_copy=False, compare_entry_quotes=False):
+def audit(
+    root, as_of, *, include_dol_copy=False, compare_entry_quotes=False, include_market_context=False
+):
     at = utc(as_of)
     mark = sip.anchor(sip.RELEASE)
     release_end = mark + sip.WINDOW
@@ -206,6 +261,24 @@ def audit(root, as_of, *, include_dol_copy=False, compare_entry_quotes=False):
         }
     if compare_entry_quotes:
         report["regular_entry_comparison"] = compare_regular_quotes(report["regular_entry_iex"])
+    if include_market_context:
+        opening, deadline = opening_stream.opening_bounds(
+            sip.RELEASE, minutes=opening_stream.MODEL_MINUTES
+        )
+        if opening + opening_stream.MODEL_MINUTES * opening_stream.MINUTE != regular_cutoff:
+            raise ValueError("Employment and opening stream cutoffs disagree")
+        board = safe_path(root / halt_board.ARCHIVE)
+        report["market_context"] = {
+            "public_halt_notices": {
+                name: halt_board.audit(board, cutoff)
+                if cutoff <= at
+                else {"status": "pending", "as_of_utc": cutoff.isoformat()}
+                for name, cutoff in publication_cutoffs.items()
+            },
+            "opening_iex_at_regular_entry": snapshot(
+                at, deadline, lambda: opening_at_entry(root, sip.RELEASE, at, opening, deadline)
+            ),
+        }
     return report
 
 
@@ -216,6 +289,7 @@ def main():
     parser.add_argument("--retain", action="store_true", help="Write an immutable audit report")
     parser.add_argument("--include-dol-copy", action="store_true")
     parser.add_argument("--compare-entry-quotes", action="store_true")
+    parser.add_argument("--include-market-context", action="store_true")
     args = parser.parse_args()
     now = datetime.now(UTC)
     at = args.as_of or now
@@ -230,11 +304,14 @@ def main():
             at,
             include_dol_copy=args.include_dol_copy,
             compare_entry_quotes=args.compare_entry_quotes,
+            include_market_context=args.include_market_context,
         )
         if args.retain:
             suffix = "-with-dol-copy" if args.include_dol_copy else ""
             if args.compare_entry_quotes:
                 suffix += "-with-entry-comparison"
+            if args.include_market_context:
+                suffix += "-with-market-context"
             publish(safe_path(root / ARCHIVE / f"{at:%Y%m%dT%H%M%S%fZ}{suffix}.json"), report)
     except UNREADABLE as error:
         parser.error(str(error))

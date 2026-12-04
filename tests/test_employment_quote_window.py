@@ -456,3 +456,77 @@ def test_entry_comparison_needs_both_scheduled_receipts_and_preserves_their_cloc
     }
     assert compare(control_cutoff - timedelta(microseconds=1)) == early
     assert "regular_entry_comparison" not in cutoffs.audit(tmp_path, control_cutoff)
+
+
+def test_market_context_links_the_completed_opening_capture_to_earlier_evidence(
+    tmp_path, monkeypatch
+):
+    session = quotes.RELEASE
+    opening, deadline = cutoffs.opening_stream.opening_bounds(
+        session, minutes=cutoffs.opening_stream.MODEL_MINUTES
+    )
+    cutoff = entry_quotes.cutoff_for(session)
+    finished = deadline + timedelta(seconds=1)
+    parent = cutoffs.opening_stream.opening_archive(
+        tmp_path, session, cutoffs.opening_stream.MODEL_MINUTES
+    )
+    attempt = parent / "iex-fixture"
+    attempt.mkdir(parents=True)
+    manifest = json.dumps({"finished_at": finished.isoformat()}).encode()
+    (attempt / "manifest.json").write_bytes(manifest)
+    early_status = {"as_of_utc": cutoff.isoformat(), "symbols": {"XLF": {"state": "exchange_halt"}}}
+    late_status = {"as_of_utc": deadline.isoformat(), "symbols": {"XLF": {"state": "resumed"}}}
+    calls = []
+
+    def verify(path, day, start, stop, *, minutes):
+        calls.append((path, day, start, stop, minutes))
+        return {
+            "status": "verified",
+            "manifest_sha256": sha256(manifest).hexdigest(),
+            "frames_sha256": "fixture-frames",
+            "model_input_cutoff": {
+                "cutoff_at_utc": cutoff.isoformat(),
+                "complete_minute_grid_at_cutoff": False,
+            },
+            "live_cutoff_observation": {
+                "status": "verified",
+                "trading_status_at_cutoff": early_status,
+            },
+            "trading_status_observations": {
+                "continuous_subscription": True,
+                "cutoffs": [early_status, late_status],
+            },
+        }
+
+    monkeypatch.setattr(cutoffs.opening_verifier, "verify_attempt", verify)
+
+    def board_audit(path, as_of):
+        assert path == tmp_path / cutoffs.halt_board.ARCHIVE
+        return {"board_as_of_utc": as_of.isoformat()}
+
+    monkeypatch.setattr(cutoffs.halt_board, "audit", board_audit)
+
+    def observe(at):
+        return cutoffs.audit(tmp_path, at, include_market_context=True)["market_context"]
+
+    assert observe(cutoff)["opening_iex_at_regular_entry"]["status"] == "pending"
+    assert observe(deadline)["opening_iex_at_regular_entry"]["status"] == "not_observed"
+    assert calls == []
+    actual = observe(finished)
+    assert calls == [(attempt, session, opening, deadline, cutoffs.opening_stream.MODEL_MINUTES)]
+    assert (
+        actual["public_halt_notices"]["at_regular_entry"]["board_as_of_utc"] == cutoff.isoformat()
+    )
+    assert actual["public_halt_notices"]["at_audit"]["board_as_of_utc"] == finished.isoformat()
+    context = actual["opening_iex_at_regular_entry"]
+    assert context["status"] == "verified"
+    assert context["opening_bar_cutoff_reason"] == "opening_bars_unavailable_at_cutoff"
+    assert context["trading_status_received_by_cutoff"] == early_status
+    assert context["live_cutoff_observation"]["trading_status_at_cutoff"] == early_status
+    assert "resumed" not in json.dumps(context)
+    assert "market_context" not in cutoffs.audit(tmp_path, finished)
+
+    other = parent / "iex-second"
+    other.mkdir()
+    (other / "manifest.json").write_bytes(manifest)
+    assert observe(finished)["opening_iex_at_regular_entry"]["status"] == "unverified"

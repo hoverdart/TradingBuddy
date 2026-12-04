@@ -1741,3 +1741,11 @@ be visible to the receiver at the model cutoff while its frame is
 still outside the verified committed prefix. A new subscription also
 needs its own status receipt.
 [Opening status receipt evidence](../reports/v1-forward-observer-operations.md#direct-exchange-status-receipts-through-the-opening-cutoff)
+
+### E107. A completed archive can establish what was missing at an earlier cutoff
+
+The market-context report waits for the opening capture to finish and
+then reconstructs the 10:00 a.m. view. The December 2 archive still
+showed 29 bars per symbol at the cutoff. A synthetic resumption from
+later in the same completed capture remained outside the 10:00 view.
+[Market context at the cutoff](reviews/2026-12-04-employment-quote-window.md#market-context-at-the-publication-and-entry-cutoffs)

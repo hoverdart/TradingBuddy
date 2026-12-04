@@ -444,6 +444,13 @@ available at each cutoff while preserving the quote counts. Actual
 status events are pending for the scheduled market window.
 [Same-connection status evidence](reviews/2026-12-04-employment-quote-window.md#trading-status-receipts-on-the-quote-connection)
 
+The market-context view adds public halt notices and the verified
+full-opening archive to the release-day report. It preserves the
+different clocks for public notices, IEX status at receipt, and the
+committed opening prefix. The integrated December 2 check reproduced
+the missing-bar cutoff from its original source.
+[Market context at the cutoff](reviews/2026-12-04-employment-quote-window.md#market-context-at-the-publication-and-entry-cutoffs)
+
 ## December 6, 2026 overnight rollout coverage
 
 The prelaunch Sunday overnight SIP response was empty. Blue Ocean ATS
