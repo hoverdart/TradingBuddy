@@ -1,0 +1,224 @@
+"""Measure delayed SIP quote receipts around the December 6 overnight launch."""
+
+import argparse
+import asyncio
+import json
+import os
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+from uuid import uuid4
+
+from audit_employment_quote_window import NEW_YORK, SYMBOLS, WINDOW, summarize
+from audit_overnight_quote_rollout import SESSIONS, windows
+from audit_xlf_basket_sources import INCOMPLETE, safe_path
+from check_forward_coverage import DEFAULT_ROOT
+from check_sector_data_pilot import timestamp
+from observe_employment_iex_quotes import (
+    parse_inbound,
+    replay_subscription,
+    retain_frame,
+    subscribe,
+)
+from probe_alpaca_stream import StreamError, decode_message
+from probe_delayed_sip_trades import CAPTURE_GRACE, DELAY, FEED, URL, connection
+from verify_alpaca_stream import parse_utc
+from websockets.exceptions import WebSocketException
+
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.alpaca import Credentials, MissingCredentials
+from tradingbuddy.research.registration import publish
+
+ARCHIVE = Path("data/quarantine/overnight-delayed-quote-receipts-v1")
+SESSION = SESSIONS["launch"]
+START_LEAD = timedelta(seconds=90)
+SOURCE = "Delayed SIP"
+
+
+def marks():
+    periods, _, _ = windows(SESSION)
+    mark, _ = periods["overnight_boundary"]
+    return mark - WINDOW, mark, mark + WINDOW
+
+
+async def collect(attempt, credentials, *, preflight=False):
+    start, _, end = marks()
+    started = datetime.now(UTC)
+    if not preflight and not start + DELAY - START_LEAD <= started < start + DELAY:
+        raise ValueError("Start the capture before the delayed overnight quote window")
+    deadline = end + DELAY + CAPTURE_GRACE
+    attempt.mkdir(mode=0o700, parents=True)
+    interruption = None
+    frames = attempt / "frames.jsonl"
+    with frames.open("x", encoding="utf-8") as output:
+        try:
+            async with connection() as stream:
+                await subscribe(stream, credentials, output, source=SOURCE)
+                if not preflight:
+                    timeout = asyncio.timeout(
+                        max(0, (deadline - datetime.now(UTC)).total_seconds())
+                    )
+                    try:
+                        async with timeout:
+                            while datetime.now(UTC) < deadline:
+                                await retain_frame(stream, output, SOURCE)
+                    except TimeoutError:
+                        if not timeout.expired():
+                            raise
+        except StreamError as error:
+            interruption = str(error)
+        except (OSError, TimeoutError, WebSocketException) as error:
+            interruption = type(error).__name__
+        output.flush()
+        os.fsync(output.fileno())
+    manifest = {
+        "mode": "preflight" if preflight else "capture",
+        "endpoint": URL,
+        "feed": FEED,
+        "regular_session_date_et": SESSION.isoformat(),
+        "requested_quotes": list(SYMBOLS),
+        "started_at_utc": started.isoformat(),
+        "finished_at_utc": datetime.now(UTC).isoformat(),
+        "frames_sha256": sha256(frames.read_bytes()).hexdigest(),
+        "interruption": interruption,
+    }
+    publish(attempt / "manifest.json", manifest)
+
+
+def verify(attempt):
+    manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
+    raw = safe_path(attempt / "frames.jsonl").read_bytes()
+    start, mark, end = marks()
+    deadline = end + DELAY + CAPTURE_GRACE
+    started, finished = (parse_utc(manifest[f"{key}_at_utc"]) for key in ("started", "finished"))
+    preflight = manifest["mode"] == "preflight"
+    if (
+        manifest["mode"] not in {"capture", "preflight"}
+        or manifest["endpoint"] != URL
+        or manifest["feed"] != FEED
+        or manifest["regular_session_date_et"] != SESSION.isoformat()
+        or manifest["requested_quotes"] != list(SYMBOLS)
+        or manifest["frames_sha256"] != sha256(raw).hexdigest()
+        or finished < started
+        or (not preflight and not start + DELAY - START_LEAD <= started < start + DELAY)
+    ):
+        raise ValueError("Overnight delayed quote receipt provenance disagrees")
+
+    frames = list(parse_inbound(raw, started, finished, SOURCE))
+    interruption = manifest["interruption"]
+    subscribed = None
+    if len(frames) >= 3:
+        try:
+            subscribed, _ = replay_subscription(frames, SOURCE)
+        except StreamError:
+            if interruption is None:
+                raise
+    elif interruption is None:
+        raise ValueError("Incomplete delayed SIP handshake without interruption evidence")
+    report = {
+        **manifest,
+        "overnight_event_date_et": mark.astimezone(NEW_YORK).date().isoformat(),
+        "subscribed_at_utc": subscribed.isoformat() if subscribed else None,
+    }
+    if preflight:
+        return {**report, "status": "subscription_confirmed" if subscribed else "unverified"}
+
+    delayed_end = end + DELAY
+    complete = (
+        subscribed is not None
+        and subscribed <= start + DELAY
+        and finished >= deadline
+        and interruption is None
+    )
+    checkpoints = {
+        "undelayed_window_end": end,
+        "delayed_window_end": delayed_end,
+        "capture_deadline": deadline,
+    }
+    quotes = {symbol: [] for symbol in SYMBOLS}
+    data = frames[3:] if subscribed else []
+    if data and interruption:
+        try:
+            decode_message(data[-1][1])
+        except StreamError as error:
+            if str(error) != interruption:
+                raise
+            data.pop()
+    for received, payload in data:
+        if received > deadline:
+            break
+        for row in decode_message(payload):
+            symbol = row.get("S")
+            if row["T"] != "q" or symbol not in quotes:
+                raise ValueError("Unexpected message in the delayed SIP quote stream")
+            event = timestamp(row)
+            if event > received:
+                raise ValueError("Delayed SIP quote event is dated after receipt")
+            if start <= event < end:
+                quotes[symbol].append((received, event, row))
+    return {
+        **report,
+        "status": "verified_capture" if complete else "incomplete_capture",
+        "event_window_utc": {
+            "start": start.isoformat(),
+            "boundary": mark.isoformat(),
+            "end": end.isoformat(),
+        },
+        "quote_checkpoints": {
+            label: (
+                {
+                    "cutoff_utc": cutoff.isoformat(),
+                    "status": "observed",
+                    "symbols": {
+                        symbol: summarize(
+                            (
+                                (event, row)
+                                for received, event, row in entries
+                                if received <= cutoff
+                            ),
+                            start,
+                            mark,
+                            end,
+                        )
+                        for symbol, entries in quotes.items()
+                    },
+                }
+                if subscribed and subscribed <= cutoff
+                else {"cutoff_utc": cutoff.isoformat(), "status": "not_observed"}
+            )
+            for label, cutoff in checkpoints.items()
+        },
+        "first_post_boundary_quote_received_at_utc": {
+            symbol: next((r.isoformat() for r, event, _ in rows if event >= mark), None)
+            for symbol, rows in quotes.items()
+        },
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("capture", "preflight", "verify"))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    args = parser.parse_args()
+    try:
+        root = _check(args.root, collection=True)
+        if not root.is_dir():
+            raise ValueError("The private archive root does not exist")
+        parent = safe_path(root / ARCHIVE / SESSION.isoformat())
+        attempt = safe_path(
+            parent / "preflight" / uuid4().hex if args.mode == "preflight" else parent / "capture"
+        )
+        if args.mode != "verify":
+            asyncio.run(
+                collect(attempt, Credentials.from_environment(), preflight=args.mode == "preflight")
+            )
+        report = verify(attempt)
+        publish(safe_path(attempt / "report.json"), report)
+    except (*INCOMPLETE, MissingCredentials) as error:
+        parser.error(str(error))
+    print(json.dumps(report, sort_keys=True))
+    return int(report["status"] not in {"verified_capture", "subscription_confirmed"})
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

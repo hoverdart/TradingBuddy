@@ -50,3 +50,34 @@ uv run --no-sync python scripts/audit_overnight_quote_rollout.py reference
 ```
 
 [Quote coverage audit](../../scripts/audit_overnight_quote_rollout.py)
+
+## Delayed SIP receipt observation
+
+Alpaca documents that the overnight extension reaches its
+15-minute delayed SIP WebSocket feed. The December 6 observation uses
+SPY and XLF and the same 8:59–9:01 p.m. Eastern event window as the
+historical launch check. The collector starts at 9:13 p.m. Eastern,
+before the shifted event window, and stays connected through
+9:16:45 p.m. It retains the subscription acknowledgement, original
+inbound frames and UTC receipt times. The replay checks coverage
+at the unshifted 9:01 boundary, the 9:16 delayed cutoff and the
+capture deadline. It keeps Sunday as the quote event date and
+Monday as the related regular session. [Alpaca overnight market data](https://docs.alpaca.markets/us/docs/nms-exchanges-235-overnight-dec-6-2026-faq#market-data)
+
+The December 4 preflight authenticated and Alpaca acknowledged both
+quote symbols at 15:29:45.511508 UTC. The retained report SHA-256 is
+`0411d54e2ae98a766d0df5e9c1b0e7b35b8e02531f0069d613c43ed4956ebf0d`.
+This is subscription evidence. Launch-window quote delivery is
+pending. The replay fixture excludes a quote received one microsecond
+after 9:16 from that cutoff and includes it at the capture deadline.
+
+```sh
+uv run --no-sync python scripts/observe_overnight_delayed_quotes.py verify
+uv run --no-sync python scripts/audit_overnight_quote_rollout.py launch \
+  --as-of 2026-12-07T02:16:00Z
+```
+
+The historical replay uses completed page receipts to decide when
+the archived response is visible. A response that finishes after the
+audit clock stays out of that view. A rejected request becomes visible
+on its own receipt clock. [Delayed quote recorder](../../scripts/observe_overnight_delayed_quotes.py) · [Boundary tests](../../tests/test_overnight_quote_rollout.py)

@@ -66,13 +66,20 @@ def inspect_window(directory, window_name, feed, mark, opening, closing, at, cli
     failure = safe_path(directory / f"{window_name}-{feed}-unavailable.json")
     params = quote_request(feed, mark)
     if failure.is_file():
+        result = json.loads(failure.read_bytes())
+        observed = utc(datetime.fromisoformat(result["received_at_utc"]))
+        if observed > at:
+            return {**metadata, "status": "not_observed"}
         if path.exists():
             raise ValueError("Both a quote archive and a refusal exist for the same request")
-        result = json.loads(failure.read_bytes())
-        if result["request"] != params:
+        if result["request"] != params or observed < due:
             raise ValueError("Archived quote refusal request disagrees")
         return {**metadata, "status": "request_failed", "failure": result}
-    if client is None and not path.is_file():
+    if path.is_file():
+        receipts = page_receipts(path)
+        if any(receipt > at for receipt in receipts):
+            return {**metadata, "status": "not_observed"}
+    elif client is None:
         return {**metadata, "status": "not_observed"}
     try:
         pages = list(archived_pages(path, "quotes", params, client, parse_float=Decimal))
@@ -87,8 +94,7 @@ def inspect_window(directory, window_name, feed, mark, opening, closing, at, cli
         }
         publish(failure, refusal)
         return {**metadata, "status": "request_failed", "failure": refusal}
-    archived = json.loads(path.read_bytes())["pages"]
-    receipts = [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in archived]
+    receipts = page_receipts(path)
     if receipts[0] < due or receipts != sorted(receipts):
         raise ValueError("Historical quote receipt times disagree with the retrieval window")
     if any("next_page_token" not in page for page in pages):
@@ -120,6 +126,11 @@ def inspect_window(directory, window_name, feed, mark, opening, closing, at, cli
     }
 
 
+def page_receipts(path):
+    pages = json.loads(path.read_bytes())["pages"]
+    return [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in pages]
+
+
 def audit(directory, session, at, client=None):
     at = utc(at)
     periods, opening, closing = windows(session)
@@ -141,18 +152,23 @@ def main():
     parser.add_argument("phase", choices=tuple(SESSIONS))
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--fetch", action="store_true", help="Collect missing historical windows")
+    parser.add_argument("--as-of", type=datetime.fromisoformat, help="Replay a past audit cutoff")
     args = parser.parse_args()
     try:
+        now = datetime.now(UTC)
+        cutoff = utc(args.as_of) if args.as_of is not None else now
+        if cutoff > now or (args.as_of and args.fetch):
+            raise ValueError("A past audit cutoff requires archive-only replay")
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
         directory = safe_path(root / ARCHIVE / args.phase)
         client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
-        report = audit(directory, SESSIONS[args.phase], datetime.now(UTC), client)
+        report = audit(directory, SESSIONS[args.phase], cutoff, client)
         states = {
             source["status"] for group in report["windows"].values() for source in group.values()
         }
-        if not states & {"pending", "not_observed"}:
+        if args.as_of is None and not states & {"pending", "not_observed"}:
             publish(safe_path(directory / "report.json"), report)
     except (*UNREADABLE, MissingCredentials) as error:
         parser.error(str(error))

@@ -36,44 +36,44 @@ START_LEAD = timedelta(seconds=90)
 ATTEMPT = re.compile(r"iex-[a-f0-9]{32}")
 
 
-async def retain_frame(stream, output):
+async def retain_frame(stream, output, source="IEX"):
     raw = await stream.recv()
     received = datetime.now(UTC)
     if not isinstance(raw, str):
-        raise StreamError("Expected an IEX text frame")
+        raise StreamError(f"Expected a {source} text frame")
     output.write(json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n")
     output.flush()
     return decode_message(raw)
 
 
-def check_subscription(messages):
+def check_subscription(messages, source="IEX"):
     if len(messages) != 1 or messages[0]["T"] != "subscription":
-        raise StreamError("Missing the IEX quote subscription acknowledgement")
+        raise StreamError(f"Missing the {source} quote subscription acknowledgement")
     quotes = messages[0].get("quotes")
     if (
         not isinstance(quotes, list)
         or len(quotes) != len(SYMBOLS)
         or any(symbol not in quotes for symbol in SYMBOLS)
     ):
-        raise StreamError("IEX did not acknowledge both requested quote symbols")
+        raise StreamError(f"{source} did not acknowledge both requested quote symbols")
     statuses = messages[0].get("statuses")
     return tuple(symbol for symbol in SYMBOLS if isinstance(statuses, list) and symbol in statuses)
 
 
-async def subscribe(stream, credentials, output, *, include_status=False):
+async def subscribe(stream, credentials, output, *, include_status=False, source="IEX"):
     async with asyncio.timeout(10):
-        if await retain_frame(stream, output) != [{"T": "success", "msg": "connected"}]:
-            raise StreamError("Missing IEX connection acknowledgement")
+        if await retain_frame(stream, output, source) != [{"T": "success", "msg": "connected"}]:
+            raise StreamError(f"Missing {source} connection acknowledgement")
         await stream.send(
             json.dumps({"action": "auth", "key": credentials.key, "secret": credentials.secret})
         )
-        if await retain_frame(stream, output) != [{"T": "success", "msg": "authenticated"}]:
-            raise StreamError("Missing IEX authentication acknowledgement")
+        if await retain_frame(stream, output, source) != [{"T": "success", "msg": "authenticated"}]:
+            raise StreamError(f"Missing {source} authentication acknowledgement")
         request = {"action": "subscribe", "quotes": SYMBOLS}
         if include_status:
             request["statuses"] = SYMBOLS
         await stream.send(json.dumps(request))
-        check_subscription(await retain_frame(stream, output))
+        check_subscription(await retain_frame(stream, output, source), source)
 
 
 async def capture(attempt, credentials, *, preflight=False, include_status=False):
@@ -133,13 +133,13 @@ async def capture(attempt, credentials, *, preflight=False, include_status=False
     )
 
 
-def parse_inbound(frames, started, finished):
+def parse_inbound(frames, started, finished, source="IEX"):
     previous = started
     for line in frames.splitlines():
         record = json.loads(line)
         received = utc(datetime.fromisoformat(record["received_at"]))
         if not previous <= received <= finished:
-            raise ValueError("IEX frame receipt is out of order or outside the capture")
+            raise ValueError(f"{source} frame receipt is out of order or outside the capture")
         previous = received
         yield received, record["raw"]
 
@@ -219,13 +219,13 @@ def status_checkpoints(receipts, acknowledged, subscribed, mark, end):
     }
 
 
-def replay_subscription(frames):
+def replay_subscription(frames, source="IEX"):
     first, second, third = frames[:3]
     if decode_message(first[1]) != [{"T": "success", "msg": "connected"}] or decode_message(
         second[1]
     ) != [{"T": "success", "msg": "authenticated"}]:
-        raise StreamError("IEX connection history disagrees")
-    return third[0], check_subscription(decode_message(third[1]))
+        raise StreamError(f"{source} connection history disagrees")
+    return third[0], check_subscription(decode_message(third[1]), source)
 
 
 def verify(attempt, *, include_receipt_cadence=False):
