@@ -206,3 +206,8 @@ The two-symbol delayed SIP preflight passed. A separate one-session
 job is loaded to capture the delayed December 4 opening. At inspection
 the scheduler showed zero runs, so delivery evidence is pending.
 [Delayed capture scope](reviews/2026-12-04-opening-vwap-definition.md#one-session-delayed-capture)
+
+The scheduled follow-up compares the delayed stream with complete
+historical SIP pages at two receipt cutoffs. The REST preflight
+reproduced 12,463 previous-day trade records. The December 4 comparison
+is pending. [Historical comparison](reviews/2026-12-04-opening-vwap-definition.md#comparison-with-the-later-historical-response)

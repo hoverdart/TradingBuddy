@@ -1299,3 +1299,11 @@ window as the correction and cancellation arrived. Replaying the first
 cutoff later still produced its original state. The delayed SIP trade
 subscription worked, and revision delivery still needs live receipt
 evidence. [Trade revision review](reviews/2026-12-04-opening-vwap-definition.md#which-version-was-visible-at-the-cutoff)
+
+### E58. Reconciliation depends on which receipt window you compare
+
+A later historical trade list can agree with a corrected stream state
+while the earlier cutoff still contains the original trade. The new
+check compares the same two exchange minutes at two receipt cutoffs
+and counts where exact IDs or their fields differ.
+[Historical comparison](reviews/2026-12-04-opening-vwap-definition.md#comparison-with-the-later-historical-response)

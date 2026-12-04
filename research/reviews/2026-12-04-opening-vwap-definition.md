@@ -123,3 +123,30 @@ open, ends early, disconnects, or lacks opening trades for a symbol
 has an explicit failure status. A verified capture establishes what this
 connection received during the sampled window. At preflight the scheduled
 job had zero runs. [Collector and archive verifier](../../scripts/probe_delayed_sip_trades.py)
+
+### Comparison with the later historical response
+
+A follow-up LaunchAgent loaded for December 4 at 6:55 a.m. Pacific. It
+requires a verified delayed capture, then retrieves every historical SIP
+trade page for the same two symbols and two exchange minutes. Each page
+must have a recorded retrieval time after the capture deadline. The
+comparison verifies and hashes the stream and REST archives separately.
+The receipt includes both the 9:47 a.m. Eastern delayed cutoff and the
+9:47:45 a.m. Eastern capture deadline. [Historical trades API](https://docs.alpaca.markets/us/reference/stocktrades-1),
+[Comparison verifier](../../scripts/compare_delayed_sip_trades.py)
+
+Within each symbol and checkpoint, the verifier joins on exchange and
+trade ID. It counts exact matches, IDs seen on only one side, and
+differences in timestamp, price, size or conditions for shared IDs. A
+revision with unmatched original terms leaves that checkpoint unresolved.
+The historical snapshot serves as a comparison source with its own
+retrieval clock. The verifier keeps subsequent historical records out
+of the earlier receipt-time view.
+
+The deployed REST preflight fetched both pages of the December 3
+window. All 7,935 SPY and 4,528 XLF records matched the previously
+archived history by identity, timestamp, price, size and conditions.
+A separate synthetic comparison showed that a correction after the
+delayed cutoff can reconcile to history at the capture deadline while
+the earlier view retains the original ID. At preflight, the December 4
+comparison job had zero runs. [Comparison test](../../tests/test_delayed_sip_trade_comparison.py)
