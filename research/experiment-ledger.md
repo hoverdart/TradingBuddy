@@ -462,6 +462,12 @@ collection is scheduled to check the new overnight coverage and the
 regular open using the same windows.
 [Overnight quote review](reviews/2026-12-04-overnight-quote-rollout.md)
 
+The daytime check confirmed delayed SIP quote delivery for both
+SPY and XLF. All eight captured messages matched the subsequent
+historical SIP response over the same timestamps. The Sunday
+receiver and Monday archive comparison are loaded.
+[Delayed SIP receipt evidence](reviews/2026-12-04-overnight-quote-rollout.md#delayed-sip-receipt-observation)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the

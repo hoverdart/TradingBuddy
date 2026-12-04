@@ -87,6 +87,23 @@ the archived response is visible. A response that finishes after the
 audit clock stays out of that view. A rejected request becomes visible
 on its own receipt clock. [Delayed quote recorder](../../scripts/observe_overnight_delayed_quotes.py) · [Boundary tests](../../tests/test_overnight_quote_rollout.py)
 
+### December 4 daytime transport check
+
+The installed recorder received two-sided quotes for both ETFs. The
+first receipts were 900.047 seconds after the SPY event and 900.045
+seconds after the XLF event. The check stopped when both symbols
+had arrived. A subsequent historical SIP request over the observed
+timestamp range matched all eight captured quote messages. It also
+returned an additional XLF event at 15:19:01.488420704 UTC, after the
+XLF event observed by the daytime check.
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| Daytime raw frames | `d78e35645cbdcb89c301f1a71691626eb641bcdf08721727b75f74c0f30b7e74` |
+| Daytime receipt report | `93797091b264c2ffa7859fdebeefd8e73f4f68e88730afc05601e2e0cb25ad56` |
+| Later SIP pages | `3f1028ca2480b339aaf01d62a23915e781ea6c3f4b6fdd07aadb609660b39cad` |
+| Daytime comparison | `037a46fd53554b6d3c23f0d36cba86fa9ec1fa241d323d236f39c8d0c7ee15d5` |
+
 ## Comparison against the later SIP pages
 
 An archive-only comparison counts exact quote messages in the
@@ -96,6 +113,13 @@ Repeated messages are counted with their multiplicities. The 9:16
 and 9:16:45 comparisons use only stream frames received by each
 checkpoint. The historical pages retain their own later retrieval
 clocks. The Blue Ocean archive stays separate.
+
+The private comparison is loaded for Monday at 6:53 a.m. Pacific,
+five minutes after the historical collector's scheduled start.
+It reads the existing archives. Its configuration SHA-256 is
+`7a490d4ed77dbe40337c7816bf7522134c137c2e8bc842637a004746385f54d2`.
+The installed command reported the Sunday capture pending when run
+before the observation window.
 
 ```sh
 uv run --no-sync python scripts/compare_overnight_delayed_quotes.py

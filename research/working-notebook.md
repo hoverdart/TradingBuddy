@@ -1849,3 +1849,11 @@ bars across all seven fields. The remaining bar matched the XLF
 revision the collector had received by the decision cutoff. The
 initial and revised frames retain their own availability times.
 [IEX updated-bar comparison](../reports/v1-forward-observer-operations.md#receipt-timing-for-updated-iex-bars)
+
+### E117. Delayed quote receipts carry a measurable arrival clock
+
+The December 4 daytime check received the first SPY and XLF quotes
+about 900 seconds after their event timestamps. Historical SIP
+matched all eight captured quotes. The Sunday overnight study
+will measure the first post-boundary quote on the same receipt clock.
+[Delayed quote transport check](reviews/2026-12-04-overnight-quote-rollout.md#december-4-daytime-transport-check)
