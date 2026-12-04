@@ -13,7 +13,7 @@ tracks the availability of candidate input marks for those clocks.
 | December 3 official SPY close | State Street's dated close was received at 2:26:20.433107 a.m. Eastern on December 4. |
 | December 4 opening-end IEX minute bar | The SPY bar ended at 10:00 a.m. Eastern. Its receipt was 224.659 ms later. |
 | December 4 opening-end IEX quote | A two-sided SPY snapshot was received at 9:59:58.433422 a.m. Eastern. |
-| December 4 late-window IEX quote | Scheduled for the 3:30 p.m. Eastern cutoff. The before-cutoff audit showed it pending. |
+| December 4 late-window IEX quote | The REST snapshot arrived at 3:29:58.400923 p.m. Eastern, with a two-sided SPY quote. |
 | December 4 official SPY close | The issuer observer was scheduled for 6:25 p.m. Eastern. The before-close audit showed it pending. |
 
 The issuer close selector uses the preceding exchange session and
@@ -186,8 +186,36 @@ frame must arrive by 3:30 p.m. to appear in the cutoff view. The
 report requires a verified subscription covering the full minute
 and the observation period after it. A synthetic quote received
 exactly at the cutoff qualified. A newer event received one
-microsecond later only increased the late count. The scheduled
-provider run is pending. [Receipt tests](../../tests/test_c3_mark_receipts.py)
+microsecond later only increased the late count.
+[Receipt tests](../../tests/test_c3_mark_receipts.py)
+
+### December 4 original receipts
+
+The stream acknowledged SPY and XLF at 20:28:05.810214 UTC
+and retained 14,139 frames. The original archive completed at
+20:30:12.005025 UTC. The initial verifier expected the symbol
+order used by another collector. Switching the verifier to the
+capture's declared symbol order verified the original frames
+and checksum.
+
+SPY supplied 18,055 records from the measured minute by the
+cutoff. Another 27 records from that minute arrived during the
+grace period. All 60 seconds contained an unambiguous two-sided
+update. The latest eligible quote event was 93.393 ms old at
+the cutoff, and the REST mark was 1,681.671 ms old then.
+
+The exact quote returned in the REST snapshot first appeared
+in the stream at 20:29:58.365449 UTC. The REST response arrived
+35.474 ms later. The transport comparison matches the event
+timestamp and full quote record. The independent historical
+comparison remains scheduled for 4:25 p.m. Eastern.
+
+The private `late-stream-v1/verification.json` receipt has
+SHA-256 `bfb4f2c85351614b29d918107d8b7b62d960b21c5626d3bf152871928d7094a3`.
+
+```sh
+uv run --no-sync python scripts/observe_c3_late_iex_quotes.py verify --session 2026-12-04
+```
 
 ## Reconciliation across stream, snapshot and history
 

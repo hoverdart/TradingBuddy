@@ -2432,3 +2432,14 @@ after its own nominal delayed cutoff. The historical copy
 reproduced the values, and the earlier frame journal supplied
 their availability times.
 [Same-feed minute comparison](reviews/2026-12-04-opening-vwap-definition.md#same-feed-historical-minute-comparison)
+
+### E174. The same quote reached the stream before the REST response
+
+The December 4 SPY stream contained the exact REST snapshot
+quote 35.474 ms before the REST response arrived. By the
+3:30 p.m. Eastern cutoff, the stream had received 18,055
+records from the observed minute. The next ten seconds supplied
+27 more. The stream's latest eligible SPY quote event was
+93.393 ms old at cutoff. The REST snapshot's was 1,681.671 ms
+old. The recorded arrival times preserve that distinction.
+[Original late-window receipts](reviews/2026-12-04-c3-price-mark-receipts.md#december-4-original-receipts)

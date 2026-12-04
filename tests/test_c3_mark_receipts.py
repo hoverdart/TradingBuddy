@@ -205,7 +205,7 @@ def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tm
         "endpoint": late_stream.URL,
         "feed": late_stream.FEED,
         "session_date_et": day.isoformat(),
-        "requested_quotes": list(late_stream.SYMBOLS),
+        "requested_quotes": ["SPY", "XLF"],
         "mode": "capture",
         "started_at": began.isoformat(),
         "finished_at": finished.isoformat(),
@@ -226,6 +226,10 @@ def test_late_stream_uses_original_receipts_and_requires_continuous_transport(tm
     assert visible["records"] == 1
     assert visible["first_receipt_of_latest_event_at_utc"] == cutoff.isoformat()
     assert visible["latest_event"]["event_age_ns"] == 3000
+    source.write_text(json.dumps({**manifest, "requested_quotes": ["XLF", "XLF"]}))
+    with pytest.raises(ValueError, match="stream provenance disagrees"):
+        late_stream.verify(attempt, day, start, cutoff)
+    source.write_text(json.dumps(manifest))
 
     snapshot = {**book, "t": (cutoff - 3 * tick).isoformat()}
     body = json.dumps({"quotes": {"SPY": snapshot}}).encode()

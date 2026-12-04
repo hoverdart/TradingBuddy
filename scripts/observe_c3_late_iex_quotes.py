@@ -14,11 +14,14 @@ from audit_c3_mark_receipts import ARCHIVE, HALF_HOUR, MINUTE, SYMBOL, market_se
 from audit_c3_quote_cadence import checkpoint_cadence
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp
-from probe_alpaca_stream import FEED, SYMBOLS, URL, decode_message
+from probe_alpaca_stream import FEED, URL, decode_message
 from verify_alpaca_stream import parse_utc, safe_read
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials
+from tradingbuddy.research.registration import publish
+
+SYMBOLS = transport.SYMBOLS
 
 
 def bounds(session):
@@ -119,6 +122,7 @@ def main():
     parser.add_argument("mode", choices=("capture", "verify"))
     parser.add_argument("--session", required=True, type=date.fromisoformat)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
     try:
         start, cutoff = bounds(args.session)
@@ -135,6 +139,11 @@ def main():
                 )
             )
         report = verify(path, args.session, pd.Timestamp(start), pd.Timestamp(cutoff))
+        if args.retain:
+            receipt = path / "verification.json"
+            if _check(receipt, collection=True) != receipt:
+                raise ValueError("Stream verification receipt path contains a symlink")
+            publish(receipt, report)
     except (OSError, KeyError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
