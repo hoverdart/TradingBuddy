@@ -109,3 +109,28 @@ Account-level eligibility, fill treatment and operating time margins
 remain open for a separately registered protocol. TradingBuddy v0
 requires the account to be flat by 3:55 p.m. Eastern.
 [Current v0 configuration](../../configs/risk_v0.yaml)
+
+## Quote age and receipt margin
+
+Alpaca's latest-quote API supplies the market event timestamp at
+nanosecond precision. The audit measures the quote's age at HTTP
+receipt, its age at the checkpoint and the time remaining between
+receipt and cutoff. The regular-session calendar determines whether
+an event occurred before the open. The previous checker inferred
+the open from 30 minutes before each checkpoint, which could
+mislabel afternoon quotes timestamped before 3:00 p.m. as premarket.
+[Alpaca latest quotes](https://docs.alpaca.markets/us/reference/stocklatestquotes-1) · [Alpaca quote timestamp schema](https://docs.alpaca.markets/us/v1.4.2/reference/stocklatestquotesingle-1)
+
+| December 4 SPY IEX quote at the 10:00 a.m. checkpoint | Timing |
+| --- | ---: |
+| Age when the response arrived | 59.748019 ms |
+| Age at the checkpoint | 1,626.326019 ms |
+| Time from response to cutoff | 1,566.578 ms |
+
+The same two-sided quote was visible by the cutoff and had aged
+more than a second by then. C3's maximum quote age remains an open
+protocol decision. A synthetic 2:59 p.m. quote stayed classified as
+a regular-session event while retaining its full age. A separate
+response one microsecond after cutoff stayed outside the historical
+decision view. The later audit reported the missed receipt deadline.
+[Receipt tests](../../tests/test_c3_mark_receipts.py)

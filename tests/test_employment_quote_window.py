@@ -421,14 +421,19 @@ def test_regular_entry_quote_observer_requires_the_response_by_the_cutoff(tmp_pa
 
 def test_regular_entry_quote_reports_data_age_without_a_strategy_threshold():
     cutoff = entry_quotes.cutoff_for(entry_quotes.COMPARISON)
+    session_open = cutoff - entry_quotes.OPENING_WINDOW
     row = {"bp": 99, "ap": 101, "bs": 1, "as": 2}
-    old = entry_quotes.quote_observation({**row, "t": "2026-12-11T14:31:00Z"}, cutoff, cutoff)
+    old = entry_quotes.quote_observation(
+        {**row, "t": "2026-12-11T14:31:00Z"}, cutoff, cutoff, session_open=session_open
+    )
     assert old["status"] == "two_sided"
     assert old["age_ms_at_cutoff"] == 1_740_000
-    prior = entry_quotes.quote_observation({**row, "t": "2026-12-11T14:29:59Z"}, cutoff, cutoff)
+    prior = entry_quotes.quote_observation(
+        {**row, "t": "2026-12-11T14:29:59Z"}, cutoff, cutoff, session_open=session_open
+    )
     assert prior["status"] == "before_regular_open"
     future = entry_quotes.quote_observation(
-        {**row, "t": "2026-12-11T15:00:00.000000001Z"}, cutoff, cutoff
+        {**row, "t": "2026-12-11T15:00:00.000000001Z"}, cutoff, cutoff, session_open=session_open
     )
     assert future == {"status": "event_after_receipt"}
 

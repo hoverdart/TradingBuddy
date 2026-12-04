@@ -30,6 +30,7 @@ COMPARISON = date(2026, 12, 11)
 SESSIONS = {RELEASE: "scheduled_employment_release", COMPARISON: "comparison_friday"}
 REQUEST_LEAD = timedelta(seconds=2)
 LAUNCH_LEAD = timedelta(seconds=65)
+OPENING_WINDOW = timedelta(minutes=30)
 UNREADABLE = (OSError, ValueError, TypeError, KeyError, OverflowError)
 
 
@@ -80,7 +81,7 @@ def capture(path, session, *, cutoff=None):
     )
 
 
-def quote_observation(row, received, cutoff):
+def quote_observation(row, received, cutoff, *, session_open):
     if row is None:
         return {"status": "missing"}
     if not isinstance(row, dict) or not isinstance(row.get("t"), str):
@@ -94,8 +95,8 @@ def quote_observation(row, received, cutoff):
     result = {"event_at_utc": event.isoformat()}
     if cutoff is not None:
         result["age_ms_at_cutoff"] = round((cutoff - event) / timedelta(milliseconds=1), 6)
-        if event < cutoff - timedelta(minutes=30):
-            return {**result, "status": "before_regular_open"}
+    if session_open is not None and event < session_open:
+        return {**result, "status": "before_regular_open"}
     if not usable_quote(row):
         return {**result, "status": "unusable"}
     spread = 20_000 * (row["ap"] - row["bp"]) / (row["ap"] + row["bp"])
@@ -105,8 +106,10 @@ def quote_observation(row, received, cutoff):
 def replay(path, session, *, available_by=None, cutoff=None, session_role=None):
     raw = safe_path(path).read_bytes()
     record = json.loads(raw)
-    if cutoff is None and session is not None:
-        cutoff = cutoff_for(session)
+    opening_cutoff = cutoff_for(session) if session is not None else None
+    if cutoff is None:
+        cutoff = opening_cutoff
+    session_open = opening_cutoff - OPENING_WINDOW if opening_cutoff is not None else None
     session_date = session.isoformat() if session is not None else None
     received = utc(datetime.fromisoformat(record["response_received_at_utc"]))
     if available_by is not None and received > utc(available_by):
@@ -137,7 +140,10 @@ def replay(path, session, *, available_by=None, cutoff=None, session_role=None):
         if not isinstance(quotes, dict) or set(quotes) - set(SYMBOLS):
             raise ValueError("Unexpected quote envelope or symbol in the IEX response")
         observations = {
-            symbol: quote_observation(quotes.get(symbol), received, cutoff) for symbol in SYMBOLS
+            symbol: quote_observation(
+                quotes.get(symbol), received, cutoff, session_open=session_open
+            )
+            for symbol in SYMBOLS
         }
     return {
         "scope": "single_iex_rest_quote_snapshot",

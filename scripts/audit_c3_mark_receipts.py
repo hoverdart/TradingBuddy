@@ -12,6 +12,7 @@ import check_c3_action_receipts as actions
 import check_opening_research_receipts as opening_research
 import observe_employment_entry_quotes as entry_quote
 import observe_sector_closes as issuer_close
+import pandas as pd
 import verify_alpaca_stream as stream
 from check_forward_coverage import DEFAULT_ROOT
 from probe_alpaca_stream import FEED, MINUTE, MODEL_MINUTES, RESEARCH_MINUTES, opening_bounds
@@ -99,11 +100,18 @@ def quote_mark(path, session, cutoff, as_of, role):
     if result is None:
         return {**timing, "status": "not_observed"}
     quote = result["symbols"][SYMBOL]
+    received = pd.Timestamp(result["response_received_at_utc"])
+    event_at = quote.get("event_at_utc")
+    event = pd.Timestamp(event_at) if event_at is not None else None
+    cutoff_ns = pd.Timestamp(cutoff).value
     return {
         **timing,
         "status": quote["status"],
         "response_received_at_utc": result["response_received_at_utc"],
-        "quote_event_at_utc": quote.get("event_at_utc"),
+        "response_margin_to_cutoff_ns": cutoff_ns - received.value,
+        "quote_event_at_utc": event_at,
+        "quote_age_at_receipt_ns": received.value - event.value if event is not None else None,
+        "quote_age_at_cutoff_ns": cutoff_ns - event.value if event is not None else None,
         "receipt_sha256": result["receipt_sha256"],
     }
 

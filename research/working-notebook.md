@@ -2129,3 +2129,12 @@ to inform a submission before the broker boundary. The C3 receipt
 audit now places those clocks on the same timeline. It leaves Alpaca's
 early-close cutoff and account-level auction eligibility open.
 [Closing auction clocks](reviews/2026-12-04-c3-price-mark-receipts.md#closing-auction-clocks)
+
+### E146. Quote age grows between arrival and the decision
+
+The December 4 SPY IEX quote was about 60 ms old on arrival and
+1.626 seconds old at the 10:00 a.m. Eastern checkpoint. The C3
+audit now shows both ages and the receipt margin. It uses the
+scheduled open for both checkpoints, so an older afternoon quote
+keeps its session label and its age. The cutoff age limit is open.
+[Quote age and receipt margin](reviews/2026-12-04-c3-price-mark-receipts.md#quote-age-and-receipt-margin)

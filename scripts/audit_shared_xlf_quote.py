@@ -54,7 +54,9 @@ def capture_evidence(path, verify, receipt_field, cutoff, as_of):
         body = base64.b64decode(record["body"], validate=True)
         payload = json.loads(body, parse_float=Decimal, object_pairs_hook=basket.unique_object)
         quote = payload["quotes"].get("XLF")
-        observation = paired.quote_observation(quote, received, cutoff)
+        observation = paired.quote_observation(
+            quote, received, cutoff, session_open=cutoff - paired.OPENING_WINDOW
+        )
         book = (
             (timestamp(quote), tuple(quote[field] for field in BOOK_FIELDS))
             if observation["status"] == "two_sided"

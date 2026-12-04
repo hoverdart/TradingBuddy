@@ -71,21 +71,30 @@ def test_closing_auction_clock_leaves_early_close_broker_boundary_unresolved():
     }
 
 
-def test_late_window_quote_has_its_own_cutoff_and_retains_a_late_response(tmp_path):
+@pytest.mark.parametrize(
+    ("event", "status", "age_at_cutoff_ns"),
+    [
+        ("2026-12-04T20:29:59.998999999Z", "two_sided", 1_000_001),
+        ("2026-12-04T19:58:59.999999999Z", "two_sided", 1_860_000_000_001),
+        ("2026-12-04T14:30:00Z", "two_sided", 21_600_000_000_000),
+        ("2026-12-04T14:29:59.999999999Z", "before_regular_open", 21_600_000_000_001),
+    ],
+)
+def test_late_window_quote_keeps_session_membership_separate_from_age_and_receipt(
+    tmp_path, event, status, age_at_cutoff_ns
+):
     session = date(2026, 12, 4)
     _, market = c3.market_sessions(session)
     cutoff = market.close - c3.HALF_HOUR
     path = tmp_path / "quote.json"
-    event = cutoff - timedelta(seconds=1)
-    body = json.dumps(
-        {"quotes": {"SPY": {"t": event.isoformat(), "bp": 100, "ap": 101, "bs": 1, "as": 1}}}
-    ).encode()
+    quote = {"t": event, "bp": 100, "ap": 101, "bs": 1, "as": 1}
+    body = json.dumps({"quotes": {"SPY": quote}}).encode()
     raw = {
         "endpoint": c3.entry_quote.URL,
         "parameters": c3.entry_quote.PARAMETERS,
         "session_date_et": session.isoformat(),
         "request_started_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
-        "response_received_at_utc": cutoff.isoformat(),
+        "response_received_at_utc": (cutoff - timedelta(milliseconds=1)).isoformat(),
         "http_status": 200,
         "transport_error": None,
         "body_sha256": sha256(body).hexdigest(),
@@ -98,15 +107,20 @@ def test_late_window_quote_has_its_own_cutoff_and_retains_a_late_response(tmp_pa
         ]
         == "pending"
     )
-    assert c3.quote_mark(path, session, cutoff, cutoff, "c3_late_mark")["status"] == "two_sided"
+    report = c3.quote_mark(path, session, cutoff, cutoff, "c3_late_mark")
+    assert report["status"] == status
+    assert report["response_margin_to_cutoff_ns"] == 1_000_000
+    assert report["quote_age_at_receipt_ns"] == age_at_cutoff_ns - 1_000_000
+    assert report["quote_age_at_cutoff_ns"] == age_at_cutoff_ns
     late = cutoff + timedelta(microseconds=1)
     raw["response_received_at_utc"] = late.isoformat()
     path.write_text(json.dumps(raw))
     assert c3.quote_mark(path, session, cutoff, cutoff, "c3_late_mark")["status"] == "not_observed"
-    assert (
-        c3.quote_mark(path, session, cutoff, late, "c3_late_mark")["status"]
-        == "response_after_cutoff"
-    )
+    report = c3.quote_mark(path, session, cutoff, late, "c3_late_mark")
+    assert report["status"] == "response_after_cutoff"
+    assert report["response_margin_to_cutoff_ns"] == -1_000
+    assert report["quote_event_at_utc"] is None
+    assert report["quote_age_at_cutoff_ns"] is None
 
 
 def vendor_snapshot(path, session, pages):
