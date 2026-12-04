@@ -432,6 +432,12 @@ by the cutoff. Age is reported without a strategy threshold. The retained
 preflight still classified its XLF quote as unusable.
 [Regular-entry receipt checks](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
 
+The paired view requires both dated snapshots to verify before
+calculating the differences in age and spread. It retains each
+snapshot's original receipt hash and reports which date is pending
+or incomplete. The two sessions were still pending in the preflight.
+[Paired cutoff comparison](reviews/2026-12-04-employment-quote-window.md#pairing-the-two-regular-session-observations)
+
 ## December 6, 2026 overnight rollout coverage
 
 The prelaunch Sunday overnight SIP response was empty. Blue Ocean ATS

@@ -323,3 +323,71 @@ def test_regular_entry_audit_distinguishes_receipt_integrity_from_quote_coverage
     save({}, received=later, corrupt=True)
     assert audit()["status"] == "not_observed"
     assert audit(later)["status"] == "unverified"
+
+
+def test_entry_comparison_needs_both_scheduled_receipts_and_preserves_their_clocks(tmp_path):
+    release, control = quotes.RELEASE, entry_quotes.COMPARISON
+    control_cutoff = entry_quotes.cutoff_for(control)
+
+    def record(day, spread_and_age, *, late=False):
+        cutoff = entry_quotes.cutoff_for(day)
+        received = cutoff + timedelta(microseconds=1) if late else cutoff
+        rows = {
+            symbol: {
+                "t": (cutoff - timedelta(milliseconds=age)).isoformat(),
+                "bp": 100 - half_spread,
+                "ap": 100 + half_spread,
+                "bs": 1,
+                "as": 1,
+            }
+            for symbol, (half_spread, age) in spread_and_age.items()
+        }
+        body = json.dumps({"quotes": rows}).encode()
+        path = tmp_path / entry_quotes.ARCHIVE / day.isoformat() / "capture.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "endpoint": entry_quotes.URL,
+                    "parameters": entry_quotes.PARAMETERS,
+                    "session_date_et": day.isoformat(),
+                    "request_started_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
+                    "response_received_at_utc": received.isoformat(),
+                    "http_status": 200,
+                    "transport_error": None,
+                    "body_sha256": sha256(body).hexdigest(),
+                    "body": base64.b64encode(body).decode(),
+                }
+            )
+        )
+        return sha256(path.read_bytes()).hexdigest()
+
+    def compare(at):
+        return cutoffs.audit(tmp_path, at, compare_entry_quotes=True)["regular_entry_comparison"]
+
+    release_receipt = record(release, {"SPY": (1, 500), "XLF": (0, 2000)})
+    early = compare(control_cutoff - timedelta(microseconds=1))
+    assert early["status"] == "pending"
+    assert early["status_by_session"] == {str(release): "verified", str(control): "pending"}
+    assert "release_minus_comparison" not in early
+
+    control_quotes = {"SPY": (0.5, 250), "XLF": (0.25, 1000)}
+    record(control, control_quotes, late=True)
+    late = compare(control_cutoff + timedelta(microseconds=1))
+    assert late["status"] == "incomplete"
+    assert late["status_by_session"][str(control)] == "late"
+    assert "release_minus_comparison" not in late
+
+    control_receipt = record(control, control_quotes)
+    paired = compare(control_cutoff)
+    assert paired["status"] == "paired"
+    assert paired["receipt_sha256_by_session"] == {
+        str(release): release_receipt,
+        str(control): control_receipt,
+    }
+    assert paired["release_minus_comparison"] == {
+        "SPY": {"age_ms_at_cutoff": 250, "quoted_spread_bps": 100},
+        "XLF": {"age_ms_at_cutoff": 1000, "quoted_spread_bps": -50},
+    }
+    assert compare(control_cutoff - timedelta(microseconds=1)) == early
+    assert "regular_entry_comparison" not in cutoffs.audit(tmp_path, control_cutoff)

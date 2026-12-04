@@ -1706,3 +1706,12 @@ the affected symbol when a quote is absent or unusable. Quote age is
 reported independently. The real preflight still verified transport
 and showed an unusable XLF quote.
 [Regular-entry receipt checks](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
+
+### E103. A paired quote comparison requires both dated receipts
+
+The employment-date and comparison-date snapshots use the same
+symbols, feed and local clock. A fixture with one late receipt left
+the comparison incomplete. With both valid receipts, the audit
+reported differences in quote age and spread for each symbol, tied
+to their original receipt hashes.
+[Paired cutoff comparison](reviews/2026-12-04-employment-quote-window.md#pairing-the-two-regular-session-observations)

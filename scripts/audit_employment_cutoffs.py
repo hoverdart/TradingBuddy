@@ -3,6 +3,7 @@
 import argparse
 import json
 from datetime import UTC, datetime
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
@@ -96,6 +97,40 @@ def regular_iex(path, session, at):
     return {"status": "verified", "report": report}
 
 
+def compare_regular_quotes(snapshots):
+    """Pair only the two scheduled, independently verified IEX observations."""
+    release_day, comparison_day = sip.RELEASE.isoformat(), entry.COMPARISON.isoformat()
+    paired = {day: snapshots[day] for day in (release_day, comparison_day)}
+    statuses = {day: snapshot["status"] for day, snapshot in paired.items()}
+    result = {
+        "scope": "iex_quote_age_and_spread",
+        "release_session_date_et": release_day,
+        "comparison_session_date_et": comparison_day,
+        "status_by_session": statuses,
+    }
+    if any(status not in ("pending", "verified") for status in statuses.values()):
+        return {**result, "status": "incomplete"}
+    if "pending" in statuses.values():
+        return {**result, "status": "pending"}
+
+    release, comparison = (paired[day]["report"] for day in (release_day, comparison_day))
+    differences = {}
+    for symbol in sip.SYMBOLS:
+        left, right = release["symbols"][symbol], comparison["symbols"][symbol]
+        differences[symbol] = {
+            field: float(Decimal(str(left[field])) - Decimal(str(right[field])))
+            for field in ("age_ms_at_cutoff", "quoted_spread_bps")
+        }
+    return {
+        **result,
+        "status": "paired",
+        "receipt_sha256_by_session": {
+            day: snapshot["report"]["receipt_sha256"] for day, snapshot in paired.items()
+        },
+        "release_minus_comparison": differences,
+    }
+
+
 def payroll_at(directory, as_of):
     report = payroll.audit(directory, as_of)
     return {
@@ -112,7 +147,7 @@ def payroll_at(directory, as_of):
     }
 
 
-def audit(root, as_of, *, include_dol_copy=False):
+def audit(root, as_of, *, include_dol_copy=False, compare_entry_quotes=False):
     at = utc(as_of)
     mark = sip.anchor(sip.RELEASE)
     release_end = mark + sip.WINDOW
@@ -169,6 +204,8 @@ def audit(root, as_of, *, include_dol_copy=False):
             else {"status": "pending", "as_of_utc": cutoff.isoformat()}
             for name, cutoff in publication_cutoffs.items()
         }
+    if compare_entry_quotes:
+        report["regular_entry_comparison"] = compare_regular_quotes(report["regular_entry_iex"])
     return report
 
 
@@ -178,6 +215,7 @@ def main():
     parser.add_argument("--as-of", type=stored_time, help="Reconstruct a UTC audit cutoff")
     parser.add_argument("--retain", action="store_true", help="Write an immutable audit report")
     parser.add_argument("--include-dol-copy", action="store_true")
+    parser.add_argument("--compare-entry-quotes", action="store_true")
     args = parser.parse_args()
     now = datetime.now(UTC)
     at = args.as_of or now
@@ -187,9 +225,16 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        report = audit(root, at, include_dol_copy=args.include_dol_copy)
+        report = audit(
+            root,
+            at,
+            include_dol_copy=args.include_dol_copy,
+            compare_entry_quotes=args.compare_entry_quotes,
+        )
         if args.retain:
             suffix = "-with-dol-copy" if args.include_dol_copy else ""
+            if args.compare_entry_quotes:
+                suffix += "-with-entry-comparison"
             publish(safe_path(root / ARCHIVE / f"{at:%Y%m%dT%H%M%S%fZ}{suffix}.json"), report)
     except UNREADABLE as error:
         parser.error(str(error))

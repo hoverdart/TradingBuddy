@@ -215,6 +215,30 @@ uv run --no-sync python scripts/observe_employment_entry_quotes.py verify \
 
 [Entry quote observer](../../scripts/observe_employment_entry_quotes.py) · [Cutoff tests](../../tests/test_employment_quote_window.py)
 
+### Pairing the two regular-session observations
+
+The paired view compares December 4 with December 11 only when both
+scheduled snapshots have usable IEX quotes for SPY and XLF by their
+respective 10:00 a.m. Eastern cutoffs. It retains both receipt hashes
+and measures the difference in quote age and spread for each symbol.
+The calculation subtracts the December 11 observation from the
+December 4 observation. In the fixture, a comparison-day receipt that
+arrived a microsecond late left the pair incomplete. An earlier audit
+of the eventual valid response still showed the comparison as pending.
+
+```sh
+uv run --no-sync python scripts/audit_employment_cutoffs.py \
+  --include-dol-copy --compare-entry-quotes
+```
+
+The two dates supply one descriptive pair. The coincidence of other
+scheduled releases limits causal interpretation.
+
+The deployed audit now includes this view and the DOL-copy view at all
+four scheduled triggers. The private preflight retained both dates as
+pending. Its receipt SHA-256 is
+`eafed4804fcee4b17f2760ff87d7df56b05ad56641f844b4e3922adfd571d12f`.
+
 ### Other scheduled announcements at the entry cutoff
 
 The December 4 calendar check found scheduled releases at the 10:00 a.m.
