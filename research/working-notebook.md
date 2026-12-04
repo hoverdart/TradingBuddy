@@ -1291,3 +1291,11 @@ accounted for 12.5% to 39.2% of first-minute VWAP-eligible shares, and
 its price agreed with the first bar open in one of six symbol-sessions.
 A VWAP recovery test needs to define which trades its reference includes.
 [Opening VWAP review](reviews/2026-12-04-opening-vwap-definition.md)
+
+### E57. A trade correction keeps the original minute and gains a new receipt time
+
+The synthetic replay saw different versions of the same two-minute
+window as the correction and cancellation arrived. Replaying the first
+cutoff later still produced its original state. The delayed SIP trade
+subscription worked, and revision delivery still needs live receipt
+evidence. [Trade revision review](reviews/2026-12-04-opening-vwap-definition.md#which-version-was-visible-at-the-cutoff)

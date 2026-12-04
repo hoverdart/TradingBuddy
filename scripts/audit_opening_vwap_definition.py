@@ -12,6 +12,7 @@ from check_sector_data_pilot import NEW_YORK, archived_pages, market_rows, posit
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.snapshots import sha256
+from tradingbuddy.research.alpaca_trade_window import tape_b_updates
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/opening-vwap-definition-v1")
@@ -20,10 +21,6 @@ START, END = "2026-12-01", "2026-12-03"
 MINUTE = pd.Timedelta(minutes=1)
 NS = pd.Timedelta(nanoseconds=1)
 VWAP_PRECISION = Decimal("0.000001")
-PRICE_AND_VOLUME = frozenset(" EFKLOTX56")
-VOLUME_ONLY = frozenset("BCHINPRUVZ47")
-NO_BAR_UPDATE = frozenset("MQ9")
-TAPE_B = PRICE_AND_VOLUME | VOLUME_ONLY | NO_BAR_UPDATE
 
 
 def source_requests(day, opened):
@@ -51,23 +48,15 @@ def source_requests(day, opened):
 def minute_totals(rows):
     volume, count, vwap_volume, value = 0, 0, 0, Decimal(0)
     for trade in rows:
-        codes = trade["c"]
-        if (
-            trade["z"] != "B"
-            or not isinstance(codes, list)
-            or not codes
-            or not set(codes) <= TAPE_B
-            or not positive(trade["p"])
-            or type(trade["s"]) is not int
-            or trade["s"] < 0
-        ):
-            raise ValueError("Unsupported Tape B trade fields or conditions")
-        if NO_BAR_UPDATE.intersection(codes):
+        reported, eligible = tape_b_updates(trade["z"], trade["c"])
+        if not positive(trade["p"]) or type(trade["s"]) is not int or trade["s"] < 0:
+            raise ValueError("Unsupported Tape B trade fields")
+        if not reported:
             continue
         size = trade["s"]
         volume += size
         count += 1
-        if not VOLUME_ONLY.intersection(codes):
+        if eligible:
             vwap_volume += size
             value += size * trade["p"]
     return volume, count, vwap_volume, value

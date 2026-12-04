@@ -68,3 +68,37 @@ uv run --no-sync python scripts/audit_opening_vwap_definition.py
 
 `definition.json` SHA-256 is
 `bb0d9ce7fb7a2df505423c9e505f04eeb984e10b3d6ccebb815f2a207a488636`.
+
+## Which version was visible at the cutoff?
+
+The trade-window rehearsal retains the original trade timestamp, the
+provider's revision timestamp and the local availability time. A
+correction changes the original minute after its receipt. A cancellation
+removes the matching active trade after its own receipt. Exact duplicate
+messages leave the trade state unchanged. A visible revision with
+unknown original terms or a conflicting identifier fails the check.
+The projector handles a single feed, symbol and New York trading date.
+[Trade-window projector](../../src/tradingbuddy/research/alpaca_trade_window.py)
+
+Synthetic receipts tested the boundaries one nanosecond before and
+exactly at availability. The same two-minute window had a VWAP of $101
+before the correction, $100 once the correction arrived, and $98 after
+the cancellation. Replaying the earlier cutoff with the complete
+receipt list reproduced the original state. A late original print also
+entered its historical minute only at receipt. The historical VWAP
+audit reproduced the same checksummed receipt using the shared Tape B
+condition rules. [Trade-window tests](../../tests/test_alpaca_trade_window.py)
+
+### Trade subscription receipts
+
+At 08:39 UTC on December 4, Alpaca's `v2/test` endpoint acknowledged
+the `FAKEPACA` trade subscription and delivered one Tape A test trade.
+The same credentials subscribed to SPY trades on `v2/delayed_sip`.
+Neither acknowledgement reported subscribed correction or cancellation
+channels. Sending these channels explicitly to each endpoint returned
+400. Alpaca documents automatic subscription to both revision channels
+when subscribing to trades, and lists delayed SIP as a 15-minute feed.
+The observations establish delayed trade-subscription access and leave
+revision delivery, coverage, and real-time SIP receipt timing unverified.
+[Alpaca stock stream](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data),
+[Alpaca WebSocket controls](https://docs.alpaca.markets/us/docs/streaming-market-data)

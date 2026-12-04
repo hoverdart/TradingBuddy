@@ -195,3 +195,9 @@ reported bar volume. The primary auction price agreed with the first
 bar open in one of six symbol-sessions. The recovery candidate now has
 a proposed comparison that varies whether the primary auction enters
 the eligible-trade VWAP. [Opening VWAP review](reviews/2026-12-04-opening-vwap-definition.md)
+
+The receipt-clock rehearsal preserved the original two-minute window
+at its first cutoff and applied corrections and cancellations only
+when received. A read-only SPY subscription to delayed SIP succeeded.
+The acknowledgement left both revision channels unconfirmed.
+[Trade revision review](reviews/2026-12-04-opening-vwap-definition.md#which-version-was-visible-at-the-cutoff)
