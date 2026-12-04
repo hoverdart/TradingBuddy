@@ -84,15 +84,16 @@ def historical_sip(directory, day, at):
 
 
 def regular_iex(path, session, at):
-    report = entry.replay(path, session)
-    if stored_time(report["response_received_at_utc"]) > at:
+    report = entry.replay(path, session, available_by=at)
+    if report is None:
         return None
-    status = "verified"
     if report["http_status"] != 200 or report["transport_error"] is not None:
-        status = "request_failed"
-    elif not report["response_received_by_cutoff"]:
-        status = "late"
-    return {"status": status, "report": report}
+        return {"status": "request_failed", "report": report}
+    if not report["response_received_by_cutoff"]:
+        return {"status": "late", "report": report}
+    if blockers := entry.quote_blockers(report):
+        return {"status": "incomplete_quotes", "quote_blockers": blockers, "report": report}
+    return {"status": "verified", "report": report}
 
 
 def payroll_at(directory, as_of):

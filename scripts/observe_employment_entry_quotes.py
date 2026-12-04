@@ -101,13 +101,15 @@ def quote_observation(row, received, cutoff):
     return {**result, "status": "two_sided", "quoted_spread_bps": round(float(spread), 6)}
 
 
-def replay(path, session):
+def replay(path, session, *, available_by=None):
     raw = safe_path(path).read_bytes()
     record = json.loads(raw)
     cutoff = cutoff_for(session) if session is not None else None
     session_date = session.isoformat() if session is not None else None
-    requested = utc(datetime.fromisoformat(record["request_started_at_utc"]))
     received = utc(datetime.fromisoformat(record["response_received_at_utc"]))
+    if available_by is not None and received > utc(available_by):
+        return None
+    requested = utc(datetime.fromisoformat(record["request_started_at_utc"]))
     body = base64.b64decode(record["body"], validate=True)
     if (
         record["endpoint"] != URL
@@ -151,6 +153,14 @@ def replay(path, session):
     }
 
 
+def quote_blockers(report):
+    return {
+        symbol: quote["status"]
+        for symbol, quote in report["symbols"].items()
+        if quote["status"] != "two_sided"
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("preflight", "capture", "verify"))
@@ -177,7 +187,7 @@ def main():
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
     print(f"Employment entry quote archive: {folder}")
-    return 0 if all(quote["status"] == "two_sided" for quote in report["symbols"].values()) else 3
+    return 3 if quote_blockers(report) else 0
 
 
 if __name__ == "__main__":

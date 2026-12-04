@@ -1697,3 +1697,12 @@ an index at the scheduled time and a PDF one second later only
 established the copy once the PDF was received. The clock records
 availability through the DOL copy service.
 [DOL publication-copy observation](reviews/2026-12-04-employment-quote-window.md#department-of-labor-post-release-copy)
+
+### E102. A successful response can contain no qualifying quotes
+
+The original combined IEX audit verified a fixture with HTTP 200 and
+an empty quote map. It now checks SPY and XLF separately and reports
+the affected symbol when a quote is absent or unusable. Quote age is
+reported independently. The real preflight still verified transport
+and showed an unusable XLF quote.
+[Regular-entry receipt checks](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)

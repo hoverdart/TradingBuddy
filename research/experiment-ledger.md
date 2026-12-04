@@ -425,6 +425,13 @@ arrived, and the December 4 cutoff audit can replay that route
 alongside the two payroll data series.
 [DOL publication-copy evidence](reviews/2026-12-04-employment-quote-window.md#department-of-labor-post-release-copy)
 
+The regular-session audit now checks quote coverage separately from
+request completion. A verified batch requires both SPY and XLF to have
+usable two-sided quotes from the regular session and a response received
+by the cutoff. Age is reported without a strategy threshold. The retained
+preflight still classified its XLF quote as unusable.
+[Regular-entry receipt checks](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
+
 ## December 6, 2026 overnight rollout coverage
 
 The prelaunch Sunday overnight SIP response was empty. Blue Ocean ATS

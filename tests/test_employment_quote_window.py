@@ -236,6 +236,9 @@ def test_regular_entry_quote_observer_requires_the_response_by_the_cutoff(tmp_pa
         "age_ms_at_cutoff": 0.0005,
         "quoted_spread_bps": 200.0,
     }
+    combined = cutoffs.audit(tmp_path, cutoff)["regular_entry_iex"][session.isoformat()]
+    assert combined["status"] == "incomplete_quotes"
+    assert combined["quote_blockers"] == {"XLF": "unusable"}
 
     source["response_received_at_utc"] = (cutoff + timedelta(microseconds=1)).isoformat()
     path.write_text(json.dumps(source))
@@ -271,3 +274,52 @@ def test_regular_entry_quote_reports_data_age_without_a_strategy_threshold():
         {**row, "t": "2026-12-11T15:00:00.000000001Z"}, cutoff, cutoff
     )
     assert future == {"status": "event_after_receipt"}
+
+
+def test_regular_entry_audit_distinguishes_receipt_integrity_from_quote_coverage(tmp_path):
+    session = quotes.RELEASE
+    cutoff = entry_quotes.cutoff_for(session)
+    path = tmp_path / entry_quotes.ARCHIVE / session.isoformat() / "capture.json"
+    path.parent.mkdir(parents=True)
+
+    def save(rows, *, received=cutoff, status=200, corrupt=False):
+        body = json.dumps({"quotes": rows}).encode()
+        path.write_text(
+            json.dumps(
+                {
+                    "endpoint": entry_quotes.URL,
+                    "parameters": entry_quotes.PARAMETERS,
+                    "session_date_et": session.isoformat(),
+                    "request_started_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
+                    "response_received_at_utc": received.isoformat(),
+                    "http_status": status,
+                    "transport_error": None,
+                    "body_sha256": sha256(body).hexdigest() if not corrupt else "wrong",
+                    "body": base64.b64encode(body).decode(),
+                }
+            )
+        )
+
+    def audit(at=cutoff):
+        return cutoffs.audit(tmp_path, at)["regular_entry_iex"][session.isoformat()]
+
+    save({})
+    empty = audit()
+    assert empty["status"] == "incomplete_quotes"
+    assert empty["quote_blockers"] == {"SPY": "missing", "XLF": "missing"}
+
+    good = {"t": "2026-12-04T14:59:59Z", "bp": 99, "ap": 101, "bs": 1, "as": 2}
+    save({"SPY": good, "XLF": {**good, "t": "2026-12-04T14:29:59Z"}})
+    assert audit()["quote_blockers"] == {"XLF": "before_regular_open"}
+    save({"SPY": good, "XLF": {**good, "t": "2026-12-04T14:31:00Z"}})
+    observed = audit()
+    assert observed["status"] == "verified"
+    assert observed["report"]["symbols"]["XLF"]["age_ms_at_cutoff"] == 1_740_000
+
+    save({}, status=503)
+    assert audit()["status"] == "request_failed"
+
+    later = cutoff + timedelta(microseconds=1)
+    save({}, received=later, corrupt=True)
+    assert audit()["status"] == "not_observed"
+    assert audit(later)["status"] == "unverified"

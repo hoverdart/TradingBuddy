@@ -188,12 +188,23 @@ cutoff, it reports the venue event time, measured age and quoted spread.
 The two samples measure availability and quoting conditions. A liquidity
 threshold and a broader matched comparison remain unresolved.
 
+The combined report now requires a usable two-sided quote for each
+requested symbol before classifying the IEX snapshot as verified. An
+on-time HTTP 200 response with an absent, unusable or pre-open quote
+has `incomplete_quotes` status and a reason for each affected symbol.
+Coverage and age remain separate observations. A same-session quote
+from 9:31 a.m. passed the two-sided check in the fixture, and its age
+remained visible. A damaged receipt that arrived after the audit
+cutoff left the earlier snapshot unobserved. Its checksum failed once
+the receipt became visible.
+
 At 11:28:17 UTC the deployed transport preflight returned HTTP 200.
 Both quote timestamps came from December 3 and the XLF quote was
 unusable. No regular-session sample was due. The private preflight
 receipt SHA-256 is
 `d1f5b43bd415e1233e84d04b5629dc9014728d25a135ff1c58263cd2c35e6793`.
 Both dated capture triggers were loaded for 9:59 a.m. Eastern.
+The updated verifier reproduced the archived preflight report.
 
 After a capture, replay the archived response by session date.
 
