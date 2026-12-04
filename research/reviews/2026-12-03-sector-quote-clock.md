@@ -49,9 +49,23 @@ quote archive against the preceding pilot's coverage manifest.
 Two after-hours IEX preflights returned HTTP 200 and accounted for all eleven
 funds. The first classified seven observations as stale and four as unusable.
 The second verified that the installed private deployment could make the
-request. The December 4 launchd job is loaded for **6:31 a.m. Pacific** and
-waits for the request window opening at **6:32:01 a.m.** The in-session result
-is pending.
+request.
+
+## December 4 regular-session IEX capture
+
+The scheduled request started at 14:32:01.138120 UTC and received
+HTTP 200 at 14:32:01.397705 UTC, before the 9:32:05 a.m. Eastern
+deadline. All eleven funds had two-sided usable quotes in that one
+response. The quote ages at receipt ranged from 48.090 ms for XLP
+to 150.957 ms for XLC. The checkout reproduced the scheduled result.
+This gives one qualified common-clock snapshot for the proposed
+sector study.
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| Original IEX response body | `a8d1cbfda3cc43e633dc9742458f4946e91cadc49ec756592b0b38ccf8702e70` |
+| Capture with request and receipt clocks | `1c28ff5e4b0a6e481598e7ae7fa511a451056300c656967f11d40015421f8dd0` |
+| Scheduled verification output | `7b1d52ef6a43e1d8acf164b2c94687603b6a6c5ffac2586c8ba3a40659e18274` |
 
 ```sh
 uv run --no-sync python scripts/probe_sector_quote_clock.py historical

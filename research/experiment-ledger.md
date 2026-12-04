@@ -25,8 +25,10 @@ comparable funded exposure for the whole-share controls remain open.
 The common-clock audit on that same SIP tape found usable latest events for
 all eleven funds from the two-second cutoff onward. Conflicting simultaneous
 XLY records blocked the one-second cutoff. Original receipt times remain
-unknown. The separate December 4 IEX batch is scheduled to measure local
-availability on a regular session. [Quote-clock checks](reviews/2026-12-03-sector-quote-clock.md)
+unknown. The separate December 4 IEX batch returned a usable joint
+snapshot for all eleven funds before 9:32:05 a.m. Eastern. Its quotes
+were 48.090–150.957 ms old at local receipt.
+[Quote-clock checks](reviews/2026-12-03-sector-quote-clock.md)
 
 The 2019 extension checked every first session of the month. All 198
 formation marks were present. Exact 9:32 a.m. SIP bars verified on

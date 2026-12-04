@@ -343,7 +343,9 @@ at 14:59:05.555561 UTC. The IEX quote request pinned that holdings
 attempt. Its response arrived at 14:59:58.496798 UTC with all
 78 requested symbols. XLF and 44 of the 77 equity constituents
 had qualifying two-sided quotes at the five-second cutoff. The
-other 33 constituent quotes were stale.
+other 33 constituent quotes were stale. On the issuer's published
+fund-weight scale, the qualified equities accounted for 72.890008
+percentage points and the stale equities accounted for 26.924712.
 
 The indicative GBP/USD response arrived at 14:59:58.713376 UTC
 with a two-sided quote 2,134 ms old at the cutoff. The full
@@ -374,6 +376,15 @@ the original availability of the historical events unresolved.
 The SIP and IEX one-minute coverage results use the same holdings and
 cutoff. Each feed is retained separately. The live book comparison
 uses only IEX.
+
+IEX describes its TOPS timestamp as the time of the event that
+triggered a book update. The exchange's HIST download page currently
+reports direct packet downloads unavailable. The collector received
+HTTP 403 from the HIST index at 15:10:53.320049 UTC, with receipt
+SHA-256
+`84e567c67a2692d37efc1456fef8e22978ef05a72280a7cafc063a9fdc8e4a5f`.
+The Alpaca comparison therefore uses the vendor's own records
+throughout. [IEX TOPS specification](https://storage.googleapis.com/assets-bucket/exchange/assets/IEX%20TOPS%20Specification%20v1.66.pdf#page=16) · [IEX HIST download](https://iextrading.com/trading/market-data/index.html)
 
 ## Pre-cutoff holdings refresh and the money-market filing clock
 

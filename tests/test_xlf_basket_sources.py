@@ -143,6 +143,30 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     assert result["all_equities_qualified_at_cutoff"] is True
     assert result["coverage"]["counts"] == {"two_sided": 2}
 
+    class QuoteHistoryClient:
+        def pages(self, kind, parameters):
+            assert kind == "quotes" and parameters["feed"] == "iex"
+            payload = {"quotes": {"A": [row], "XLF": [row]}, "next_page_token": None}
+            yield Page(
+                json.dumps(payload).encode(),
+                payload,
+                parameters,
+                (CUTOFF + timedelta(days=1)).isoformat(),
+            )
+
+    history = tmp_path / quote_audit.ARCHIVE / day / chosen.name / "minute-context" / "iex.json"
+    quote_audit.quote_history(
+        history, ("A", "XLF"), CUTOFF, "iex", QuoteHistoryClient(), lookback=quote_audit.MINUTE
+    )
+    compared, comparison_folder = quote_timeline.audit(tmp_path, SESSION)
+    assert comparison_folder == history.parent
+    assert compared["issuer_holdings_receipt_sha256"] == result["holdings_receipt_sha256"]
+    assert compared["historical_receipt_sha256"] == sha256(history.read_bytes()).hexdigest()
+    assert compared["equity_counts_by_comparison_status"] == {"book_match": 1}
+    assert compared["published_equity_weight_points_by_snapshot_cutoff_status"] == {
+        "two_sided": "100"
+    }
+
     fx_root = tmp_path / cutoff_audit.fx.ARCHIVE / day
     fx_root.mkdir(parents=True)
     fx_body = json.dumps(
@@ -187,6 +211,8 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     late = equity_observer.verify_capture(path, issuer_root, SESSION, CUTOFF)
     assert late["all_equities_qualified_at_cutoff"] is False
     assert late["coverage"]["counts"] == {"response_after_cutoff": 2}
+    with pytest.raises(ValueError, match="live basket response did not qualify"):
+        quote_timeline.audit(tmp_path, SESSION)
 
     archive["issuer_receipt_sha256"] = "other"
     path.write_text(json.dumps(archive))
@@ -443,6 +469,20 @@ def test_live_basket_book_matches_only_the_exact_historical_event():
     outside = quote_timeline.compare_symbol(older, "stale", later_events, **timing)
     assert outside["status"] == "snapshot_older_than_history_window"
     assert outside["snapshot_cutoff_status"] == "stale"
+
+
+def test_published_weight_coverage_keeps_the_issuer_scale_and_stock_cohort():
+    positions = [
+        {"B": "A", "E": "0.000001"},
+        {"B": "B", "E": "19.620033"},
+        {"B": "C", "E": "80.004013"},
+        {"B": "-", "E": "0.375953"},
+    ]
+    cutoff = {"A": "two_sided", "B": "stale", "C": "two_sided", "XLF": "two_sided"}
+    assert quote_timeline.equity_weight_points(positions, cutoff) == {
+        "two_sided": "80.004014",
+        "stale": "19.620033",
+    }
 
 
 def test_official_money_market_ids_require_the_class_g_row_and_document_date():

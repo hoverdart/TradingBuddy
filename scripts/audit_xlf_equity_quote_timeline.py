@@ -55,6 +55,15 @@ def compare_symbol(snapshot, snapshot_status, events, *, start, requested, recei
     return {**evidence, "status": status}
 
 
+def equity_weight_points(positions, snapshot_states):
+    weights = Counter()
+    for row in positions:
+        symbol = row["B"]
+        if symbol in snapshot_states and symbol != "XLF":
+            weights[snapshot_states[symbol]] += Decimal(row["E"])
+    return {state: format(weight, "f") for state, weight in weights.items()}
+
+
 def audit(root, session):
     day = session.isoformat()
     issuer_root = safe_path(root / history.ISSUER_ARCHIVE / day)
@@ -76,6 +85,11 @@ def audit(root, session):
     body = base64.b64decode(json.loads(raw)["body"], validate=True)
     envelope = json.loads(body, parse_float=Decimal, object_pairs_hook=live.unique_object)
     snapshots = envelope["quotes"]
+    holdings_path = safe_path(issuer_root / cohort.attempt / "holdings.json")
+    holdings, _, holdings_sha256 = history.read_source(holdings_path, "holdings")
+    if holdings_sha256 != cohort.digest:
+        raise ValueError("Pinned holdings receipt changed during verification")
+    _, positions = history.holdings_table(holdings)
     directory = safe_path(root / history.ARCHIVE / day / cohort.attempt / "minute-context")
     rows, coverage = history.quote_history(
         safe_path(directory / f"{live.FEED}.json"),
@@ -86,8 +100,9 @@ def audit(root, session):
         lookback=history.MINUTE,
     )
     start = cutoff - history.MINUTE
+    snapshot_states = observation["coverage"]["symbols"]
     results = {}
-    for symbol, snapshot_status in observation["coverage"]["symbols"].items():
+    for symbol, snapshot_status in snapshot_states.items():
         result = compare_symbol(
             snapshots.get(symbol),
             snapshot_status,
@@ -112,6 +127,9 @@ def audit(root, session):
         "historical_page_receipts_utc": [t.isoformat() for t in coverage["retrieved_at_utc"]],
         "equity_counts_by_comparison_status": dict(
             Counter(evidence["status"] for symbol, evidence in results.items() if symbol != "XLF")
+        ),
+        "published_equity_weight_points_by_snapshot_cutoff_status": equity_weight_points(
+            positions, snapshot_states
         ),
         "symbols": results,
     }
