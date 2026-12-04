@@ -211,3 +211,8 @@ The scheduled follow-up compares the delayed stream with complete
 historical SIP pages at two receipt cutoffs. The REST preflight
 reproduced 12,463 previous-day trade records. The December 4 comparison
 is pending. [Historical comparison](reviews/2026-12-04-opening-vwap-definition.md#comparison-with-the-later-historical-response)
+
+The two-minute VWAP comparison now retains the primary auction identity
+through a corrected trade ID. Both definitions were reconstructable
+after archival retrieval in six SPY and XLF symbol-sessions.
+[Paired auction references](reviews/2026-12-04-opening-vwap-definition.md#paired-references-with-a-confirmed-auction)

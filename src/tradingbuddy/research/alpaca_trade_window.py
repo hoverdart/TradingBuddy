@@ -54,6 +54,7 @@ class TradeTerms:
 class WindowTrade:
     venue: str
     trade_id: int
+    original_trade_id: int
     event_at: pd.Timestamp
     version_at: pd.Timestamp
     terms: TradeTerms
@@ -64,16 +65,27 @@ class TradeWindow:
     feed: str
     symbol: str
     session_date: date
+    start: pd.Timestamp
     as_of: pd.Timestamp
     trades: tuple[WindowTrade, ...]
+    opening_trade_versions: tuple[WindowTrade, ...]
 
     @property
     def vwap(self) -> Decimal | None:
-        terms = [
-            trade.terms for trade in self.trades if tape_b_updates("B", trade.terms.conditions)[1]
-        ]
-        shares = sum(term.shares for term in terms)
-        return sum(term.price * term.shares for term in terms) / shares if shares else None
+        return trade_vwap(self.trades).price
+
+
+@dataclass(frozen=True)
+class TradeVwap:
+    price: Decimal | None
+    eligible_shares: int
+
+
+def trade_vwap(trades: Iterable[WindowTrade]) -> TradeVwap:
+    eligible = [trade.terms for trade in trades if tape_b_updates("B", trade.terms.conditions)[1]]
+    shares = sum(term.shares for term in eligible)
+    value = sum((term.price * term.shares for term in eligible), Decimal(0))
+    return TradeVwap(value / shares if shares else None, shares)
 
 
 def trade_amounts(message, *, prefix="") -> tuple[Decimal, int]:
@@ -122,6 +134,7 @@ def project_trade_window(
         raise ValueError("Expected one completed window on a single feed and New York date")
 
     active = {}
+    opening_versions = []
     used_ids = set()
     seen = {}
     previous = None
@@ -161,7 +174,10 @@ def project_trade_window(
         if kind == "t":
             if key in used_ids:
                 raise ValueError("Trade identifier was previously assigned")
-            active[key] = WindowTrade(venue, identifier, stamp, stamp, trade_terms(message))
+            trade = WindowTrade(venue, identifier, identifier, stamp, stamp, trade_terms(message))
+            active[key] = trade
+            if start <= stamp < end and "O" in trade.terms.conditions:
+                opening_versions.append(trade)
             used_ids.add(key)
             continue
 
@@ -186,14 +202,17 @@ def project_trade_window(
                 "Trade correction disagrees with original terms or reuses an identifier"
             )
         del active[key]
-        active[corrected_key] = replace(
+        correction = replace(
             original,
             trade_id=corrected_id,
             version_at=stamp,
             terms=trade_terms(message, prefix="c"),
         )
+        active[corrected_key] = correction
+        if start <= correction.event_at < end and "O" in correction.terms.conditions:
+            opening_versions.append(correction)
         used_ids.add(corrected_key)
 
     trades = sorted(active.values(), key=lambda row: (row.event_at, row.venue, row.trade_id))
     visible = tuple(trade for trade in trades if start <= trade.event_at < end)
-    return TradeWindow(feed, symbol, day, cutoff, visible)
+    return TradeWindow(feed, symbol, day, start, cutoff, visible, tuple(opening_versions))

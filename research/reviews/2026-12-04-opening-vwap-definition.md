@@ -150,3 +150,33 @@ A separate synthetic comparison showed that a correction after the
 delayed cutoff can reconcile to history at the capture deadline while
 the earlier view retains the original ID. At preflight, the December 4
 comparison job had zero runs. [Comparison test](../../tests/test_delayed_sip_trade_comparison.py)
+
+## Paired references with a confirmed auction
+
+The paired calculation uses the auction receipt and the trade receipts
+visible at the cutoff. It matches the Arca `O` trade by venue, original
+event timestamp, price and shares. If the provider replaces the trade
+ID, the calculation follows it back to the original ID. It recognizes
+the auction once one trade identity matches, even if multiple versions
+share the same terms. A `Q` price record supplies no trade volume. A
+missing or ambiguous auction match leaves the auction-excluded reference
+unresolved. [Historical auctions](https://docs.alpaca.markets/us/reference/stockauctions-1),
+[Reference calculation](../../src/tradingbuddy/research/opening_vwap_references.py)
+
+In the synthetic correction, the observed auction receipt matched the
+original $100 print, and the corrected $98 version remained the same
+trade for exclusion. The inclusive and exclusive references were $100
+and $102. After the corrected print was cancelled, both references were
+$102. A session with only the auction in eligible volume left the
+exclusive VWAP undefined. [Paired-reference tests](../../tests/test_opening_vwap_references.py)
+
+The six archived SPY and XLF symbol-sessions also produced both
+references once their separate historical trade and auction receipts
+were available. Excluding the confirmed auction increased the calculated
+two-minute VWAP by 0.551 to 15.448 cents per share in this sample. This
+is the arithmetic difference between references using the same archived
+window. The historical archives still leave live auction-confirmation
+timing unresolved. Reproduce from the retained raw archives with
+`uv run --no-sync python scripts/audit_opening_auction_references.py`.
+The `auction-references.json` SHA-256 is
+`59a777ed953ebda4d328facd0168f1e28b25adb441767c4af0e4aca319a0695b`.

@@ -1307,3 +1307,11 @@ while the earlier cutoff still contains the original trade. The new
 check compares the same two exchange minutes at two receipt cutoffs
 and counts where exact IDs or their fields differ.
 [Historical comparison](reviews/2026-12-04-opening-vwap-definition.md#comparison-with-the-later-historical-response)
+
+### E59. An auction print can keep its identity through a correction
+
+The synthetic correction changed the auction trade's ID and price.
+The auction-excluded calculation still omitted that trade. Once the
+provider cancelled it, the two references agreed. The historical check
+also computed both references for all six sampled symbol-sessions.
+[Paired auction references](reviews/2026-12-04-opening-vwap-definition.md#paired-references-with-a-confirmed-auction)
