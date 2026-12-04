@@ -2471,3 +2471,13 @@ as Nasdaq BX. The overnight audit retains raw BOATS codes and
 scopes the table to SIP. The launch readout will count each
 displayed quote side at its own event and receipt clocks.
 [Overnight venue observations](reviews/2026-12-04-overnight-quote-rollout.md#exchange-codes-on-the-bid-and-ask)
+
+### E178. Overnight event, trade and settlement dates can differ
+
+Under NYSE Arca's published schedule, a hypothetical Sunday
+December 6 execution at 9:00 p.m. Eastern has a Sunday event
+date and a Monday trade date. The broker calendar gives that
+trade date Tuesday settlement. The Christmas Eve overnight
+example settles on December 28. The quote archive keeps the
+actual timestamps and civil dates for its records.
+[Overnight calendar audit](reviews/2026-12-04-overnight-quote-rollout.md#nyse-arca-trade-date-and-settlement-calendar)

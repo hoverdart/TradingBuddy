@@ -17,6 +17,45 @@ toward regular-session coverage. Historical quotes still lack their
 original receipt times.
 [Snapshot normalization](../../src/tradingbuddy/data/snapshots.py) · [Boundary tests](../../tests/test_overnight_quote_rollout.py)
 
+## NYSE Arca trade date and settlement calendar
+
+NYSE Arca assigns the following calendar date to executions
+during its 9:00 p.m.–midnight Eastern overnight interval. After
+midnight, executions carry that day's date until the 4:00 a.m.
+transition. The overnight projection checks that the candidate
+date has a regular session. That keeps the closed evening
+before a holiday distinct from the holiday evening when an
+eligible next session exists.
+[NYSE Arca trade dates and holiday hours](https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_%28Arca_Equities%29_%2811.10.2026%29.pdf#page=4) · [NYSE holiday calendar](https://www.nyse.com/trade/hours-calendars)
+
+| Projected execution time Eastern | New York event date | NYSE Arca trade date | Alpaca calendar settlement date |
+| --- | --- | --- | --- |
+| December 6, 8:59:59.999999 p.m. | December 6 | — | — |
+| December 6, 9:00 p.m. | December 6 | December 7 | December 8 |
+| December 7, midnight | December 7 | December 7 | December 8 |
+| December 7, 9:00 p.m. | December 7 | December 8 | December 9 |
+| December 24, 3:59:59 a.m. | December 24 | December 24 | December 28 |
+| December 24, 9:00 p.m. | December 24 | — | — |
+| January 17, 9:00 p.m. | January 17 | — | — |
+| January 18, 9:00 p.m. | January 18 | January 19 | January 20 |
+
+Alpaca's trade-date and settlement-date requests returned the
+same 29 rows. All 29 core session schedules agree with the
+installed NYSE calendar. The archived broker row for December 7
+reports `session_open` as `0400`, so the overnight projection
+uses the exchange's rule for its 9:00 p.m. boundary. The table
+describes the dates a hypothetical execution would carry. The
+quote archives retain their actual UTC timestamps and local
+event dates.
+[Alpaca paper calendar](https://docs.alpaca.markets/us/v1.4.2/reference/getcalendar-1) · [Calendar audit](../../scripts/audit_overnight_trade_dates.py)
+
+The private report under `data/quarantine/overnight-trade-date-calendar-v1/`
+has SHA-256 `f123fa43565bed140eb00632624f6e4642637e19c0f7f4ec24415dcb788eaa93`.
+
+```sh
+uv run --no-sync python scripts/audit_overnight_trade_dates.py --as-of 2026-12-04T20:51:53.306671Z
+```
+
 ## Reference captured before launch
 
 The prelaunch reference is Sunday, November 29, and the launch check

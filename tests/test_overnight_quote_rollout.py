@@ -1,7 +1,7 @@
 import base64
 import json
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
@@ -14,6 +14,7 @@ from tradingbuddy.data.validate import validate_quotes
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_overnight_quote_rollout as rollout  # noqa: E402
 import audit_overnight_quote_venues as venues  # noqa: E402
+import audit_overnight_trade_dates as trade_dates  # noqa: E402
 import compare_overnight_delayed_quotes as compare  # noqa: E402
 import observe_overnight_delayed_quotes as delayed  # noqa: E402
 
@@ -45,6 +46,57 @@ def quote_archive(path, feed, mark, timestamps):
             }
         )
     )
+
+
+@pytest.mark.parametrize(
+    ("event_at_et", "expected"),
+    [
+        ("2026-12-05T21:00:00", None),
+        ("2026-12-06T20:59:59.999999", None),
+        ("2026-12-06T21:00:00", date(2026, 12, 7)),
+        ("2026-12-07T00:00:00", date(2026, 12, 7)),
+        ("2026-12-07T03:59:59.999999", date(2026, 12, 7)),
+        ("2026-12-07T04:00:00", None),
+        ("2026-12-07T20:45:00", None),
+        ("2026-12-07T21:00:00", date(2026, 12, 8)),
+        ("2026-12-24T21:00:00", None),
+        ("2026-12-25T21:00:00", None),
+        ("2026-12-27T21:00:00", date(2026, 12, 28)),
+        ("2027-01-17T21:00:00", None),
+        ("2027-01-18T21:00:00", date(2027, 1, 19)),
+    ],
+)
+def test_arca_policy_does_not_roll_across_missing_calendar_dates(event_at_et, expected):
+    local = trade_dates.schedule("2026-12-04", "2027-01-19")
+    at = datetime.fromisoformat(event_at_et).replace(tzinfo=trade_dates.NEW_YORK)
+    assert trade_dates.arca_overnight_trade_date(at, set(local.index.date)) == expected
+
+
+def test_paper_calendar_keeps_trade_and_settlement_dates_on_separate_fields():
+    rows = [
+        {
+            "date": "2026-12-24",
+            "settlement_date": "2026-12-28",
+            "open": "09:30",
+            "close": "13:00",
+            "session_open": "0400",
+        }
+    ]
+    mapped = trade_dates.calendar_rows(rows, "SETTLEMENT")
+    assert mapped == trade_dates.calendar_rows(rows, "TRADING")
+    calendar = trade_dates.schedule("2026-12-24", "2026-12-24")
+    local = {row.Index.date(): (row.open, row.close) for row in calendar.itertuples()}
+    result = trade_dates.core_calendar_check(mapped, local)
+    assert result["matching_core_days"] == 1
+    at = datetime(2026, 12, 23, 21, tzinfo=trade_dates.NEW_YORK)
+    checkpoint = trade_dates.describe_checkpoint(at, local, mapped)
+    assert checkpoint == {
+        "event_at_utc": "2026-12-24T02:00:00+00:00",
+        "event_date_et": "2026-12-23",
+        "projected_arca_overnight_trade_date_et": "2026-12-24",
+        "paper_calendar_settlement_date": "2026-12-28",
+        "paper_calendar_session_open_et": "0400",
+    }
 
 
 def test_venue_counts_keep_unlabeled_sides_and_half_open_boundary():
