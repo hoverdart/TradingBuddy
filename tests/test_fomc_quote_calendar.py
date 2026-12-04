@@ -171,26 +171,31 @@ def test_equal_second_sampling_leaves_gaps_and_rejects_the_latest_conflicting_bo
     }
 
 
-def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_views(tmp_path):
-    mark = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
+@pytest.mark.parametrize("comparison", [False, True])
+def test_quote_window_replays_calendar_binding_and_two_receipt_views(tmp_path, comparison):
+    observed = date(2026, 12, 16) if comparison else SESSION
+    mark = datetime(2026, 12, observed.day, 19, 30, tzinfo=UTC)
     tick = timedelta(microseconds=1)
     bound_at = mark - timedelta(minutes=2)
     source = tmp_path / fed.ARCHIVE / str(SESSION) / "calendar.json"
     source.parent.mkdir(parents=True)
     raw = calendar_receipt(monthly_page())
     source.write_bytes(raw)
-    plan = observer.plan(tmp_path, SESSION, "press_conference", bound_at)
+    plan = observer.plan(tmp_path, SESSION, "press_conference", bound_at, comparison=comparison)
     assert plan["planned_launch_utc"] == bound_at.isoformat()
     assert plan["scheduled_mark_utc"] == mark.isoformat()
+    assert plan["session_date_et"] == str(observed)
+    assert plan["reference_fomc_session_et"] == str(SESSION)
 
-    attempt = tmp_path / observer.ARCHIVE / str(SESSION) / "press_conference"
+    attempt = tmp_path / observer.ARCHIVE / str(observed) / "press_conference"
     stream_path = attempt / "stream"
     stream_path.mkdir(parents=True)
     digest = sha256(raw).hexdigest()
     (attempt / "calendar-binding.json").write_text(
         json.dumps(
             {
-                "session_date_et": str(SESSION),
+                "session_date_et": str(observed),
+                "reference_fomc_session_et": str(SESSION),
                 "checkpoint": "press_conference",
                 "calendar_receipt_file": source.name,
                 "calendar_receipt_sha256": digest,
@@ -221,7 +226,7 @@ def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_vie
         "endpoint": observer.stream.URL,
         "feed": "iex",
         "requested_quotes": list(observer.stream.SYMBOLS),
-        "session_date_et": str(SESSION),
+        "session_date_et": str(observed),
         "mode": "capture",
         "started_at": bound_at.isoformat(),
         "finished_at": (finish + observer.stream.GRACE).isoformat(),
@@ -233,9 +238,10 @@ def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_vie
     }
     source = stream_path / "manifest.json"
     source.write_text(json.dumps(manifest))
-    result = observer.verify(tmp_path, attempt, SESSION, "press_conference")
+    result = observer.verify(tmp_path, attempt, SESSION, "press_conference", comparison=comparison)
     assert result["transport_complete"] is True
-    assert result["actual_event_clock"] == "unmeasured"
+    assert result["actual_event_clock"] == ("comparison_clock" if comparison else "unmeasured")
+    assert result["session_date_et"] == str(observed)
     xlf = result["symbols"]["XLF"]
     assert xlf["event_window"]["before"]["two_sided_updates"] == 2
     assert xlf["received_by_window_end"]["before"]["two_sided_updates"] == 1
@@ -244,7 +250,14 @@ def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_vie
     assert after["median_two_sided_quote_age_at_receipt_ms"] == 0.002
     source.write_text(json.dumps({**manifest, "started_at": (bound_at - tick).isoformat()}))
     with pytest.raises(ValueError, match="before its calendar receipt"):
-        observer.verify(tmp_path, attempt, SESSION, "press_conference")
+        observer.verify(tmp_path, attempt, SESSION, "press_conference", comparison=comparison)
+
+
+def test_fomc_comparison_rejects_a_shortened_exchange_session():
+    meeting = date(2026, 11, 20)
+    sample = {"sources": {"monthly": {"meeting_slot": "2026-11-20T19:00:00+00:00"}}}
+    with pytest.raises(ValueError, match="full regular equity session"):
+        observer.observation_mark(meeting, sample, "statement", comparison=True)
 
 
 def test_calendar_refresh_that_moves_slot_stops_before_connecting(tmp_path, monkeypatch):

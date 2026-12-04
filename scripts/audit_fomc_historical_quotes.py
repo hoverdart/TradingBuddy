@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
 from statistics import median
@@ -27,8 +27,7 @@ MEETINGS = (date(2026, 3, 18), date(2026, 4, 29), date(2026, 10, 28))
 
 
 def matched_clock(session, mark):
-    local = mark.astimezone(fed.EASTERN)
-    return pd.Timestamp(datetime.combine(session, local.time(), fed.EASTERN)).tz_convert("UTC")
+    return pd.Timestamp(windows.clock_on_session(session, mark))
 
 
 def spread_sampling(rows, start, feed):

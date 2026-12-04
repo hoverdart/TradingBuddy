@@ -2230,3 +2230,13 @@ statement-window widening persisted in both feeds across all
 three dates. Seconds without an update or with an unusable
 latest book remain blank.
 [Spread sampling by second](reviews/2026-12-04-fomc-quote-calendar.md#equal-weighting-by-observed-second)
+
+### E156. A prospective comparison needs original receipts at the same clocks
+
+The December 16 comparison uses the Wednesday one week after the
+FOMC meeting. Its IEX capture uses the same 2:00 and 2:30 p.m.
+Eastern clocks, SPY and XLF and per-minute receipt rules. The
+calendar separately identifies morning releases on the comparison
+date. The records will support a same-clock description, and the
+live comparison is pending.
+[December 16 comparison](reviews/2026-12-04-fomc-quote-calendar.md#december-16-prospective-comparison)

@@ -184,3 +184,24 @@ sampling. The October IEX post-statement minute supplied 59 of
 appeared only after weighting eligible seconds equally. The audit
 uses historical quote event times. Receipt-time coverage for the
 December 9 windows remains pending.
+
+## December 16 prospective comparison
+
+The comparison rule uses the Wednesday one calendar week after
+the December 9 meeting. December 16 is a full equity session. The
+observer binds the December 9 calendar and maps its two Eastern
+clocks to the comparison date. Both jobs use SPY and XLF on IEX
+and the same one-minute windows, receipt rules and report fields
+as the meeting-day capture. [NYSE trading hours](https://www.nyse.com/trade/hours-calendars) · [FOMC quote observer](../../scripts/observe_fomc_quote_window.py)
+
+| December 16 checkpoint | Launch Eastern | Observation window Eastern |
+| --- | --- | --- |
+| Matched statement clock | 1:58 p.m. | 1:59–2:01 p.m. |
+| Matched conference clock | 2:28 p.m. | 2:29–2:31 p.m. |
+
+The comparison date has scheduled morning releases. Census lists
+retail sales at 8:30 and inventories and sales at 10:00 a.m.
+The Fed lists industrial production at 9:15 a.m., and BLS lists
+employer compensation costs at 10:00 a.m. The date is a weekday
+and clock match. The study leaves other news and market conditions
+uncontrolled. [Census release schedule](https://www.census.gov/economic-indicators/calendar-listview-2026.html) · [Fed December calendar](https://www.federalreserve.gov/newsevents/2026-december.htm) · [BLS December schedule](https://www.bls.gov/schedule/2026/12_sched_list.htm)
