@@ -354,6 +354,12 @@ two premarket minutes. The December 4 release-window retrieval is
 scheduled; actual BLS receipt timing remains unverified.
 [Employment quote-window review](reviews/2026-12-04-employment-quote-window.md)
 
+The first live IEX quote preflight acknowledged SPY and XLF. The
+latest REST response held previous-session quotes, and the SIP
+equivalent returned a subscription error. A separate IEX stream
+observation is loaded for the two minutes around the scheduled release.
+[Live IEX receipts](reviews/2026-12-04-employment-quote-window.md#live-iex-receipt-observation)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the

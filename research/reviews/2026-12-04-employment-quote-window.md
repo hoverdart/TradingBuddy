@@ -55,3 +55,35 @@ uv run --no-sync python scripts/audit_employment_quote_window.py --reference-onl
 ```
 
 [Quote-window audit](../../scripts/audit_employment_quote_window.py) · [Boundary tests](../../tests/test_employment_quote_window.py)
+
+## Live IEX receipt observation
+
+On December 4, the read-only latest-quotes request for SPY and XLF
+returned a subscription error for SIP and HTTP 200 for IEX. Both IEX
+quotes carried December 3 event timestamps. A separate IEX WebSocket
+preflight authenticated and acknowledged both quote subscriptions at
+11:00:32.799 UTC. Replay reproduced that acknowledgement from the
+original inbound frames. IEX lists 8:00 a.m. Eastern as the start of
+its premarket session, which covers the planned quote windows.
+[Alpaca latest quotes](https://docs.alpaca.markets/us/reference/stocklatestquotes-1) · [Alpaca stock stream](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data) · [IEX trading hours](https://www.iex.io/resources/trading/trading-hours-holidays)
+
+The IEX observer is loaded to start at 8:28 a.m. Eastern. It saves
+the original inbound quote frames and their local receipt times. For
+each minute, replay counts event-time updates and the subset actually
+received by that minute's end. An interrupted stream leaves a transport
+flag in the report. In the fixture, each minute contained two events
+and only one arrived by its boundary. Partial evidence remained
+inspectable after a recorded connection interruption. The scheduled
+IEX capture and historical SIP report use separate archives and give
+separate coverage measurements.
+
+The private IEX preflight frames SHA-256 is
+`e3d78da2fd7d9b54cf05c3e952580d67b17e00b2b7b62a3cc3574f937b6609fe`.
+Replay the acknowledgement with
+
+```sh
+uv run --no-sync python scripts/observe_employment_iex_quotes.py verify \
+  --attempt iex-c3fab785859e43a0993b94706ee6fd66
+```
+
+[IEX observer](../../scripts/observe_employment_iex_quotes.py)

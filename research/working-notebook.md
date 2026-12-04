@@ -1515,3 +1515,11 @@ Direct automated access returned HTTP 403. The reference-date SIP
 replay supplied both equity symbols around that clock. The market
 comparison and first actual release receipt remain open.
 [Employment quote-window review](reviews/2026-12-04-employment-quote-window.md)
+
+### E84. A live quote subscription and a fresh quote have separate evidence
+
+The IEX stream acknowledged both symbols. The latest REST response
+still held December 3 quotes. The December 4 release-window observer
+will count arrivals by each minute's end. The fixture showed how a
+quote can fall in the right event minute and still arrive too late.
+[Live IEX receipt preflight](reviews/2026-12-04-employment-quote-window.md#live-iex-receipt-observation)
