@@ -327,7 +327,9 @@ the primary listing exchange's official close. On December 4, the
 responses received at 3:59:28.360630 p.m. and 4:00:06.086287 p.m.
 Eastern both still showed the December 3 close. Both had the same
 response-body SHA-256. The December 4 close was still unobserved in the
-archive at 4:00:53.308072 p.m. Eastern. [State Street SPY fund page](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy)
+archive at 4:00:53.308072 p.m. Eastern. The first scheduled pilot receipt
+at 4:10:06.334818 p.m. Eastern again had the same body and the December 3
+label. [State Street SPY fund page](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy)
 
 The pilot samples at 4:10, 4:30, 5:00, 5:30, and 6:00 p.m. Eastern,
 with the regular issuer sample at 6:25 p.m. The audit retains the last
@@ -349,8 +351,19 @@ reports them separately. A price-equality check requires a single
 record for each exchange condition it compares. The issuer comparison
 also requires a verified dated issuer receipt. [NYSE Extended-Hours FAQ](https://www.nyse.com/publicdocs/nyse/NYSE_Extended_Hours_Trading_FAQ.pdf#page=4) · [CTS sale conditions](https://www.ctaplan.com/publicdocs/ctaplan/CTS_Pillar_Output_Specification.pdf#page=84)
 
+The December 3 comparison found one Arca closing trade at
+21:00:00.212820150 UTC and one Arca official close at
+21:00:00.302076287 UTC. The two exchange records and State Street's
+dated close had equal prices. There were zero Arca condition `9`
+records in the one-minute request. The first matching issuer receipt
+arrived the next morning at 07:26:20.433107 UTC. The single historical
+SIP page arrived the next afternoon at 21:07:54.556258 UTC. The
+retained report has SHA-256
+`b7baa50cf1c39158ee8b82e682a6e45ea2db8d9ba07a35af373399dceadac05d`.
+
 The December 4 read-only request is scheduled for 4:20 p.m. Eastern.
-A historical record first becomes available to this audit when the
-terminal response page arrives. Its event timestamp describes the
-exchange record. The original market-data delivery clock remains
-unknown. [SPY Arca close audit](../../scripts/audit_spy_arca_close.py)
+The 6:33 p.m. follow-up reuses a retained SIP response and checks for
+the dated issuer receipt. A historical record first becomes available
+to this audit when the terminal response page arrives. The original
+market-data delivery clock remains unknown.
+[SPY Arca close audit](../../scripts/audit_spy_arca_close.py)

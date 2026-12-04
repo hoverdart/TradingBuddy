@@ -2495,9 +2495,18 @@ Launch receipt evidence is pending.
 ### E180. SPY’s issuer close still showed the prior session just after the bell
 
 The State Street SPY page still showed the December 3 official close
-at 4:00:06.086287 p.m. Eastern on December 4. The response body matched
-the one received before the bell. Five supplemental samples through
-6:00 p.m. add checkpoints around the regular 6:25 p.m. capture. The
-audit records the last earlier-date receipt and the first verified
-receipt for December 4, when available.
+at 4:10:06.334818 p.m. Eastern on December 4. The response body matched
+the ones received just before and just after the bell. Five supplemental
+samples through 6:00 p.m. add checkpoints before the regular 6:25 p.m.
+capture. The audit records the last earlier-date receipt and the first
+verified receipt for December 4, when available.
 [SPY close receipt review](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)
+
+### E181. Three December 3 SPY closing prices agreed
+
+The Arca closing trade and official-close record arrived in the same
+historical SIP response as distinct events. Their exchange timestamps
+were 89.256 ms apart, and their prices matched each other and State
+Street's dated closing price. The SIP request happened the next day,
+so original exchange-feed delivery times remain unknown.
+[SPY exchange and issuer close comparison](reviews/2026-12-04-c3-price-mark-receipts.md#exchange-close-messages-and-the-issuer-field)
