@@ -68,6 +68,12 @@ def positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
+def usable_quote(row):
+    return all(positive(row.get(key)) for key in ("bp", "ap", "bs", "as")) and (
+        row["bp"] <= row["ap"]
+    )
+
+
 def market_rows(payloads, kind):
     rows = defaultdict(list)
     for payload in payloads:
@@ -102,9 +108,7 @@ def quote_status(rows, mark):
     quote = at_first[0]
     if any(row != quote for row in at_first[1:]):
         status = "ambiguous"
-    elif all(positive(quote.get(key)) for key in ("bp", "ap", "bs", "as")) and (
-        quote["bp"] <= quote["ap"]
-    ):
+    elif usable_quote(quote):
         status = "present"
     else:
         status = "unusable"

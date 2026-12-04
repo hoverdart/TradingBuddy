@@ -1006,3 +1006,14 @@ identified each ex-date and amount. State Street supplied the date when the
 cash was payable. A strategy that rebalances between those dates has to keep
 the dividend receivable separate from cash available for purchases.
 [Sector data pilot](reviews/2026-12-03-sector-data-pilot.md)
+
+### E26. A portfolio decision needs one shared clock
+
+All eleven funds had a usable update somewhere within five seconds of
+9:32 a.m. At the one-second cutoff, two records at XLY's latest timestamp
+disagreed. The portfolio could have a complete event-time view at two
+seconds, after a later XLY update arrived in the historical sequence. That
+still leaves open when all eleven would have been visible to the software.
+A live batch gives the whole response one observed receipt time while
+preserving the event time of each quote.
+[Sector quote-clock checks](reviews/2026-12-03-sector-quote-clock.md)

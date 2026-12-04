@@ -21,3 +21,9 @@ funds. A second retrieval confirmed the XLC gap. State Street reconciled all
 Point-in-time publication evidence, a common execution convention and
 comparable funded exposure for the whole-share controls remain open.
 [Coverage findings and reproduction](reviews/2026-12-03-sector-data-pilot.md)
+
+The common-clock audit on that same SIP tape found usable latest events for
+all eleven funds from the two-second cutoff onward. Conflicting simultaneous
+XLY records blocked the one-second cutoff. Original receipt times remain
+unknown. The separate December 4 IEX batch is scheduled to measure local
+availability on a regular session. [Quote-clock checks](reviews/2026-12-03-sector-quote-clock.md)
