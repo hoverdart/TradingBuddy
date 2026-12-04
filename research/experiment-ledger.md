@@ -279,6 +279,12 @@ position and zero open orders. A matching exit snapshot cleared the
 flag. A corrupted flat receipt raised it again, with quantities left
 unknown. [Operator status](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)
 
+The scheduled shutdown rehearsal now derives its due time from the
+exchange close. A fresh process starting after the December 24 early
+close kept its actual halt timestamp and left account quantities
+unknown while the order journal was unavailable.
+[Early-close shutdown](reviews/2026-12-04-exchange-status-rehearsal.md#scheduled-shutdown-on-a-shortened-session)
+
 ## December 4, 2026 IEX updated-bar receipt rehearsal
 
 The deployed preflight confirmed `bars` and `updatedBars` on one IEX

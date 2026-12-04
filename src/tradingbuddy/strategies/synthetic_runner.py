@@ -24,6 +24,7 @@ from tradingbuddy.strategies.mandate import (
     sell_fee,
 )
 from tradingbuddy.strategies.replay import (
+    TIMED_FLATTEN_LEAD,
     Hypothesis,
     entry_minute,
     execution_minute,
@@ -173,7 +174,7 @@ def _run_session(
                     horizon_minutes=60 if hypothesis == "H3" else 20,
                 )
                 if arm == "buy_and_hold" and reason != "flatten":
-                    reason = "flatten" if cutoff >= closing - 7 * MINUTE else None
+                    reason = "flatten" if cutoff >= closing - TIMED_FLATTEN_LEAD else None
                 if use_mandate and risk.halt is not None:
                     reason = "protective_exit"
                 if reason is not None:

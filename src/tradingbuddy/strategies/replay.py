@@ -12,6 +12,7 @@ from tradingbuddy.strategies.opening_range import opening_range_stop
 from tradingbuddy.strategies.wick_rejection import wick_rejection_stop
 
 EASTERN = ZoneInfo("America/New_York")
+TIMED_FLATTEN_LEAD = 7 * MINUTE
 HYPOTHESES = {"H1": opening_range_stop, "H2": wick_rejection_stop}
 Hypothesis = Literal["H1", "H2", "H3"]
 ExitReason = Literal["stop", "horizon", "flatten"]
@@ -103,6 +104,6 @@ def exit_reason(
             return "stop"
     if cutoff >= entry.available_at + horizon_minutes * MINUTE:
         return "horizon"
-    if cutoff >= closing - 7 * MINUTE:
+    if cutoff >= closing - TIMED_FLATTEN_LEAD:
         return "flatten"
     return None

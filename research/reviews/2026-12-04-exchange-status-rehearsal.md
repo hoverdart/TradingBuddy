@@ -141,3 +141,23 @@ filed under an older cutoff preserved the newer result, and a corrupted
 flat receipt raised the flag again. This tests local operator visibility.
 Broker-side alerts and shutdown remain unverified.
 [Status command](../../scripts/check_synthetic_shutdown_status.py)
+
+## Scheduled shutdown on a shortened session
+
+The offline session control uses the NYSE calendar. Regular sessions
+keep the configured 10:00 a.m. through 3:30 p.m. Eastern entry window,
+with its ending minute excluded. On an early close, it skips entries
+for the entire session. The scheduled halt uses the replay's existing
+seven-minute lead from the published exchange close. That lead includes
+the five-minute flatten deadline and two minutes for the draft replay's
+subsequent-bar execution convention.
+[NYSE calendar](https://www.nyse.com/trade/hours-calendars) · [Draft replay timing](../../reports/phase-2-replay-protocol-draft.md#signals-and-exits)
+
+For December 24, 2026, the scheduled close is 1:00 p.m. Eastern and
+the halt is due at 12:53 p.m. In the fixture, a timer hit the boundary
+on a regular day. A separate process started after the early close and
+latched the halt at 1:01 p.m., the observed restart time. It retained
+that timestamp on retry. The verifier reported the account unverified
+when the order journal was unavailable, leaving holdings and open
+order count unknown. A missing halt journal also blocked readiness.
+[Session control](../../src/tradingbuddy/research/synthetic_session_control.py) · [Calendar and restart tests](../../tests/test_synthetic_session_control.py)

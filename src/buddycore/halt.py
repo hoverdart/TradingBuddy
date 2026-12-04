@@ -164,6 +164,7 @@ class HaltJournal:
         max_data_age: timedelta,
         max_heartbeat_age: timedelta,
         operator_halt: bool = False,
+        session_blocker: str | None = None,
         exchange_blocker: str | None = None,
         account_blockers: tuple[str, ...] = (),
     ) -> Readiness:
@@ -208,9 +209,15 @@ class HaltJournal:
                     outcome, reasons = "halted", failures
                 elif duplicate:
                     outcome, reasons = "blocked", ("duplicate_decision",)
-                elif exchange_blocker is not None or account_blockers:
-                    exchange_reasons = (exchange_blocker,) if exchange_blocker is not None else ()
-                    outcome, reasons = "blocked", (*exchange_reasons, *account_blockers)
+                elif (
+                    session_blocker is not None or exchange_blocker is not None or account_blockers
+                ):
+                    clock_and_exchange = tuple(
+                        reason
+                        for reason in (session_blocker, exchange_blocker)
+                        if reason is not None
+                    )
+                    outcome, reasons = "blocked", (*clock_and_exchange, *account_blockers)
                 else:
                     outcome, reasons = "ready", ()
                 connection.execute(

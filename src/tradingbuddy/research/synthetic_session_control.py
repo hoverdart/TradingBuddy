@@ -1,0 +1,99 @@
+"""Apply the exchange session clock to a durable offline halt rehearsal."""
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+
+from buddycore.contracts import utc
+from buddycore.halt import HaltJournal, HealthSample, Readiness
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.strategies.replay import EASTERN, TIMED_FLATTEN_LEAD, entry_minute
+
+
+@dataclass(frozen=True)
+class SyntheticSessionClock:
+    session_date: date
+    opening: datetime
+    closing: datetime
+
+    @classmethod
+    def for_date(cls, session_date: date) -> "SyntheticSessionClock | None":
+        day = session_date.isoformat()
+        sessions = schedule(day, day)
+        if sessions.empty:
+            return None
+        session = sessions.iloc[0]
+        return cls(
+            session_date, utc(session.open.to_pydatetime()), utc(session.close.to_pydatetime())
+        )
+
+    @property
+    def shutdown_id(self) -> str:
+        return f"scheduled-{self.session_date.isoformat()}"
+
+    @property
+    def shutdown_due_at(self) -> datetime:
+        return self.closing - TIMED_FLATTEN_LEAD
+
+    def entry_blocker(self, at: datetime) -> str | None:
+        now = utc(at)
+        if not self.opening <= now < self.closing:
+            return "outside_exchange_session"
+        if self.closing.astimezone(EASTERN).time() < time(16):
+            return "early_close_entry_skip"
+        if not entry_minute(self.opening, self.closing, now):
+            return "outside_entry_minute"
+        return None
+
+    def latch_if_due(self, journal: HaltJournal, *, at: datetime) -> datetime | None:
+        """Run the scheduled safety latch even when there is no entry candidate."""
+        now = utc(at)
+        if now < self.shutdown_due_at:
+            return None
+        _check(journal.path, collection=True)
+        return journal.record_shutdown(self.shutdown_id, at=now)
+
+
+@dataclass(frozen=True)
+class SyntheticSessionReadiness:
+    clock: SyntheticSessionClock | None
+    halted_at: datetime | None
+    readiness: Readiness
+
+
+def check_synthetic_session(
+    journal: HaltJournal,
+    session_date: date,
+    decision_id: str,
+    sample: HealthSample,
+    *,
+    max_data_age: timedelta,
+    max_heartbeat_age: timedelta,
+) -> SyntheticSessionReadiness:
+    """Check entries on the run's session clock and commit a due shutdown first."""
+    try:
+        _check(journal.path, collection=True)
+        now = utc(sample.at)
+    except ValueError:
+        return SyntheticSessionReadiness(None, None, Readiness(False, ("invalid_session_check",)))
+    try:
+        clock = SyntheticSessionClock.for_date(session_date)
+        blocker = clock.entry_blocker(now) if clock else "no_exchange_session"
+    except (OSError, ValueError):
+        clock = None
+        blocker = "session_calendar_unavailable"
+    try:
+        halted_at = clock.latch_if_due(journal, at=now) if clock else None
+    except (OSError, ValueError, sqlite3.Error):
+        return SyntheticSessionReadiness(
+            clock, None, Readiness(False, ("scheduled_shutdown_unverified",))
+        )
+    readiness = journal.check(
+        decision_id,
+        sample,
+        max_data_age=max_data_age,
+        max_heartbeat_age=max_heartbeat_age,
+        session_blocker=blocker,
+    )
+    return SyntheticSessionReadiness(clock, halted_at, readiness)

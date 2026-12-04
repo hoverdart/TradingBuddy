@@ -1532,3 +1532,12 @@ versions separately on each endpoint. The receiving clock gives an
 upper bound for local availability, while the original news-release
 receipt remains open.
 [Payroll-series receipts](reviews/2026-12-04-employment-quote-window.md#payroll-series-publication-receipts)
+
+### E86. A missed shutdown keeps its actual halt time
+
+The December 24 rehearsal skipped new entries and used the 1:00 p.m.
+Eastern close to set a 12:53 p.m. halt deadline. A fresh process
+starting at 1:01 p.m. committed the halt at that time and recovered it
+on retry. Account quantities stayed unknown when the order journal
+was unavailable.
+[Early-close shutdown rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md#scheduled-shutdown-on-a-shortened-session)
