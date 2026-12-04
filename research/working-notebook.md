@@ -1048,3 +1048,13 @@ their reserved buying cash. The share that had already filled stayed in
 the account. This is why a rebalance needs separate records for what was
 planned, what filled, what is still open and what cash will settle later.
 [Partial-fill and cancellation rehearsal](reviews/2026-12-03-sector-partial-fills.md)
+
+### E30. A calendar date can be known before the amount
+
+State Street's schedule showed a December 21 ex-date for the eleven sector
+funds. A separate December 3 capture of the issuer's fund histories found
+zero December amounts. Capturing the same interface on later dates gives
+the replay a time when it can know each amount, while keeping the earlier
+view available for comparison. An announcement through a different
+channel could have preceded the first observed response.
+[Distribution timing audit](reviews/2026-12-03-sector-distribution-timing.md)

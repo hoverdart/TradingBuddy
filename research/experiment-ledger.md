@@ -48,3 +48,9 @@ purchase was denied. A separate buy retained a reservation for open shares
 and released it on cancellation. Replaying the synthetic event log
 reconstructed the balances and rejected conflicting events.
 [Partial-fill and cancellation rehearsal](reviews/2026-12-03-sector-partial-fills.md)
+
+The 2018 distribution announcement times remain unresolved. The new
+issuer observation archives keep the exact receipt time and later
+versions for each December 2026 amount. The baseline covered eleven
+funds with zero December records present. Daily capture is scheduled
+through January 6, 2027. [Distribution timing audit](reviews/2026-12-03-sector-distribution-timing.md)

@@ -18,8 +18,12 @@ SOURCE = "https://www.ssga.com/bin/v1/ssmp/fund/dividend-distribution"
 COMPONENTS = ("dividend", "shortTeamCapital", "longTeamCapital")
 
 
+def issuer_request(symbol):
+    return dict(country="us", language="en", role="intermediary", product="etfs", ticker=symbol)
+
+
 def issuer_payments(symbol, path, fetch):
-    request = dict(country="us", language="en", role="intermediary", product="etfs", ticker=symbol)
+    request = issuer_request(symbol)
     if not path.exists():
         if not fetch:
             raise ValueError(f"Missing issuer history for {symbol}. Use --fetch.")
@@ -44,13 +48,17 @@ def issuer_payments(symbol, path, fetch):
         or hashlib.sha256(body).hexdigest() != capture["sha256"]
     ):
         raise ValueError(f"Changed issuer history for {symbol}")
+    return parse_issuer_payments(body, symbol, START, END)
+
+
+def parse_issuer_payments(body, symbol, start, end):
     rows = json.loads(body, parse_float=Decimal)
     if not isinstance(rows, list) or not rows:
         raise ValueError(f"Empty or invalid issuer history for {symbol}")
     payments = {}
     for row in rows:
         ex = datetime.strptime(row["exDate"], "%m/%d/%Y").date().isoformat()
-        if not START <= ex <= END:
+        if not start <= ex <= end:
             continue
         pay = datetime.strptime(row["payableDate"], "%m/%d/%Y").date().isoformat()
         amounts = [Decimal(str(row[key])) for key in COMPONENTS if row[key] not in ("", "-", None)]
