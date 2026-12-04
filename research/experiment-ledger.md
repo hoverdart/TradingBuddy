@@ -387,3 +387,13 @@ verifier distinguishes a late receipt, a late disk commit and absent
 or invalid checkpoint evidence. The legacy December 2 receipt
 reproduced exactly with the deployed verifier.
 [Live cutoff receipt](../reports/v1-forward-observer-operations.md#live-receipt-for-the-committed-opening-grid)
+
+## December 4, 2026 paper market calendar comparison
+
+The Alpaca paper market calendar agreed with the installed NYSE calendar
+for 20 of 20 core sessions. The retained current premarket clock agreed
+within its request window. Three separately requested projections agreed
+at the December 24 halt deadline, early close and December 25 holiday.
+The offline shutdown rehearsal remains the source of account-control
+evidence.
+[Paper market calendar evidence](reviews/2026-12-04-exchange-status-rehearsal.md#comparison-with-alpacas-paper-market-calendar)

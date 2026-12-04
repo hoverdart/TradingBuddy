@@ -161,3 +161,25 @@ that timestamp on retry. The verifier reported the account unverified
 when the order journal was unavailable, leaving holdings and open
 order count unknown. A missing halt journal also blocked readiness.
 [Session control](../../src/tradingbuddy/research/synthetic_session_control.py) · [Calendar and restart tests](../../tests/test_synthetic_session_control.py)
+
+## Comparison with Alpaca's paper market calendar
+
+The December 4 read-only capture found identical core opening and closing
+times for all 20 NYSE sessions from December 4 through January 4. Both
+calendars show the December 24 close at 1:00 p.m. Eastern and omit
+December 25. The current clock response at 6:15 a.m. Eastern on December
+4 reported premarket and named that day's 9:30 a.m. open and 4:00 p.m.
+close. Its server timestamp fell between the local request and receipt.
+[Alpaca calendar](https://docs.alpaca.markets/us/reference/calendar-2) · [Alpaca clock](https://docs.alpaca.markets/us/reference/clock-1) · [NYSE hours](https://www.nyse.com/trade/hours-calendars)
+
+Three explicit clock projections returned core trading at the December 24
+12:53 p.m. halt deadline, postmarket at 1:00 p.m. that day, and closed
+on December 25. The projected next open was December 28 at 9:30 a.m.
+Eastern in each case. These December 4 replies provide advance market
+metadata for the shutdown fixture. Account shutdown remains an offline
+rehearsal.
+[Capture and verification command](../../scripts/check_paper_market_calendar.py) · [Receipt verification tests](../../tests/test_paper_market_calendar.py)
+
+The private attempt `20261204T111514610171Z` retained all five HTTP
+receipts. Offline verification reproduced report SHA-256
+`7d3de3e5cd982eee0592e50d4e58dddb1e969bc3e247914e6785a12bdf1835e5`.

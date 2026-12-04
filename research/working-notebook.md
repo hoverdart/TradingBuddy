@@ -1541,3 +1541,12 @@ starting at 1:01 p.m. committed the halt at that time and recovered it
 on retry. Account quantities stayed unknown when the order journal
 was unavailable.
 [Early-close shutdown rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md#scheduled-shutdown-on-a-shortened-session)
+
+### E87. A current market clock and a requested projection provide different evidence
+
+Alpaca's paper calendar matched all 20 NYSE core sessions in the comparison.
+The December 4 current response was received during premarket. The same API
+projected core trading at 12:53 p.m. Eastern on December 24, postmarket at
+1:00 p.m., and a December 25 closure. The verifier checks a current timestamp
+against its request window and a projected timestamp against the requested time.
+[Paper market calendar evidence](reviews/2026-12-04-exchange-status-rehearsal.md#comparison-with-alpacas-paper-market-calendar)
