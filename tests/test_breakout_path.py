@@ -5,7 +5,12 @@ import pytest
 
 from buddycore.contracts import Bar, MarketObservation, Quote
 from tradingbuddy.features import MINUTE
-from tradingbuddy.research.breakout_path import rehearse_quote_boundary, review_breakout_path
+from tradingbuddy.research.breakout_path import (
+    compare_quote_boundary,
+    rehearse_quote_boundary,
+    rehearse_quote_paths,
+    review_breakout_path,
+)
 
 OPEN = datetime(2026, 12, 4, 14, 30, tzinfo=UTC)
 CLOSE = OPEN.replace(hour=21, minute=0)
@@ -181,3 +186,104 @@ def test_sample_stops_at_the_latest_unusable_or_conflicting_book():
         inspect_quote([latest.model_copy(update={"feed": "iex"})], boundary)
     with pytest.raises(ValueError, match="completed same-session minute"):
         inspect_quote([latest], CLOSE + MINUTE)
+
+
+def test_price_agreement_requires_identical_prices_and_two_sides():
+    boundary = OPEN + MINUTE
+    event = boundary - TICK
+    original = quote_observation(event)
+
+    def compare(other):
+        return compare_quote_boundary(
+            [original, other],
+            session_open=OPEN,
+            session_close=CLOSE,
+            boundary=boundary,
+            max_quote_age=timedelta(seconds=2),
+        )
+
+    size_disagreement = compare(quote_observation(event, size=2))
+    assert size_disagreement.full_book.status == "conflicting_quotes"
+    assert size_disagreement.price_only.status == "ready"
+    assert size_disagreement.price_only.midpoint == Decimal(11)
+
+    different_prices_same_midpoint = compare(quote_observation(event, bid=9, ask=13))
+    assert different_prices_same_midpoint.full_book.status == "conflicting_quotes"
+    assert different_prices_same_midpoint.price_only.status == "conflicting_quotes"
+
+    empty_size = compare(quote_observation(event, size=0))
+    assert empty_size.full_book.status == "conflicting_quotes"
+    assert empty_size.price_only.status == "unusable_quote"
+
+
+def test_rehearsal_keeps_both_paths_on_the_same_boundary_schedule():
+    def point(index, midpoint):
+        boundary = OPEN + index * MINUTE
+        return quote_observation(boundary - 2 * TICK, bid=midpoint - 1, ask=midpoint + 1)
+
+    def evaluate(rows, cutoff):
+        return rehearse_quote_paths(
+            rows,
+            session_open=OPEN,
+            session_close=CLOSE,
+            as_of=cutoff,
+            range_minutes=2,
+            max_quote_age=timedelta(seconds=2),
+        )
+
+    observations = [
+        point(index, midpoint) for index, midpoint in enumerate([10, 12, 13, 12, 14], 1)
+    ]
+    conflicted_boundary = OPEN + 4 * MINUTE
+    conflict = quote_observation(observations[3].event_time, bid=11, ask=13, size=2)
+    recovered_boundary = OPEN + 5 * MINUTE
+    result = evaluate([*observations, conflict], recovered_boundary)
+
+    assert result.full_book.status == "missing_minute"
+    assert result.full_book.blocked_sample.status == "conflicting_quotes"
+    assert result.full_book.blocked_sample.boundary == conflicted_boundary
+    assert [(event.kind, event.boundary) for event in result.full_book.events] == [
+        ("first_breakout", OPEN + 3 * MINUTE)
+    ]
+    assert result.price_only.status == "recovered"
+    assert result.price_only.blocked_sample is None
+    assert (result.price_only.range_low, result.price_only.range_high) == (10, 12)
+    assert [(event.kind, event.boundary) for event in result.price_only.events] == [
+        ("first_breakout", OPEN + 3 * MINUTE),
+        ("closed_inside", conflicted_boundary),
+        ("recovered", recovered_boundary),
+    ]
+
+    late = quote_observation(
+        conflict.event_time, available=conflicted_boundary + TICK, bid=11, ask=13, size=2
+    )
+    assert evaluate([*observations, late], conflicted_boundary) == evaluate(
+        observations, conflicted_boundary
+    )
+    uncrossed = evaluate([*observations, late], recovered_boundary)
+    assert uncrossed.full_book == uncrossed.price_only
+    assert uncrossed.full_book.status == "recovered"
+
+
+def test_a_late_first_quote_cannot_fill_an_earlier_opening_sample():
+    boundary = OPEN + MINUTE
+    delayed = quote_observation(boundary - TICK, available=boundary + TICK)
+    second = quote_observation(boundary + MINUTE - TICK)
+
+    def review(as_of):
+        return rehearse_quote_paths(
+            [delayed, second],
+            session_open=OPEN,
+            session_close=CLOSE,
+            as_of=as_of,
+            range_minutes=2,
+            max_quote_age=timedelta(seconds=2),
+        )
+
+    assert review(boundary + TICK).full_book.status == "awaiting_range"
+    result = review(OPEN + 2 * MINUTE)
+    full = result.full_book
+    assert full == result.price_only
+    assert full.status == "missing_minute" and full.range_low is None
+    assert full.blocked_sample.status == "missing_quote"
+    assert full.blocked_sample.boundary == boundary

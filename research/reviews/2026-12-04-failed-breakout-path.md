@@ -117,3 +117,28 @@ were unambiguous. A prospective midpoint-only comparison can
 specify how to handle size-only disagreements before registration.
 The historical archive leaves receipt times unknown.
 [Full-opening quote grid](../../reports/phase-1-approved-replay-clock.md#opening-quote-coverage-on-the-full-session-iex-bar-gap)
+
+### Synthetic comparison of quote agreement rules
+
+Both paths use the same minute boundaries, opening window, supplied
+quote age, and breakout sequence. The full-book path requires one
+distinct book at the latest visible timestamp. The price-only path
+requires each visible book at that timestamp to show positive size
+on both sides and to agree on the bid and ask prices. Equal
+midpoints alone are insufficient when the actual bid or ask prices
+differ.
+
+The synthetic sequence used an initial breakout, a return inside
+the range, and a later recovery. Competing sizes on the return
+minute blocked the full-book path. Agreeing prices let the
+price-only path record the return and then the recovery. In a
+second fixture the competing size arrived one microsecond after
+the scheduled cutoff. The original sample stayed the same, and
+both paths later recorded the recovery. When the first quote in
+the opening range was itself late, the later replay still showed
+the original missing minute for both paths.
+
+This comparison isolates the definition of an eligible research
+input. The prospective quote freshness limit and the treatment of
+size uncertainty for execution remain open.
+[Synthetic quote comparison](../../src/tradingbuddy/research/breakout_path.py) · [Original-cutoff tests](../../tests/test_breakout_path.py)

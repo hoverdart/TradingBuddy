@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -43,6 +43,33 @@ class QuoteBoundary:
     midpoint: Decimal | None = None
 
 
+@dataclass(frozen=True)
+class QuoteBoundaryComparison:
+    full_book: QuoteBoundary
+    price_only: QuoteBoundary
+
+
+@dataclass(frozen=True)
+class QuotePathEvent:
+    kind: Step
+    boundary: datetime
+
+
+@dataclass(frozen=True)
+class QuoteBreakoutPath:
+    status: State
+    range_low: Decimal | None = None
+    range_high: Decimal | None = None
+    events: tuple[QuotePathEvent, ...] = ()
+    blocked_sample: QuoteBoundary | None = None
+
+
+@dataclass(frozen=True)
+class QuotePathComparison:
+    full_book: QuoteBreakoutPath
+    price_only: QuoteBreakoutPath
+
+
 def rehearse_quote_boundary(
     observations: Iterable[MarketObservation],
     *,
@@ -51,7 +78,25 @@ def rehearse_quote_boundary(
     boundary: datetime,
     max_quote_age: timedelta,
 ) -> QuoteBoundary:
-    """Sample a synthetic book using the decisions' original minute boundary."""
+    """Sample a synthetic book using the original minute boundary."""
+    return compare_quote_boundary(
+        observations,
+        session_open=session_open,
+        session_close=session_close,
+        boundary=boundary,
+        max_quote_age=max_quote_age,
+    ).full_book
+
+
+def compare_quote_boundary(
+    observations: Iterable[MarketObservation],
+    *,
+    session_open: datetime,
+    session_close: datetime,
+    boundary: datetime,
+    max_quote_age: timedelta,
+) -> QuoteBoundaryComparison:
+    """Compare full-book and price agreement at one synthetic receipt cutoff."""
     opening, closing, cutoff = map(utc, (session_open, session_close, boundary))
     elapsed = cutoff - opening
     day = opening.astimezone(EASTERN).date()
@@ -72,7 +117,8 @@ def rehearse_quote_boundary(
         if opening <= item.event_time < cutoff and item.available_at <= cutoff
     ]
     if not visible:
-        return QuoteBoundary("missing_quote", cutoff)
+        missing = QuoteBoundary("missing_quote", cutoff)
+        return QuoteBoundaryComparison(missing, missing)
     if (
         any(item.feed != "synthetic" or item.session_date != day for item in visible)
         or len({(item.symbol, item.instrument_id, item.adjustment) for item in visible}) != 1
@@ -81,8 +127,7 @@ def rehearse_quote_boundary(
 
     stamp = max(item.event_time for item in visible)
     latest = [item for item in visible if item.event_time == stamp]
-    quote = latest[0].quote
-    if quote is None or any(
+    if any(
         item.quote is None
         or item.quote.timestamp != stamp
         or item.exchange_timestamp != stamp
@@ -90,20 +135,108 @@ def rehearse_quote_boundary(
         or item.received_time < stamp
         for item in latest
     ):
-        return QuoteBoundary("unusable_quote", cutoff, stamp)
-    if any(item.quote != quote for item in latest[1:]):
-        return QuoteBoundary("conflicting_quotes", cutoff, stamp)
-    if not quote.bid_size or not quote.ask_size:
-        return QuoteBoundary("unusable_quote", cutoff, stamp)
-    if cutoff - stamp > max_quote_age:
-        return QuoteBoundary("stale_quote", cutoff, stamp)
-    return QuoteBoundary(
-        "ready",
-        cutoff,
-        stamp,
-        min(item.available_at for item in latest),
-        (quote.bid + quote.ask) / 2,
+        unusable = QuoteBoundary("unusable_quote", cutoff, stamp)
+        return QuoteBoundaryComparison(unusable, unusable)
+    books = {item.quote for item in latest if item.quote is not None}
+    prices = {(book.bid, book.ask) for book in books}
+    conflicting = QuoteBoundary("conflicting_quotes", cutoff, stamp)
+    if len(prices) > 1:
+        return QuoteBoundaryComparison(conflicting, conflicting)
+    if any(not book.bid_size or not book.ask_size for book in books):
+        sample = QuoteBoundary("unusable_quote", cutoff, stamp)
+    elif cutoff - stamp > max_quote_age:
+        sample = QuoteBoundary("stale_quote", cutoff, stamp)
+    else:
+        bid, ask = next(iter(prices))
+        sample = QuoteBoundary(
+            "ready",
+            cutoff,
+            stamp,
+            min(item.available_at for item in latest),
+            (bid + ask) / 2,
+        )
+    return QuoteBoundaryComparison(conflicting if len(books) > 1 else sample, sample)
+
+
+def rehearse_quote_paths(
+    observations: Iterable[MarketObservation],
+    *,
+    session_open: datetime,
+    session_close: datetime,
+    as_of: datetime,
+    range_minutes: int,
+    max_quote_age: timedelta,
+) -> QuotePathComparison:
+    """Rehearse both paths on synthetic quotes sampled at their original boundaries."""
+    opening, closing, cutoff = map(utc, (session_open, session_close, as_of))
+    _, range_end = _opening_window(opening, closing, cutoff, range_minutes)
+    if max_quote_age <= timedelta():
+        raise ValueError("Expected a positive quote age")
+    if cutoff < range_end:
+        awaiting = QuoteBreakoutPath("awaiting_range")
+        return QuotePathComparison(awaiting, awaiting)
+
+    quotes = tuple(observations)
+    samples = [
+        compare_quote_boundary(
+            quotes,
+            session_open=opening,
+            session_close=closing,
+            boundary=opening + (index + 1) * MINUTE,
+            max_quote_age=max_quote_age,
+        )
+        for index in range((cutoff - opening) // MINUTE)
+    ]
+    return QuotePathComparison(
+        _sampled_breakout_path([row.full_book for row in samples], range_minutes),
+        _sampled_breakout_path([row.price_only for row in samples], range_minutes),
     )
+
+
+def _sampled_breakout_path(samples: list[QuoteBoundary], range_minutes: int) -> QuoteBreakoutPath:
+    prices = []
+    for row in samples[:range_minutes]:
+        if row.midpoint is None:
+            return QuoteBreakoutPath("missing_minute", blocked_sample=row)
+        prices.append(row.midpoint)
+    low, high = min(prices), max(prices)
+    events = []
+    status: State = "awaiting_breakout"
+    for row in samples[range_minutes:]:
+        if row.midpoint is None:
+            return QuoteBreakoutPath("missing_minute", low, high, tuple(events), row)
+        step = _path_step(status, row.midpoint, low, high)
+        if step is not None:
+            events.append(QuotePathEvent(step, row.boundary))
+            status = step
+            if status in ("recovered", "breached_range_low"):
+                break
+    return QuoteBreakoutPath(status, low, high, tuple(events))
+
+
+def _opening_window(
+    opening: datetime, closing: datetime, cutoff: datetime, range_minutes: int
+) -> tuple[date, datetime]:
+    if not opening <= cutoff <= closing or not 0 < range_minutes <= (closing - opening) // MINUTE:
+        raise ValueError("Expected a cutoff and a positive opening range inside one session")
+    if opening.second or opening.microsecond or (closing - opening) % MINUTE:
+        raise ValueError("Expected a whole-minute session")
+    day = opening.astimezone(EASTERN).date()
+    if closing.astimezone(EASTERN).date() != day:
+        raise ValueError("Expected a single New York session date")
+    return day, opening + range_minutes * MINUTE
+
+
+def _path_step(status: State, price: Decimal, low: Decimal, high: Decimal) -> Step | None:
+    if status == "awaiting_breakout" and price > high:
+        return "first_breakout"
+    if status in ("first_breakout", "closed_inside") and price < low:
+        return "breached_range_low"
+    if status == "first_breakout" and price <= high:
+        return "closed_inside"
+    if status == "closed_inside" and price > high:
+        return "recovered"
+    return None
 
 
 def review_breakout_path(
@@ -116,14 +249,7 @@ def review_breakout_path(
 ) -> BreakoutPath:
     """Require a contiguous observed path and track when each stage became knowable."""
     opening, closing, cutoff = map(utc, (session_open, session_close, as_of))
-    if not opening <= cutoff <= closing or not 0 < range_minutes <= (closing - opening) // MINUTE:
-        raise ValueError("Expected a cutoff and a positive opening range inside one session")
-    if opening.second or opening.microsecond or (closing - opening) % MINUTE:
-        raise ValueError("Expected a whole-minute session")
-    day = opening.astimezone(EASTERN).date()
-    if closing.astimezone(EASTERN).date() != day:
-        raise ValueError("Expected a single New York session date")
-    range_end = opening + range_minutes * MINUTE
+    day, range_end = _opening_window(opening, closing, cutoff, range_minutes)
     if cutoff < range_end:
         return BreakoutPath("awaiting_range")
 
@@ -158,15 +284,7 @@ def review_breakout_path(
         if bar is None:
             return BreakoutPath("missing_minute", low, high, tuple(events), cursor)
         knowable_at = max(knowable_at, availability[cursor])
-        step = None
-        if status == "awaiting_breakout" and bar.close > high:
-            step = "first_breakout"
-        elif status in ("first_breakout", "closed_inside") and bar.close < low:
-            step = "breached_range_low"
-        elif status == "first_breakout" and bar.close <= high:
-            step = "closed_inside"
-        elif status == "closed_inside" and bar.close > high:
-            step = "recovered"
+        step = _path_step(status, bar.close, low, high)
         if step is not None:
             events.append(PathEvent(step, bar.end, knowable_at))
             status = step

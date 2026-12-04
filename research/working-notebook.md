@@ -1926,3 +1926,14 @@ Its bid and ask prices agreed across both records. Both books at
 sample from a full-book sample and leaves the local receipt clock
 unverified.
 [Three-session opening quote audit](../reports/phase-1-approved-replay-clock.md#opening-quote-coverage-on-the-full-session-iex-bar-gap)
+
+### E125. Agreeing prices can support a research sample while size stays ambiguous
+
+A synthetic failed-breakout path let both versions see the same
+initial crossing. Conflicting quoted sizes blocked the full-book
+version at the return. The price-only version could record the
+return because both books agreed on bid and ask prices and both
+displayed positive size. Different prices with an equal midpoint
+blocked both versions. A size update received after the boundary
+left the earlier sample intact.
+[Synthetic agreement-rule comparison](reviews/2026-12-04-failed-breakout-path.md#synthetic-comparison-of-quote-agreement-rules)
