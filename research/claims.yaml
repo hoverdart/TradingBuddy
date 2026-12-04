@@ -164,3 +164,24 @@ entries:
   - Other announcements and changing venue participation confound the comparison
   - A small number of release dates leaves the effect uncertain
   forward_evidence_shown: false
+- source_url: https://arxiv.org/abs/1802.01921
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by Challet and Gourianov
+  claim: 'C8 asks whether Arca core opening order imbalance adds information to an indicative
+    price comparator at a common later decision time.'
+  entry_pseudocode: 'Future proposal only. Freeze when to observe the Arca core opening receipt,
+    how to validate its source continuity and price basis, and how any imbalance condition
+    will add to a common price-only baseline.'
+  exit_pseudocode: 'Unresolved. Use common exits, later eligible quotes and costs in both arms
+    under a separately registered protocol.'
+  conditions:
+  - Separate future experiment outside v0 and the registered XLF Huber study
+  - Retain matching-engine, vendor, local receipt, and availability clocks
+  - Freeze comparable quantity basis and keep core opening, early opening, and reopening events distinct
+  - Require feed-coverage evidence independently of the frequency of symbol messages
+  expected_failure_modes:
+  - Historical delivery is mistaken for a live receipt
+  - A change of quantity basis is mistaken for a liquidity change
+  - A final indicative match price is assumed to be an execution
+  - A missing update is taken to mean zero imbalance
+  forward_evidence_shown: false

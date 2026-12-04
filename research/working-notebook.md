@@ -1790,3 +1790,19 @@ in 0 and 1 seconds respectively. The two feeds support different
 coverage descriptions. The SIP download preserves event timestamps
 and the IEX archive preserves when this collector received each frame.
 [Delayed SIP observations](reviews/2026-12-04-employment-quote-window.md#observed-december-4-delayed-sip-quotes) · [IEX receipt observations](reviews/2026-12-04-employment-quote-window.md#observed-december-4-premarket-iex-quotes)
+
+### E112. Opening imbalance quantities depend on their price basis
+
+In Databento's Arca history, paired shares and both imbalance quantities
+switched from the indicative match price to the reference price on
+November 13, 2025. C8 asks whether the observable core opening imbalance
+adds information to a price-only comparator. The fixture keeps the two
+bases and the vendor and local clocks distinct. Actual local Arca receipt
+and feed continuity remain unverified.
+[Opening auction source and comparison design](reviews/2026-12-04-arca-opening-imbalance.md)
+
+An official 2018 packet sample covered one Arca channel and mapped
+both SPY and XLF, while supplying no core opening imbalance messages.
+The archive verified the older message layout and makes the sample's
+coverage limit explicit.
+[Public packet sample](reviews/2026-12-04-arca-opening-imbalance.md#public-packet-sample-from-june-2018)
