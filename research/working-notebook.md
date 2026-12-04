@@ -1658,3 +1658,13 @@ receipt and availability clocks establish whether its top of book
 could be used at a cutoff. The offline fixture verified those checks
 at nanosecond resolution. A decision-time capture remains outstanding.
 [Futures receipt verification](reviews/2026-12-04-xlf-basket-source.md#december-futures-receipt-verification)
+
+### E98. The latest visible futures book can invalidate an earlier quote
+
+Replay selects the latest quote record available by the cutoff and
+checks the book after selection. A later one-sided update blocked an
+earlier valid quote in the fixture. Frames available after the cutoff
+left the selected receipt unchanged. The private recorder preserves
+the SDK records and local clocks so the same selection can be checked
+after an entitled capture.
+[Stream capture and replay](reviews/2026-12-04-xlf-basket-source.md#exact-futures-stream-capture-and-replay)

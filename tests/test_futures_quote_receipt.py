@@ -1,8 +1,10 @@
+import base64
 import json
 import sys
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,6 +12,7 @@ from tradingbuddy.research.futures_quote_receipt import EPOCH, UNDEF_PRICE, veri
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_xlf_futures_receipt as audit  # noqa: E402
+import observe_xlf_futures_quote as observer  # noqa: E402
 
 CUTOFF = datetime(2026, 12, 4, 15, tzinfo=UTC)
 CUTOFF_NS = ((CUTOFF - EPOCH) // timedelta(seconds=1)) * 10**9
@@ -142,3 +145,188 @@ def test_archived_receipt_can_be_replayed_through_the_cli(receipt, tmp_path, mon
     Clock.current = CUTOFF
     audit.main()
     assert json.loads(capsys.readouterr().out) == verify(receipt)
+
+
+class Message(SimpleNamespace):
+    def __bytes__(self):
+        return observer.canonical({"type": type(self).__name__, "fields": vars(self)})
+
+
+class Book(Message):
+    pass
+
+
+class Mapping(Message):
+    pass
+
+
+class System(Message):
+    pass
+
+
+class GatewayError(Message):
+    pass
+
+
+class FakeDecoder:
+    def __init__(self, *, has_metadata, input_version):
+        assert not has_metadata and input_version == 3
+
+    def write(self, payload):
+        self.record = json.loads(payload)
+
+    def decode(self):
+        cls = {item.__name__: item for item in (Book, Mapping, System, GatewayError)}
+        return [cls[self.record["type"]](**self.record["fields"])]
+
+
+def frame(record, receive_ns, available_ns=None):
+    return {
+        "received_ns": receive_ns,
+        "available_ns": receive_ns if available_ns is None else available_ns,
+        "dbn": base64.b64encode(bytes(record)).decode(),
+    }
+
+
+@pytest.fixture
+def stream(receipt):
+    mapping_fields, book_fields = dict(receipt["mapping"]), dict(receipt["book"])
+    mapping_received = mapping_fields.pop("local_received_ns")
+    book_received = book_fields.pop("local_received_ns")
+    return {
+        "version": 1,
+        "sdk_version": "fixture",
+        "schema": "mbp-1",
+        "dbn_version": 3,
+        "dataset": "GLBX.MDP3",
+        "contract": CONTRACT,
+        "session_date_et": "2026-12-04",
+        "cutoff_ns": CUTOFF_NS,
+        "requested_ns": CUTOFF_NS - 40 * 10**9,
+        "checkpoint_ns": CUTOFF_NS + 1,
+        "ended_ns": CUTOFF_NS + 10,
+        "transport_status": "cutoff_reached",
+        "connected_at_checkpoint": True,
+        "received_dataset": "GLBX.MDP3",
+        "frames": [
+            frame(Mapping(**mapping_fields), mapping_received),
+            frame(Book(**book_fields), book_received),
+        ],
+        "callback_failures_ns": [],
+    }
+
+
+def replay(stream, *, digest=None):
+    fake_dbn = SimpleNamespace(
+        DBNDecoder=FakeDecoder,
+        MBP1Msg=Book,
+        SymbolMappingMsg=Mapping,
+        ErrorMsg=GatewayError,
+        SystemMsg=System,
+        SystemCode=SimpleNamespace(SLOW_READER_WARNING=2),
+    )
+    envelope = {
+        "stream": stream,
+        "sha256": digest or sha256(observer.canonical(stream)).hexdigest(),
+    }
+    return audit.replay_stream(
+        observer.canonical(envelope),
+        dbn=fake_dbn,
+        contract=CONTRACT,
+        cutoff=CUTOFF,
+        max_quote_age=timedelta(seconds=5),
+    )
+
+
+def test_replay_ignores_book_and_gateway_error_available_after_cutoff(stream, receipt):
+    expected = replay(stream)
+    assert expected["status"] == "two_sided_by_cutoff"
+    stream["frames"].extend(
+        [
+            frame(Book(**receipt["book"]), CUTOFF_NS, CUTOFF_NS + 1),
+            frame(GatewayError(), CUTOFF_NS + 2),
+        ]
+    )
+    actual = replay(stream)
+    assert actual["receipt_sha256"] == expected["receipt_sha256"]
+    assert actual["stream_sha256"] != expected["stream_sha256"]
+
+
+def test_replay_uses_latest_book_even_if_it_is_unusable(stream, receipt):
+    bad_book = {**receipt["book"], "ts_event": CUTOFF_NS - 50, "ts_recv": CUTOFF_NS - 20}
+    stream["frames"].append(frame(Book(**{**bad_book, "bid_sz_00": 0}), CUTOFF_NS - 10))
+    assert replay(stream)["status"] == "unusable_book"
+
+
+def test_replay_blocks_an_unrecovered_gap_before_the_cutoff(stream, receipt):
+    book = receipt["book"]
+    stream["frames"].insert(
+        1,
+        frame(Book(**{**book, "flags": 128 | 4}), book["local_received_ns"] - 1),
+    )
+    assert replay(stream)["status"] == "book_continuity_unverified"
+
+
+@pytest.mark.parametrize(
+    ("message", "status"),
+    [(GatewayError(), "stream_error_by_cutoff"), (System(code=2), "stream_error_by_cutoff")],
+)
+def test_replay_blocks_gateway_errors_and_slow_reader_warning(stream, message, status):
+    stream["frames"].append(frame(message, CUTOFF_NS))
+    assert replay(stream)["status"] == status
+
+
+def test_replay_validates_transport_and_stream_checksum(stream):
+    digest = sha256(observer.canonical(stream)).hexdigest()
+    stream["connected_at_checkpoint"] = False
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        replay(stream, digest=digest)
+    assert replay(stream)["status"] == "transport_unverified"
+
+
+def test_replay_requires_gateway_dataset_metadata(stream):
+    stream["received_dataset"] = None
+    assert replay(stream)["status"] == "session_dataset_unverified"
+
+
+def test_capture_uses_one_exact_subscription_and_records_local_clocks(monkeypatch):
+    class Client:
+        connected = False
+        metadata = SimpleNamespace(dataset="GLBX.MDP3")
+
+        def add_callback(self, callback, _error_callback):
+            self.callback = callback
+
+        def subscribe(self, **parameters):
+            assert parameters == {
+                "dataset": "GLBX.MDP3",
+                "schema": "mbp-1",
+                "symbols": CONTRACT,
+                "stype_in": "raw_symbol",
+                "start": None,
+                "snapshot": False,
+            }
+
+        def start(self):
+            self.connected = True
+            self.callback(System(code=1))
+
+        def is_connected(self):
+            return self.connected
+
+        def terminate(self):
+            self.connected = False
+
+        def block_for_close(self, *, timeout):
+            assert timeout == 5 and not self.connected
+
+    times = iter(CUTOFF_NS + offset for offset in (-100, -90, -80, -70, 0, 10))
+    monkeypatch.setattr(observer.time, "time_ns", lambda: next(times))
+    monkeypatch.setattr(observer.time, "sleep", lambda delay: None)
+    evidence = observer.capture(
+        Client(), contract=CONTRACT, cutoff_ns=CUTOFF_NS, bento_error=ValueError
+    )
+    assert evidence["transport_status"] == "cutoff_reached"
+    assert evidence["checkpoint_ns"] == CUTOFF_NS
+    assert evidence["received_dataset"] == "GLBX.MDP3"
+    assert evidence["frames"] == [frame(System(code=1), CUTOFF_NS - 90, CUTOFF_NS - 80)]

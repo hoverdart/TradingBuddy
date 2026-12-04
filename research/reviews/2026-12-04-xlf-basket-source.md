@@ -434,3 +434,44 @@ clock. This checks the decoder and field layout independently of the
 local fixture. The input SHA-256 is
 `b6ea8469368c6e3c1e857ea6e7efebac7be5079473ca7176c870eb888ba4e9e0`.
 [Databento DBN test vector](https://github.com/databento/dbn/blob/main/tests/data/test_data.mbp-1.dbn)
+
+## Exact futures stream capture and replay
+
+The read-only recorder opens one raw-symbol `GLBX.MDP3` MBP-1
+subscription. It requests no gateway replay or snapshot and disables
+automatic reconnect. It retains the SDK's binary DBN record for each
+callback alongside the host's receipt and availability clocks. The
+private attempt also records the actual gateway dataset, the connection
+check at the cutoff, and the request and close times. Its checksum
+covers both the records and the capture metadata.
+[Recorder](../../scripts/observe_xlf_futures_quote.py) · [Databento live subscriptions](https://databento.com/docs/api-live/client?lang=python)
+
+Replay checks the checksum and decodes each complete record available
+at the cutoff. It binds the latest visible book to the visible raw
+symbol mapping and checks that the exact contract and exchange
+publisher agree. A gateway error, slow-reader warning, missing
+dataset metadata, or unrecovered book gap blocks the result. A
+newer invalid update also blocks the result, so an earlier usable
+book cannot mask it. The cutoff uses application availability at
+the callback. The capture file is written after the session closes.
+[Replay](../../scripts/audit_xlf_futures_receipt.py) · [Databento slow-reader behavior](https://databento.com/docs/api-live/basics#slow-reader-behavior)
+
+The recorder takes a session, contract and scheduling lead as
+arguments. With an entitled key in its environment, an example
+invocation for the December 4 collection is shown below. The lead
+only schedules connection setup. The verifier takes its quote age
+limit separately.
+
+```sh
+uv run --with databento==0.92.0 python scripts/observe_xlf_futures_quote.py \
+  --session 2026-12-04 --contract XAFZ6 --lead-seconds 15
+```
+
+The command prints its attempt name. Pass that exact name to
+`audit_xlf_futures_receipt.py --stream-attempt` with
+`uv run --with databento-dbn==0.76.0`. The file is stored under the
+session's `stream/` directory in the same private archive. The CLI
+replayed a two-record synthetic DBN stream built with the official
+SDK. That replay preserved the mapping and measured the fixture's
+900 ns quote age. The configured runtime still lacks CME stream
+credentials, so the decision-time futures observation remains open.

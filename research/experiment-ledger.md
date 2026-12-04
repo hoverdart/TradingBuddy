@@ -372,6 +372,13 @@ at the cutoff. The fixture passed inside the declared window and failed
 at a one-nanosecond breach. The decision-time quote remains unobserved.
 [Futures receipt verification](reviews/2026-12-04-xlf-basket-source.md#december-futures-receipt-verification)
 
+The optional read-only recorder archives DBN records and local callback
+clocks for one exact subscription. Replay uses the latest book visible
+at the cutoff and stops on a stream error or an unusable last update.
+The CLI reproduced the expected cutoff from two SDK-encoded synthetic
+records. No entitled data collection ran.
+[Stream capture and replay](reviews/2026-12-04-xlf-basket-source.md#exact-futures-stream-capture-and-replay)
+
 ## December 4, 2026 employment announcement feasibility
 
 C7 proposes testing an extra liquidity check at the regular-session

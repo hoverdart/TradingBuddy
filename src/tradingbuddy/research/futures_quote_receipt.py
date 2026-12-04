@@ -14,7 +14,8 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 NANOSECONDS_PER_MICROSECOND = 1_000
 UNDEF_PRICE = (1 << 63) - 1
 F_LAST = 1 << 7
-UNUSABLE_FLAGS = (1 << 5) | (1 << 3) | (1 << 2)  # Snapshot, bad capture clock, or book gap.
+F_MAYBE_BAD_BOOK = 1 << 2
+UNUSABLE_FLAGS = (1 << 5) | (1 << 3) | F_MAYBE_BAD_BOOK
 XLF_FUTURE = re.compile(r"XAF[HMUZ][0-9]")
 
 TimestampNs = Annotated[int, Field(ge=0, lt=1 << 64)]
@@ -22,6 +23,10 @@ InstrumentId = Annotated[int, Field(gt=0, lt=1 << 32)]
 Size = Annotated[int, Field(ge=0, lt=1 << 32)]
 Price = Annotated[int, Field(ge=-(1 << 63), le=UNDEF_PRICE)]
 One = Annotated[int, Field(ge=1, le=1)]
+
+
+def epoch_ns(timestamp: datetime) -> int:
+    return ((utc(timestamp) - EPOCH) // timedelta(microseconds=1)) * NANOSECONDS_PER_MICROSECOND
 
 
 class ReceiptFields(BaseModel):
@@ -72,7 +77,7 @@ def verify_futures_quote(
     if max_quote_age <= timedelta(0) or not XLF_FUTURE.fullmatch(contract):
         raise ValueError("Expected an exact contract and a positive quote age")
     cutoff = utc(cutoff)
-    cutoff_ns = ((cutoff - EPOCH) // timedelta(microseconds=1)) * NANOSECONDS_PER_MICROSECOND
+    cutoff_ns = epoch_ns(cutoff)
     max_age_ns = (max_quote_age // timedelta(microseconds=1)) * NANOSECONDS_PER_MICROSECOND
     result = {
         "contract": contract,
