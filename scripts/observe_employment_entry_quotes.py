@@ -33,9 +33,10 @@ LAUNCH_LEAD = timedelta(seconds=65)
 UNREADABLE = (OSError, ValueError, TypeError, KeyError, OverflowError)
 
 
-def capture(path, session):
+def capture(path, session, *, cutoff=None):
     credentials = Credentials.from_environment()
-    cutoff = cutoff_for(session) if session is not None else None
+    if cutoff is None and session is not None:
+        cutoff = cutoff_for(session)
     if cutoff is not None:
         delay = cutoff - REQUEST_LEAD - datetime.now(UTC)
         if delay > LAUNCH_LEAD:
@@ -101,10 +102,11 @@ def quote_observation(row, received, cutoff):
     return {**result, "status": "two_sided", "quoted_spread_bps": round(float(spread), 6)}
 
 
-def replay(path, session, *, available_by=None):
+def replay(path, session, *, available_by=None, cutoff=None, session_role=None):
     raw = safe_path(path).read_bytes()
     record = json.loads(raw)
-    cutoff = cutoff_for(session) if session is not None else None
+    if cutoff is None and session is not None:
+        cutoff = cutoff_for(session)
     session_date = session.isoformat() if session is not None else None
     received = utc(datetime.fromisoformat(record["response_received_at_utc"]))
     if available_by is not None and received > utc(available_by):
@@ -141,7 +143,8 @@ def replay(path, session, *, available_by=None):
         "scope": "single_iex_rest_quote_snapshot",
         "feed": FEED,
         "session_date_et": session_date,
-        "session_role": SESSIONS[session] if session is not None else "transport_preflight",
+        "session_role": session_role
+        or (SESSIONS[session] if session is not None else "transport_preflight"),
         "cutoff_utc": cutoff.isoformat() if cutoff is not None else None,
         "request_started_at_utc": requested.isoformat(),
         "response_received_at_utc": received.isoformat(),

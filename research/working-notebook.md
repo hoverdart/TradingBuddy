@@ -2090,3 +2090,13 @@ remained in the path. A later midpoint above the high passed the
 current-price check again. The check that required the recovery to
 hold at every scheduled sample still recorded the earlier break.
 [Recovery at the comparison cutoff](reviews/2026-12-04-failed-breakout-path.md#recovery-history-and-price-at-the-comparison-cutoff)
+
+### E142. A dated prior close, a minute bar and a quote have their own receipts
+
+The December 3 official SPY close was in the archive before the
+December 4 opening checkpoint. The 10:00 a.m. IEX minute bar
+arrived 224.659 ms after cutoff. The separate IEX quote response
+was received at 9:59:58.433422 a.m. Eastern. The first C3 audit
+preserves each source and clock. The afternoon quote and the
+current official close were still pending.
+[C3 price mark receipts](reviews/2026-12-04-c3-price-mark-receipts.md)

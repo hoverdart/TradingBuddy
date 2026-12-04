@@ -830,6 +830,15 @@ The local job is loaded. A December 4 regular-session preflight
 verified all five boundaries and found agreement between the rules.
 [Quote agreement in recorded data](../research/reviews/2026-12-04-failed-breakout-path.md#quote-agreement-in-recorded-data)
 
+#### December 4 opening-to-late-day price marks
+
+The SPY mark audit reproduced the prior official close, the late
+10:00 a.m. IEX bar, and the IEX quote received before 10:00. A
+separate collector starts at 3:29 p.m. Eastern for the 3:30 p.m.
+quote cutoff. The read-only summary runs again at 6:40 p.m., after
+the scheduled issuer close observation. The afternoon and evening
+jobs are pending. [Price mark receipt audit](../research/reviews/2026-12-04-c3-price-mark-receipts.md)
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the
