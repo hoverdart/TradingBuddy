@@ -89,3 +89,42 @@ returned HTTP 404 and the broadcast page still identified October
 alongside the quote observations. A target-date broadcast page
 would establish the page's local availability. The start of the
 conference still requires separate evidence. [Fed broadcast page](https://www.federalreserve.gov/live-broadcast.htm) · [Publication observer](../../scripts/observe_fomc_publication.py)
+
+## Historical quote context for the two clocks
+
+The sample uses the three most recent scheduled FOMC meetings
+outside the frozen v0 holdout. Each meeting is paired with the
+Wednesday seven calendar days earlier at the same Eastern times.
+July and September were outside the sample because they overlap
+the holdout. April's named calendar URL returned a 404, and the
+Fed's numeric April calendar supplied both scheduled slots. The
+requests for both URLs are retained. [Fed annual calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) · [March calendar](https://www.federalreserve.gov/newsevents/2026-march.htm) · [April calendar](https://www.federalreserve.gov/newsevents/2026-04.htm) · [October calendar](https://www.federalreserve.gov/newsevents/2026-october.htm)
+
+The audit verified **114,512 IEX SPY and XLF quote records** in 28
+pages for 24 symbol-and-time windows. Each window covers one
+minute on either side of its slot. The records have exchange event
+times and later page receipts. Original quote receipt times remain
+unknown. Each two-sided record contributes to the median spread.
+The gap calculation counts identical books at the same timestamp
+once and excludes conflicting books.
+[Historical quote audit](../../scripts/audit_fomc_historical_quotes.py)
+
+| FOMC slot (Eastern) | Comparison date | SPY median spread before → after, FOMC day (bp) | SPY median spread before → after, earlier Wednesday (bp) |
+| --- | --- | ---: | ---: |
+| March 18, 2:00 p.m. | March 11 | 0.450 → 1.500 | 0.593 → 2.074 |
+| March 18, 2:30 p.m. | March 11 | 0.600 → 0.901 | 0.444 → 0.444 |
+| April 29, 2:00 p.m. | April 22 | 1.548 → 3.521 | 0.282 → 0.423 |
+| April 29, 2:30 p.m. | April 22 | 2.538 → 2.116 | 0.423 → 0.423 |
+| October 28, 2:00 p.m. | October 21 | 0.648 → 1.946 | 0.388 → 0.388 |
+| October 28, 2:30 p.m. | October 21 | 0.519 → 0.648 | 0.387 → 0.387 |
+
+SPY's median spread widened after all three statement slots. The
+March 11 comparison also widened, by more than the March 18
+statement window. Around the conference slots, SPY widened twice
+and narrowed once. XLF's March 18 conference median spread stayed
+near 2.03 bp while its longest gap between unambiguous two-sided
+updates grew from 1.64 to 3.29 seconds. These observations describe
+one venue. The previous Wednesdays match weekday and time. Other
+announcements and market conditions on those dates remain
+uncontrolled. March was the only meeting in the sample with scheduled
+economic projections. [Fed annual calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)

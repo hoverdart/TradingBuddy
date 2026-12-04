@@ -10,6 +10,7 @@ from itertools import groupby
 import pandas as pd
 from check_sector_data_pilot import timestamp, usable_quote
 from probe_alpaca_stream import MINUTE, SYMBOLS, decode_message
+from quote_update_cadence import quote_update_cadence
 
 from tradingbuddy.research.quote_price_agreement import price_agreement
 
@@ -82,6 +83,34 @@ def price_only_state(book, full_book):
         **full_book,
         "status": status,
         **({"first_receipt_at_utc": min(receipts).isoformat()} if receipts else {}),
+    }
+
+
+def checkpoint_cadence(rows, cutoff):
+    """Describe exchange-event coverage in the minute preceding a cutoff."""
+    start = cutoff - MINUTE
+    candidates = []
+    conflicts = 0
+    latest = None
+    for stamp, books in event_books(rows, start):
+        latest = LatestBook(
+            stamp.value, {key: (None, usable_quote(row)) for key, row in books.items()}
+        )
+        if len(books) == 1:
+            (row,) = books.values()
+            candidates.append((stamp, row))
+        else:
+            conflicts += 1
+    cadence = quote_update_cadence(candidates, start, cutoff)
+    full_book = boundary_state(latest, cutoff)
+    return {
+        "records": len(rows),
+        "conflicting_timestamps": conflicts,
+        "unambiguous_two_sided_timestamps": cadence["two_sided_updates"],
+        "seconds_with_unambiguous_two_sided_update": cadence["seconds_with_two_sided_update"],
+        "max_gap_including_window_edges_ms": cadence["longest_gap_milliseconds"],
+        "latest_event": full_book,
+        "latest_event_price_agreement": price_only_state(latest, full_book),
     }
 
 

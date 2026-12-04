@@ -7,10 +7,8 @@ from pathlib import Path
 import pandas as pd
 from audit_c3_mark_receipts import ARCHIVE, HALF_HOUR, MINUTE, SYMBOL
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import usable_quote
 from compare_iex_opening_quotes import history_rows
-from opening_quote_clock import LatestBook, boundary_state, event_books, price_only_state
-from quote_update_cadence import quote_update_cadence
+from opening_quote_clock import checkpoint_cadence as checkpoint_cadence
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
@@ -22,33 +20,6 @@ REFERENCE_END = "2026-12-04"
 
 def history_path(root, day, checkpoint):
     return root / ARCHIVE / day / "historical-iex-quotes" / f"{checkpoint}.json"
-
-
-def checkpoint_cadence(rows, cutoff):
-    start = cutoff - MINUTE
-    candidates = []
-    conflicts = 0
-    latest = None
-    for stamp, books in event_books(rows, start):
-        latest = LatestBook(
-            stamp.value, {key: (None, usable_quote(row)) for key, row in books.items()}
-        )
-        if len(books) == 1:
-            (row,) = books.values()
-            candidates.append((stamp, row))
-        else:
-            conflicts += 1
-    cadence = quote_update_cadence(candidates, start, cutoff)
-    full_book = boundary_state(latest, cutoff)
-    return {
-        "records": len(rows),
-        "conflicting_timestamps": conflicts,
-        "unambiguous_two_sided_timestamps": cadence["two_sided_updates"],
-        "seconds_with_unambiguous_two_sided_update": cadence["seconds_with_two_sided_update"],
-        "max_gap_including_window_edges_ms": cadence["longest_gap_milliseconds"],
-        "latest_event": full_book,
-        "latest_event_price_agreement": price_only_state(latest, full_book),
-    }
 
 
 def audit(root, client, started_at):

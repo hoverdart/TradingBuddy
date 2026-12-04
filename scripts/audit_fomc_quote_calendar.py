@@ -33,6 +33,10 @@ def urls(session):
     }
 
 
+def numeric_month_url(session):
+    return f"{FED_URL}/newsevents/{session:%Y-%m}.htm"
+
+
 def monthly_slots(body, session):
     page = BeautifulSoup(body, "html.parser")
     title = f"Federal Reserve Board - Calendar: {session:%B %Y}"
@@ -102,8 +106,18 @@ def broadcast_issue(body, session):
 def replay(raw, session, checked_at):
     records = json.loads(raw)
     sources = urls(session)
+    initial_month = records.pop("monthly_named_attempt", None)
     if records.keys() != sources.keys():
         raise ValueError("Fed calendar archive has unexpected sources")
+    if initial_month is not None:
+        _, original_received = verify_response(initial_month, sources["monthly"], checked_at)
+        if (
+            initial_month["http_status"] != 404
+            or initial_month["error"] is not None
+            or original_received > stamp(records["monthly"]["requested_at_utc"])
+        ):
+            raise ValueError("Fed calendar fallback disagrees with its original request")
+        sources["monthly"] = numeric_month_url(session)
     readings = {}
     parsers = {"monthly": monthly_slots, "annual": annual_meeting, "broadcast": broadcast_issue}
     for name, url in sources.items():
@@ -112,7 +126,11 @@ def replay(raw, session, checked_at):
         if body is None:
             readings[name] = {"status": "not_observed"}
             continue
-        evidence = {"received_at_utc": received.isoformat(), "body_sha256": record["body_sha256"]}
+        evidence = {
+            "url": url,
+            "received_at_utc": received.isoformat(),
+            "body_sha256": record["body_sha256"],
+        }
         if record["http_status"] != 200 or record["error"] is not None:
             readings[name] = {
                 **evidence,
@@ -155,6 +173,10 @@ def capture(folder, session):
     sources = urls(session)
     with ThreadPoolExecutor() as pool:
         records = dict(zip(sources, pool.map(request, sources.values()), strict=True))
+    monthly = records["monthly"]
+    if monthly["http_status"] == 404 and monthly["error"] is None:
+        records["monthly_named_attempt"] = monthly
+        records["monthly"] = request(numeric_month_url(session))
     path = folder / f"{now_utc():%Y%m%dT%H%M%S%fZ}.json"
     publish(path, records)
     return path

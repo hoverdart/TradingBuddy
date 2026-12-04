@@ -5,9 +5,11 @@ from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_fomc_historical_quotes as history  # noqa: E402
 import audit_fomc_quote_calendar as fed  # noqa: E402
 import observe_fomc_publication as publication  # noqa: E402
 import observe_fomc_quote_window as observer  # noqa: E402
@@ -84,6 +86,42 @@ def test_duplicate_conference_slot_and_wrong_calendar_month_are_rejected():
         fed.monthly_slots(duplicate, SESSION)
     with pytest.raises(ValueError, match="wrong month"):
         fed.monthly_slots(monthly_page().replace("December 2026", "November 2026"), SESSION)
+
+
+def test_numeric_fed_calendar_fallback_preserves_failed_named_request_and_time():
+    receipts = json.loads(calendar_receipt(monthly_page()))
+    named = {**receipts["monthly"], "http_status": 404}
+    receipts["monthly_named_attempt"] = named
+    numeric = archived_page(fed.numeric_month_url(SESSION), monthly_page())
+    received = RECEIVED + timedelta(seconds=1)
+    receipts["monthly"] = {
+        **numeric,
+        "requested_at_utc": RECEIVED.isoformat(),
+        "received_at_utc": received.isoformat(),
+    }
+    raw = json.dumps(receipts).encode()
+    assert fed.replay(raw, SESSION, RECEIVED)["sources"]["monthly"]["status"] == "not_observed"
+    current = fed.replay(raw, SESSION, received)
+    assert current["status"] == "calendar_verified"
+    assert current["sources"]["monthly"]["url"] == fed.numeric_month_url(SESSION)
+
+
+def test_historical_fomc_windows_match_eastern_clock_and_split_at_the_event():
+    mark = pd.Timestamp("2026-03-11T18:00:00Z")
+    comparison = date(2026, 3, 4)
+    assert history.matched_clock(comparison, mark).isoformat() == "2026-03-04T19:00:00+00:00"
+    tick = pd.Timedelta(nanoseconds=1)
+    book = {"bp": 100, "ap": 101, "bs": 2, "as": 1, "bx": "V", "ax": "V"}
+    rows = [(mark - tick, book), (mark, {**book, "ap": 100})]
+    report = history.window_metrics(rows, mark)
+    assert report["before"]["records"] == report["after"]["records"] == 1
+    assert report["before"]["latest_event"]["event_age_ns"] == 1
+    assert report["before"]["median_spread_bps"] > 0
+    assert report["after"]["median_spread_bps"] == 0
+    with pytest.raises(ValueError, match="out of order"):
+        history.window_metrics(rows[::-1], mark)
+    with pytest.raises(ValueError, match="half-open"):
+        history.window_metrics([*rows, (mark + history.WINDOW, book)], mark)
 
 
 def test_quote_window_replays_calendar_binding_before_stream_and_two_receipt_views(tmp_path):

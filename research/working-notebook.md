@@ -2199,3 +2199,14 @@ receipt of a validated statement and a separate target-dated
 broadcast page. The upcoming poll can narrow the local publication
 window. The actual conference start remains open.
 [Public statement and broadcast receipts](reviews/2026-12-04-fomc-quote-calendar.md#public-statement-and-broadcast-receipts)
+
+### E153. Spread and update gaps can tell different stories
+
+The three-meeting FOMC context sample covered 114,512 SPY and XLF
+IEX quote records. SPY's median spread widened after all three
+statement slots. It also widened on the March comparison day.
+During the March conference window, XLF's spread held near 2.03 bp
+while the longest gap between unambiguous updates roughly doubled.
+The historical records establish exchange event times. The December
+9 capture will supply a separate view of original receipts.
+[FOMC historical quote context](reviews/2026-12-04-fomc-quote-calendar.md#historical-quote-context-for-the-two-clocks)
