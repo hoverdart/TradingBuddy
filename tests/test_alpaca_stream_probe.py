@@ -213,10 +213,24 @@ def test_capture_and_verify_updates_on_same_connection_after_the_decision(tmp_pa
 
     frame_path = tmp_path / "frames.jsonl"
     availability = {(item.symbol, item.event_time): item.available_at for item in original_bars}
+    frames = frame_path.read_bytes()
+    initial = versions.captured_rows(frames, availability)
+    assert initial[("XLF", opening)]["close"] == 50
+    historical = {("XLF", opening): versions.bar_fields(opening, update)}
+    comparison = versions.compare_revisions(details, frames, initial, historical)
+    early, late = comparison["checkpoints"]
+    assert early["revisions"] == []
     assert (
-        versions.captured_rows(frame_path.read_bytes(), availability)[("XLF", opening)]["close"]
-        == 50
+        early["unresolved_minutes"] == late["unresolved_minutes"] == [["SPY", opening.isoformat()]]
     )
+    (match,) = late["revisions"]
+    assert match["initial_to_history"]["different_fields"] == ["close", "volume"]
+    assert match["revision_to_history"]["different_fields"] == []
+    assert match["revision_to_history"]["unavailable_fields"] == ["trade_count", "vwap"]
+    absent = versions.compare_revisions(details, frames, initial, {})
+    assert absent["checkpoints"][1]["revisions"][0]["status"] == "historical_minute_missing"
+    with pytest.raises(ValueError, match="disagree with the verified projections"):
+        versions.compare_revisions(details, b"", initial, historical)
 
     manifest_path = tmp_path / "manifest.json"
     manifest = json.loads(manifest_path.read_bytes())
@@ -802,6 +816,12 @@ def test_bar_version_audit_preserves_the_original_receipt_and_flags_differences(
 
     receipt = versions.audit(tmp_path, session, Client())
     assert versions.audit(tmp_path, session) == receipt
+    with_revisions = versions.audit(tmp_path, session, include_revisions=True)
+    assert with_revisions.pop("revisions_vs_history") == {
+        "status": "updated_bar_channel_unobserved",
+        "checkpoints": [],
+    }
+    assert with_revisions == receipt
     assert len(requests) == 1
     assert (archive / "frames.jsonl").read_bytes() == before
     assert receipt["symbols"]["SPY"]["missing_historical_minutes_utc"] == [missing]

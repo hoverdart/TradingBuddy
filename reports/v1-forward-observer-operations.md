@@ -469,6 +469,11 @@ the 14:38 UTC bar when it arrived at 14:39:30.067207 UTC.
 
 The scheduled verifier exited `3` for unavailable opening bars at
 the cutoff. The checkout reproduced the scheduled verification.
+The 10:08 a.m. batch independently retained four abstention
+checkpoints. The model cutoff and the checkpoint just before the
+complete grid each held 58 visible bars. The first complete grid and
+capture deadline each held 60. The initial pair abstained for
+unavailable bars, and the later pair abstained for disabled execution.
 
 | December 4 opening artifact | SHA-256 |
 | --- | --- |
@@ -478,6 +483,7 @@ the cutoff. The checkout reproduced the scheduled verification.
 | Complete manifest | `96644011b5cb9f21c28fcabde03489e39c20637e89afbcfbe5e520b19c9445ea` |
 | Scheduled verification | `77aaecf6f5bc5ca843b85cf9b5d6bfe1859d5f27f85983c5b575c6a709ac38ad` |
 | Cutoff readiness | `9c021a248580c4bd2c16889623bd85ac6e164cbab4fc426b43ad38b33d2f7cdb` |
+| Batch audit and abstention trace | `fb8d04765a470de03ec1fe370f672f464831d1d421ed1b605d296b464b9b30ad` |
 
 Each trace retains the scheduled checkpoint in `as_of`. Its
 `available_at` records when the archive audit produced the trace. A
@@ -568,6 +574,20 @@ appeared only in the later cutoff report. The original minute-grid
 check and later historical comparison still use the initial messages.
 The December 2 archive reproduced its existing verification and
 comparison receipts with the new code.
+
+An optional same-feed comparison matches each eligible revision back
+to its exact raw frame and reports which fields differ between the
+later historical snapshot and each stream version. It uses the
+revision projected at each original cutoff and retains unresolved
+minutes. The separate `revision-comparison.json` preserves the
+initial-bar comparison as its own receipt. A fixture shows a revision
+first visible after cutoff that matches history while the initial
+close and volume differ. [Comparison and receipt checks](../scripts/audit_iex_opening_bar_versions.py)
+
+```sh
+uv run --no-sync python scripts/audit_iex_opening_bar_versions.py \
+  --session 2026-12-04 --compare-revisions
+```
 
 ### Direct exchange-status receipts through the opening cutoff
 

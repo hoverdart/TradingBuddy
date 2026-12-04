@@ -84,6 +84,18 @@ def historical_rows(pages, expected):
     return rows
 
 
+def version_differences(first, later):
+    unavailable = [name for name in FIELDS.values() if first[name] is None or later[name] is None]
+    return {
+        "different_fields": [
+            name
+            for name in FIELDS.values()
+            if name not in unavailable and first[name] != later[name]
+        ],
+        "unavailable_fields": unavailable,
+    }
+
+
 def compare(stream, historical, availability):
     result = {}
     for symbol in SYMBOLS:
@@ -97,15 +109,14 @@ def compare(stream, historical, availability):
             if key not in historical:
                 missing.append(minute)
                 continue
-            later = historical[key]
-            differences, unavailable = [], []
+            fields = version_differences(first, historical[key])
+            differences = fields["different_fields"]
+            unavailable = fields["unavailable_fields"]
             for name, counts in field_counts.items():
-                if first[name] is None or later[name] is None:
+                if name in unavailable:
                     counts["unavailable"] += 1
-                    unavailable.append(name)
-                elif first[name] != later[name]:
+                elif name in differences:
                     counts["different"] += 1
-                    differences.append(name)
                 else:
                     counts["equal"] += 1
             if not (set(OHLCV.values()) & set(differences)):
@@ -115,8 +126,7 @@ def compare(stream, historical, availability):
                     {
                         "bar_start_utc": minute,
                         "initial_available_at_utc": availability[key].isoformat(),
-                        "different_fields": differences,
-                        "unavailable_fields": unavailable,
+                        **fields,
                     }
                 )
         result[symbol] = {
@@ -129,7 +139,66 @@ def compare(stream, historical, availability):
     return result
 
 
-def audit(root, session, client=None):
+def compare_revisions(revisions, frames, initial, historical):
+    if revisions is None:
+        return {"status": "updated_bar_channel_unobserved", "checkpoints": []}
+    if revisions["receipt_status"] != "verified":
+        raise ValueError("Verified updated-bar evidence is required")
+
+    checkpoints = revisions["cutoffs"]
+    expected = {
+        (row["symbol"], row["event_time"], row["available_at"], row["revision_frame_sha256"])
+        for checkpoint in checkpoints
+        for row in checkpoint["applied_revisions"]
+    }
+    raw_revisions = {}
+    for line in frames.splitlines():
+        envelope = json.loads(line)
+        received = parse_utc(envelope["received_at"]).isoformat()
+        raw = envelope["raw"]
+        digest = sha256(raw.encode()).hexdigest()
+        for row in json.loads(raw, parse_float=Decimal):
+            if row["T"] != "u":
+                continue
+            event = timestamp(row)
+            identity = (row["S"], event.isoformat(), received, digest)
+            if identity in expected:
+                if identity in raw_revisions:
+                    raise ValueError("Duplicate updated bar within the verified revision frame")
+                raw_revisions[identity] = bar_fields(event, row)
+    if raw_revisions.keys() != expected:
+        raise ValueError("Raw revision frames disagree with the verified projections")
+
+    result = []
+    for checkpoint in checkpoints:
+        matches = []
+        for revision in checkpoint["applied_revisions"]:
+            symbol = revision["symbol"]
+            event_time = revision["event_time"]
+            available = revision["available_at"]
+            identity = (symbol, event_time, available, revision["revision_frame_sha256"])
+            key = (symbol, parse_utc(event_time))
+            comparison = {"status": "historical_minute_missing"}
+            if key in historical:
+                comparison = {
+                    "status": "compared",
+                    "initial_to_history": version_differences(initial[key], historical[key]),
+                    "revision_to_history": version_differences(
+                        raw_revisions[identity], historical[key]
+                    ),
+                }
+            matches.append({**revision, **comparison})
+        result.append(
+            {
+                "cutoff_at_utc": checkpoint["cutoff_at_utc"],
+                "revisions": matches,
+                "unresolved_minutes": checkpoint["unresolved_minutes"],
+            }
+        )
+    return {"status": "verified", "checkpoints": result}
+
+
+def audit(root, session, client=None, *, include_revisions=False):
     root = _check(root, collection=True)
     opening, deadline = opening_bounds(session, minutes=MODEL_MINUTES)
     parent = checked_path(opening_archive(root, session, MODEL_MINUTES))
@@ -158,7 +227,7 @@ def audit(root, session, client=None):
     retrieved = [parse_utc(page["retrieved_at_utc"]) for page in json.loads(snapshot)["pages"]]
     if any(when <= deadline for when in retrieved) or retrieved != sorted(retrieved):
         raise ValueError("Historical retrieval must follow the capture and preserve page order")
-    return {
+    report = {
         "scope": "initial_stream_and_later_historical_bar_fields",
         "session_date_et": session.isoformat(),
         "feed": FEED,
@@ -169,6 +238,11 @@ def audit(root, session, client=None):
         "historical_page_receipts_utc": [when.isoformat() for when in retrieved],
         "symbols": compare(stream, historical, availability),
     }
+    if include_revisions:
+        report["revisions_vs_history"] = compare_revisions(
+            check.get("bar_revisions"), frames, stream, historical
+        )
+    return report
 
 
 def main():
@@ -178,14 +252,18 @@ def main():
     parser.add_argument(
         "--fetch", action="store_true", help="Archive historical IEX bars if absent"
     )
+    parser.add_argument(
+        "--compare-revisions", action="store_true", help="Retain a separate updated-bar comparison"
+    )
     args = parser.parse_args()
     try:
         if datetime.now(UTC) <= opening_bounds(args.session, minutes=MODEL_MINUTES)[1]:
             raise ValueError("The IEX capture window is still open")
         client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
-        report = audit(args.root, args.session, client)
+        report = audit(args.root, args.session, client, include_revisions=args.compare_revisions)
         folder = _check(args.root, collection=True) / ARCHIVE / args.session.isoformat()
-        publish(checked_path(folder / "comparison.json"), report)
+        filename = "revision-comparison.json" if args.compare_revisions else "comparison.json"
+        publish(checked_path(folder / filename), report)
         print(json.dumps(report, indent=2))
     except (OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
