@@ -27,7 +27,9 @@ def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monke
     folder = tmp_path / historical_counts.ARCHIVE / day / "SPY"
     snapshot = folder / "bars-SPY-example"
     snapshot.mkdir(parents=True)
-    (folder / "snapshot.json").write_text(json.dumps({"path": str(snapshot.relative_to(tmp_path))}))
+    (folder / "snapshot.json").write_text(
+        json.dumps({"path": str(snapshot.relative_to(tmp_path)), "checksum": "fixture"})
+    )
     first = market.close + timedelta(minutes=1)
     last = first + timedelta(microseconds=1)
     pages = [{"retrieval_time_utc": stamp.isoformat()} for stamp in (first, last)]
@@ -52,6 +54,17 @@ def test_historical_counts_keep_missing_and_invalid_values_out_of_subtotals():
         "missing_count_minutes_utc": [minutes[2].isoformat()],
         "invalid_count_minutes_utc": [minutes[3].isoformat()],
         "reported_trade_subtotal": 11,
+    }
+
+
+def test_first_opening_crosscheck_preserves_changed_and_unpaired_minutes():
+    minutes = pd.date_range("2026-12-01T14:30:00Z", periods=4, freq="min")
+    early = {minutes[0]: 10, minutes[1]: 0, minutes[2]: None}
+    final = {minutes[0]: 10, minutes[1]: 2, minutes[2]: 0, minutes[3]: 0}
+    assert historical_counts.compare_opening_minutes(early, final, minutes) == {
+        "exact_count_minutes": 1,
+        "changed_count_minutes_utc": [minutes[1].isoformat()],
+        "unpaired_minutes_utc": [minutes[2].isoformat(), minutes[3].isoformat()],
     }
 
 

@@ -137,6 +137,27 @@ has SHA-256 `b9a6cbdb02db207ebca21d4236c4e62b4e11d6da28783596f4bf5845391fe310`.
 uv run --no-sync python scripts/audit_c3_historical_trade_counts.py --as-of 2026-12-04T20:33:00Z
 ```
 
+### December 1 opening snapshot before the late cutoff
+
+The existing opening preflight also retained a raw SIP page
+for the December 1 SPY opening half-hour. It arrived at
+15:17:03.240362 UTC (10:17:03.240362 a.m. Eastern). It supplied
+71,989 reported trades across all 30 minutes. The later
+full-session page matched each of those minute counts. At an
+as-of check at 3:30 p.m. Eastern, the opening page was available
+and the full-session snapshot was still pending. This gives a
+receipt-backed example of an opening subtotal available by the
+late checkpoint. The paper's full-day TAQ selection and any
+prospective eligibility rule remain separate questions.
+[Opening preflight runbook](../../reports/v1-forward-observer-operations.md) · [Same-feed count audit](../../scripts/audit_c3_historical_trade_counts.py)
+
+The private comparison receipt SHA-256 is
+`0995b9d517b64856cadd3249e4fcaccf858e49c66d2fa4292a32c3edd7e4642c`.
+
+```sh
+uv run --no-sync python scripts/audit_c3_historical_trade_counts.py --compare-first-opening --as-of 2026-12-04T20:33:00Z
+```
+
 ## Closing auction clocks
 
 State Street lists SPY on NYSE Arca. On a regular session, Alpaca

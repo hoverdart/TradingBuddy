@@ -2453,3 +2453,12 @@ arrived after its session close. This establishes historical
 coverage for the sampled clocks while preserving the separate
 IEX receipt evidence for the live opening count.
 [SIP count coverage](reviews/2026-12-04-c3-price-mark-receipts.md#historical-sip-trade-count-coverage)
+
+### E176. The December 1 opening subtotal was available before 3:30
+
+The 10:17 a.m. Eastern opening SIP response carried 71,989
+reported SPY trades across 30 minutes. The full-session archive
+later matched each minute. Rechecking at the 3:30 p.m. cutoff
+exposed the original opening count while the later snapshot
+remained pending.
+[December 1 comparison](reviews/2026-12-04-c3-price-mark-receipts.md#december-1-opening-snapshot-before-the-late-cutoff)
