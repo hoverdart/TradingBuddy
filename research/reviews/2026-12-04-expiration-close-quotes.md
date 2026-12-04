@@ -79,3 +79,31 @@ close. Keep these calendar facts with any quote receipts. A
 future comparison that seeks to identify a monthly-expiration
 effect needs separate observations in non-quarterly months.
 [OCC expiration calendar](https://www.optionseducation.org/getcontentasset/78d096fb-a61e-4120-b84a-35b631b58c4b/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/2026-expiration-calendar-12-16-final.pdf) · [State Street SPY schedule](https://www.ssga.com/library-content/products/fund-data/etfs/us/distribution/SPDR_Dividend_Distribution_Schedule.pdf#page=3) · [S&P Select Sector methodology](https://www.spglobal.com/spdji/en/documents/methodologies/methodology-sp-us-indices.pdf#page=13)
+
+### Original IEX receipt collection
+
+Each date uses the same two scheduled capture windows. Each IEX
+subscription requests SPY and XLF, starts ahead of its measured
+minute, and records original local frame receipt times. The
+capture includes a preceding minute and ten seconds of grace.
+The spread readout uses only the two measured minutes and only
+books received by the end of their own event second.
+
+| Clock | Launch Eastern | Measure Eastern | Receipt grace ends Eastern |
+| --- | --- | --- | --- |
+| Reference | 3:47 p.m. | 3:49–3:50 p.m. | 3:50:10 p.m. |
+| Final | 3:57 p.m. | 3:59–4:00 p.m. | 4:00:10 p.m. |
+
+On each date the 4:04 p.m. Eastern readout verifies the raw
+frames and subscription acknowledgement, reports time gaps and quote age
+from receipt times, and compares medians when each symbol has
+eligible samples in both sessions and both windows. A replay
+fixture kept a late-closing manifest hidden at an earlier audit
+cutoff and excluded the quote stamped exactly at 4:00. An empty
+symbol minute retained zero eligible seconds. All four live
+windows are pending.
+[Capture and readout](../../scripts/observe_expiration_close_quotes.py)
+
+```sh
+uv run --no-sync python scripts/observe_expiration_close_quotes.py audit
+```

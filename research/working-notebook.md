@@ -2362,3 +2362,13 @@ by less than 0.02 bp between the two windows on all four dates
 in both feeds. The December 18 calendar also lists the SPY ex-date
 and quarterly Select Sector reweighting.
 [Expiration close study](reviews/2026-12-04-expiration-close-quotes.md)
+
+### E168. The expiration comparison needs original receipt clocks
+
+The December 11 and December 18 IEX observers will record SPY
+and XLF around the same 3:49–3:50 and 3:59–4:00 p.m. Eastern
+windows used in the historical study. The replay samples books
+that arrived by their event-second cutoff and excludes quotes
+stamped exactly at the equity close. The scheduled readouts
+remain pending.
+[Original IEX collection](reviews/2026-12-04-expiration-close-quotes.md#original-iex-receipt-collection)

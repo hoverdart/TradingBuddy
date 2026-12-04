@@ -1,5 +1,7 @@
+import json
 import sys
-from datetime import date
+from datetime import date, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
@@ -7,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_expiration_close_quotes as expiration  # noqa: E402
+import observe_expiration_close_quotes as live  # noqa: E402
 from compare_iex_opening_quotes import quote_request  # noqa: E402
 
 
@@ -48,3 +51,86 @@ def test_closing_quote_comparison_keeps_feed_and_empty_minutes_separate(tmp_path
     spy_spreads = windows["final_regular_minute"]["symbols"]["SPY"]["spread_sampling"]
     assert spy_spreads["sampled_seconds"] == 1
     assert expiration.spread_changes(windows) == {"SPY": 98.517314}
+
+
+def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_closes(tmp_path):
+    session = date(2026, 12, 18)
+    window = "final_regular_minute"
+    start, end = live.bounds(session, window)
+    began = start - 2 * expiration.MINUTE
+    tick = timedelta(microseconds=1)
+    finished = end + live.stream.GRACE + tick
+    attempt = tmp_path / live.ARCHIVE / str(session) / window
+    attempt.mkdir(parents=True)
+    quote = {"T": "q", "S": "SPY", "bp": 100, "ap": 101, "bs": 1, "as": 1, "bx": "V", "ax": "V"}
+    rows = [
+        (began, {"T": "success", "msg": "connected"}),
+        (began + tick, {"T": "success", "msg": "authenticated"}),
+        (start - expiration.MINUTE, {"T": "subscription", "quotes": list(live.SYMBOLS)}),
+        (start - tick, {**quote, "ap": 120, "t": (start - tick).isoformat()}),
+        (start + tick, {**quote, "t": start.isoformat()}),
+        (end + tick, {**quote, "ap": 120, "t": end.isoformat()}),
+    ]
+    raw = "".join(
+        json.dumps({"received_at": received.isoformat(), "raw": json.dumps([message])}) + "\n"
+        for received, message in rows
+    ).encode()
+    (attempt / "frames.jsonl").write_bytes(raw)
+    manifest = {
+        "endpoint": live.stream.URL,
+        "feed": "iex",
+        "session_date_et": str(session),
+        "requested_quotes": list(live.SYMBOLS),
+        "mode": "capture",
+        "started_at": began.isoformat(),
+        "finished_at": finished.isoformat(),
+        "window_start_at": (start - expiration.MINUTE).isoformat(),
+        "window_end_at": end.isoformat(),
+        "frames_sha256": sha256(raw).hexdigest(),
+        "frame_count": len(rows),
+        "interruption": None,
+    }
+    path = attempt / "manifest.json"
+    path.write_text(json.dumps(manifest))
+
+    assert live.read_window(tmp_path, session, window, end)["status"] == "pending"
+    assert live.read_window(tmp_path, session, window, finished - tick)["status"] == (
+        "no_completed_receipt"
+    )
+    report = live.read_window(tmp_path, session, window, finished)
+    assert report["status"] == "verified"
+    assert report["frames_sha256"] == manifest["frames_sha256"]
+    sampling = report["symbols"]["SPY"]["spread_sampling"]
+    assert sampling["sampled_seconds"] == 1
+    assert sampling["median_by_second_bps"] == 99.502488
+    assert report["symbols"]["XLF"]["spread_sampling"]["sampled_seconds"] == 0
+    manifest["window_end_at"] = (end + tick).isoformat()
+    path.write_text(json.dumps(manifest))
+    audited = live.audit(tmp_path, finished)["sessions"][str(session)][window]
+    assert audited["status"] == "unverifiable"
+
+
+def test_expiration_pair_produces_differences_only_with_four_eligible_minute_medians():
+    def verified(spy, xlf):
+        return {
+            "status": "verified",
+            "symbols": {
+                symbol: {"spread_sampling": {"median_by_second_bps": median}}
+                for symbol, median in {"SPY": spy, "XLF": xlf}.items()
+            },
+        }
+
+    sessions = {
+        "2026-12-11": {
+            "preceding_reference": verified(1, 2),
+            "final_regular_minute": verified(2, 3),
+        },
+        "2026-12-18": {
+            "preceding_reference": verified(4, 5),
+            "final_regular_minute": verified(6, None),
+        },
+    }
+    paired = live.compare(sessions)
+    assert paired["expiration_minus_comparison_spread_change_bps"] == {"SPY": 1}
+    sessions["2026-12-18"]["final_regular_minute"] = {"status": "pending"}
+    assert live.compare(sessions)["expiration_minus_comparison_spread_change_bps"] == {}
