@@ -188,3 +188,26 @@ entries:
   - A final indicative match price is assumed to be an execution
   - A missing update is taken to mean zero imbalance
   forward_evidence_shown: false
+- source_url: https://www.federalreserve.gov/econres/notes/feds-notes/questions-and-answers-the-information-content-of-the-post-fomc-meeting-press-conference-20211012.html
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by Federal Reserve research on FOMC communication
+  claim: 'C9 asks whether a quote-liquidity check needs to be renewed when the FOMC press
+    conference begins, even if quotes recovered after the policy statement. The source treats
+    the conference as its own event after the statement and projection materials.'
+  entry_pseudocode: 'Future proposal only. Freeze separate clocks for the policy statement and
+    conference. At each, observe available quotes on a declared feed. Compare a rule that carries
+    forward eligibility from the statement window with a rule that checks it again at the
+    conference. Apply the same later decision clock to both arms.'
+  exit_pseudocode: 'Unresolved. Use common exits, costs and skipped-decision accounting in a
+    separately registered protocol.'
+  conditions:
+  - Outside v0 and existing XLF registrations
+  - Preserve scheduled, first-observed and actual-event timestamps separately
+  - Label meetings with scheduled projections and retain market-data receipt continuity
+  - Predeclare the comparison windows, symbol, feed and quote-liquidity limits before evaluation
+  expected_failure_modes:
+  - A broadcast page can display an earlier meeting even when the new conference is scheduled
+  - A target-date broadcast page can precede the actual start of remarks
+  - A simultaneous projection release makes attribution to the policy statement alone ambiguous
+  - A quote cadence change on one venue can differ from market-wide liquidity
+  forward_evidence_shown: false

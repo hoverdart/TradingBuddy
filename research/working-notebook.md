@@ -2168,3 +2168,14 @@ stream can still have reached the stream after the REST response.
 Historical records with no captured match retain an unknown live
 receipt time. The 4:25 p.m. Eastern comparison is pending.
 [Quote reconciliation](reviews/2026-12-04-c3-price-mark-receipts.md#reconciliation-across-stream-snapshot-and-history)
+
+### E150. A conference needs its own clock after the statement
+
+The Fed lists December 9 slots at 2:00 and 2:30 p.m. Eastern and
+flags the meeting for economic projections. The calendar's link
+to the broadcast page still showed October 28 at the December 4
+receipt. C9 asks whether quote liquidity needs a second check at
+the conference. The scheduled slots are supported by the archived
+calendar. The actual statement receipt and conference start remain
+open.
+[FOMC quote calendar](reviews/2026-12-04-fomc-quote-calendar.md)

@@ -1,0 +1,43 @@
+# Separate quote clocks for the FOMC statement and conference
+
+C9 asks whether quote liquidity needs to be checked again when the
+FOMC press conference begins, even if quotes recovered after the
+statement. Federal Reserve researchers study the conference as an
+event after the statement and, on projection dates, the release of
+the Summary of Economic Projections. A Treasury-market study also
+examines the two activity windows separately. The first
+TradingBuddy measurement would describe quote availability, age,
+spreads and update gaps for each window. The liquidity limit and
+any decision rule remain open. [Federal Reserve conference study](https://www.federalreserve.gov/econres/notes/feds-notes/questions-and-answers-the-information-content-of-the-post-fomc-meeting-press-conference-20211012.html) · [Federal Reserve Treasury market study](https://www.federalreserve.gov/econres/notes/feds-notes/how-do-principal-trading-firms-and-dealers-trade-around-fomc-statement-releases-20201231.html)
+
+## December 9 schedule receipts
+
+The annual calendar lists a two-day December 8–9 meeting and marks
+it as a projection meeting. The monthly calendar gives two slots on
+December 9 within the full equity session. The meeting slot supplies
+the scheduled reference for observing the statement. The statement's
+first receipt and the actual start of the press conference still need
+their own observations. [Fed annual calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) · [Fed December calendar](https://www.federalreserve.gov/newsevents/2026-december.htm)
+
+| December 9 checkpoint | Eastern | UTC |
+| --- | --- | --- |
+| Regular equity session opens | 9:30 a.m. | 14:30 |
+| Fed meeting slot | 2:00 p.m. | 19:00 |
+| Fed press-conference slot | 2:30 p.m. | 19:30 |
+| Regular equity session closes | 4:00 p.m. | 21:00 |
+
+All three public responses arrived around 18:31 UTC on December 4
+and replayed from the private archive. The broadcast page still
+displayed the October 28 conference, even though the December
+calendar linked it for the December 9 event. This gives a concrete
+case where an official link exists before its destination identifies
+the target session. A later page update can establish when the
+target page was seen. The conference start needs separate proof.
+[Federal Reserve broadcast page](https://www.federalreserve.gov/live-broadcast.htm) · [Calendar receipt audit](../../scripts/audit_fomc_quote_calendar.py)
+
+For an eventual comparison, hold the instrument, quote feed and
+decision clock fixed across the eligibility rules. A one-venue
+quote study needs to keep venue conditions distinct from the
+consolidated market. Same-clock comparison dates, attribution when
+announcements overlap, and any freshness or spread cutoff remain
+open. No trading decision has been made for the December 9 meeting.
