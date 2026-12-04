@@ -170,3 +170,9 @@ next decision while three shares remained open. The cancellation made
 that snapshot out of date. A fresh, matching snapshot with zero reserved
 cash and no open orders cleared the synthetic check.
 [Restart reconciliation](reviews/2026-12-04-spy-allocation-rehearsal.md#reconciliation-after-restart)
+
+The settlement review checked twelve published trade dates around bank
+holidays. Five settled one day after the date implied by counting XNYS
+sessions with the applicable T+1 or T+2 lag. A synthetic cash account
+blocked a holiday purchase that needed the still-pending sale proceeds.
+[Settlement calendar review](reviews/2026-12-04-equity-settlement-calendar.md)

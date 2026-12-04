@@ -1,0 +1,63 @@
+"""Published regular-way equity settlement dates for bounded research checks."""
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+
+from buddycore.contracts import utc
+
+
+@dataclass(frozen=True)
+class PublishedSettlementDate:
+    settles_on: date
+    available_at: datetime
+    source_url: str
+
+
+# Both notices specify the publication date. The lookup uses the start of the
+# following New York day as a conservative availability bound.
+_FINRA_2019 = "https://www.finra.org/sites/default/files/notice_doc_file_ref/Information-Notice-122118.pdf#page=3"
+_NSCC_2025 = "https://www.dtcc.com/-/media/Files/pdf/2025/9/3/a9637.pdf#page=1"
+
+_NOTICES = (
+    (
+        _FINRA_2019,
+        datetime(2018, 12, 22, 5, tzinfo=UTC),
+        (
+            ("2019-10-08", "2019-10-10"),
+            ("2019-10-09", "2019-10-11"),
+            ("2019-10-10", "2019-10-15"),
+            ("2019-10-11", "2019-10-16"),
+            ("2019-10-14", "2019-10-16"),
+            ("2019-11-05", "2019-11-07"),
+            ("2019-11-06", "2019-11-08"),
+            ("2019-11-07", "2019-11-12"),
+            ("2019-11-08", "2019-11-13"),
+            ("2019-11-11", "2019-11-13"),
+        ),
+    ),
+    (
+        _NSCC_2025,
+        datetime(2025, 9, 4, 4, tzinfo=UTC),
+        (
+            ("2025-10-10", "2025-10-14"),
+            ("2025-10-13", "2025-10-14"),
+        ),
+    ),
+)
+
+_PUBLISHED_DATES = {
+    date.fromisoformat(session): PublishedSettlementDate(
+        settles_on=date.fromisoformat(settlement), available_at=available_at, source_url=source
+    )
+    for source, available_at, rows in _NOTICES
+    for session, settlement in rows
+}
+
+
+def published_settlement_date(
+    session_date: date, *, as_of: datetime
+) -> PublishedSettlementDate | None:
+    """Resolve a New York trade date from a notice available at the UTC cutoff."""
+    cutoff = utc(as_of)
+    published = _PUBLISHED_DATES.get(session_date)
+    return published if published is not None and published.available_at <= cutoff else None

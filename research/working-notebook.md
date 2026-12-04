@@ -1258,3 +1258,11 @@ decision blocked. After cancellation, the journal had newer information
 than that snapshot. A fresh snapshot confirming the released reservation
 and empty order list cleared the check.
 [Restart reconciliation](reviews/2026-12-04-spy-allocation-rehearsal.md#reconciliation-after-restart)
+
+### E53. A trading session can fall on a clearing holiday
+
+Counting exchange sessions gave a settlement date one calendar day early
+in five of twelve published cases even with the correct settlement lag.
+In the synthetic cash check, Friday's sale remained pending through the
+Monday exchange session and could fund a purchase on Tuesday.
+[Settlement calendar review](reviews/2026-12-04-equity-settlement-calendar.md)
