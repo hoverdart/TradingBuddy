@@ -10,6 +10,8 @@ import pandas as pd
 from check_sector_data_pilot import timestamp, usable_quote
 from probe_alpaca_stream import MINUTE, SYMBOLS, decode_message
 
+from tradingbuddy.research.quote_price_agreement import price_agreement
+
 BOOK_FIELDS = ("bx", "bp", "bs", "ax", "ap", "as")
 MINUTE_NS = pd.Timedelta(MINUTE).value
 
@@ -51,6 +53,22 @@ def boundary_state(book, boundary):
     }
 
 
+def price_only_state(book, full_book):
+    if full_book["status"] != "conflicting_quotes":
+        return full_book
+    status = price_agreement(
+        (bp, ap, usable) for (_, bp, _, _, ap, _), (_, usable) in book.books.items()
+    )
+    if status != "two_sided_quote":
+        return {**full_book, "status": status}
+    receipts = [received for received, _ in book.books.values() if received is not None]
+    return {
+        **full_book,
+        "status": status,
+        **({"first_receipt_at_utc": min(receipts).isoformat()} if receipts else {}),
+    }
+
+
 def boundary_coverage(cutoffs):
     return {
         "both_symbols_two_sided": sum(
@@ -79,6 +97,7 @@ def quote_clock(
     allowed_channels,
     mixed_frames,
     expected_frame_count,
+    compare_price_agreement=False,
 ):
     opening_ns = pd.Timestamp(opening).value
     slots = [{} for _ in range(minutes)]
@@ -131,18 +150,23 @@ def quote_clock(
         raise ValueError("Opening quote frames disagree with the capture record")
     states = {symbol: None for symbol in SYMBOLS}
     cutoffs = []
+    price_cutoffs = []
     for index, slot in enumerate(slots, start=1):
         boundary = pd.Timestamp(opening) + index * MINUTE
         for symbol, incoming in slot.items():
             states[symbol] = later_book(states[symbol], incoming)
-        cutoffs.append(
-            {
-                "boundary_utc": boundary.isoformat(),
-                "symbols": {
-                    symbol: boundary_state(book, boundary) for symbol, book in states.items()
-                },
-            }
-        )
+        full = {symbol: boundary_state(book, boundary) for symbol, book in states.items()}
+        cutoffs.append({"boundary_utc": boundary.isoformat(), "symbols": full})
+        if compare_price_agreement:
+            price_cutoffs.append(
+                {
+                    "boundary_utc": boundary.isoformat(),
+                    "symbols": {
+                        symbol: price_only_state(book, full[symbol])
+                        for symbol, book in states.items()
+                    },
+                }
+            )
     return {
         "status": "verified" if continuous and not clock_conflicts else "unverified",
         "continuous_subscription_from_open": continuous,
@@ -151,4 +175,5 @@ def quote_clock(
         "event_after_receipt_count": {symbol: clock_conflicts[symbol] for symbol in SYMBOLS},
         **boundary_coverage(cutoffs),
         "cutoffs": cutoffs,
+        **({"price_only_cutoffs": price_cutoffs} if compare_price_agreement else {}),
     }

@@ -15,6 +15,7 @@ from tradingbuddy.research.alpaca_status_projection import StatusReceipt
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
+import audit_iex_quote_agreement as quote_agreement  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
 import check_opening_research_receipts as research_receipts  # noqa: E402
 import compare_iex_opening_quotes as quote_reconciliation  # noqa: E402
@@ -639,6 +640,65 @@ def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_lat
     assert before["symbols"]["XLF"]["status"] == "two_sided_quote"
     assert after["symbols"]["XLF"]["status"] == "conflicting_quotes"
     assert after["symbols"]["SPY"]["status"] == "no_visible_quote"
+
+
+def test_price_agreement_keeps_only_two_sided_prices_at_each_original_boundary():
+    opening = pd.Timestamp("2026-12-04T14:30:00Z")
+    first = opening + probe.MINUTE
+    second = first + probe.MINUTE
+    third = second + probe.MINUTE
+    xlf = {
+        "T": "q",
+        "S": "XLF",
+        "t": (first - timedelta(seconds=1)).isoformat(),
+        "bx": "V",
+        "bp": 100,
+        "bs": 1,
+        "ax": "V",
+        "ap": 102,
+        "as": 1,
+    }
+    spy = {**xlf, "S": "SPY"}
+    newest = {**xlf, "t": (third - timedelta(seconds=1)).isoformat()}
+    sequence = (
+        (first, [xlf, {**xlf, "bs": 3}, spy]),
+        (first + timedelta(microseconds=1), [{**xlf, "bs": 0}]),
+        (third, [newest, {**newest, "bp": 99, "ap": 103}]),
+    )
+    raw = b"".join(
+        (json.dumps({"received_at": at.isoformat(), "raw": json.dumps(rows)}) + "\n").encode()
+        for at, rows in sequence
+    )
+    result = opening_quote_clock.quote_clock(
+        raw,
+        opening=opening,
+        minutes=3,
+        started=opening,
+        finished=third,
+        subscriptions=[opening],
+        continuous=True,
+        allowed_channels={"q"},
+        mixed_frames=(),
+        expected_frame_count=3,
+        compare_price_agreement=True,
+    )
+    prices = result["price_only_cutoffs"]
+    assert result["status"] == "verified"
+    assert [row["symbols"]["XLF"]["status"] for row in result["cutoffs"]] == [
+        "conflicting_quotes"
+    ] * 3
+    assert [row["symbols"]["XLF"]["status"] for row in prices] == [
+        "two_sided_quote",
+        "unusable_quote",
+        "conflicting_quotes",
+    ]
+    coverage = quote_agreement.compare_cutoffs(result["cutoffs"], prices)
+    assert coverage["full_book"]["both_symbols_two_sided"] == 0
+    assert coverage["price_only"]["both_symbols_two_sided_from_completed_minute"] == 1
+    assert coverage["changed_symbol_boundaries"]["XLF"] == {
+        "conflicting_quotes_to_two_sided_quote": 1,
+        "conflicting_quotes_to_unusable_quote": 1,
+    }
 
 
 def test_quote_history_distinguishes_a_late_receipt_a_missing_record_and_a_duplicate():

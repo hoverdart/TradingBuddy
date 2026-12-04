@@ -819,6 +819,17 @@ December 11 receipts as pending and makes no market requests.
 uv run --no-sync python scripts/check_opening_research_receipts.py --session 2026-12-11
 ```
 
+#### IEX quote agreement checks
+
+The quote agreement check replays the same receipt window with
+full-book and price-only agreement. The audit runs at 10:12 a.m.
+Eastern on December 7–10 and at 10:22 a.m. on December 11, after
+the IEX verifier. It reads the saved frames and records the
+coverage result in `quote-agreement.json` beside the capture.
+The local job is loaded. A December 4 regular-session preflight
+verified all five boundaries and found agreement between the rules.
+[Quote agreement in recorded data](../research/reviews/2026-12-04-failed-breakout-path.md#quote-agreement-in-recorded-data)
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the

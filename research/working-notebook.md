@@ -2071,3 +2071,12 @@ reconciliation outcomes separately before and after the opening
 range. The December 4 preflight showed all four December 11
 receipts pending.
 [December 11 opening research summary](../reports/v1-forward-observer-operations.md#december-11-opening-research-summary)
+
+### E140. Price agreement added two historical quote boundaries
+
+Price-only agreement admitted one extra XLF quote boundary on
+March 7 and one on March 10, 2025. Both rules admitted all 30
+boundaries on March 11. Those historical counts use event times.
+Both rules admitted all five boundaries in the December 4
+regular-session capture with original receipt times.
+[Recorded quote agreement](reviews/2026-12-04-failed-breakout-path.md#quote-agreement-in-recorded-data)

@@ -11,7 +11,7 @@ from audit_iex_opening_gap_quotes import event_books
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import usable_quote
 from compare_iex_opening_quotes import history_rows
-from opening_quote_clock import BOOK_FIELDS, LatestBook, boundary_state
+from opening_quote_clock import BOOK_FIELDS, LatestBook, boundary_state, price_only_state
 from probe_alpaca_stream import MINUTE, MODEL_MINUTES, SYMBOLS
 from verify_alpaca_stream import safe_read
 
@@ -31,7 +31,7 @@ BOOK_FIELD_NAMES = {
 }
 
 
-def opening_quote_grid(rows, opening, *, minutes=MODEL_MINUTES):
+def opening_quote_grid(rows, opening, *, minutes=MODEL_MINUTES, compare_price_agreement=False):
     if minutes <= 0:
         raise ValueError("Expected at least one opening minute")
     cutoffs = []
@@ -65,6 +65,11 @@ def opening_quote_grid(rows, opening, *, minutes=MODEL_MINUTES):
                 "records": cursor - start,
                 "unambiguous_two_sided_timestamps": qualifying,
                 "latest_quote": latest_summary,
+                **(
+                    {"price_only_latest_quote": price_only_state(latest, latest_summary)}
+                    if compare_price_agreement
+                    else {}
+                ),
             }
         )
     if cursor != len(rows):
@@ -95,7 +100,7 @@ def read_bar_gap_case(archive):
     return case
 
 
-def audit(archive, client):
+def audit(archive, client, *, compare_price_agreement=False):
     case = read_bar_gap_case(archive)
     result = {
         "scope": "historical_iex_opening_quote_grid_for_full_session_bar_gap_and_adjacent_sessions",
@@ -118,7 +123,9 @@ def audit(archive, client):
                 "regular_session_positive_volume_iex_bars": bar_rechecks[symbol][
                     "positive_volume_bar_count"
                 ],
-                **opening_quote_grid(rows, opening),
+                **opening_quote_grid(
+                    rows, opening, compare_price_agreement=compare_price_agreement
+                ),
                 "historical_quote_receipt": receipt,
             }
         cutoffs = list(zip(*(symbols[symbol]["cutoffs"] for symbol in SYMBOLS), strict=True))

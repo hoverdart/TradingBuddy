@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from buddycore.contracts import MarketObservation, utc
 from tradingbuddy.features import MINUTE, complete_minutes, visible_minutes
 from tradingbuddy.research.alpaca_bar_revisions import project_bar_revisions
+from tradingbuddy.research.quote_price_agreement import price_agreement
 
 EASTERN = ZoneInfo("America/New_York")
 Step = Literal["first_breakout", "closed_inside", "recovered", "breached_range_low"]
@@ -163,22 +164,24 @@ def compare_quote_boundary(
         unusable = QuoteBoundary("unusable_quote", cutoff, stamp)
         return QuoteBoundaryComparison(unusable, unusable)
     books = {item.quote for item in latest if item.quote is not None}
-    prices = {(book.bid, book.ask) for book in books}
+    agreement = price_agreement(
+        (book.bid, book.ask, bool(book.bid_size and book.ask_size)) for book in books
+    )
     conflicting = QuoteBoundary("conflicting_quotes", cutoff, stamp)
-    if len(prices) > 1:
+    if agreement == "conflicting_quotes":
         return QuoteBoundaryComparison(conflicting, conflicting)
-    if any(not book.bid_size or not book.ask_size for book in books):
+    if agreement == "unusable_quote":
         sample = QuoteBoundary("unusable_quote", cutoff, stamp)
     elif cutoff - stamp > max_quote_age:
         sample = QuoteBoundary("stale_quote", cutoff, stamp)
     else:
-        bid, ask = next(iter(prices))
+        book = next(iter(books))
         sample = QuoteBoundary(
             "ready",
             cutoff,
             stamp,
             min(item.available_at for item in latest),
-            (bid + ask) / 2,
+            (book.bid + book.ask) / 2,
         )
     return QuoteBoundaryComparison(conflicting if len(books) > 1 else sample, sample)
 

@@ -181,6 +181,31 @@ input. The prospective quote freshness limit and the treatment of
 size uncertainty for execution remain open.
 [Synthetic quote comparison](../../src/tradingbuddy/research/breakout_path.py) · [Original-cutoff tests](../../tests/test_breakout_path.py)
 
+### Quote agreement in recorded data
+
+The coverage audit applies both rules to the same latest visible
+timestamp. The price-only rule requires every visible book at that
+time to be two-sided and to agree on both prices. In the synthetic
+receipt check, two sizes passed the price-only rule at the first
+boundary. A zero-size book that arrived one microsecond later left
+the earlier boundary intact and blocked the next one. Different bid
+and ask prices also blocked a later sample with equal midpoints.
+
+| Historical IEX session | Both ETFs had usable latest books under full-book agreement | Both ETFs had usable latest books under price agreement |
+| --- | ---: | ---: |
+| March 7, 2025 | 29 of 30 | 30 of 30 |
+| March 10, 2025 | 29 of 30 | 30 of 30 |
+| March 11, 2025 | 30 of 30 | 30 of 30 |
+
+Each added boundary came from XLF. The counts above use the
+historical event clock and reproduce the retained full-book grid.
+The December 4 regular-session capture from 12:42 to 12:47 p.m.
+Eastern verified the original receipt times. Both rules admitted
+the latest quote from the completed minute for both ETFs at all
+five boundaries. The forward opening checks are scheduled from
+December 7 through December 11.
+[Quote coverage audit](../../scripts/audit_iex_quote_agreement.py)
+
 ## Common-clock control rehearsal
 
 The caller supplies one scheduled comparison boundary, one quote

@@ -238,7 +238,17 @@ def verify_complete_grid_commit(commit, prefix, cutoff, deadline, finished):
 
 
 def verify_quote_frames(
-    archive, manifest, *, opening, minutes, started, finished, deadline, subscriptions, mixed_frames
+    archive,
+    manifest,
+    *,
+    opening,
+    minutes,
+    started,
+    finished,
+    deadline,
+    subscriptions,
+    mixed_frames,
+    compare_price_agreement=False,
 ):
     try:
         frames = safe_read(archive / QUOTE_FRAMES_FILE)
@@ -265,13 +275,16 @@ def verify_quote_frames(
             allowed_channels={channels[name] for name in manifest["subscription"]},
             mixed_frames=mixed_frames,
             expected_frame_count=expected_count,
+            compare_price_agreement=compare_price_agreement,
         )
         return {**result, "frames_sha256": digest}
     except (OSError, ValueError, TypeError, KeyError) as error:
         return {"status": "invalid", "reason": str(error)}
 
 
-def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
+def read_attempt(
+    archive, session, opening, deadline, *, minutes=PROBE_MINUTES, compare_price_agreement=False
+):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
     include_updates = "updatedBars" in manifest["subscription"]
@@ -486,6 +499,7 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             deadline=deadline,
             subscriptions=subscriptions,
             mixed_frames=mixed_quote_frames,
+            compare_price_agreement=compare_price_agreement,
         )
         if minutes == RESEARCH_MINUTES and result["quote_observations"]["status"] == "verified":
             cutoffs = result["quote_observations"]["cutoffs"]
