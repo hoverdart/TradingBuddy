@@ -794,6 +794,13 @@ both symbols on both channels and observed bar arrivals after the
 nominal cutoff. The December 11 jobs are loaded and pending.
 [Completed closes on the delayed clock](../research/reviews/2026-12-04-opening-vwap-definition.md#completed-closes-on-the-delayed-clock)
 
+The 10:07 a.m. read-only replay assembles the two five-minute
+candles from the verified minute frames. It checks the original
+scheduled close and the end of capture. A candle requires one
+positive-volume bar for every minute. It becomes available at the
+last component's receipt. The retained `candle-replay.json` records
+the availability clock and a digest of the component observations.
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the

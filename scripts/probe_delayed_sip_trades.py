@@ -171,25 +171,25 @@ def five_minute_close_receipts(opened, bars):
         symbols = {}
         for symbol in SYMBOLS:
             observed = {stamp: bars.get((symbol, stamp), ()) for stamp in expected}
-            counts = {
-                stamp: sum(received <= cutoff for received in rows)
+            first_usable = {
+                stamp: next((received for received, usable in rows if usable), None)
                 for stamp, rows in observed.items()
             }
-            first = (
-                max((rows[0] for rows in observed.values()), default=None)
-                if all(observed.values())
-                else None
-            )
+            missing = [
+                stamp.isoformat()
+                for stamp, received in first_usable.items()
+                if received is None or received > cutoff
+            ]
+            duplicates = [
+                stamp.isoformat()
+                for stamp, rows in observed.items()
+                if sum(received <= cutoff for received, _ in rows) > 1
+            ]
+            first = max(first_usable.values()) if all(first_usable.values()) else None
             symbols[symbol] = {
-                "status": "complete"
-                if all(count == 1 for count in counts.values())
-                else "incomplete",
-                "missing_minute_starts_utc": [
-                    stamp.isoformat() for stamp, count in counts.items() if count == 0
-                ],
-                "duplicate_minute_starts_utc": [
-                    stamp.isoformat() for stamp, count in counts.items() if count > 1
-                ],
+                "status": "incomplete" if missing or duplicates else "complete",
+                "missing_minute_starts_utc": missing,
+                "duplicate_minute_starts_utc": duplicates,
                 "all_minutes_first_received_at_utc": first.isoformat()
                 if first is not None
                 else None,
@@ -203,14 +203,14 @@ def five_minute_close_receipts(opened, bars):
     return checkpoints
 
 
-def record_bar_receipt(message, event, received, opened, event_end, bars):
+def parse_minute_bar(message, event, received, opened, event_end):
     if not opened <= event < event_end:
-        return
+        return None
     if (event - opened) % MINUTE or received < event + MINUTE:
         raise ValueError("Delayed SIP bar was unaligned or received before its minute ended")
     try:
         stamp = event.to_pydatetime()
-        bar = Bar(
+        return Bar(
             start=stamp,
             end=stamp + MINUTE,
             open=message["o"],
@@ -221,8 +221,6 @@ def record_bar_receipt(message, event, received, opened, event_end, bars):
         )
     except (KeyError, ValidationError) as error:
         raise ValueError("Delayed SIP bar has invalid OHLCV") from error
-    if bar.volume > 0:
-        bars[message["S"], stamp].append(received)
 
 
 def verify(attempt):
@@ -281,7 +279,9 @@ def verify(attempt):
                 raise ValueError("Delayed SIP event is dated after receipt")
             types[kind] += 1
             if kind == "b":
-                record_bar_receipt(message, event, received, opened, event_end, bar_receipts)
+                bar = parse_minute_bar(message, event, received, opened, event_end)
+                if bar is not None:
+                    bar_receipts[symbol, bar.start].append((received, bar.volume > 0))
                 continue
             tapes.add(message["z"])
             if kind == "t" and opened <= event < event_end:

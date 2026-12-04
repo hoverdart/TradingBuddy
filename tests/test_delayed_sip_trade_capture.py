@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_opening_auction_timeline as timeline  # noqa: E402
 import compare_delayed_sip_trades as comparison  # noqa: E402
 import probe_delayed_sip_trades as probe  # noqa: E402
+import replay_delayed_sip_candles as candle_replay  # noqa: E402
 
 
 def opening_fixture(tmp_path, *, interruption=None):
@@ -165,7 +166,7 @@ def test_comparison_capture_preserves_late_and_duplicate_bar_receipts(tmp_path):
                 received += timedelta(microseconds=1)
             frames.append((received, bar))
             if offset == 10 and symbol == "XLF":
-                frames.append((received + timedelta(seconds=1), bar))
+                frames.append((received + timedelta(seconds=1), {**bar, "v": 0}))
     data = attempt / "frames.jsonl"
     data.write_text(
         "".join(
@@ -218,3 +219,17 @@ def test_comparison_capture_preserves_late_and_duplicate_bar_receipts(tmp_path):
     xlf = closes["10"]["symbols"]["XLF"]
     assert xlf["status"] == "incomplete"
     assert xlf["duplicate_minute_starts_utc"] == [(opened + 10 * probe.MINUTE).isoformat()]
+
+    replay = candle_replay.replay_attempt(attempt, preflight=False)
+    assert replay["frames_sha256"] == verified["frames_sha256"]
+    first, second = replay["windows"]
+    for row in (first, second):
+        initial = row["cutoffs"]["scheduled_close"]
+        assert initial["symbols"]["SPY"]["status"] == "unavailable"
+        late = row["cutoffs"]["capture_deadline"]["symbols"]["SPY"]
+        assert late["status"] == "ready"
+        assert (
+            late["available_at_utc"]
+            == (probe.parse_utc(initial["as_of_utc"]) + timedelta(microseconds=1)).isoformat()
+        )
+    assert second["cutoffs"]["capture_deadline"]["symbols"]["XLF"]["status"] == "unavailable"

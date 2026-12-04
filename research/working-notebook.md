@@ -2052,3 +2052,12 @@ outside both reference windows, even though it was visible by
 comparison at its receipt time. The reference windows retained
 their original event and receipt cutoffs.
 [Reference and close checks](reviews/2026-12-04-opening-vwap-definition.md#rehearsing-the-reference-and-close-cutoffs-together)
+
+### E138. A five-minute candle inherits its last component receipt
+
+The December 4 delayed SIP replay found four of five usable
+minutes for both symbols at the nominal 12:35 p.m. Eastern cutoff.
+The last minute completed the SPY candle 18.767 ms later and the
+XLF candle 21.299 ms later. The replay retained the original
+12:15–12:20 p.m. exchange interval for both candles.
+[Five-minute receipt replay](reviews/2026-12-04-opening-vwap-definition.md#building-the-completed-candle-from-its-minute-receipts)

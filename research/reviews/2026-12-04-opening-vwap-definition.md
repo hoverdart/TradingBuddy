@@ -439,3 +439,28 @@ after 10:00 likewise leaves the comparison unavailable at 10:00.
 Replaying it at the actual receipt time admits the close and
 retains the original references. The future collection measures
 these inputs independently. [Delayed clock rehearsal](../../tests/test_vwap_recovery.py)
+
+#### Building the completed candle from its minute receipts
+
+The candle replay uses all five minutes from one instrument, feed
+and session. Its open and close come from the first and last minutes.
+The high and low are the extremes across the five minutes, and
+volume is their sum. The aggregated candle retains its exchange
+interval and becomes available at the last component receipt.
+Missing, duplicate and zero-volume minutes leave the result
+unavailable. A synthetic middle minute received one microsecond
+after cutoff blocked the entire candle until its own receipt.
+[Candle receipt tests](../../tests/test_candle_receipts.py)
+
+A synthetic 15-minute capture with 300,000 trade messages and 30
+minute bars verified and replayed in 2.864 seconds on the local
+collection Mac. This timed the verifier and replay on a 42.16 MB
+journal.
+
+In the December 4 regular-session preflight, the 12:15–12:20
+p.m. Eastern candle lacked its final minute at the nominal 12:35
+receipt cutoff for both symbols. The delayed SIP replay completed
+SPY 18.767 ms later and XLF 21.299 ms later. Replaying the saved
+journal reproduced the same availability times and component
+digests. The 10:07 a.m. December 11 replay is loaded and pending.
+[December 11 replay schedule](../../reports/v1-forward-observer-operations.md#december-11-delayed-vwap-close-receipts)
