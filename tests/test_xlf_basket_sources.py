@@ -15,6 +15,7 @@ from tradingbuddy.data.alpaca import Page
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_xlf_basket_quotes as quote_audit  # noqa: E402
 import audit_xlf_basket_sources as audit  # noqa: E402
+import audit_xlf_cutoff_inputs as cutoff_audit  # noqa: E402
 import audit_xlf_non_equity_units as non_equity  # noqa: E402
 import observe_xlf_equity_quotes as equity_observer  # noqa: E402
 
@@ -54,22 +55,14 @@ def workbook(rows):
 def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     tmp_path, monkeypatch
 ):
-    def issuer_snapshot(received, stock):
-        folder = tmp_path / f"{received:%Y%m%dT%H%M%S%fZ}"
-        folder.mkdir()
-        raw = workbook(
-            [
-                ["Fund Name:", "Example XLF"],
-                ["Ticker Symbol:", "XLF"],
-                ["Holdings:", "As of 03-Dec-2026"],
-                HEADER,
-                ["Stock", stock, "ID1", "-", "100", "-", "50", "USD"],
-            ]
-        )
-        (folder / "holdings.json").write_text(
+    day = SESSION.isoformat()
+    issuer_root = tmp_path / audit.ARCHIVE / day
+
+    def write_issuer_receipt(folder, key, raw, received):
+        (folder / f"{key}.json").write_text(
             json.dumps(
                 {
-                    "source_url": audit.BASE_URL + audit.SOURCES["holdings"],
+                    "source_url": audit.BASE_URL + audit.SOURCES[key],
                     "symbol": "XLF",
                     "content_type": audit.WORKBOOK_TYPE,
                     "retrieved_at_utc": received.isoformat(),
@@ -79,9 +72,33 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
             )
         )
 
-    issuer_snapshot(CUTOFF - timedelta(seconds=10), "A")
-    issuer_snapshot(CUTOFF + timedelta(microseconds=1), "B")
-    (tmp_path / f"{CUTOFF:%Y%m%dT%H%M%S%fZ}").mkdir()  # A concurrent issuer retrieval.
+    def issuer_snapshot(received, stock):
+        folder = issuer_root / f"{received:%Y%m%dT%H%M%S%fZ}"
+        folder.mkdir(parents=True)
+        raw = workbook(
+            [
+                ["Fund Name:", "Example XLF"],
+                ["Ticker Symbol:", "XLF"],
+                ["Holdings:", "As of 03-Dec-2026"],
+                HEADER,
+                ["Stock", stock, "ID1", "-", "100", "-", "50", "USD"],
+            ]
+        )
+        write_issuer_receipt(folder, "holdings", raw, received)
+        return folder
+
+    chosen = issuer_snapshot(CUTOFF - timedelta(seconds=10), "A")
+    later = issuer_snapshot(CUTOFF + timedelta(microseconds=1), "B")
+    (issuer_root / f"{CUTOFF:%Y%m%dT%H%M%S%fZ}").mkdir()  # A concurrent issuer retrieval.
+    nav = workbook(
+        [
+            ["Fund Name:", "Example XLF"],
+            ["Ticker Symbol:", "XLF"],
+            ["Date", "NAV", "Shares Outstanding", "Total Net Assets"],
+            ["03-Dec-2026", "10", "1000", "10000"],
+        ]
+    )
+    write_issuer_receipt(later, "nav", nav, CUTOFF + timedelta(microseconds=1))
     at = CUTOFF - timedelta(seconds=1)
     row = {"t": (CUTOFF - timedelta(seconds=5)).isoformat(), "bp": 10, "ap": 11, "bs": 2, "as": 3}
     body = json.dumps({"quotes": {"A": row, "XLF": row}}).encode()
@@ -106,27 +123,80 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     monkeypatch.setattr(
         equity_observer.Credentials,
         "from_environment",
-        lambda: type("Keys", (), {"key": "fixture", "secret": "fixture"})(),
+        lambda: equity_observer.Credentials("fixture", "fixture"),
     )
     monkeypatch.setattr(equity_observer.requests, "get", request)
-    path = tmp_path / "capture.json"
-    equity_observer.capture(path, tmp_path, SESSION, CUTOFF)
-    result = equity_observer.verify_capture(path, tmp_path, SESSION, CUTOFF)
+    path = tmp_path / equity_observer.ARCHIVE / day / "capture.json"
+    equity_observer.capture(path, issuer_root, SESSION, CUTOFF)
+    result = equity_observer.verify_capture(path, issuer_root, SESSION, CUTOFF)
     assert result["requested_symbols"] == 2
     assert result["all_equities_qualified_at_cutoff"] is True
     assert result["coverage"]["counts"] == {"two_sided": 2}
 
+    fx_root = tmp_path / cutoff_audit.fx.ARCHIVE / day
+    fx_root.mkdir(parents=True)
+    fx_body = json.dumps(
+        [
+            {
+                "currency": "GBP/USD",
+                "timestamp": str((CUTOFF - cutoff_audit.fx.EPOCH) // timedelta(milliseconds=1) - 1),
+                "bid": "1.33",
+                "ask": "1.34",
+            }
+        ]
+    ).encode()
+    fx_record = {
+        "source_url": cutoff_audit.fx.URL,
+        "requested_at_utc": (CUTOFF - timedelta(seconds=1)).isoformat(),
+        "received_at_utc": CUTOFF.isoformat(),
+        "body": base64.b64encode(fx_body).decode("ascii"),
+        "sha256": sha256(fx_body).hexdigest(),
+    }
+    fx_path = fx_root / f"{CUTOFF:%Y%m%dT%H%M%S%fZ}.json"
+    fx_path.write_text(json.dumps(fx_record))
+    assessed_at = CUTOFF + timedelta(seconds=5)
+    combined = cutoff_audit.audit(tmp_path, SESSION, assessed_at)
+    assert combined["inputs"]["holdings"]["attempt"] == chosen.name
+    assert combined["inputs"]["equity_quotes"]["status"] == "observed"
+    assert combined["inputs"]["fx_quote"]["status"] == "observed"
+    assert combined["blockers"]["shares_outstanding"] == "missing"
+    assert combined["full_basket_ready"] is False
+
+    write_issuer_receipt(chosen, "nav", nav, CUTOFF + timedelta(microseconds=1))
+    fx_record["received_at_utc"] = (CUTOFF + timedelta(microseconds=1)).isoformat()
+    fx_path.write_text(json.dumps(fx_record))
+    after = cutoff_audit.audit(tmp_path, SESSION, assessed_at)
+    assert after["blockers"]["shares_outstanding"] == "received_after_assessment"
+    assert after["blockers"]["fx_quote"] == "received_after_cutoff"
+
     archive = json.loads(path.read_bytes())
     archive["received_at_utc"] = (CUTOFF + timedelta(microseconds=1)).isoformat()
     path.write_text(json.dumps(archive))
-    late = equity_observer.verify_capture(path, tmp_path, SESSION, CUTOFF)
+    late = equity_observer.verify_capture(path, issuer_root, SESSION, CUTOFF)
     assert late["all_equities_qualified_at_cutoff"] is False
     assert late["coverage"]["counts"] == {"response_after_cutoff": 2}
 
     archive["issuer_receipt_sha256"] = "other"
     path.write_text(json.dumps(archive))
     with pytest.raises(ValueError, match="provenance disagrees"):
-        equity_observer.verify_capture(path, tmp_path, SESSION, CUTOFF)
+        equity_observer.verify_capture(path, issuer_root, SESSION, CUTOFF)
+    corrupt = cutoff_audit.audit(tmp_path, SESSION, assessed_at)
+    assert corrupt["blockers"]["equity_quotes"] == "unverifiable"
+    assert corrupt["blockers"]["fx_quote"] == "received_after_cutoff"
+
+
+def test_cutoff_audit_distinguishes_pending_from_missing_observations(tmp_path):
+    pending = cutoff_audit.audit(tmp_path, SESSION, CUTOFF - timedelta(microseconds=1))
+    assert pending["status"] == "pending" and pending["inputs"] == {}
+    absent = cutoff_audit.audit(tmp_path, SESSION, CUTOFF + timedelta(minutes=2))
+    assert not absent["full_basket_ready"]
+    assert absent["blockers"] == {
+        "equity_quotes": "missing",
+        "holdings": "missing",
+        "shares_outstanding": "issuer_attempt_unavailable",
+        "fx_quote": "missing",
+        **dict.fromkeys(cutoff_audit.UNOBSERVED, "unobserved"),
+    }
 
 
 def test_latest_equity_coverage_keeps_missing_stale_and_invalid_rows_separate():

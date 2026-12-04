@@ -285,3 +285,35 @@ preflight. The futures-position, money-market NAV and cash and margin
 references were also unresolved. This was an assessment of the archive
 before the scheduled market-time observations. Its private receipt
 SHA-256 is `27a912f531839d11ffcf5bce825ba3c40c0d18210e8690c6710c0a59eeae4532`.
+
+## Combined cutoff audit
+
+The audit verifies the raw IEX and GBP/USD receipts against one
+10:00 a.m. Eastern cutoff. It uses the exact issuer attempt pinned
+by the IEX request and checks shares outstanding from that attempt
+independently. When the IEX receipt is unavailable, the audit uses the
+latest issuer holdings it can verify by the cutoff. A missing or
+damaged source leaves its own status in the report. Before the cutoff,
+the scheduled observation is marked pending.
+
+The December 4 preflight replayed 77 equity rows and the earlier
+indicative GBP/USD quote. It verified 934,095,427 shares outstanding
+dated December 3. The equity cohort came from December 2 holdings,
+and market-cutoff coverage for both quote inputs was pending. The
+exact futures quote and position, money-market NAV, and cash and margin
+remained unobserved. The combined preflight receipt SHA-256 is
+`ff1ae3eb3b4e03d1cb80f771913e39aae577c3ac97df03ed069e55255b69b55e`.
+
+The December 4 audit is loaded for 10:02 a.m. Eastern, after the input
+jobs. The audit records when its own result became available and
+keeps the market cutoff fixed at 10:00 a.m. Eastern. It reads retained
+files only. Reproduce the preflight with
+
+```sh
+uv run --no-sync python scripts/audit_xlf_cutoff_inputs.py --session 2026-12-04 \
+  --preflight 20261204T104515586788Z 20261204T100220664779Z
+```
+
+Omit `--preflight` to assess the scheduled session. Results are written
+under `xlf-cutoff-inputs-v1` in the private archive.
+[Cutoff audit](../../scripts/audit_xlf_cutoff_inputs.py) · [Source tests](../../tests/test_xlf_basket_sources.py)

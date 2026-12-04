@@ -1,0 +1,178 @@
+"""Replay the XLF source receipts against the same market cutoff."""
+
+import argparse
+import json
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import observe_xlf_equity_quotes as equity
+import observe_xlf_fx_quote as fx
+from audit_xlf_basket_sources import ARCHIVE as ISSUER_ARCHIVE
+from audit_xlf_basket_sources import INCOMPLETE, read_source, safe_path, share_history
+from check_forward_coverage import DEFAULT_ROOT
+
+from buddycore.contracts import utc
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.research.registration import publish
+
+ARCHIVE = Path("data/quarantine/xlf-cutoff-inputs-v1")
+UNOBSERVED = ("futures_quote", "futures_position", "money_market_nav", "cash_and_margin")
+
+
+def fx_receipt(root, day, attempt):
+    if attempt:
+        return safe_path(root / fx.ARCHIVE / "preflight" / f"{attempt}.json")
+    directory = safe_path(root / fx.ARCHIVE / day)
+    paths = [path for path in directory.iterdir() if equity.ATTEMPT.fullmatch(path.stem)]
+    if not paths:
+        raise FileNotFoundError("No scheduled FX receipt")
+    if len(paths) != 1:
+        raise ValueError("More than one scheduled FX response")
+    return safe_path(paths[0])
+
+
+def unavailable(error):
+    return {
+        "status": "missing" if isinstance(error, FileNotFoundError) else "unverifiable",
+        "reason": str(error),
+    }
+
+
+def check_shares(issuer_root, cohort, preceding, as_of):
+    try:
+        raw, received, digest = read_source(issuer_root / cohort.attempt / "nav.json", "nav")
+        if received > as_of:
+            return {"status": "received_after_assessment", "received_at_utc": received.isoformat()}
+        shares = share_history(raw).get(preceding)
+    except INCOMPLETE as error:
+        return unavailable(error)
+    return {
+        "status": "observed" if shares is not None else "preceding_session_shares_missing",
+        "effective_date_et": preceding.isoformat(),
+        "shares_outstanding": shares,
+        "received_at_utc": received.isoformat(),
+        "receipt_sha256": digest,
+    }
+
+
+def audit(root, session, as_of, *, preflight=None):
+    as_of = utc(as_of)
+    if preflight is not None and (
+        len(preflight) != 2 or not all(equity.ATTEMPT.fullmatch(part) for part in preflight)
+    ):
+        raise ValueError("Expected UTC attempt names for the two preflight archives")
+    cutoff = fx.cutoff_for(session)
+    day = session.isoformat()
+    report = {
+        "scope": "xlf_basket_source_coverage_only",
+        "mode": "preflight" if preflight else "cutoff",
+        "session_date_et": day,
+        "cutoff_utc": cutoff.isoformat(),
+        "audit_started_at_utc": as_of.isoformat(),
+    }
+    if preflight is None and as_of < cutoff:
+        return {**report, "status": "pending", "inputs": {}}
+
+    visible_by = as_of if preflight else cutoff
+    preceding = schedule(str(session - timedelta(days=14)), day).index[-2].date()
+    issuer_root = safe_path(root / ISSUER_ARCHIVE / day)
+    equity_root = safe_path(root / equity.ARCHIVE / day)
+    capture_cutoff = None if preflight else cutoff
+    stock_attempt, fx_attempt = preflight or (None, None)
+    inputs = {}
+
+    stock_path = (
+        equity_root / "preflight" / f"{stock_attempt}.json"
+        if stock_attempt
+        else equity_root / "capture.json"
+    )
+    try:
+        cohort, stock_report = equity.replay_capture(
+            stock_path, issuer_root, session, capture_cutoff
+        )
+        if utc(datetime.fromisoformat(stock_report["response_received_at_utc"])) > as_of:
+            raise ValueError("IEX receipt time is after the audit")
+    except INCOMPLETE as error:
+        inputs["equity_quotes"] = unavailable(error)
+        cohort = None
+    else:
+        if stock_report["coverage"] is None:
+            status = "response_unusable"
+        elif preflight:
+            status = "preflight_only"
+        else:
+            status = (
+                "observed" if stock_report["all_equities_qualified_at_cutoff"] else "incomplete"
+            )
+        inputs["equity_quotes"] = {"status": status, "evidence": stock_report}
+
+    try:
+        cohort = cohort or equity.latest_issuer_cohort(issuer_root, visible_by)
+    except INCOMPLETE as error:
+        inputs["holdings"] = unavailable(error)
+        inputs["shares_outstanding"] = {"status": "issuer_attempt_unavailable"}
+    else:
+        inputs["holdings"] = {
+            "status": "observed" if cohort.effective == preceding else "holdings_date_mismatch",
+            "attempt": cohort.attempt,
+            "effective_date_et": cohort.effective.isoformat(),
+            "received_at_utc": cohort.received.isoformat(),
+            "receipt_sha256": cohort.digest,
+        }
+        inputs["shares_outstanding"] = check_shares(issuer_root, cohort, preceding, visible_by)
+
+    try:
+        fx_report = fx.verify_archive(fx_receipt(root, day, fx_attempt), capture_cutoff)
+        if utc(datetime.fromisoformat(fx_report["received_at_utc"])) > as_of:
+            raise ValueError("FX receipt time is after the audit")
+    except INCOMPLETE as error:
+        inputs["fx_quote"] = unavailable(error)
+    else:
+        status = "observed" if fx_report["status"] == "two_sided_by_cutoff" else fx_report["status"]
+        inputs["fx_quote"] = {"status": status, "evidence": fx_report}
+
+    inputs.update({kind: {"status": "unobserved"} for kind in UNOBSERVED})
+    blockers = {
+        name: item["status"] for name, item in inputs.items() if item["status"] != "observed"
+    }
+    return {
+        **report,
+        "status": "assessed",
+        "preceding_session_date_et": preceding.isoformat(),
+        "inputs": inputs,
+        "blockers": blockers,
+        "full_basket_ready": not blockers,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--session", required=True, type=date.fromisoformat)
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--preflight", nargs=2, metavar=("EQUITY_ATTEMPT", "FX_ATTEMPT"))
+    args = parser.parse_args()
+    now = datetime.now(UTC)
+    try:
+        root = _check(args.root, collection=True)
+        if not root.is_dir():
+            raise ValueError("The private archive root does not exist")
+        result = audit(root, args.session, now, preflight=args.preflight)
+        if result["status"] == "assessed":
+            filename = f"{now:%Y%m%dT%H%M%S%fZ}-{result['mode']}.json"
+            path = safe_path(root / ARCHIVE / args.session.isoformat() / filename)
+            available = datetime.now(UTC)
+            if available < now:
+                raise ValueError("Local clock regressed during the XLF input audit")
+            result = {**result, "available_at_utc": available.isoformat()}
+            publish(path, result)
+            result = {**result, "receipt": str(path.relative_to(root))}
+    except INCOMPLETE as error:
+        parser.error(str(error))
+    print(
+        json.dumps({key: value for key, value in result.items() if key != "inputs"}, sort_keys=True)
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1499,3 +1499,11 @@ The early IEX preflight returned all 77 requested symbols. At receipt,
 available at request time and requires the entire response by the
 cutoff before a quote can qualify. Market-time coverage is pending.
 [Equity receipt preflight](reviews/2026-12-04-xlf-basket-source.md#prospective-equity-quote-receipts)
+
+### E82. The cutoff audit follows the holdings used to request quotes
+
+The same issuer attempt supplied December 2 holdings and December 3
+shares outstanding. The former left the cohort unresolved, even with
+the latter available. The fixture also showed that a later FX receipt
+and late issuer NAV file kept their own cutoff failures.
+[Combined cutoff audit](reviews/2026-12-04-xlf-basket-source.md#combined-cutoff-audit)

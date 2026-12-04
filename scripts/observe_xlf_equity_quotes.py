@@ -115,7 +115,7 @@ def quote_coverage(body, symbols, received, as_of):
     }
 
 
-def verify_capture(path, issuer_root, session, cutoff):
+def replay_capture(path, issuer_root, session, cutoff):
     original = safe_path(path).read_bytes()
     record = json.loads(original)
     attempt = record["issuer_attempt"]
@@ -148,7 +148,7 @@ def verify_capture(path, issuer_root, session, cutoff):
             error = "invalid_quote_response"
     count = coverage["counts"].get("two_sided", 0) if coverage else 0
     all_qualified = cutoff is not None and basis_matches and count == len(cohort.symbols)
-    return {
+    return cohort, {
         "scope": "xlf_equity_quote_receipt_only",
         "feed": FEED,
         "session_date_et": session.isoformat(),
@@ -165,6 +165,11 @@ def verify_capture(path, issuer_root, session, cutoff):
         "all_equities_qualified_at_cutoff": all_qualified,
         "coverage": coverage,
     }
+
+
+def verify_capture(path, issuer_root, session, cutoff):
+    _, report = replay_capture(path, issuer_root, session, cutoff)
+    return report
 
 
 def capture(path, issuer_root, session, cutoff):
