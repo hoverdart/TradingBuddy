@@ -411,6 +411,34 @@ four scheduled triggers. The private preflight retained both dates as
 pending. Its receipt SHA-256 is
 `eafed4804fcee4b17f2760ff87d7df56b05ad56641f844b4e3922adfd571d12f`.
 
+### XLF in both December 4 IEX requests
+
+The employment observer requests SPY and XLF. A separately scheduled
+basket observer requests XLF and the stock tickers in the retained
+issuer holdings. The cross-check validates each response against
+its own original request and receipt before comparing the overlapping
+XLF quote. With two usable XLF quotes received by 10:00 a.m. Eastern,
+it compares the nanosecond event timestamps and the four top-of-book
+price and size fields separately. It also reports the request and
+receipt clocks for both responses.
+[Alpaca latest quotes](https://docs.alpaca.markets/us/reference/stocklatestquotes-1) · [Basket quote receipts](2026-12-04-xlf-basket-source.md#prospective-equity-quote-receipts)
+
+The comparison keeps each observer's status. The basket observer can
+classify an XLF quote as stale under its five-second diagnostic while
+the same quote is still comparable as a record of what the endpoint
+returned. The tests also distinguish equal books at different event
+timestamps, different sizes at one event timestamp, and a response
+that arrived after the cutoff. Responses that had yet to arrive
+leave the earlier replay unchanged.
+
+The archive-only check is loaded for 10:04 a.m. Eastern. The private
+preflight at the reconstructed 8:50 cutoff reported the comparison
+pending and reproduced the existing premarket audit.
+
+```sh
+uv run --no-sync python scripts/audit_shared_xlf_quote.py --retain
+```
+
 ### Other scheduled announcements at the entry cutoff
 
 The December 4 calendar check found scheduled releases at the 10:00 a.m.

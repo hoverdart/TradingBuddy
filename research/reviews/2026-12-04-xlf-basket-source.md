@@ -102,6 +102,13 @@ remain open.
 
 ## Prospective equity quote receipts
 
+The December 4 employment observer has an independent IEX request for
+SPY and XLF at the same cutoff. The shared XLF comparison checks when
+each response arrived, the quote event timestamp, and the displayed
+prices and sizes. The comparison preserves the basket's own coverage
+and aging checks.
+[Shared XLF quote comparison](2026-12-04-employment-quote-window.md#xlf-in-both-december-4-iex-requests)
+
 One Alpaca request now asks for XLF and all equity tickers in the
 latest holdings receipt available when the request starts. The observer
 records the full response receipt time and binds the raw body to the
