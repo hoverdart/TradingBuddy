@@ -432,6 +432,14 @@ verification receipts also produce two abstentions. Those records use
 zero trusted bars, identify the reason and keep the archive status and
 exit code. Sessions before the verification slot remain pending.
 
+New full-opening archives publish a start receipt before receiving
+frames. The batch and employment audits use it to reconstruct which
+attempts had started by the audit time. A started attempt remains
+unfinished until its final manifest is available. A fixture passed
+the earlier audit even after a later attempt with an unreadable
+manifest appeared. A separate fixture withheld the frame evidence
+until the recorded completion time.
+
 Each trace retains the scheduled checkpoint in `as_of`. Its
 `available_at` records when the archive audit produced the trace. A
 later recovery writes a separate audit run. This is a retrospective

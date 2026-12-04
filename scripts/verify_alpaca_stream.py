@@ -9,6 +9,7 @@ from pathlib import Path
 
 from check_forward_coverage import DEFAULT_ROOT
 from probe_alpaca_stream import (
+    CAPTURE_START_FILE,
     FEED,
     LIVE_CUTOFF_FILE,
     MINUTE,
@@ -45,6 +46,33 @@ def safe_read(path: Path) -> bytes:
 
 def parse_utc(value):
     return utc(datetime.fromisoformat(value))
+
+
+def opening_attempt_receipt(archive, session, as_of):
+    """Expose a completed manifest only after its own receipt clock."""
+    try:
+        start_record = json.loads(safe_read(archive / CAPTURE_START_FILE))
+    except FileNotFoundError:
+        started = None
+    else:
+        started = parse_utc(start_record["started_at"])
+        if started > as_of:
+            return "pending", None
+        if start_record["session_date_et"] != session.isoformat() or start_record["feed"] != FEED:
+            raise ValueError("Opening capture start receipt disagrees with the session or feed")
+    try:
+        raw = safe_read(archive / "manifest.json")
+    except FileNotFoundError:
+        return "unfinished", None
+
+    metadata = json.loads(raw)
+    finished = parse_utc(metadata["finished_at"])
+    if finished > as_of:
+        return ("unfinished" if started is not None else "pending"), None
+    original_started = parse_utc(metadata["started_at"])
+    if started is not None and started != original_started:
+        raise ValueError("Opening manifest start disagrees with its start receipt")
+    return "complete", raw
 
 
 def opening_status_snapshot(rows, subscriptions, session, cutoff):

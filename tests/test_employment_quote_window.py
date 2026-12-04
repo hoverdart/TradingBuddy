@@ -542,7 +542,9 @@ def test_market_context_links_the_completed_opening_capture_to_earlier_evidence(
     )
     attempt = parent / "iex-fixture"
     attempt.mkdir(parents=True)
-    manifest = json.dumps({"finished_at": finished.isoformat()}).encode()
+    manifest = json.dumps(
+        {"started_at": opening.isoformat(), "finished_at": finished.isoformat()}
+    ).encode()
     (attempt / "manifest.json").write_bytes(manifest)
     early_status = {"as_of_utc": cutoff.isoformat(), "symbols": {"XLF": {"state": "exchange_halt"}}}
     late_status = {"as_of_utc": deadline.isoformat(), "symbols": {"XLF": {"state": "resumed"}}}

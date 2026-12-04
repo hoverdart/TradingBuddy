@@ -32,6 +32,7 @@ ARCHIVE = Path("data/quarantine/alpaca-stream-readiness")
 PROBE_MINUTES = 2
 MODEL_MINUTES = 30
 LIVE_CUTOFF_FILE = "live-cutoff.json"
+CAPTURE_START_FILE = "capture-start.json"
 
 
 class StreamError(ValueError):
@@ -270,6 +271,15 @@ async def capture(
 ):
     frames = archive / "frames.jsonl"
     started = datetime.now(UTC)
+    if minutes == MODEL_MINUTES:
+        write_json(
+            archive / CAPTURE_START_FILE,
+            {
+                "session_date_et": session.isoformat(),
+                "feed": FEED,
+                "started_at": started.isoformat(),
+            },
+        )
     subscriptions, interruptions, arrivals, revisions = [], [], [], []
     checkpoint = CutoffPrefix(opening + minutes * MINUTE) if minutes == MODEL_MINUTES else None
     checkpoint_path = archive / LIVE_CUTOFF_FILE

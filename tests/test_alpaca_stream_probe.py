@@ -11,6 +11,7 @@ from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.research.alpaca_status_projection import StatusReceipt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
@@ -307,6 +308,9 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
         )
     )
     assert code == 0
+    start_receipt = json.loads((tmp_path / probe.CAPTURE_START_FILE).read_bytes())
+    assert start_receipt["session_date_et"] == session.isoformat()
+    assert start_receipt["feed"] == "iex"
     result = verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
     assert result["status"] == "verified" and result["record_count"] == 60
     live = result["live_cutoff_observation"]
@@ -608,6 +612,72 @@ def test_batch_waits_until_verifier_schedule_then_distinguishes_absence_and_ambi
     assert report["sessions"][date_key]["attempt_count"] == 2
     assert report["counts"] == {"ambiguous": 1} and code == 1
     assert report["abstentions_by_reason"] == {"opening_capture_ambiguous": 2}
+
+
+def test_opening_audits_ignore_attempts_started_after_the_replay_clock(tmp_path):
+    day = date(2026, 12, 1)
+    parent = probe.opening_archive(tmp_path, day, probe.MODEL_MINUTES)
+    archive = parent / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, opening, deadline = save_opening(archive, probe.MODEL_MINUTES)
+    checked_at = opening + timedelta(minutes=34)
+    original_batch = opening_batch.audit(tmp_path, day, day, checked_at)
+    original_context = employment_cutoffs.opening_at_entry(
+        tmp_path, day, checked_at, opening, deadline
+    )
+
+    later = parent / "iex-future"
+    later.mkdir()
+    later_start = checked_at + timedelta(microseconds=1)
+    (later / probe.CAPTURE_START_FILE).write_text(
+        json.dumps(
+            {
+                "session_date_et": day.isoformat(),
+                "feed": "iex",
+                "started_at": later_start.isoformat(),
+            }
+        )
+    )
+    (later / "manifest.json").write_text("unreadable future manifest")
+    assert opening_batch.audit(tmp_path, day, day, checked_at) == original_batch
+    assert (
+        employment_cutoffs.opening_at_entry(tmp_path, day, checked_at, opening, deadline)
+        == original_context
+    )
+    assert opening_batch.audit(tmp_path, day, day, later_start)[0]["counts"] == {"invalid": 1}
+
+
+def test_started_capture_with_future_manifest_finishes_only_at_its_own_clock(tmp_path):
+    day = date(2026, 12, 1)
+    archive = probe.opening_archive(tmp_path, day, probe.MODEL_MINUTES) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, opening, deadline = save_opening(archive, probe.MODEL_MINUTES)
+    checked_at = opening + timedelta(minutes=34)
+    finished = checked_at + timedelta(microseconds=1)
+    manifest = archive / "manifest.json"
+    metadata = json.loads(manifest.read_bytes())
+    metadata["finished_at"] = finished.isoformat()
+    manifest.write_text(json.dumps(metadata))
+    (archive / probe.CAPTURE_START_FILE).write_text(
+        json.dumps(
+            {
+                "session_date_et": day.isoformat(),
+                "feed": "iex",
+                "started_at": metadata["started_at"],
+            }
+        )
+    )
+
+    before = opening_batch.audit(tmp_path, day, day, checked_at)[0]["sessions"][day.isoformat()]
+    assert before["capture_status"] == "unfinished"
+    assert [item["visible_bar_count"] for item in before["offline_no_trade_trace"]] == [0, 0]
+    assert employment_cutoffs.opening_at_entry(tmp_path, day, checked_at, opening, deadline) == {
+        "status": "unfinished",
+        "attempts_without_manifest": [archive.name],
+    }
+    completed = employment_cutoffs.opening_at_entry(tmp_path, day, finished, opening, deadline)
+    assert completed["status"] == "verified"
+    assert completed["capture_finished_at_utc"] == finished.isoformat()
 
 
 @pytest.mark.parametrize(

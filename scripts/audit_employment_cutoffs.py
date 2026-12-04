@@ -141,14 +141,11 @@ def opening_at_entry(root, session, at, opening, deadline):
     parent = safe_path(opening_stream.opening_archive(root, session, minutes))
     candidates, unfinished = [], []
     for attempt in sorted(parent.glob(f"{opening_stream.FEED}-*")):
-        path = safe_path(attempt / "manifest.json")
-        try:
-            raw = path.read_bytes()
-        except FileNotFoundError:
+        state, raw = opening_verifier.opening_attempt_receipt(attempt, session, at)
+        if state == "unfinished":
             unfinished.append(attempt.name)
-            continue
-        metadata = json.loads(raw)
-        if stored_time(metadata["finished_at"]) <= at:
+        elif state == "complete":
+            metadata = json.loads(raw)
             candidates.append((attempt, sha256(raw).hexdigest(), metadata["finished_at"]))
     if unfinished:
         return {"status": "unfinished", "attempts_without_manifest": unfinished}

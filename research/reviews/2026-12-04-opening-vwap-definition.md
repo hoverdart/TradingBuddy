@@ -115,6 +115,16 @@ also records the actual trade, correction and cancellation messages
 delivered during the connection. Alpaca describes this endpoint as 15
 minutes delayed. [Alpaca feeds](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
 
+The delayed connection overlaps today's separate full-opening IEX
+probe. A bounded preflight at 14:11 UTC confirmed both subscriptions
+under the deployed credentials. The IEX connection acknowledged bars,
+updated bars and trading statuses. The delayed SIP connection
+acknowledged both trade symbols. Both connections returned WebSocket
+pongs while open together at 14:11:07.640 UTC. The preflight ended
+before the scheduled runs. Its local receipt SHA-256 is
+`60e20386a92b6ad61e67fa0cb98eb91f650390bc7e551cdcc709fe61e8cc1eef`.
+[Alpaca connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data)
+
 The collector writes original frames and an independently checked
 receipt to `data/quarantine/alpaca-delayed-sip-opening-trades/` in the
 private deployment. Verification checks the archive hash, subscription

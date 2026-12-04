@@ -14,6 +14,7 @@ from probe_alpaca_stream import FEED, MINUTE, MODEL_MINUTES, opening_archive, op
 from verify_alpaca_stream import (
     cutoff_outcome,
     cutoff_readiness,
+    opening_attempt_receipt,
     read_attempt,
     record_cutoff_readiness,
     safe_read,
@@ -133,19 +134,25 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
 
     try:
         parent = checked_path(opening_archive(root, session, MODEL_MINUTES))
-        attempts = sorted(parent.glob(f"{FEED}-*"))
+        attempts = []
+        for archive in sorted(parent.glob(f"{FEED}-*")):
+            state, raw = opening_attempt_receipt(checked_path(archive), session, as_of)
+            if state != "pending":
+                attempts.append((archive, raw))
         if not attempts:
             return without_verified_inputs({**timing, "capture_status": "missing"})
         if len(attempts) != 1:
             return without_verified_inputs(
                 {**timing, "capture_status": "ambiguous", "attempt_count": len(attempts)}
             )
-        archive = checked_path(attempts[0])
-        if not checked_path(archive / "manifest.json").is_file():
+        ((archive, raw),) = attempts
+        if raw is None:
             return without_verified_inputs({**timing, "capture_status": "unfinished"})
         check, observations = read_attempt(
             archive, session, opening, deadline, minutes=MODEL_MINUTES
         )
+        if check["manifest_sha256"] != sha256(raw).hexdigest():
+            raise ValueError("Opening manifest changed during the audit")
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return without_verified_inputs(
             {**timing, "capture_status": "invalid", "capture_error": str(error)}
