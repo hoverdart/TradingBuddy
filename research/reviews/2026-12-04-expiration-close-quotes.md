@@ -18,6 +18,16 @@ excluded. The final window ends at NYSE Arca's scheduled equity
 close. Weekly options can also expire on comparison Fridays.
 [OCC 2026 expiration calendar](https://www.optionseducation.org/getcontentasset/78d096fb-a61e-4120-b84a-35b631b58c4b/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/2026-expiration-calendar-12-16-final.pdf) · [NYSE Arca trading hours](https://www.nyse.com/trade/hours-calendars)
 
+NYSE Arca begins publishing closing imbalances at 3:00 p.m.
+Eastern and starts its closing auction freeze at 3:59 p.m.,
+the start of the final quote window. Alpaca lists 3:50 p.m.
+Eastern as the start of its rejection window for `cls` orders.
+Any future decision using those broker-routed auction orders
+would therefore need an earlier observation than the final
+quote window. The exact validity of a submission at the broker
+boundary remains unresolved.
+[NYSE Arca auction schedule](https://www.nyse.com/trade/auctions) · [Broker clock review](2026-12-04-c3-price-mark-receipts.md)
+
 Each second contributes at most one spread from its latest
 unambiguous two-sided book. The audit leaves gaps in the series
 when no eligible book is present. It compares the change in
@@ -95,6 +105,14 @@ so these observations describe completed auctions after the
 pre-close quote windows. The original local receipt times remain
 unobserved.
 
+Measuring auction interest before the close would require Arca
+imbalance records for the study sessions. NYSE publishes that
+product separately. An older public packet sample established
+the closing-message format and contained no SPY or XLF
+imbalance messages. The four study dates have no imbalance
+receipts in this audit.
+[NYSE TAQ order imbalances](https://www.nyse.com/market-data/historical/taq-order-imbalances) · [Public packet sample review](2026-12-04-arca-opening-imbalance.md#public-packet-sample-from-june-2018)
+
 The eight endpoint responses and replay report are retained under
 `data/quarantine/expiration-close-auctions-v1/` in the private
 forward archive. The report SHA-256 is
@@ -141,4 +159,20 @@ windows are pending.
 
 ```sh
 uv run --no-sync python scripts/observe_expiration_close_quotes.py audit
+```
+
+### Delayed SIP auction collection
+
+At 4:25 p.m. Eastern on December 11 and 18, a scheduled audit
+retrieves the completed 4:00–4:01 p.m. SIP auction and trade
+records. Each date gets its own raw archives and report under
+`data/quarantine/expiration-close-auctions-v1/`. The job checks
+the New York session date and clock before allowing retrieval.
+The private runtime reproduced the historical report before the
+job was loaded. Both scheduled retrievals are pending.
+[Auction audit](../../scripts/audit_expiration_close_auctions.py)
+
+```sh
+uv run --no-sync python scripts/audit_expiration_close_auctions.py --session 2026-12-11
+uv run --no-sync python scripts/audit_expiration_close_auctions.py --session 2026-12-18
 ```

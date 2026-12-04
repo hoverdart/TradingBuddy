@@ -2385,3 +2385,8 @@ November pair. These are completed auction observations from
 later API retrievals. Pre-close quote observations retain their
 own event and receipt clocks.
 [Arca closing auction records](reviews/2026-12-04-expiration-close-quotes.md#nyse-arca-closing-auction-prints)
+
+The December comparison now has a scheduled 4:25 p.m. Eastern
+historical SIP retrieval on each Friday. The two scheduled
+retrievals are pending.
+[Delayed SIP collection](reviews/2026-12-04-expiration-close-quotes.md#delayed-sip-auction-collection)
