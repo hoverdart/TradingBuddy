@@ -2080,3 +2080,13 @@ boundaries on March 11. Those historical counts use event times.
 Both rules admitted all five boundaries in the December 4
 regular-session capture with original receipt times.
 [Recorded quote agreement](reviews/2026-12-04-failed-breakout-path.md#quote-agreement-in-recorded-data)
+
+### E141. Recovery history can outlast the move above the range
+
+In the synthetic common-cutoff check, a midpoint equal to the
+range high failed the strict above-range requirement for both the
+initial-breakout control and the recovery arm. The earlier recovery
+remained in the path. A later midpoint above the high passed the
+current-price check again. The check that required the recovery to
+hold at every scheduled sample still recorded the earlier break.
+[Recovery at the comparison cutoff](reviews/2026-12-04-failed-breakout-path.md#recovery-history-and-price-at-the-comparison-cutoff)

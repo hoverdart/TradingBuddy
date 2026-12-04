@@ -94,6 +94,10 @@ class CommonClockComparison:
     recovery_arm: bool | None = None
     comparison_sample: QuoteBoundary | None = None
     blocked_sample: QuoteBoundary | None = None
+    initial_breakout_above_range: bool | None = None
+    recovery_above_range: bool | None = None
+    recovery_held_at_sampled_boundaries: bool | None = None
+    first_post_recovery_failure: QuoteBoundary | None = None
 
 
 def rehearse_quote_boundary(
@@ -221,7 +225,7 @@ def rehearse_common_clock_comparison(
     max_quote_age: timedelta,
     quote_rule: QuoteInputRule,
 ) -> CommonClockComparison:
-    """Check both synthetic arms at the same scheduled boundary."""
+    """Compare historical path and current price conditions at one synthetic boundary."""
     opening, closing, cutoff = map(utc, (session_open, session_close, comparison_at))
     _, range_end = _opening_window(opening, closing, cutoff, range_minutes)
     if (
@@ -264,6 +268,22 @@ def rehearse_common_clock_comparison(
             initial_breakout_control=False,
             recovery_arm=False,
             comparison_sample=comparison_sample,
+            initial_breakout_above_range=False,
+            recovery_above_range=False,
+            recovery_held_at_sampled_boundaries=False,
+        )
+    recovered = path.status == "recovered"
+    above_range = comparison_sample.midpoint > path.range_high
+    failure = None
+    if recovered:
+        recovery_at = path.events[-1].boundary
+        failure = next(
+            (
+                sample
+                for sample in samples
+                if sample.boundary > recovery_at and sample.midpoint <= path.range_high
+            ),
+            None,
         )
     return CommonClockComparison(
         cutoff,
@@ -271,8 +291,12 @@ def rehearse_common_clock_comparison(
         "compared",
         path,
         initial_breakout_control=True,
-        recovery_arm=path.status == "recovered",
+        recovery_arm=recovered,
         comparison_sample=comparison_sample,
+        initial_breakout_above_range=above_range,
+        recovery_above_range=recovered and above_range,
+        recovery_held_at_sampled_boundaries=recovered and failure is None,
+        first_post_recovery_failure=failure,
     )
 
 

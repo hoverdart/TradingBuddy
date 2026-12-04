@@ -397,16 +397,64 @@ def test_common_clock_control_preserves_a_crossing_known_before_recovery():
     before_crossing = common_clock(rows, OPEN + 2 * MINUTE)
     assert before_crossing.status == "no_first_breakout"
     assert before_crossing.initial_breakout_control is before_crossing.recovery_arm is False
+    assert before_crossing.initial_breakout_above_range is False
+    assert before_crossing.recovery_above_range is False
+    assert before_crossing.recovery_held_at_sampled_boundaries is False
     first_cutoff = OPEN + 3 * MINUTE
     initial = common_clock(rows, first_cutoff)
     assert initial == common_clock(rows[:3], first_cutoff)
     assert initial.initial_breakout_control is True
     assert initial.recovery_arm is False
+    assert initial.initial_breakout_above_range is True
+    assert initial.recovery_above_range is False
+    assert initial.recovery_held_at_sampled_boundaries is False
     assert [event.kind for event in initial.path.events] == ["first_breakout"]
 
     recovered = common_clock(rows, OPEN + 5 * MINUTE)
     assert recovered.initial_breakout_control is True
     assert recovered.recovery_arm is True
+    assert recovered.initial_breakout_above_range is recovered.recovery_above_range is True
+    assert recovered.recovery_held_at_sampled_boundaries is True
+
+
+@pytest.mark.parametrize("returned_midpoint", [9, 11, 12])
+def test_recovery_history_current_location_and_held_boundaries_can_differ(returned_midpoint):
+    mids = [10, 12, 13, 11, 14, returned_midpoint, 15]
+    rows = quote_samples(mids)
+    recovery_at = OPEN + 5 * MINUTE
+    recovered = common_clock(rows, recovery_at)
+    assert recovered == common_clock(rows[:5], recovery_at)
+    assert recovered.recovery_above_range is recovered.recovery_held_at_sampled_boundaries is True
+
+    back = common_clock(rows, recovery_at + MINUTE)
+    assert back.path == recovered.path
+    assert back.initial_breakout_control is back.recovery_arm is True
+    assert back.initial_breakout_above_range is back.recovery_above_range is False
+    assert back.recovery_held_at_sampled_boundaries is False
+    assert back.first_post_recovery_failure == back.comparison_sample
+    assert back.first_post_recovery_failure.midpoint == Decimal(returned_midpoint)
+
+    renewed = common_clock(rows, recovery_at + 2 * MINUTE)
+    assert renewed.path == back.path
+    assert renewed.initial_breakout_above_range is renewed.recovery_above_range is True
+    assert renewed.recovery_held_at_sampled_boundaries is False
+    assert renewed.first_post_recovery_failure == back.first_post_recovery_failure
+
+
+def test_late_reversal_cannot_rewrite_a_completed_boundary():
+    mids = [10, 12, 13, 11, 14, 15, 11]
+    rows = quote_samples(mids)
+    boundary = OPEN + 6 * MINUTE
+    reversal = quote_observation(boundary - TICK, available=boundary + TICK, bid=10, ask=12)
+    original = common_clock(rows, boundary)
+    assert common_clock([*rows, reversal], boundary) == original
+    assert original.recovery_held_at_sampled_boundaries is True
+    assert original.first_post_recovery_failure is None
+
+    later = common_clock([*rows, reversal], boundary + MINUTE)
+    assert later.recovery_arm is True
+    assert later.recovery_above_range is later.recovery_held_at_sampled_boundaries is False
+    assert later.first_post_recovery_failure.boundary == boundary + MINUTE
 
 
 def test_common_clock_requires_quotes_even_after_a_recovery_was_observed():
@@ -422,12 +470,16 @@ def test_common_clock_requires_quotes_even_after_a_recovery_was_observed():
     assert blocked.blocked_sample.status == "stale_quote"
     assert blocked.comparison_sample == blocked.blocked_sample
     assert blocked.initial_breakout_control is blocked.recovery_arm is None
+    assert blocked.initial_breakout_above_range is blocked.recovery_above_range is None
+    assert blocked.recovery_held_at_sampled_boundaries is None
 
     next_quote = quote_samples([10, 12, 13, 12, 14, 14, 14])[-1]
     still_blocked = common_clock([*rows, arrived_late, next_quote], boundary + MINUTE)
     assert still_blocked.blocked_sample == blocked.blocked_sample
     assert still_blocked.comparison_sample.status == "ready"
     assert still_blocked.initial_breakout_control is still_blocked.recovery_arm is None
+    assert still_blocked.initial_breakout_above_range is still_blocked.recovery_above_range is None
+    assert still_blocked.recovery_held_at_sampled_boundaries is None
 
 
 def test_common_clock_applies_one_quote_rule_to_both_arms_and_keeps_breach_visible():
@@ -440,9 +492,12 @@ def test_common_clock_applies_one_quote_rule_to_both_arms_and_keeps_breach_visib
     assert full.blocked_sample.status == "conflicting_quotes"
     assert full.initial_breakout_control is full.recovery_arm is None
     assert prices.initial_breakout_control is prices.recovery_arm is True
+    assert prices.initial_breakout_above_range is prices.recovery_above_range is True
+    assert prices.recovery_held_at_sampled_boundaries is True
 
     breached = common_clock(quote_samples([10, 12, 13, 9, 14]), boundary)
     assert breached.status == "breached_range_low"
     assert breached.initial_breakout_control is breached.recovery_arm is None
+    assert breached.initial_breakout_above_range is breached.recovery_above_range is None
     with pytest.raises(ValueError, match="scheduled cutoff"):
         common_clock(rows, boundary + TICK)

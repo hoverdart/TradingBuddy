@@ -231,3 +231,25 @@ The matched decision
 schedule, freshness limit, execution gates and exit rules remain
 open for registration.
 [Comparison code](../../src/tradingbuddy/research/breakout_path.py) · [Common-clock fixtures](../../tests/test_breakout_path.py)
+
+### Recovery history and price at the comparison cutoff
+
+The initial-breakout control and recovery arm can both use an
+additional requirement that the sampled midpoint is strictly above
+the opening range at the comparison cutoff. Another recovery check
+requires every scheduled sample after the first recovery to stay
+strictly above the range high. The rehearsal retains the first
+boundary at which this condition failed.
+
+| Sample after a first recovery, with range high at 12 | Recovery recorded by cutoff | Recovery and current sample above range | Recovery held at every sampled boundary |
+| --- | --- | --- | --- |
+| The recovery sample is 14 | Yes | Yes | Yes |
+| The next sample is 12 | Yes | No | No |
+| A subsequent sample is 15 | Yes | Yes | No |
+
+The fixture also covered a move inside and below the range after
+recovery. A reversal quote arriving after a cutoff left that
+cutoff's result intact. A missing or stale sample blocked the
+matched comparison, even when the recorded path included a recovery.
+The checks use scheduled samples. The eventual recovery policy,
+reset and repeat-entry rules remain open. [Cutoff fixtures](../../tests/test_breakout_path.py)
