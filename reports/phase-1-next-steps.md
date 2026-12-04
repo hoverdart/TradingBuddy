@@ -25,6 +25,13 @@ for the full SPY market-context audit, which checks the minute and
 availability grids against XLF.
 [Replay entry-point checks](phase-1-approved-replay-clock.md#checks-at-the-replay-entry-point)
 
+The approved replay path hashes the exact config and Parquet bytes it
+parses. It binds the snapshot manifest before checking pages and
+rejects duplicate directory entries for a single page. Both approved
+XLF splits and the corresponding SPY context loaded with all 161,730
+minute and availability rows paired.
+[Replay byte binding](phase-1-approved-replay-clock.md#binding-the-bytes-used-in-replay)
+
 The November 30 session supplies context for the registered Huber account
 observation. Decision eligibility and active-interval quote collection began
 December 1. The December 3 scheduled receipt verified all four due sessions,

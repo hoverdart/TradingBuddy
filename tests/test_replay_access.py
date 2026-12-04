@@ -1,11 +1,14 @@
+import json
 from datetime import timedelta
+from hashlib import sha256
 
 import pandas as pd
 import pytest
 
 from tradingbuddy.data.access import RestrictedDataError
-from tradingbuddy.data.approved_replay import load_replay_session
+from tradingbuddy.data.approved_replay import load_approved_bars, load_replay_session
 from tradingbuddy.data.calendar import expected_minutes
+from tradingbuddy.data.snapshots import verify_snapshot
 
 
 def session_frame():
@@ -34,21 +37,37 @@ def session_frame():
     )
 
 
-def test_approved_replay_only_exposes_completed_bars(tmp_path, monkeypatch):
-    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
-    snapshot.mkdir(parents=True)
-    frame = session_frame()
-    monkeypatch.setattr(
-        "tradingbuddy.data.replay.verify_snapshot",
-        lambda _: {"symbol": "TEST", "feed": "iex", "adjustment": "raw"},
+def write_approved_snapshot(snapshot, frame):
+    page = snapshot / "normalized" / "bars.parquet"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(page, index=False)
+    checksums = {"normalized/bars.parquet": sha256(page.read_bytes()).hexdigest()}
+    manifest = snapshot / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "status": "complete",
+                "symbol": "TEST",
+                "feed": "iex",
+                "adjustment": "raw",
+                "checksums": checksums,
+                "checksum": sha256(json.dumps(checksums, sort_keys=True).encode()).hexdigest(),
+            }
+        )
     )
-    monkeypatch.setattr("tradingbuddy.data.replay.load_analysis", lambda _: frame)
+    return page, manifest
+
+
+def test_approved_replay_only_exposes_completed_bars(tmp_path):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    frame = session_frame()
+    write_approved_snapshot(snapshot, frame)
     clock = load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
     first = frame.event_time.iloc[0].to_pydatetime()
     assert clock.visible_bars(first) == ()
     assert len(clock.visible_bars(first + timedelta(minutes=1))) == 1
 
-    monkeypatch.setattr("tradingbuddy.data.replay.load_analysis", lambda _: frame.iloc[1:])
+    write_approved_snapshot(snapshot, frame.iloc[1:])
     with pytest.raises(ValueError, match="missing or invalid"):
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
@@ -60,7 +79,7 @@ def test_replay_rejects_holdout_before_read(tmp_path, monkeypatch):
     def unexpected(_):
         pytest.fail("holdout was read")
 
-    monkeypatch.setattr("tradingbuddy.data.replay.verify_snapshot", unexpected)
+    monkeypatch.setattr("tradingbuddy.data.approved_replay.verify_snapshot", unexpected)
     with pytest.raises(ValueError, match="Restricted"):
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
@@ -73,17 +92,14 @@ def test_replay_rejects_manifest_symlink_into_holdout(tmp_path, monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("holdout manifest was opened")
 
-    monkeypatch.setattr(type(snapshot), "read_text", unexpected)
+    monkeypatch.setattr(type(snapshot), "read_bytes", unexpected)
     with pytest.raises(RestrictedDataError, match="Restricted dataset path"):
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
 
 @pytest.mark.parametrize("change", ["late_assumption", "explicit_receipt", "mismatched_bar_start"])
-def test_replay_rejects_inconsistent_historical_clock_before_exposing_bars(
-    tmp_path, monkeypatch, change
-):
+def test_replay_rejects_inconsistent_historical_clock_before_exposing_bars(tmp_path, change):
     snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
-    snapshot.mkdir(parents=True)
     frame = session_frame()
     if change == "late_assumption":
         frame.loc[0, "available_at"] += pd.Timedelta(microseconds=1)
@@ -93,13 +109,54 @@ def test_replay_rejects_inconsistent_historical_clock_before_exposing_bars(
         fields = ["bar_start", "bar_end", "available_at"]
         frame.loc[[0, 1], fields] = frame.loc[[1, 0], fields].set_axis([0, 1])
 
-    monkeypatch.setattr(
-        "tradingbuddy.data.replay.verify_snapshot",
-        lambda _: {"symbol": "TEST", "feed": "iex", "adjustment": "raw"},
-    )
-    monkeypatch.setattr("tradingbuddy.data.replay.load_analysis", lambda _: frame)
+    write_approved_snapshot(snapshot, frame)
     with pytest.raises(ValueError, match="historical bar-end|aligned one-minute"):
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
+
+
+def test_replay_rejects_page_replaced_after_checksum_verification(tmp_path, monkeypatch):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    original = session_frame()
+    page, manifest = write_approved_snapshot(snapshot, original)
+    digest = sha256(manifest.read_bytes()).hexdigest()
+
+    def verify_then_replace(path):
+        result = verify_snapshot(path)
+        replacement = page.with_suffix(".replacement")
+        original.assign(volume=200).to_parquet(replacement, index=False)
+        replacement.replace(page)
+        return result
+
+    monkeypatch.setattr("tradingbuddy.data.approved_replay.verify_snapshot", verify_then_replace)
+    with pytest.raises(ValueError, match="Normalized replay page changed"):
+        load_approved_bars(snapshot, symbol="TEST", feed="iex", manifest_sha256=digest)
+
+
+def test_replay_rejects_a_different_manifest_before_verifying_pages(tmp_path, monkeypatch):
+    snapshot = tmp_path / "approved" / "validation" / "bars-TEST"
+    _, manifest = write_approved_snapshot(snapshot, session_frame())
+    digest = sha256(manifest.read_bytes()).hexdigest()
+    manifest.write_bytes(manifest.read_bytes() + b"\n")
+
+    def unexpected(_):
+        pytest.fail("snapshot pages were verified before the manifest was bound")
+
+    monkeypatch.setattr("tradingbuddy.data.approved_replay.verify_snapshot", unexpected)
+    with pytest.raises(ValueError, match="manifest does not match the frozen approval"):
+        load_approved_bars(snapshot, symbol="TEST", feed="iex", manifest_sha256=digest)
+
+
+def test_replay_rejects_two_directory_entries_for_one_normalized_page(tmp_path):
+    snapshot = tmp_path / "approved" / "validation" / "bars-TEST"
+    page, manifest = write_approved_snapshot(snapshot, session_frame())
+    page.with_name("alias.parquet").symlink_to(page)
+    with pytest.raises(ValueError, match="Unregistered or missing normalized page"):
+        load_approved_bars(
+            snapshot,
+            symbol="TEST",
+            feed="iex",
+            manifest_sha256=sha256(manifest.read_bytes()).hexdigest(),
+        )
 
 
 def test_evaluator_rejects_unfrozen_config_before_loading_data(tmp_path, monkeypatch):
@@ -115,6 +172,40 @@ def test_evaluator_rejects_unfrozen_config_before_loading_data(tmp_path, monkeyp
         evaluate_approved("exploration", config_dir=tmp_path, data_dir=tmp_path)
     with pytest.raises(ValueError, match="only exploration and validation"):
         evaluate_approved("holdout", data_dir=tmp_path)
+
+
+def test_replay_approval_checks_the_configuration_bytes_that_were_parsed(tmp_path, monkeypatch):
+    from tradingbuddy.config import read_config
+    from tradingbuddy.evaluation import load_approved_replay_inputs
+
+    experiment = tmp_path / "experiment_v0.yaml"
+    risk = tmp_path / "risk_v0.yaml"
+    approved = (
+        b"phase: offline_evaluation\nuniverse: [XLF]\nresearch_feed: sip\n"
+        b"mode: replay\nlive_enabled: false\nfrozen: true\n"
+    )
+    experiment.write_bytes(approved + b"unapproved_fixture_field: true\n")
+    risk.write_text("mode: replay\nlive_enabled: false\nfrozen: true\n")
+    (tmp_path / "replay_approval_v1.yaml").write_text(
+        json.dumps(
+            {
+                "implementation": "minute-mandate-v1",
+                "approved_splits": ["exploration"],
+                "experiment_sha256": sha256(approved).hexdigest(),
+                "risk_sha256": sha256(risk.read_bytes()).hexdigest(),
+            }
+        )
+    )
+
+    def read_the_approval(path):
+        replacement = experiment.with_suffix(".replacement")
+        replacement.write_bytes(approved)
+        replacement.replace(experiment)
+        return read_config(path)
+
+    monkeypatch.setattr("tradingbuddy.evaluation.read_config", read_the_approval)
+    with pytest.raises(RuntimeError, match="historical approval does not match"):
+        load_approved_replay_inputs("exploration", config_dir=tmp_path, data_dir=tmp_path)
 
 
 def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):

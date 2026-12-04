@@ -6,11 +6,15 @@ from typing import Any
 import yaml
 
 
-def read_config(path: Path) -> dict[str, Any]:
-    result = yaml.safe_load(path.read_text())
+def parse_config(raw: str | bytes) -> dict[str, Any]:
+    result = yaml.safe_load(raw)
     if not isinstance(result, dict):
         raise ValueError("configuration must be a mapping")
     return result
+
+
+def read_config(path: Path) -> dict[str, Any]:
+    return parse_config(path.read_text())
 
 
 def require_strategy_execution_ready(config: dict[str, Any]) -> None:

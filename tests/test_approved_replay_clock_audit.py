@@ -117,8 +117,8 @@ def test_context_manifest_is_checked_against_preparation_before_loading(tmp_path
     frame = pd.DataFrame()
     calls = []
 
-    def verify_load(path, *, symbol, feed):
-        calls.append((path, symbol, feed))
+    def verify_load(path, *, symbol, feed, manifest_sha256):
+        calls.append((path, symbol, feed, manifest_sha256))
         return frame, manifest
 
     monkeypatch.setattr(audit, "load_approved_bars", verify_load)
@@ -133,7 +133,7 @@ def test_context_manifest_is_checked_against_preparation_before_loading(tmp_path
         audit.context_snapshot(tmp_path, "exploration", bounds)
     with pytest.raises(ValueError, match="exploration or validation"):
         audit.context_snapshot(tmp_path, "holdout", bounds)
-    assert calls == [(snapshot, "SPY", "sip")]
+    assert calls == [(snapshot, "SPY", "sip", evidence["snapshot_manifest_sha256"])]
 
 
 def test_decision_loop_only_passes_observations_available_at_the_cutoff(monkeypatch):

@@ -1857,3 +1857,11 @@ about 900 seconds after their event timestamps. Historical SIP
 matched all eight captured quotes. The Sunday overnight study
 will measure the first post-boundary quote on the same receipt clock.
 [Delayed quote transport check](reviews/2026-12-04-overnight-quote-rollout.md#december-4-daytime-transport-check)
+
+### E118. Verify the data bytes that replay actually consumes
+
+A synthetic page replacement after checksum verification reached the
+archived loader. The current approved loader checks the exact bytes it
+passes to Parquet and rejects that replacement. Approval now also
+hashes the bytes used to parse the frozen experiment and risk files.
+[Replay input binding](../reports/phase-1-approved-replay-clock.md#binding-the-bytes-used-in-replay)

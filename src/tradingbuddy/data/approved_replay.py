@@ -1,24 +1,66 @@
 """Load approved historical bars through the current replay boundary."""
 
+import json
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
 
 from buddycore.clock import ReplayClock
-from tradingbuddy.data.access import _check
-from tradingbuddy.data.replay import _load_approved_bars, _session_bars
+from tradingbuddy.data.access import _check, checked_files
+from tradingbuddy.data.replay import _session_bars
+from tradingbuddy.data.snapshots import verify_snapshot
 
 HISTORICAL_BAR_AVAILABILITY = "historical_bar_end_assumption"
 
 
-def load_approved_bars(snapshot: Path, *, symbol: str, feed: str) -> tuple[pd.DataFrame, dict]:
+def load_approved_bars(
+    snapshot: Path, *, symbol: str, feed: str, manifest_sha256: str | None = None
+) -> tuple[pd.DataFrame, dict]:
     root = _check(snapshot)
-    manifest = root / "manifest.json"
-    if _check(manifest) != manifest:
+    if not ({"exploration", "validation"} & set(root.parts)) or "approved" not in root.parts:
+        raise ValueError("Replay requires an approved exploration or validation snapshot")
+    manifest_path = root / "manifest.json"
+    if _check(manifest_path) != manifest_path:
         raise ValueError("Approved replay manifest must be a file at the snapshot root")
-    frame, metadata = _load_approved_bars(root, symbol=symbol, feed=feed)
+    raw_manifest = manifest_path.read_bytes()
+    if manifest_sha256 is not None and sha256(raw_manifest).hexdigest() != manifest_sha256:
+        raise ValueError("Snapshot manifest does not match the frozen approval")
+    manifest = json.loads(raw_manifest)
+    if manifest["symbol"] != symbol or manifest["feed"] != feed:
+        raise ValueError("Snapshot symbol or feed mismatch")
+    if manifest["adjustment"] != "raw":
+        raise ValueError("Replay requires raw bars")
+    if verify_snapshot(root) != manifest:
+        raise ValueError("Snapshot manifest changed during verification")
+
+    checksums = manifest["checksums"]
+    files = checked_files(root / "normalized")
+    expected = {name for name in checksums if name.startswith("normalized/")}
+    names = {file.relative_to(root).as_posix() for file in files}
+    if names != expected or len(names) != len(files):
+        raise ValueError("Unregistered or missing normalized page")
+    if not files:
+        raise ValueError("Snapshot contains no bars")
+    pages = []
+    for file in files:
+        raw = file.read_bytes()
+        name = file.relative_to(root).as_posix()
+        if sha256(raw).hexdigest() != checksums[name]:
+            raise ValueError("Normalized replay page changed during verification")
+        pages.append(pd.read_parquet(BytesIO(raw)))
+    frame = pd.concat(pages, ignore_index=True)
+    if frame.empty:
+        raise ValueError("Snapshot contains no bars")
+    if (
+        set(frame.symbol) != {symbol}
+        or set(frame.feed) != {feed}
+        or set(frame.adjustment) != {"raw"}
+    ):
+        raise ValueError("Mixed or incorrect replay series")
     check_historical_bar_clock(frame)
-    return frame, metadata
+    return frame, manifest
 
 
 def load_replay_session(

@@ -62,6 +62,22 @@ single-session entry point on the first and last sessions of each split.
 Each of those four sessions exposed zero bars at the open and 390 at the
 close. [Phase 1 handoff](phase-1-next-steps.md)
 
+## Binding the bytes used in replay
+
+The approval hashes now cover the exact experiment and risk bytes
+parsed by the replay loader. The loader checks the approved manifest
+before verifying pages, then checks each normalized page's SHA-256
+against that manifest on the bytes it passes to the Parquet reader.
+Each registered page can appear once in the loaded series.
+
+A scratch fixture replaced a page after snapshot verification. The
+archived attribution loader admitted the replacement in the fixture.
+The current approved replay path rejected it before parsing the
+replacement. Separate fixtures rejected two directory entries for one
+page and a configuration replaced between parsing and approval lookup.
+The locally prepared SPY context uses the same byte checks.
+[Approved replay loader](../src/tradingbuddy/data/approved_replay.py) · [Regression checks](../tests/test_replay_access.py)
+
 ## Full SPY context clock and paired minute grid
 
 The paired audit loads SPY raw SIP bars through the normal approved

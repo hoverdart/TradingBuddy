@@ -99,14 +99,17 @@ def context_snapshot(data_dir, split, bounds):
         or Path(manifest["source_snapshot"]).name != preparation["source_snapshot"]
     ):
         raise ValueError("SPY context manifest does not match the prepared split")
-    frame, verified = load_approved_bars(snapshot, symbol="SPY", feed="sip")
+    manifest_digest = sha256(manifest_raw).hexdigest()
+    frame, verified = load_approved_bars(
+        snapshot, symbol="SPY", feed="sip", manifest_sha256=manifest_digest
+    )
     if verified != manifest:
         raise ValueError("SPY context manifest changed while loading")
     return (
         frame,
         manifest,
         {
-            "snapshot_manifest_sha256": sha256(manifest_raw).hexdigest(),
+            "snapshot_manifest_sha256": manifest_digest,
             "dataset_preparation_sha256": sha256(preparation_raw).hexdigest(),
             "normalized_page_sha256": preparation["checksum"],
         },

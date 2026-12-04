@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
@@ -12,12 +13,11 @@ import pandas as pd
 
 from buddycore.contracts import MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
-from tradingbuddy.config import read_config, unresolved_fields
+from tradingbuddy.config import parse_config, read_config, unresolved_fields
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.approved_replay import load_approved_bars
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.replay import _session_bars
-from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.strategies.mandate import Arm, cash_equity
 from tradingbuddy.strategies.replay import Hypothesis
 from tradingbuddy.strategies.synthetic_runner import ReplayResult, _run_mandate
@@ -175,7 +175,8 @@ def load_approved_replay_inputs(
     if split not in ("exploration", "validation"):
         raise ValueError("only exploration and validation may be evaluated")
     experiment_path, risk_path = (config_dir / f"{name}_v0.yaml" for name in ("experiment", "risk"))
-    experiment, risk = map(read_config, (experiment_path, risk_path))
+    experiment_raw, risk_raw = (path.read_bytes() for path in (experiment_path, risk_path))
+    experiment, risk = map(parse_config, (experiment_raw, risk_raw))
     if (
         experiment.get("phase") != "offline_evaluation"
         or experiment.get("universe") != ["XLF"]
@@ -193,8 +194,8 @@ def load_approved_replay_inputs(
     if split not in approval.get("approved_splits", ()):
         raise RuntimeError(f"{split} evaluation is outside the approved scope")
     if (
-        approval.get("experiment_sha256") != sha256(experiment_path)
-        or approval.get("risk_sha256") != sha256(risk_path)
+        approval.get("experiment_sha256") != sha256(experiment_raw).hexdigest()
+        or approval.get("risk_sha256") != sha256(risk_raw).hexdigest()
         or approval.get("implementation") != "minute-mandate-v1"
     ):
         raise RuntimeError("historical approval does not match the frozen configuration")
@@ -204,14 +205,9 @@ def load_approved_replay_inputs(
     snapshot = _check(approved_root / "XLF-sip-raw")
     if snapshot.parent != approved_root:
         raise ValueError("snapshot must reside directly in the requested approved split")
-    # Check the approved manifest before scanning data pages.
-    manifest_path = _check(snapshot / "manifest.json")
-    if (
-        manifest_path.parent != snapshot
-        or sha256(manifest_path) != approval["snapshot_manifests"][split]
-    ):
-        raise ValueError("snapshot manifest does not match the frozen approval")
-    frame, manifest = load_approved_bars(snapshot, symbol="XLF", feed="sip")
+    frame, manifest = load_approved_bars(
+        snapshot, symbol="XLF", feed="sip", manifest_sha256=approval["snapshot_manifests"][split]
+    )
     if manifest.get("split") != split or manifest.get("date_bounds") != {
         "start": str(start),
         "end": str(end),
