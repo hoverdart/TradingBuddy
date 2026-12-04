@@ -2100,3 +2100,13 @@ was received at 9:59:58.433422 a.m. Eastern. The first C3 audit
 preserves each source and clock. The afternoon quote and the
 current official close were still pending.
 [C3 price mark receipts](reviews/2026-12-04-c3-price-mark-receipts.md)
+
+### E143. Corporate-action processing and effective dates have different roles
+
+The December 4 issuer response arrived before the opening cutoff
+and had no matching distribution record. The Alpaca response was
+received after cutoff and stayed in the later evidence view. The
+audit queries by processing date and checks the returned ex-dates
+and effective dates for the interval between sessions. It keeps
+the price-normalization policy open.
+[Corporate-action receipt check](reviews/2026-12-04-c3-price-mark-receipts.md#corporate-action-evidence-by-the-opening-cutoff)

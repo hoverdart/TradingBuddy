@@ -28,3 +28,26 @@ The 3:30 p.m. receipt collector starts at 3:29 p.m. Eastern on
 December 4 and targets a request two seconds before cutoff. The
 read-only audit reruns at 6:40 p.m., after the scheduled issuer
 observation. [Issuer close receipts](2026-12-03-spy-issuer-availability.md) · [Opening and late-window audit](../../scripts/audit_c3_mark_receipts.py)
+
+## Corporate-action evidence by the opening cutoff
+
+The check looks for ex-dates and effective dates after the prior
+session's close date and through the decision session. This includes
+any intervening weekend or holiday. The vendor request uses 366
+calendar days of processing-date history and includes incomplete
+records. The replay checks the event dates in the response and
+retains a separate count for undated records. A paginated snapshot
+is visible only after its final page arrives. Alpaca documents that
+corporate-action publication can be delayed. [Alpaca corporate-actions documentation](https://docs.alpaca.markets/us/reference/corporateactions-1)
+
+On December 4, the State Street distribution response received at
+2:29:19.576965 a.m. Eastern contained no matching December 4
+record. The retained Alpaca response arrived at 12:57:30.000930
+p.m. Eastern. Its four records supplied no December 4 ex-date or
+effective date. The audit presents that response as later evidence.
+The price-normalization policy remains open.
+
+A December 7–11 observer is loaded to request both sources at
+9:56 a.m. Eastern. A synthetic two-page response completed one
+microsecond after the cutoff and stayed outside the original view.
+[Receipt tests](../../tests/test_c3_mark_receipts.py)

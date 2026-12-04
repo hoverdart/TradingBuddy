@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import check_c3_action_receipts as actions
 import check_opening_research_receipts as opening_research
 import observe_employment_entry_quotes as entry_quote
 import observe_sector_closes as issuer_close
@@ -17,7 +18,7 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
-ARCHIVE = Path("data/quarantine/c3-opening-to-late-day-inputs")
+ARCHIVE = actions.ARCHIVE
 SYMBOL = "SPY"
 HALF_HOUR = 30 * MINUTE
 
@@ -126,13 +127,15 @@ def audit(root, session, as_of):
             late_path(root, session), session, late, as_of, "c3_late_mark"
         ),
         "current_official_close": current_close(versions, current, as_of),
-        "corporate_action_check": "unresolved",
+        "corporate_action_check": actions.audit(
+            root, previous.Index.date(), session, morning, as_of
+        ),
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("audit", "capture-late"))
+    parser.add_argument("mode", choices=("audit", "capture-late", "capture-actions"))
     parser.add_argument("--session", required=True, type=date.fromisoformat)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
@@ -143,7 +146,10 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing receipt archive")
-        if args.mode == "capture-late":
+        if args.mode == "capture-actions":
+            market_sessions(args.session)
+            result = actions.capture(root, args.session)
+        elif args.mode == "capture-late":
             _, current = market_sessions(args.session)
             if current.close - current.open != timedelta(hours=6, minutes=30):
                 raise ValueError(

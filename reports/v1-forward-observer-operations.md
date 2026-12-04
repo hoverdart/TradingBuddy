@@ -839,6 +839,12 @@ quote cutoff. The read-only summary runs again at 6:40 p.m., after
 the scheduled issuer close observation. The afternoon and evening
 jobs are pending. [Price mark receipt audit](../research/reviews/2026-12-04-c3-price-mark-receipts.md)
 
+The C3 corporate-action observer runs at 9:56 a.m. Eastern on
+December 7–11. It retains State Street distribution responses and
+Alpaca corporate-action pages. The audit records the latest
+evidence visible at 10:00 a.m. separately from any later receipt.
+[Corporate-action receipt scope](../research/reviews/2026-12-04-c3-price-mark-receipts.md#corporate-action-evidence-by-the-opening-cutoff)
+
 The December 1 launchd job `org.tradingbuddy.observer-status` is
 scheduled for 6:40 a.m. and 4:35 p.m. Pacific. Each run rebuilds
 the opening result from the saved IEX frames, compares it with the

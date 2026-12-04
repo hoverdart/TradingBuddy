@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_c3_mark_receipts as c3  # noqa: E402
+import check_c3_action_receipts as actions  # noqa: E402
 
 
 def test_prior_close_selects_previous_exchange_session_and_only_visible_versions():
@@ -67,3 +68,117 @@ def test_late_window_quote_has_its_own_cutoff_and_retains_a_late_response(tmp_pa
         c3.quote_mark(path, session, cutoff, late, "c3_late_mark")["status"]
         == "response_after_cutoff"
     )
+
+
+def vendor_snapshot(path, session, pages):
+    request = actions.action_request(session)
+    items = []
+    for index, (at, groups) in enumerate(pages):
+        body = json.dumps(
+            {
+                "corporate_actions": groups,
+                "next_page_token": f"page-{index + 1}" if index + 1 < len(pages) else None,
+            }
+        ).encode()
+        items.append(
+            {
+                "request": request if index == 0 else {**request, "page_token": f"page-{index}"},
+                "body": base64.b64encode(body).decode(),
+                "sha256": sha256(body).hexdigest(),
+                "retrieved_at_utc": at.isoformat(),
+            }
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"request": request, "kind": actions.KIND, "pages": items}))
+
+
+def test_action_audit_filters_effective_dates_and_keeps_a_late_page_out_of_the_cutoff(tmp_path):
+    session = date(2026, 12, 7)
+    previous, current = c3.market_sessions(session)
+    cutoff = current.open + c3.HALF_HOUR
+    folder = actions.vendor_folder(tmp_path, session)
+    vendor_snapshot(
+        folder / "early.json",
+        session,
+        [
+            (
+                cutoff - timedelta(minutes=1),
+                {
+                    "cash_dividends": [{"ex_date": "2026-12-07", "process_date": "2026-11-15"}],
+                    "forward_splits": [{"effective_date": "2026-12-04"}],
+                    "stock_dividends": [{"ex_date": None}],
+                },
+            )
+        ],
+    )
+    after = cutoff + timedelta(microseconds=1)
+    vendor_snapshot(
+        folder / "latest.json",
+        session,
+        [
+            (
+                cutoff - timedelta(microseconds=1),
+                {"forward_splits": [{"effective_date": "2026-12-07"}]},
+            ),
+            (after, {}),
+        ],
+    )
+    early = actions.audit(tmp_path, previous.Index.date(), session, cutoff, cutoff)
+    assert early["effective_date_interval_et"] == ["2026-12-05", "2026-12-07"]
+    assert early["vendor"]["by_opening_cutoff"]["candidate_records_by_type"] == {
+        "cash_dividends": 1
+    }
+    assert early["vendor"]["by_opening_cutoff"]["undated_records_by_type"] == {"stock_dividends": 1}
+    assert "later_observation" not in early["vendor"]
+    final = actions.audit(tmp_path, previous.Index.date(), session, cutoff, after)
+    assert final["vendor"]["by_opening_cutoff"] == early["vendor"]["by_opening_cutoff"]
+    assert final["vendor"]["later_observation"]["candidate_records_by_type"] == {
+        "forward_splits": 1
+    }
+    assert final["price_normalization_policy"] == "unresolved"
+
+
+def test_empty_matching_issuer_observation_retains_its_receipt(tmp_path):
+    session = date(2026, 12, 7)
+    _, current = c3.market_sessions(session)
+    cutoff = current.open + c3.HALF_HOUR
+    path = tmp_path / actions.issuer.SPY_ARCHIVE / str(session) / "capture" / "SPY.json"
+    path.parent.mkdir(parents=True)
+    body = json.dumps(
+        [
+            {
+                "exDate": "09/18/2026",
+                "payableDate": "10/16/2026",
+                "dividend": "1",
+                "shortTeamCapital": "-",
+                "longTeamCapital": "-",
+            }
+        ]
+    ).encode()
+    received = cutoff - timedelta(minutes=1)
+    digest = sha256(body).hexdigest()
+    path.write_text(
+        json.dumps(
+            {
+                "url": actions.issuer.SOURCE,
+                "request": actions.issuer.issuer_request("SPY"),
+                "requested_at_utc": (received - timedelta(seconds=1)).isoformat(),
+                "observed_at_utc": received.isoformat(),
+                "status_code": 200,
+                "transport_error": None,
+                "sha256": digest,
+                "body": base64.b64encode(body).decode(),
+            }
+        )
+    )
+    first = date(2026, 12, 5)
+    assert (
+        actions.observed_issuer_actions(
+            tmp_path, first, session, received - timedelta(microseconds=1)
+        )["status"]
+        == "not_observed"
+    )
+    report = actions.observed_issuer_actions(tmp_path, first, session, cutoff)
+    assert report["status"] == "no_matching_record_in_observation"
+    assert report["available_at_utc"] == received.isoformat()
+    assert report["source_sha256"] == digest
