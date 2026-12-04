@@ -125,18 +125,16 @@ uv run --no-sync python scripts/audit_overnight_quote_venues.py reference --as-o
 Alpaca documents that the overnight extension reaches its
 15-minute delayed SIP WebSocket feed. The December 6 observation uses
 SPY and XLF and the same 8:59–9:01 p.m. Eastern event window as the
-historical launch check. The collector starts at 9:13 p.m. Eastern,
-before the shifted event window, and stays connected through
+historical launch check. The collector starts at 9:08 p.m. Eastern,
+before the delayed reference and quote windows, and stays connected through
 9:16:45 p.m. It retains the subscription acknowledgement, original
 inbound frames and UTC receipt times. The replay checks coverage
 at the unshifted 9:01 boundary, the 9:16 delayed cutoff and the
 capture deadline. It keeps Sunday as the quote event date and
 Monday as the related regular session. [Alpaca overnight market data](https://docs.alpaca.markets/us/docs/nms-exchanges-235-overnight-dec-6-2026-faq#market-data)
 
-The private collector is loaded for Sunday at 6:13 p.m. Pacific.
-The scheduler showed zero market-window runs after installation.
-Its configuration SHA-256 is
-`27e03b9244add80b815d049e73d70480e54dfa13d466c3f138337b5394dd8f5a`.
+The private collector is loaded for Sunday at 6:08 p.m. Pacific.
+The launch observation is pending.
 
 The December 4 preflight authenticated and Alpaca acknowledged both
 quote symbols at 15:29:45.511508 UTC. The retained report SHA-256 is
@@ -144,6 +142,27 @@ quote symbols at 15:29:45.511508 UTC. The retained report SHA-256 is
 This is subscription evidence. Launch-window quote delivery is
 pending. The replay fixture excludes a quote received one microsecond
 after 9:16 from that cutoff and includes it at the capture deadline.
+
+### Price bands and trading-status receipts
+
+CTA schedules symbol reference data, trading statuses, and
+overnight price-band messages from 8:55 to 9:00 p.m. Eastern.
+NYSE Arca's published overnight trading start is 9:00 p.m.
+The extended capture subscribes to `statuses` and `lulds` on
+the same delayed SIP connection as the quotes. It measures
+reference events from 8:54 to 9:01 p.m. Eastern and retains
+the original 8:59–9:01 p.m. quote window.
+[CTA extended-hours transmission schedule](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=90) · [NYSE Arca overnight price protections](https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_%28Arca_Equities%29_%2811.10.2026%29.pdf#page=6) · [Alpaca stock stream schema](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+The retained December 4 preflight acknowledged the quote,
+status and price-band subscriptions for both ETFs at
+20:56:33.372446 UTC. Its report SHA-256 is
+`2005691d5dc9739f253d77b3231b7021be8b018d33bf81509761432ad80b6cf4`.
+The launch verifier will report the received band and status
+messages by the 9:15 p.m. delayed opening boundary, the 9:16
+p.m. delayed quote cutoff, and the end of grace. A fixture
+confirmed that a status message received one microsecond after
+9:16 appears only in the later view.
 
 ```sh
 uv run --no-sync python scripts/observe_overnight_delayed_quotes.py verify
@@ -185,8 +204,7 @@ clocks. The Blue Ocean archive stays separate.
 
 The private comparison is loaded for Monday at 6:53 a.m. Pacific,
 five minutes after the historical collector's scheduled start.
-It reads the existing archives. Its configuration SHA-256 is
-`7a490d4ed77dbe40337c7816bf7522134c137c2e8bc842637a004746385f54d2`.
+It reads the existing archives.
 The installed command reported the Sunday capture pending when run
 before the observation window.
 

@@ -33,7 +33,9 @@ from tradingbuddy.research.registration import publish
 ARCHIVE = Path("data/quarantine/overnight-delayed-quote-receipts-v1")
 SESSION = SESSIONS["launch"]
 START_LEAD = timedelta(seconds=90)
+REFERENCE_LEAD = timedelta(minutes=6)
 SOURCE = "Delayed SIP"
+REFERENCE_CHANNELS = {"s": "statuses", "l": "lulds"}
 
 
 def marks():
@@ -42,10 +44,11 @@ def marks():
     return mark - WINDOW, mark, mark + WINDOW
 
 
-async def collect(attempt, credentials, *, preflight=False):
-    start, _, end = marks()
+async def collect(attempt, credentials, *, preflight=False, include_reference_data=False):
+    start, mark, end = marks()
+    earliest = mark - REFERENCE_LEAD if include_reference_data else start
     started = datetime.now(UTC)
-    if not preflight and not start + DELAY - START_LEAD <= started < start + DELAY:
+    if not preflight and not earliest + DELAY - START_LEAD <= started < start + DELAY:
         raise ValueError("Start the capture before the delayed overnight quote window")
     deadline = end + DELAY + CAPTURE_GRACE
     attempt.mkdir(mode=0o700, parents=True)
@@ -54,7 +57,14 @@ async def collect(attempt, credentials, *, preflight=False):
     with frames.open("x", encoding="utf-8") as output:
         try:
             async with connection() as stream:
-                await subscribe(stream, credentials, output, source=SOURCE)
+                await subscribe(
+                    stream,
+                    credentials,
+                    output,
+                    include_status=include_reference_data,
+                    include_lulds=include_reference_data,
+                    source=SOURCE,
+                )
                 if not preflight:
                     timeout = asyncio.timeout(
                         max(0, (deadline - datetime.now(UTC)).total_seconds())
@@ -78,12 +88,69 @@ async def collect(attempt, credentials, *, preflight=False):
         "feed": FEED,
         "regular_session_date_et": SESSION.isoformat(),
         "requested_quotes": list(SYMBOLS),
+        **({"reference_data_requested": True} if include_reference_data else {}),
         "started_at_utc": started.isoformat(),
         "finished_at_utc": datetime.now(UTC).isoformat(),
         "frames_sha256": sha256(frames.read_bytes()).hexdigest(),
         "interruption": interruption,
     }
     publish(attempt / "manifest.json", manifest)
+
+
+def reference_record(received, event, row):
+    record = {
+        "event_at_utc": event.isoformat(),
+        "received_at_utc": received.isoformat(),
+        "tape": row.get("z"),
+    }
+    if row["T"] == "l":
+        return {
+            **record,
+            "indicator": row.get("i"),
+            "upper_price": str(row["u"]) if row.get("u") is not None else None,
+            "lower_price": str(row["d"]) if row.get("d") is not None else None,
+        }
+    return {**record, "status_code": row.get("sc"), "reason_code": row.get("rc")}
+
+
+def acknowledged_reference_symbols(acknowledgement):
+    channels = {}
+    for channel in REFERENCE_CHANNELS.values():
+        symbols = acknowledgement.get(channel)
+        channels[channel] = (
+            [symbol for symbol in SYMBOLS if symbol in symbols] if isinstance(symbols, list) else []
+        )
+    return channels
+
+
+def reference_report(records, acknowledgement, subscribed, start, mark, end, deadline):
+    return {
+        "acknowledged_symbols": acknowledged_reference_symbols(acknowledgement),
+        "subscription_covers_reference_start": subscribed is not None
+        and subscribed <= start + DELAY,
+        "event_window_start_utc": start.isoformat(),
+        "checkpoints": {
+            name: {
+                "receipt_cutoff_utc": cutoff.isoformat(),
+                "symbols": {
+                    symbol: {
+                        channel: [
+                            record
+                            for received, record in records[symbol][channel]
+                            if received <= cutoff
+                        ]
+                        for channel in REFERENCE_CHANNELS.values()
+                    }
+                    for symbol in SYMBOLS
+                },
+            }
+            for name, cutoff in (
+                ("delayed_open", mark + DELAY),
+                ("delayed_window_end", end + DELAY),
+                ("capture_deadline", deadline),
+            )
+        },
+    }
 
 
 def read_capture(attempt):
@@ -93,24 +160,30 @@ def read_capture(attempt):
     deadline = end + DELAY + CAPTURE_GRACE
     started, finished = (parse_utc(manifest[f"{key}_at_utc"]) for key in ("started", "finished"))
     preflight = manifest["mode"] == "preflight"
+    includes_reference = manifest.get("reference_data_requested", False)
+    reference_start = mark - REFERENCE_LEAD
+    earliest = reference_start if includes_reference else start
     if (
         manifest["mode"] not in {"capture", "preflight"}
         or manifest["endpoint"] != URL
         or manifest["feed"] != FEED
         or manifest["regular_session_date_et"] != SESSION.isoformat()
         or manifest["requested_quotes"] != list(SYMBOLS)
+        or type(includes_reference) is not bool
         or manifest["frames_sha256"] != sha256(raw).hexdigest()
         or finished < started
-        or (not preflight and not start + DELAY - START_LEAD <= started < start + DELAY)
+        or (not preflight and not earliest + DELAY - START_LEAD <= started < start + DELAY)
     ):
         raise ValueError("Overnight delayed quote receipt provenance disagrees")
 
     frames = list(parse_inbound(raw, started, finished, SOURCE))
     interruption = manifest["interruption"]
     subscribed = None
+    acknowledgement = {}
     if len(frames) >= 3:
         try:
             subscribed, _ = replay_subscription(frames, SOURCE)
+            acknowledgement = decode_message(frames[2][1])[0]
         except StreamError:
             if interruption is None:
                 raise
@@ -121,7 +194,14 @@ def read_capture(attempt):
         "overnight_event_date_et": mark.astimezone(NEW_YORK).date().isoformat(),
         "subscribed_at_utc": subscribed.isoformat() if subscribed else None,
     }
+    reference = {
+        symbol: {channel: [] for channel in REFERENCE_CHANNELS.values()} for symbol in SYMBOLS
+    }
     if preflight:
+        if includes_reference:
+            report["reference_data"] = {
+                "acknowledged_symbols": acknowledged_reference_symbols(acknowledgement)
+            }
         return {**report, "status": "subscription_confirmed" if subscribed else "unverified"}, {}
 
     delayed_end = end + DELAY
@@ -150,13 +230,24 @@ def read_capture(attempt):
             break
         for row in decode_message(payload, parse_float=Decimal):
             symbol = row.get("S")
-            if row["T"] != "q" or symbol not in quotes:
+            kind = row["T"]
+            if symbol not in quotes or (
+                kind != "q" and not (includes_reference and kind in REFERENCE_CHANNELS)
+            ):
                 raise ValueError("Unexpected message in the delayed SIP quote stream")
             event = timestamp(row)
             if event > received:
-                raise ValueError("Delayed SIP quote event is dated after receipt")
-            if start <= event < end:
+                raise ValueError("Delayed SIP event is dated after receipt")
+            if kind == "q" and start <= event < end:
                 quotes[symbol].append((received, event, row))
+            elif kind in REFERENCE_CHANNELS and reference_start <= event < end:
+                reference[symbol][REFERENCE_CHANNELS[kind]].append(
+                    (received, reference_record(received, event, row))
+                )
+    if includes_reference:
+        report["reference_data"] = reference_report(
+            reference, acknowledgement, subscribed, reference_start, mark, end, deadline
+        )
     return {
         **report,
         "status": "verified_capture" if complete else "incomplete_capture",
@@ -205,6 +296,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("capture", "preflight", "verify"))
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--include-reference-data", action="store_true")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
@@ -216,7 +308,12 @@ def main():
         )
         if args.mode != "verify":
             asyncio.run(
-                collect(attempt, Credentials.from_environment(), preflight=args.mode == "preflight")
+                collect(
+                    attempt,
+                    Credentials.from_environment(),
+                    preflight=args.mode == "preflight",
+                    include_reference_data=args.include_reference_data,
+                )
             )
         report = verify(attempt)
         publish(safe_path(attempt / "report.json"), report)

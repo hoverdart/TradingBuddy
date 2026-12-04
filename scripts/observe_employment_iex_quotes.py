@@ -63,7 +63,9 @@ def check_subscription(messages, source="IEX"):
     return tuple(symbol for symbol in SYMBOLS if isinstance(statuses, list) and symbol in statuses)
 
 
-async def subscribe(stream, credentials, output, *, include_status=False, source="IEX"):
+async def subscribe(
+    stream, credentials, output, *, include_status=False, include_lulds=False, source="IEX"
+):
     async with asyncio.timeout(10):
         if await retain_frame(stream, output, source) != [{"T": "success", "msg": "connected"}]:
             raise StreamError(f"Missing {source} connection acknowledgement")
@@ -75,6 +77,8 @@ async def subscribe(stream, credentials, output, *, include_status=False, source
         request = {"action": "subscribe", "quotes": SYMBOLS}
         if include_status:
             request["statuses"] = SYMBOLS
+        if include_lulds:
+            request["lulds"] = SYMBOLS
         await stream.send(json.dumps(request))
         check_subscription(await retain_frame(stream, output, source), source)
 

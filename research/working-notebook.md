@@ -2481,3 +2481,13 @@ trade date Tuesday settlement. The Christmas Eve overnight
 example settles on December 28. The quote archive keeps the
 actual timestamps and civil dates for its records.
 [Overnight calendar audit](reviews/2026-12-04-overnight-quote-rollout.md#nyse-arca-trade-date-and-settlement-calendar)
+
+### E179. Overnight price bands can arrive before the first quote window
+
+CTA schedules overnight band and status publication before
+the 9:00 p.m. Eastern trading start. The December 4 preflight
+confirmed both subscriptions for SPY and XLF. The Sunday
+capture starts at 9:08 p.m. on the delayed feed, recording
+the reference messages alongside quotes on the same connection.
+Launch receipt evidence is pending.
+[Price-band and status receipts](reviews/2026-12-04-overnight-quote-rollout.md#price-bands-and-trading-status-receipts)

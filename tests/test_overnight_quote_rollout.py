@@ -316,3 +316,78 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
         json.dumps({**manifest, "interruption": "ConnectionClosedError"})
     )
     assert delayed.verify(attempt)["status"] == "incomplete_capture"
+
+
+def test_delayed_launch_keeps_preopen_bands_and_retains_later_status_receipts(tmp_path):
+    _, mark, end = delayed.marks()
+    started = mark - delayed.REFERENCE_LEAD + delayed.DELAY - timedelta(minutes=1)
+    cutoff = end + delayed.DELAY
+    deadline = cutoff + delayed.CAPTURE_GRACE
+    tick = timedelta(microseconds=1)
+    band_event = mark - timedelta(minutes=5)
+    band = {
+        "T": "l",
+        "S": "SPY",
+        "u": 120,
+        "d": 80,
+        "i": "G",
+        "z": "B",
+        "t": band_event.isoformat(),
+    }
+    status = {"T": "s", "S": "SPY", "sc": "2", "rc": "N", "z": "B", "t": (end - tick).isoformat()}
+    subscription = {
+        "T": "subscription",
+        "quotes": ["SPY", "XLF"],
+        "lulds": ["SPY", "XLF"],
+        "statuses": ["SPY"],
+    }
+    frames = [
+        (started, {"T": "success", "msg": "connected"}),
+        (started, {"T": "success", "msg": "authenticated"}),
+        (started, subscription),
+        (band_event + delayed.DELAY, band),
+        (mark + delayed.DELAY, {**quote(mark), "T": "q", "S": "SPY"}),
+        (cutoff + tick, status),
+    ]
+    raw = "".join(
+        json.dumps({"received_at": received.isoformat(), "raw": json.dumps([row])}) + "\n"
+        for received, row in frames
+    ).encode()
+    attempt = tmp_path / delayed.ARCHIVE / str(delayed.SESSION) / "capture"
+    attempt.mkdir(parents=True)
+    (attempt / "frames.jsonl").write_bytes(raw)
+    manifest = {
+        "mode": "capture",
+        "endpoint": delayed.URL,
+        "feed": delayed.FEED,
+        "regular_session_date_et": str(delayed.SESSION),
+        "requested_quotes": list(delayed.SYMBOLS),
+        "reference_data_requested": True,
+        "started_at_utc": started.isoformat(),
+        "finished_at_utc": deadline.isoformat(),
+        "frames_sha256": sha256(raw).hexdigest(),
+        "interruption": None,
+    }
+    (attempt / "manifest.json").write_text(json.dumps(manifest))
+    report, quotes = delayed.read_capture(attempt)
+    assert report["status"] == "verified_capture"
+    assert len(quotes["SPY"]) == 1 and quotes["XLF"] == []
+    references = report["reference_data"]
+    assert references["subscription_covers_reference_start"]
+    assert references["acknowledged_symbols"] == {"statuses": ["SPY"], "lulds": ["SPY", "XLF"]}
+    checkpoints = references["checkpoints"]
+    early = checkpoints["delayed_open"]["symbols"]["SPY"]
+    assert early["statuses"] == []
+    assert early["lulds"] == [
+        {
+            "event_at_utc": band_event.isoformat(),
+            "received_at_utc": (band_event + delayed.DELAY).isoformat(),
+            "tape": "B",
+            "indicator": "G",
+            "upper_price": "120",
+            "lower_price": "80",
+        }
+    ]
+    assert checkpoints["delayed_window_end"]["symbols"]["SPY"]["statuses"] == []
+    assert checkpoints["capture_deadline"]["symbols"]["SPY"]["statuses"][0]["reason_code"] == "N"
+    assert venues.delayed_venues(tmp_path, deadline)["status"] == "verified_capture"
