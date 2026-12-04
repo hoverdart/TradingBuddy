@@ -138,3 +138,35 @@ session's private publication archive. The production receipt SHA-256 is
 `722d696d63bbbf1d15da28869f93ea0a1bd1d22e9d3d6af3c2109d1f4442f999`.
 The alternate receipt SHA-256 is
 `bc40d87d44f0f4a5bbc42d902f3bb45bd150ff84ed212d5c9f2009c09a5382d0`.
+
+## Quote receipts at the regular-session decision clock
+
+The C7 feasibility capture will request one IEX response for SPY and
+XLF at 9:59:58 a.m. Eastern on December 4 and December 11. Both are full
+NYSE sessions. December 11 is the next full Friday, with no Employment
+Situation release on the BLS schedule. It is a comparison for this one
+announcement type. Other news on either date can affect liquidity.
+[BLS release schedule](https://www.bls.gov/schedule/news_release/empSit.htm) · [NYSE calendar](https://www.nyse.com/trade/hours-calendars) · [Alpaca latest quote endpoint](https://docs.alpaca.markets/us/reference/stocklatestquotes-1)
+
+The verifier reads the original response and checks when its bytes
+reached the receiver. A response received after 10:00 a.m. supplies no
+quotes at that cutoff. For usable regular-session quotes received by the
+cutoff, it reports the venue event time, measured age and quoted spread.
+The two samples measure availability and quoting conditions. A liquidity
+threshold and a broader matched comparison remain unresolved.
+
+At 11:28:17 UTC the deployed transport preflight returned HTTP 200.
+Both quote timestamps came from December 3 and the XLF quote was
+unusable. No regular-session sample was due. The private preflight
+receipt SHA-256 is
+`d1f5b43bd415e1233e84d04b5629dc9014728d25a135ff1c58263cd2c35e6793`.
+Both dated capture triggers were loaded for 9:59 a.m. Eastern.
+
+After a capture, replay the archived response by session date.
+
+```sh
+uv run --no-sync python scripts/observe_employment_entry_quotes.py verify \
+  --session 2026-12-04
+```
+
+[Entry quote observer](../../scripts/observe_employment_entry_quotes.py) · [Cutoff tests](../../tests/test_employment_quote_window.py)

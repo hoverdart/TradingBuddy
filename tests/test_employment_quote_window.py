@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_employment_quote_window as quotes  # noqa: E402
+import observe_employment_entry_quotes as entry_quotes  # noqa: E402
 import observe_employment_iex_quotes as stream  # noqa: E402
 import observe_employment_release as payroll  # noqa: E402
 
@@ -174,3 +175,59 @@ def test_payroll_csv_refuses_wrong_identity_and_duplicate_months():
         payroll.read_fred(b"observation_date,PAYNSA\n2026-11-01,1\n")
     with pytest.raises(ValueError, match="distinct month-start"):
         payroll.read_fred(b"observation_date,PAYEMS\n2026-11-01,1\n2026-11-01,2\n")
+
+
+def test_regular_entry_quote_observer_requires_the_response_by_the_cutoff(tmp_path):
+    session = quotes.RELEASE
+    cutoff = entry_quotes.cutoff_for(session)
+    row = {"t": "2026-12-04T14:59:59.999999500Z", "bp": 99, "ap": 101, "bs": 1, "as": 2}
+    body = json.dumps({"quotes": {"SPY": row, "XLF": {**row, "ap": 98}}}).encode()
+    source = {
+        "endpoint": entry_quotes.URL,
+        "parameters": entry_quotes.PARAMETERS,
+        "session_date_et": session.isoformat(),
+        "request_started_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
+        "response_received_at_utc": cutoff.isoformat(),
+        "http_status": 200,
+        "transport_error": None,
+        "body_sha256": sha256(body).hexdigest(),
+        "body": base64.b64encode(body).decode(),
+    }
+    path = tmp_path / "capture.json"
+    path.write_text(json.dumps(source))
+    report = entry_quotes.replay(path, session)
+    assert report["response_received_by_cutoff"]
+    assert report["symbols"]["XLF"]["status"] == "unusable"
+    assert report["symbols"]["SPY"] == {
+        "status": "two_sided",
+        "event_at_utc": "2026-12-04T14:59:59.999999500+00:00",
+        "age_ms_at_cutoff": 0.0005,
+        "quoted_spread_bps": 200.0,
+    }
+
+    source["response_received_at_utc"] = (cutoff + timedelta(microseconds=1)).isoformat()
+    path.write_text(json.dumps(source))
+    report = entry_quotes.replay(path, session)
+    assert not report["response_received_by_cutoff"]
+    assert report["symbols"] == {
+        symbol: {"status": "response_after_cutoff"} for symbol in quotes.SYMBOLS
+    }
+
+    source["body"] = base64.b64encode(body + b" ").decode()
+    path.write_text(json.dumps(source))
+    with pytest.raises(ValueError, match="provenance disagrees"):
+        entry_quotes.replay(path, session)
+
+
+def test_regular_entry_quote_reports_data_age_without_a_strategy_threshold():
+    cutoff = entry_quotes.cutoff_for(entry_quotes.COMPARISON)
+    row = {"bp": 99, "ap": 101, "bs": 1, "as": 2}
+    old = entry_quotes.quote_observation({**row, "t": "2026-12-11T14:31:00Z"}, cutoff, cutoff)
+    assert old["status"] == "two_sided"
+    assert old["age_ms_at_cutoff"] == 1_740_000
+    prior = entry_quotes.quote_observation({**row, "t": "2026-12-11T14:29:59Z"}, cutoff, cutoff)
+    assert prior["status"] == "before_regular_open"
+    future = entry_quotes.quote_observation(
+        {**row, "t": "2026-12-11T15:00:00.000000001Z"}, cutoff, cutoff
+    )
+    assert future == {"status": "event_after_receipt"}

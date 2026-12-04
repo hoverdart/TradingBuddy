@@ -372,6 +372,12 @@ November separately through the two data endpoints. Actual
 news-release timing remains unverified.
 [Payroll-series receipts](reviews/2026-12-04-employment-quote-window.md#payroll-series-publication-receipts)
 
+The 10:00 a.m. Eastern decision-clock sample is scheduled for December
+4 and the following full Friday. Both captures request SPY and XLF
+from IEX as one batch, checking receipt time before computing quote age
+and spread. The transport preflight returned previous-session quotes.
+[Regular-session quote receipts](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the

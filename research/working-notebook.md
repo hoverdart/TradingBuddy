@@ -1590,3 +1590,12 @@ journal or an empty journal with the same run ID raises the operator flag.
 Replaying an older receipt can add its missing evidence while preserving
 the original receipt bytes.
 [Shutdown restart evidence](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)
+
+### E91. The news clock and the entry clock ask different questions
+
+The release-window capture measures quote activity around 8:30 a.m.
+Eastern. The entry-clock capture asks what two-sided quotes reached the
+receiver by 10:00 a.m. December 4 and the following full Friday use the
+same IEX request and decision time. Both capture times were fixed before
+the first regular-session observation.
+[Regular-session quote receipts](reviews/2026-12-04-employment-quote-window.md#quote-receipts-at-the-regular-session-decision-clock)
