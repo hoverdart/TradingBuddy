@@ -1491,3 +1491,11 @@ and margin. The readiness fixture kept the fund cash requirement open
 until a dated fund record arrived, even with a verified creation-unit
 file already present.
 [Creation-unit sources and fixture](reviews/2026-12-04-xlf-basket-source.md#creation-unit-files-and-fund-balances)
+
+### E81. One response gives the equity basket a common receipt time
+
+The early IEX preflight returned all 77 requested symbols. At receipt,
+52 were stale and 25 were unusable. The observer pins the holdings file
+available at request time and requires the entire response by the
+cutoff before a quote can qualify. Market-time coverage is pending.
+[Equity receipt preflight](reviews/2026-12-04-xlf-basket-source.md#prospective-equity-quote-receipts)

@@ -1,6 +1,8 @@
+import base64
 import json
 import sys
 from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -14,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_xlf_basket_quotes as quote_audit  # noqa: E402
 import audit_xlf_basket_sources as audit  # noqa: E402
 import audit_xlf_non_equity_units as non_equity  # noqa: E402
+import observe_xlf_equity_quotes as equity_observer  # noqa: E402
 
 SESSION = date(2026, 12, 4)
 CUTOFF = datetime(2026, 12, 4, 15, tzinfo=UTC)
@@ -46,6 +49,103 @@ def workbook(rows):
     with ZipFile(body, "w") as archive:
         archive.writestr("xl/worksheets/sheet1.xml", sheet)
     return body.getvalue()
+
+
+def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
+    tmp_path, monkeypatch
+):
+    def issuer_snapshot(received, stock):
+        folder = tmp_path / f"{received:%Y%m%dT%H%M%S%fZ}"
+        folder.mkdir()
+        raw = workbook(
+            [
+                ["Fund Name:", "Example XLF"],
+                ["Ticker Symbol:", "XLF"],
+                ["Holdings:", "As of 03-Dec-2026"],
+                HEADER,
+                ["Stock", stock, "ID1", "-", "100", "-", "50", "USD"],
+            ]
+        )
+        (folder / "holdings.json").write_text(
+            json.dumps(
+                {
+                    "source_url": audit.BASE_URL + audit.SOURCES["holdings"],
+                    "symbol": "XLF",
+                    "content_type": audit.WORKBOOK_TYPE,
+                    "retrieved_at_utc": received.isoformat(),
+                    "body": base64.b64encode(raw).decode("ascii"),
+                    "sha256": sha256(raw).hexdigest(),
+                }
+            )
+        )
+
+    issuer_snapshot(CUTOFF - timedelta(seconds=10), "A")
+    issuer_snapshot(CUTOFF + timedelta(microseconds=1), "B")
+    (tmp_path / f"{CUTOFF:%Y%m%dT%H%M%S%fZ}").mkdir()  # A concurrent issuer retrieval.
+    at = CUTOFF - timedelta(seconds=1)
+    row = {"t": (CUTOFF - timedelta(seconds=5)).isoformat(), "bp": 10, "ap": 11, "bs": 2, "as": 3}
+    body = json.dumps({"quotes": {"A": row, "XLF": row}}).encode()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _):
+            return at
+
+    class Response:
+        status_code = 200
+        content = body
+
+    def request(endpoint, *, params, **_):
+        nonlocal at
+        assert endpoint == equity_observer.URL
+        assert params == {"symbols": "A,XLF", "feed": "iex"}
+        at = CUTOFF
+        return Response()
+
+    monkeypatch.setattr(equity_observer, "datetime", Clock)
+    monkeypatch.setattr(
+        equity_observer.Credentials,
+        "from_environment",
+        lambda: type("Keys", (), {"key": "fixture", "secret": "fixture"})(),
+    )
+    monkeypatch.setattr(equity_observer.requests, "get", request)
+    path = tmp_path / "capture.json"
+    equity_observer.capture(path, tmp_path, SESSION, CUTOFF)
+    result = equity_observer.verify_capture(path, tmp_path, SESSION, CUTOFF)
+    assert result["requested_symbols"] == 2
+    assert result["all_equities_qualified_at_cutoff"] is True
+    assert result["coverage"]["counts"] == {"two_sided": 2}
+
+    archive = json.loads(path.read_bytes())
+    archive["received_at_utc"] = (CUTOFF + timedelta(microseconds=1)).isoformat()
+    path.write_text(json.dumps(archive))
+    late = equity_observer.verify_capture(path, tmp_path, SESSION, CUTOFF)
+    assert late["all_equities_qualified_at_cutoff"] is False
+    assert late["coverage"]["counts"] == {"response_after_cutoff": 2}
+
+    archive["issuer_receipt_sha256"] = "other"
+    path.write_text(json.dumps(archive))
+    with pytest.raises(ValueError, match="provenance disagrees"):
+        equity_observer.verify_capture(path, tmp_path, SESSION, CUTOFF)
+
+
+def test_latest_equity_coverage_keeps_missing_stale_and_invalid_rows_separate():
+    newest = {"t": CUTOFF.isoformat(), "bp": 10, "ap": 11, "bs": 2, "as": 3}
+    stale = {**newest, "t": (CUTOFF - timedelta(seconds=6)).isoformat()}
+    future = {**newest, "t": (CUTOFF + timedelta(microseconds=1)).isoformat()}
+    body = json.dumps(
+        {"quotes": {"A": stale, "B": future, "C": {**newest, "bs": 0}, "XLF": newest}}
+    )
+    symbols = ("A", "B", "C", "D", "XLF")
+    assert equity_observer.quote_coverage(body, symbols, CUTOFF, CUTOFF)["symbols"] == {
+        "A": "stale",
+        "B": "event_after_receipt",
+        "C": "unusable",
+        "D": "missing",
+        "XLF": "two_sided",
+    }
+    with pytest.raises(ValueError, match="Duplicate key"):
+        equity_observer.quote_coverage(b'{"quotes":{"A":{},"A":{}}}', symbols, CUTOFF, CUTOFF)
 
 
 @pytest.mark.parametrize(

@@ -100,6 +100,39 @@ and `f4b8a1f5f87862c520f3e39029694928cd1accf42679794a6d1a4f5e3f3aca16`
 respectively. The clock and freshness policies for a future experiment
 remain open.
 
+## Prospective equity quote receipts
+
+One Alpaca request now asks for XLF and all equity tickers in the
+latest holdings receipt available when the request starts. The observer
+records the full response receipt time and binds the raw body to the
+exact holdings receipt and IEX request. The five-second comparison
+requires a two-sided quote with positive depth and a response received
+by the cutoff. The holdings also have to match the preceding exchange
+session for the equity cohort to qualify.
+[Alpaca latest quotes endpoint](https://docs.alpaca.markets/us/reference/stocklatestquotes-1)
+
+On December 4 at 10:45:15.640 UTC, a read-only preflight requested 77
+symbols from the December 2 workbook, including XLF. Alpaca returned
+all 77 in one response, received 479.034 ms after the request started.
+At receipt, 52 quotes were stale and 25 were unusable. The workbook
+was one session older than required. An independent replay reproduced
+the counts from the saved response. This preflight establishes batch
+size and local receipt handling. The market-cutoff observation is
+scheduled to begin around 9:59:58 a.m. Eastern.
+
+The private `xlf-equity-receipt-v1` archive holds the preflight under
+`20261204T104515586788Z`. Its raw receipt SHA-256 is
+`cee302e59e72116147e1d18a4ceacfe474f847b7512742911ee7d03f6e7bf98e`.
+Reproduce the report without another request with
+`uv run --no-sync python scripts/observe_xlf_equity_quotes.py verify
+--session 2026-12-04 --preflight-attempt 20261204T104515586788Z`.
+
+In the fixture, a response at the cutoff qualified both names. The
+same body received one microsecond later supplied zero qualifying
+quotes. A newer holdings file arriving after the request left the
+original cohort binding intact.
+[Observer](../../scripts/observe_xlf_equity_quotes.py) · [Tests](../../tests/test_xlf_basket_sources.py)
+
 ## Non-equity identifiers and valuation units
 
 CME's product report maps the workbook ticker `IXAZ6` to `XAFZ6`.

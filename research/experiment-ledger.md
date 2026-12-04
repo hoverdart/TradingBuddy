@@ -308,6 +308,12 @@ The readiness fixture accepted a dated fund balance only after local
 receipt, while a dated creation-unit record left that input open.
 [Creation-unit source check](reviews/2026-12-04-xlf-basket-source.md#creation-unit-files-and-fund-balances)
 
+One preflight IEX request returned all 77 equity symbols from the
+retained workbook with one response receipt. All quotes failed
+freshness or usability, and the holdings date was too old. The loaded
+session observation will measure those conditions at the cutoff.
+[Equity quote receipt check](reviews/2026-12-04-xlf-basket-source.md#prospective-equity-quote-receipts)
+
 The December 3 equity quote sample found 72 of 76 constituents on SIP
 and 38 on IEX in five seconds, and 76 and 75 in the full preceding
 minute. The archive leaves original local receipt times and non-equity
