@@ -518,8 +518,18 @@ a new archive returns `1`. Legacy receipts still replay in their
 original format.
 
 The deployed scripts reproduced the retained December 2 verifier
-receipt exactly. The first market-session checkpoint is pending the
-next full-opening capture.
+receipt exactly. The December 4 market-session receipt is recorded
+above.
+
+New full-opening captures record the return time of the first disk sync
+that completes all 60 original bars. The verifier reconstructs the
+shortest complete frame prefix and checks that the reported byte offset
+and commit time agree with the raw transcript and capture bounds.
+The batch report shows the receive time, commit time and whether the
+commit preceded the model cutoff or capture deadline. A boundary
+fixture receives the final bar exactly at the cutoff and records its
+disk sync one microsecond later. The diagnostic uses the original
+cutoff and deadline.
 
 ### Initial versus later IEX bars
 

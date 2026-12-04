@@ -284,6 +284,9 @@ async def capture(
     checkpoint = CutoffPrefix(opening + minutes * MINUTE) if minutes == MODEL_MINUTES else None
     checkpoint_path = archive / LIVE_CUTOFF_FILE
     publication = None
+    complete_grid_commit = None
+    committed_bytes = 0
+    expected_count = minutes * len(SYMBOLS)
 
     def observe_cutoff(now):
         nonlocal publication
@@ -341,11 +344,26 @@ async def capture(
                             output.write(line)
                             output.flush()
                             os.fsync(output.fileno())
-                            if checkpoint is not None and publication is None:
-                                checkpoint.track(line, selected, datetime.now(UTC))
+                            if checkpoint is not None:
+                                committed_at = datetime.now(UTC)
+                                committed_bytes += len(line.encode("utf-8"))
+                                if publication is None:
+                                    checkpoint.track(line, selected, committed_at)
                             for channel, item in selected:
                                 destination = arrivals if channel == "b" else revisions
                                 destination.append(arrival_record(item))
+                            if (
+                                checkpoint is not None
+                                and complete_grid_commit is None
+                                and len(arrivals) == expected_count
+                                and len({(row["symbol"], row["event_time"]) for row in arrivals})
+                                == expected_count
+                                and all(row["receive_delay_ms"] >= 0 for row in arrivals)
+                            ):
+                                complete_grid_commit = {
+                                    "committed_at_utc": committed_at.isoformat(),
+                                    "frames_prefix_bytes": committed_bytes,
+                                }
                 break
             except StreamError as error:
                 interruptions.append(str(error))
@@ -395,7 +413,10 @@ async def capture(
             "arrivals": arrivals,
             "frames_sha256": sha256(frames),
             **(
-                {"live_cutoff_sha256": sha256(checkpoint_path) if publication else None}
+                {
+                    "live_cutoff_sha256": sha256(checkpoint_path) if publication else None,
+                    "first_complete_grid_commit": complete_grid_commit,
+                }
                 if checkpoint is not None
                 else {}
             ),

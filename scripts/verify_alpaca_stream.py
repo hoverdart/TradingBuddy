@@ -224,6 +224,29 @@ def revision_projection(observations, revisions, cutoff):
     }
 
 
+def verify_complete_grid_commit(commit, prefix, cutoff, deadline, finished):
+    if commit is None and prefix is None:
+        return {"status": "not_observed"}
+    try:
+        if commit is None or prefix is None:
+            raise ValueError("Complete grid commit and frame prefix disagree")
+        count, received = prefix
+        if type(commit["frames_prefix_bytes"]) is not int or commit["frames_prefix_bytes"] != count:
+            raise ValueError("Complete grid commit does not point to the first complete frame")
+        committed = parse_utc(commit["committed_at_utc"])
+        if not received <= committed <= finished:
+            raise ValueError("Complete grid commit is outside the receive and capture clocks")
+    except (ValueError, TypeError, KeyError) as error:
+        return {"status": "invalid", "reason": str(error)}
+    return {
+        **commit,
+        "status": "verified",
+        "received_at_utc": received.isoformat(),
+        "committed_by_model_cutoff": committed <= cutoff,
+        "committed_by_capture_deadline": committed <= deadline,
+    }
+
+
 def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
@@ -262,7 +285,11 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             check_subscription(decode_message(frame["raw"]), include_updates, include_status)
     observations, revisions, status_receipts = [], [], []
     last_received = started
-    for line in frames.splitlines():
+    first_complete_prefix = None
+    prefix_bytes = 0
+    expected_count = minutes * len(SYMBOLS)
+    for line in frames.splitlines(keepends=True):
+        prefix_bytes += len(line)
         envelope = json.loads(line)
         received = parse_utc(envelope["received_at"])
         if not last_received <= received <= min(deadline, finished):
@@ -286,6 +313,14 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
             raise ValueError("Archived frame contains no scoped opening observation")
         for channel, item in items:
             (observations if channel == "b" else revisions).append(item)
+        if (
+            "first_complete_grid_commit" in manifest
+            and first_complete_prefix is None
+            and len(observations) == expected_count
+            and len({(item.symbol, item.event_time) for item in observations}) == expected_count
+            and all(item.received_time >= item.bar.end for item in observations)
+        ):
+            first_complete_prefix = (prefix_bytes, received)
 
     arrivals = [arrival_record(item) for item in observations]
     expected = [
@@ -366,6 +401,14 @@ def read_attempt(archive, session, opening, deadline, *, minutes=PROBE_MINUTES):
                 include_updates,
                 include_status=include_status,
                 subscriptions=subscriptions,
+            )
+        if "first_complete_grid_commit" in manifest:
+            result["first_complete_grid_commit"] = verify_complete_grid_commit(
+                manifest["first_complete_grid_commit"],
+                first_complete_prefix,
+                cutoff,
+                deadline,
+                finished,
             )
     if include_updates:
         result["bar_revisions"] = {

@@ -189,6 +189,8 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
     if "live_cutoff_observation" in check:
         result["live_cutoff_observation"] = check["live_cutoff_observation"]
         result["cutoff_gate_reason"] = readiness_reason
+    if "first_complete_grid_commit" in check:
+        result["first_complete_grid_commit"] = check["first_complete_grid_commit"]
     if available is None or receipts["status"] != "verified":
         return without_verified_inputs(result)
     result["offline_no_trade_trace"] = stamp_audit_trace(

@@ -333,6 +333,16 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
     assert live["initial_bars_by_symbol"] == {"XLF": 29, "SPY": 29}
     assert live["frames_prefix_bytes"] < (tmp_path / "frames.jsonl").stat().st_size
     assert verify.cutoff_outcome(result) == ("opening_bars_unavailable_at_cutoff", 3)
+    first_complete = result["first_complete_grid_commit"]
+    expected_receipt = (cutoff + timedelta(milliseconds=97)).isoformat()
+    assert first_complete == {
+        "status": "verified",
+        "received_at_utc": expected_receipt,
+        "committed_at_utc": expected_receipt,
+        "frames_prefix_bytes": (tmp_path / "frames.jsonl").stat().st_size,
+        "committed_by_model_cutoff": False,
+        "committed_by_capture_deadline": True,
+    }
     if include_status:
         status_report = result["trading_status_observations"]
         assert status_report["received_messages"] == 2
@@ -344,6 +354,29 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
         assert status_report["cutoffs"][1]["symbols"]["XLF"]["state"] == "resumed"
     else:
         assert "trading_status_observations" not in result
+
+
+def test_first_complete_grid_commit_keeps_the_separate_fsync_boundary():
+    cutoff = datetime(2026, 12, 1, 15, tzinfo=UTC)
+    deadline = cutoff + timedelta(seconds=45)
+    commit_at = cutoff + timedelta(microseconds=1)
+    record = {"frames_prefix_bytes": 512, "committed_at_utc": commit_at.isoformat()}
+    result = verify.verify_complete_grid_commit(record, (512, cutoff), cutoff, deadline, deadline)
+    assert result["received_at_utc"] == cutoff.isoformat()
+    assert result["status"] == "verified"
+    assert result["committed_by_model_cutoff"] is False
+    assert result["committed_by_capture_deadline"] is True
+    wrong_prefix = verify.verify_complete_grid_commit(
+        record, (511, cutoff), cutoff, deadline, deadline
+    )
+    assert wrong_prefix["status"] == "invalid"
+    wrong_clock = verify.verify_complete_grid_commit(
+        record, (512, commit_at + timedelta(microseconds=1)), cutoff, deadline, deadline
+    )
+    assert wrong_clock["status"] == "invalid"
+    assert verify.verify_complete_grid_commit(None, None, cutoff, deadline, deadline) == {
+        "status": "not_observed"
+    }
 
 
 def test_opening_status_does_not_carry_through_a_new_subscription():
