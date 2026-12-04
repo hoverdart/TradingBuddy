@@ -89,3 +89,10 @@ Preserve missing, late and unusable receipts when reporting the
 number of qualifying sessions. This tests whether the common quote
 clock can be repeated during the same routine collection week.
 [Full-opening observer](../../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)
+
+The private LaunchAgent was loaded on December 4 with four triggers at
+6:31 a.m. Pacific. Its shell wrapper accepts only the four declared
+Eastern session dates. The installed collector matched the checkout,
+and the scheduler showed all triggers with zero runs. The LaunchAgent
+SHA-256 is
+`c9ea33dbf83c0b797d3edc9f98df6155318f3a166ad23a43604629116175b843`.

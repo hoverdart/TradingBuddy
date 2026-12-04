@@ -581,6 +581,11 @@ four-digit vintage year. The retained response SHA-256 is
 `bb14f5454e72d8ce664fc5b8aeb7525d5612d1b5ca0fb996be6128ab533316b6`.
 [Publisher replay](../../scripts/observe_entry_cutoff_releases.py)
 
+All five scheduled polls completed. The 10:15 a.m. poll reproduced
+the first target response body for each publisher. The first local
+receipt times remain 15:00:02.171188 UTC for Michigan and
+15:01:06.126965 UTC for the New York Fed.
+
 The date-specific observer is scheduled for 9:58, 10:00, 10:01, 10:05, and
 10:15 a.m. Eastern on December 4. The study uses these receipts as
 publication context. A first receipt after the quote cutoff shows when this

@@ -1831,3 +1831,13 @@ symbol, and its last bars arrived 225 ms after the cutoff. Michigan's
 December preliminary release and the New York Fed's November index
 observations also arrived after 10:00 on the collector's clock.
 [Basket cutoff](reviews/2026-12-04-xlf-basket-source.md#observed-december-4-cutoff) · [Employment quote receipt](reviews/2026-12-04-employment-quote-window.md#december-4-regular-session-quote-receipt) · [Opening receipt](../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)
+
+### E115. Historical event coverage can exceed the quote snapshot received before cutoff
+
+The December 4 XLF basket's live IEX receipt had 44 qualifying
+constituent quotes. Later IEX history had 49 qualifying latest
+events in the same five-second window. Five names updated between
+the live response and cutoff on the vendor event clock. The exact
+snapshot book matched for 75 of 77 constituents. Two historical
+timestamps carried competing books.
+[Same-feed basket comparison](reviews/2026-12-04-xlf-basket-source.md#matching-the-live-snapshot-to-later-iex-history)

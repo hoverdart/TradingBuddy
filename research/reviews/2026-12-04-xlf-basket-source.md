@@ -377,6 +377,35 @@ The SIP and IEX one-minute coverage results use the same holdings and
 cutoff. Each feed is retained separately. The live book comparison
 uses only IEX.
 
+The December 4 history returned two verified pages per feed. The
+later IEX archive matched 75 of 77 constituent books at the exact
+snapshot event timestamp. L and MSCI had conflicting records at that
+timestamp. L differed in ask price and size, and MSCI differed in ask
+price. XLF itself matched. No constituent had a strictly newer
+historical quote event timestamp by the local response clock.
+Twenty-three had newer event timestamps after the response and by
+the cutoff. Five of those made the historical five-second coverage
+higher than the live snapshot's 44 qualifying constituent quotes.
+
+| December 4 constituent coverage | IEX | SIP |
+| --- | ---: | ---: |
+| Usable latest event in five seconds | 49 / 77 | 74 / 77 |
+| Usable latest event in one minute | 75 / 77 | 77 / 77 |
+| Conflicting latest event in one minute | 2 | 0 |
+
+| Retained artifact | SHA-256 |
+| --- | --- |
+| IEX history, received 15:16:45.720411–15:16:48.077501 UTC | `14f99db40d8ba328ada5f85dce2d477ca21a24a61d376eb4febacf48c08489e7` |
+| SIP history, received 15:16:35.099779–15:16:38.663907 UTC | `1d1483e70515e159f567f7615a958384c142f661d4c5b5df1f376052fb05fe9e` |
+| One-minute coverage report | `448e1300c0a013d0c05478ee58459707cfbcfff05bd6ff81934bd66c35a91414` |
+| Same-feed snapshot comparison | `51ac78190464b25c4f43f6e0ae2df1bb00fb5cbe457ed6c67d9ad7030a3624cb` |
+
+```sh
+uv run --no-sync python scripts/audit_xlf_basket_quotes.py --session 2026-12-04 \
+  --issuer-session 2026-12-04 --issuer-attempt 20261204T145905310597Z --minute-context
+uv run --no-sync python scripts/audit_xlf_equity_quote_timeline.py --session 2026-12-04 --retain
+```
+
 IEX describes its TOPS timestamp as the time of the event that
 triggered a book update. The exchange's HIST download page currently
 reports direct packet downloads unavailable. The collector received
