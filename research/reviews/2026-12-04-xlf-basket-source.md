@@ -581,3 +581,35 @@ replayed a two-record synthetic DBN stream built with the official
 SDK. That replay preserved the mapping and measured the fixture's
 900 ns quote age. The configured runtime still lacks CME stream
 credentials, so the decision-time futures observation remains open.
+
+### Futures evidence in the combined audit
+
+The combined audit can now verify an explicitly selected futures
+stream attempt at the same 10:00 a.m. Eastern cutoff as the equity
+and FX receipts. It waits until the recorded close of the stream
+before validating the archive, then checks the local availability of
+the mapping and book at the market cutoff. It preserves the
+matching-engine, vendor capture-server and local clocks. The audit
+retains the explicitly supplied contract and maximum quote age.
+[Databento MBP-1 field definitions](https://databento.com/docs/schemas/mbp-1#fields-mbp-1) · [Combined audit](../../scripts/audit_xlf_cutoff_inputs.py)
+
+An end-to-end synthetic CLI run decoded the exact-contract mapping
+and book using Databento's DBN decoder. It marked the futures quote
+observed and kept the basket blocked on the other absent inputs.
+The tests also checked that a corrupt stream was withheld at an
+earlier audit time, then rejected once visible, and that a quote
+could fail the supplied age limit.
+
+The December 4 replay of the actual private basket archive still
+shows incomplete equity coverage and unobserved futures quote,
+futures position, money-market NAV, and cash and margin. That
+replay's SHA-256 is
+`609376ac84a820113bbfb008785885a243ef99a4928e2a854b6fa9abedc5d86c`.
+
+For a retained live attempt, the combined audit accepts the UTC
+attempt name, exact contract, and quote age in milliseconds.
+
+```sh
+uv run --with databento-dbn==0.76.0 python scripts/audit_xlf_cutoff_inputs.py \
+  --session 2026-12-04 --futures-stream "$xlf_futures_attempt" XAFZ6 5000
+```

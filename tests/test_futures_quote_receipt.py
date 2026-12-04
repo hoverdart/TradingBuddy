@@ -11,6 +11,7 @@ import pytest
 from tradingbuddy.research.futures_quote_receipt import EPOCH, UNDEF_PRICE, verify_futures_quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_xlf_cutoff_inputs as combined  # noqa: E402
 import audit_xlf_futures_receipt as audit  # noqa: E402
 import observe_xlf_futures_quote as observer  # noqa: E402
 
@@ -216,8 +217,8 @@ def stream(receipt):
     }
 
 
-def replay(stream, *, digest=None):
-    fake_dbn = SimpleNamespace(
+def fake_dbn():
+    return SimpleNamespace(
         DBNDecoder=FakeDecoder,
         MBP1Msg=Book,
         SymbolMappingMsg=Mapping,
@@ -225,17 +226,57 @@ def replay(stream, *, digest=None):
         SystemMsg=System,
         SystemCode=SimpleNamespace(SLOW_READER_WARNING=2),
     )
-    envelope = {
+
+
+def envelope(stream, *, digest=None):
+    return {
         "stream": stream,
         "sha256": digest or sha256(observer.canonical(stream)).hexdigest(),
     }
+
+
+def replay(stream, *, digest=None):
     return audit.replay_stream(
-        observer.canonical(envelope),
-        dbn=fake_dbn,
+        observer.canonical(envelope(stream, digest=digest)),
+        dbn=fake_dbn(),
         contract=CONTRACT,
         cutoff=CUTOFF,
         max_quote_age=timedelta(seconds=5),
     )
+
+
+def test_combined_audit_uses_only_a_completed_exact_contract_stream(tmp_path, monkeypatch, stream):
+    session = CUTOFF.date()
+    name = (CUTOFF - timedelta(seconds=40)).strftime("%Y%m%dT%H%M%S%fZ")
+    selection = audit.StreamSelection(name, CONTRACT, timedelta(seconds=5))
+    archive = tmp_path / audit.ARCHIVE / str(session) / "stream" / f"{name}.json"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(observer.canonical(envelope(stream, digest="invalid")))
+    monkeypatch.setattr(audit, "load_dbn", fake_dbn)
+
+    before_close = combined.audit(tmp_path, session, CUTOFF, futures_stream=selection)
+    assert before_close["blockers"]["futures_quote"] == "missing"
+    after_close = CUTOFF + timedelta(microseconds=1)
+    corrupted = combined.audit(tmp_path, session, after_close, futures_stream=selection)
+    assert corrupted["blockers"]["futures_quote"] == "unverifiable"
+    assert "checksum mismatch" in corrupted["inputs"]["futures_quote"]["reason"]
+
+    valid = envelope(stream)
+    archive.write_bytes(observer.canonical(valid))
+    report = combined.audit(tmp_path, session, after_close, futures_stream=selection)
+    assert "futures_quote" not in report["blockers"]
+    observed = report["inputs"]["futures_quote"]
+    assert observed["status"] == "observed" and observed["attempt"] == name
+    assert observed["contract"] == CONTRACT and observed["max_quote_age_microseconds"] == 5_000_000
+    assert observed["evidence"]["stream_sha256"] == valid["sha256"]
+    assert observed["evidence"]["stream_closed_at_ns"] == stream["ended_ns"]
+    assert report["blockers"]["futures_position"] == "unobserved"
+    assert report["blockers"]["cash_and_margin"] == "unobserved"
+    assert not report["full_basket_ready"]
+
+    stale = audit.StreamSelection(name, CONTRACT, timedelta(milliseconds=4999))
+    tighter = combined.audit(tmp_path, session, after_close, futures_stream=stale)
+    assert tighter["blockers"]["futures_quote"] == "stale_quote"
 
 
 def test_replay_ignores_book_and_gateway_error_available_after_cutoff(stream, receipt):

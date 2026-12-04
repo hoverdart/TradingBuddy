@@ -2296,3 +2296,14 @@ local receipt times of those later quotes remain unobserved.
 The December 11 readout will also have an original stream to
 check when matching books reached the receiver.
 [Exact snapshot reconciliation](reviews/2026-12-04-employment-quote-window.md#exact-matches-between-the-rest-snapshot-and-iex-history)
+
+### E162. A verified futures quote fills one basket input
+
+The combined XLF audit now checks a selected exact-contract stream
+against the same market cutoff as the other inputs. A synthetic
+CLI run decoded the mapping and book and cleared the quote alone.
+The actual December 4 replay still has incomplete equity coverage
+and missing futures, fund position, money-market NAV, and cash and
+margin evidence. A futures quote supplies separate evidence from
+the fund's position and balances.
+[Combined futures audit](reviews/2026-12-04-xlf-basket-source.md#futures-evidence-in-the-combined-audit)

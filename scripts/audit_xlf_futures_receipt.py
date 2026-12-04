@@ -4,6 +4,7 @@ import argparse
 import base64
 import json
 import re
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -43,6 +44,19 @@ MAPPING_TIMES = ("start_ts", "end_ts")
 MAPPING_IDENTITY = ("stype_in", "stype_out", "stype_in_symbol", "stype_out_symbol")
 
 
+@dataclass(frozen=True)
+class StreamSelection:
+    attempt: str
+    contract: str
+    max_quote_age: timedelta
+
+    def __post_init__(self):
+        if not ATTEMPT.fullmatch(self.attempt):
+            raise ValueError("Expected the UTC stream attempt name")
+        if not XLF_FUTURE.fullmatch(self.contract) or self.max_quote_age <= timedelta(0):
+            raise ValueError("Expected an exact quarterly XAF contract and a positive quote age")
+
+
 class Frame(ReceiptFields):
     received_ns: TimestampNs
     available_ns: TimestampNs
@@ -68,9 +82,23 @@ class Stream(ReceiptFields):
     callback_failures_ns: list[TimestampNs]
 
 
-def replay_stream(raw, *, dbn, contract, cutoff, max_quote_age):
+def load_dbn():
+    try:
+        import databento_dbn as dbn
+    except ImportError as error:
+        raise RuntimeError("Run with uv run --with databento-dbn==0.76.0 to replay DBN") from error
+    return dbn
+
+
+def replay_stream(raw, *, contract, cutoff, max_quote_age, dbn=None, available_by=None):
     envelope = json.loads(raw)
     manifest = envelope["stream"]
+    if available_by is not None:
+        ended = manifest["ended_ns"]
+        if type(ended) is not int or not 0 < ended < 1 << 64:
+            raise ValueError("Invalid completed futures archive clock")
+        if ended > epoch_ns(available_by):
+            return None
     digest = sha256(canonical(manifest)).hexdigest()
     if digest != envelope["sha256"]:
         raise ValueError("Futures stream checksum mismatch")
@@ -83,7 +111,11 @@ def replay_stream(raw, *, dbn, contract, cutoff, max_quote_age):
         or stream.session_date_et != session
     ):
         raise ValueError("Futures stream identity or cutoff mismatch")
-    evidence = {"stream_sha256": digest, "frame_count": len(stream.frames)}
+    evidence = {
+        "stream_sha256": digest,
+        "frame_count": len(stream.frames),
+        "stream_closed_at_ns": stream.ended_ns,
+    }
     if (
         stream.transport_status != "cutoff_reached"
         or not stream.connected_at_checkpoint
@@ -96,6 +128,7 @@ def replay_stream(raw, *, dbn, contract, cutoff, max_quote_age):
     if any(stamp <= cutoff_ns for stamp in stream.callback_failures_ns):
         return {**evidence, "status": "callback_failed_by_cutoff"}
 
+    dbn = load_dbn() if dbn is None else dbn
     mapping, book = None, None
     previous = stream.requested_ns
     for frame in stream.frames:
@@ -148,6 +181,20 @@ def replay_stream(raw, *, dbn, contract, cutoff, max_quote_age):
     }
 
 
+def read_stream(root, session, cutoff, as_of, selection):
+    attempted_at = datetime.strptime(selection.attempt, "%Y%m%dT%H%M%S%fZ").replace(tzinfo=UTC)
+    if attempted_at > as_of:
+        return None
+    path = root / ARCHIVE / session.isoformat() / "stream" / f"{selection.attempt}.json"
+    return replay_stream(
+        safe_path(path).read_bytes(),
+        contract=selection.contract,
+        cutoff=cutoff,
+        max_quote_age=selection.max_quote_age,
+        available_by=as_of,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", required=True, type=date.fromisoformat)
@@ -161,23 +208,18 @@ def main():
     try:
         root = _check(args.root, collection=True)
         cutoff = cutoff_for(args.session)
-        if datetime.now(UTC) < cutoff:
+        as_of = datetime.now(UTC)
+        if as_of < cutoff:
             print(json.dumps({"cutoff_utc": cutoff.isoformat(), "status": "pending"}))
             return
-        directory = safe_path(root / ARCHIVE / args.session.isoformat())
         age = timedelta(milliseconds=args.max_quote_age_ms)
         if args.stream_attempt:
-            if not ATTEMPT.fullmatch(args.stream_attempt):
-                raise ValueError("Expected the UTC stream attempt name")
-            try:
-                import databento_dbn as dbn
-            except ImportError:
-                parser.error("Run with uv run --with databento-dbn==0.76.0 to replay a DBN stream")
-            raw = safe_path(directory / "stream" / f"{args.stream_attempt}.json").read_bytes()
-            result = replay_stream(
-                raw, dbn=dbn, contract=args.contract, cutoff=cutoff, max_quote_age=age
-            )
+            selection = StreamSelection(args.stream_attempt, args.contract, age)
+            result = read_stream(root, args.session, cutoff, as_of, selection)
+            if result is None:
+                result = {"cutoff_utc": cutoff.isoformat(), "status": "not_observed"}
         else:
+            directory = safe_path(root / ARCHIVE / args.session.isoformat())
             raw = safe_path(directory / "capture.json").read_bytes()
             result = verify_futures_quote(
                 raw, contract=args.contract, cutoff=cutoff, max_quote_age=age

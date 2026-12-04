@@ -2,9 +2,10 @@
 
 import argparse
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import audit_xlf_futures_receipt as futures
 import observe_xlf_equity_quotes as equity
 import observe_xlf_fx_quote as fx
 from audit_xlf_basket_sources import ARCHIVE as ISSUER_ARCHIVE
@@ -63,12 +64,30 @@ def check_shares(issuer_root, cohort, preceding, cutoff, as_of):
     }
 
 
-def audit(root, session, as_of, *, preflight=None):
+def check_futures(root, session, cutoff, as_of, selection):
+    requested = {
+        "attempt": selection.attempt,
+        "contract": selection.contract,
+        "max_quote_age_microseconds": selection.max_quote_age // timedelta(microseconds=1),
+    }
+    try:
+        observation = futures.read_stream(root, session, cutoff, as_of, selection)
+        if observation is None:
+            raise FileNotFoundError("No completed futures stream available at audit time")
+    except (*INCOMPLETE, RuntimeError, OverflowError) as error:
+        return {**requested, **unavailable(error)}
+    status = "observed" if observation["status"] == "two_sided_by_cutoff" else observation["status"]
+    return {**requested, "status": status, "evidence": observation}
+
+
+def audit(root, session, as_of, *, preflight=None, futures_stream=None):
     as_of = utc(as_of)
     if preflight is not None and (
         len(preflight) != 2 or not all(equity.ATTEMPT.fullmatch(part) for part in preflight)
     ):
         raise ValueError("Expected UTC attempt names for the two preflight archives")
+    if preflight and futures_stream is not None:
+        raise ValueError("A futures stream belongs to the scheduled cutoff audit")
     cutoff = fx.cutoff_for(session)
     day = session.isoformat()
     report = {
@@ -147,6 +166,8 @@ def audit(root, session, as_of, *, preflight=None):
         inputs["fx_quote"] = {"status": status, "evidence": fx_report}
 
     inputs.update({kind: {"status": "unobserved"} for kind in UNOBSERVED})
+    if futures_stream is not None:
+        inputs["futures_quote"] = check_futures(root, session, cutoff, as_of, futures_stream)
     blockers = {
         name: item["status"] for name, item in inputs.items() if item["status"] != "observed"
     }
@@ -165,13 +186,22 @@ def main():
     parser.add_argument("--session", required=True, type=date.fromisoformat)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--preflight", nargs=2, metavar=("EQUITY_ATTEMPT", "FX_ATTEMPT"))
+    parser.add_argument(
+        "--futures-stream", nargs=3, metavar=("ATTEMPT", "CONTRACT", "MAX_QUOTE_AGE_MS")
+    )
     args = parser.parse_args()
     now = datetime.now(UTC)
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        result = audit(root, args.session, now, preflight=args.preflight)
+        selection = None
+        if args.futures_stream is not None:
+            attempt, contract, max_age = args.futures_stream
+            selection = futures.StreamSelection(
+                attempt, contract, timedelta(milliseconds=int(max_age))
+            )
+        result = audit(root, args.session, now, preflight=args.preflight, futures_stream=selection)
         if result["status"] == "assessed":
             filename = f"{now:%Y%m%dT%H%M%S%fZ}-{result['mode']}.json"
             path = safe_path(root / ARCHIVE / args.session.isoformat() / filename)
@@ -181,7 +211,7 @@ def main():
             result = {**result, "available_at_utc": available.isoformat()}
             publish(path, result)
             result = {**result, "receipt": str(path.relative_to(root))}
-    except INCOMPLETE as error:
+    except (*INCOMPLETE, OverflowError) as error:
         parser.error(str(error))
     print(
         json.dumps({key: value for key, value in result.items() if key != "inputs"}, sort_keys=True)
