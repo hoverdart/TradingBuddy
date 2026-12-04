@@ -69,6 +69,41 @@ uv run --no-sync python scripts/audit_expiration_close_quotes.py --feed iex --re
 uv run --no-sync python scripts/audit_expiration_close_quotes.py --feed sip --retain
 ```
 
+## NYSE Arca closing auction prints
+
+The auction audit requested the minute starting at the scheduled
+4:00 p.m. Eastern close on the same four Fridays. For each ETF
+and date, Alpaca's historical auctions and trades endpoints each
+returned one eligible NYSE Arca closing print. Both endpoints
+agreed on all eight exchange-reported timestamps, share counts,
+and prices. These endpoints read the same SIP feed. The receipt
+clocks in the archive record the later API retrievals.
+[Auctions endpoint](https://docs.alpaca.markets/us/reference/stockauctions-1) · [Trades endpoint](https://docs.alpaca.markets/us/reference/stocktrades-1) · [Auction audit](../../scripts/audit_expiration_close_auctions.py)
+
+| Friday | SPY shares | SPY event time after close (ms) | XLF shares | XLF event time after close (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| October 9 | 1,111,233 | 337.181 | 2,373,208 | 55.049 |
+| October 16 | 2,721,956 | 324.822 | 2,102,824 | 56.475 |
+| November 13 | 1,029,476 | 206.117 | 1,047,416 | 19.628 |
+| November 20 | 3,655,839 | 243.090 | 6,026,508 | 91.631 |
+
+SPY auction share counts were higher on both monthly expiration
+Fridays than on their respective comparison dates. XLF share
+counts were lower in the October pair and higher in the November
+pair. All eight event timestamps followed the scheduled close,
+so these observations describe completed auctions after the
+pre-close quote windows. The original local receipt times remain
+unobserved.
+
+The eight endpoint responses and replay report are retained under
+`data/quarantine/expiration-close-auctions-v1/` in the private
+forward archive. The report SHA-256 is
+`d69f154e4e06f3161d6d73736d7027b19488b8b44ce0b7875abd545b149d636c`.
+
+```sh
+uv run --no-sync python scripts/audit_expiration_close_auctions.py --retain
+```
+
 ## December comparison
 
 December 18 and December 11 are the corresponding prospective

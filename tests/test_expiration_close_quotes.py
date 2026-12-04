@@ -8,9 +8,12 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_expiration_close_auctions as auctions  # noqa: E402
 import audit_expiration_close_quotes as expiration  # noqa: E402
 import observe_expiration_close_quotes as live  # noqa: E402
 from compare_iex_opening_quotes import quote_request  # noqa: E402
+
+from tradingbuddy.data.alpaca import Page  # noqa: E402
 
 
 def test_closing_windows_match_eastern_time_and_exclude_the_close():
@@ -26,6 +29,55 @@ def test_closing_windows_match_eastern_time_and_exclude_the_close():
     assert quote_request("SPY", start, close)["end"] == "2026-11-20T20:59:59.999999999+00:00"
     with pytest.raises(ValueError, match="full equity session"):
         expiration.session_windows(date(2026, 11, 27))
+
+
+def test_closing_auction_replay_preserves_ambiguous_matches_and_clocks(tmp_path):
+    day = date(2026, 11, 20)
+    close, end, parameters = auctions.request_bounds(day)
+    assert close.isoformat() == "2026-11-20T21:00:00+00:00"
+    assert parameters["end"] == "2026-11-20T21:00:59.999999999+00:00"
+    event = (close + pd.Timedelta(nanoseconds=42)).isoformat()
+    mark = {"t": event, "x": "P", "c": "6", "s": 1_000, "p": 123.45}
+    trade = {**mark, "c": ["M", "6"]}
+
+    class Source:
+        def pages(self, kind, request):
+            assert request == parameters
+            if kind == "auctions":
+                # An unrelated venue cannot make the SPY print ambiguous.
+                rows = [{"d": str(day), "c": [mark, {**mark, "x": "Q"}]}]
+                batches = [{"SPY": rows}, {"XLF": rows}]
+            else:
+                batches = [{"SPY": [trade], "XLF": [trade, {**trade, "s": 42}]}]
+            for index, batch in enumerate(batches):
+                token = "second" if index + 1 < len(batches) else None
+                payload = {kind: batch, "next_page_token": token}
+                receipt = (end + pd.Timedelta(seconds=index + 1)).isoformat()
+                yield Page(json.dumps(payload).encode(), payload, request, receipt)
+                request = {**parameters, "page_token": token}
+
+    report = auctions.session_readout(tmp_path, day, Source())
+    assert report == auctions.session_readout(tmp_path, day, None)
+    assert report["original_market_receipt_times"] == "unobserved"
+    assert len(report["archives"]["auctions"]["page_receipts_utc"]) == 2
+    spy = report["symbols"]["SPY"]
+    assert spy["auction_endpoint"]["event_ns_after_scheduled_close"] == 42
+    assert spy["trade_endpoint"]["shares"] == 1_000
+    assert spy["agreement"] == {
+        "timestamp_matches": True,
+        "shares_match": True,
+        "price_matches": True,
+    }
+    xlf = report["symbols"]["XLF"]
+    assert xlf["trade_endpoint"] == {"status": "ambiguous", "candidate_count": 2}
+    assert "agreement" not in xlf
+
+
+def test_closing_trade_audit_rejects_a_print_at_the_upper_boundary():
+    start, end, _ = auctions.request_bounds(date(2026, 11, 20))
+    row = {"t": end.isoformat(), "x": "P", "c": ["6"], "s": 1_000, "p": 123.45}
+    with pytest.raises(ValueError, match="outside the closing print window"):
+        auctions.marked_trades([{"trades": {"SPY": [row]}}], start, end)
 
 
 def test_closing_quote_comparison_keeps_feed_and_empty_minutes_separate(tmp_path, monkeypatch):

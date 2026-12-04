@@ -2372,3 +2372,16 @@ that arrived by their event-second cutoff and excludes quotes
 stamped exactly at the equity close. The scheduled readouts
 remain pending.
 [Original IEX collection](reviews/2026-12-04-expiration-close-quotes.md#original-iex-receipt-collection)
+
+### E169. Both SIP endpoints identified the same eight Arca closing prints
+
+The historical auction and trade endpoints agreed on the event
+timestamp, share count, and price for both ETFs on all four C10
+Fridays. The print timestamps fell 19.628–337.181 ms after the
+scheduled close. SPY auction share counts were higher on both
+monthly expiration dates than on their comparison Fridays. XLF
+share counts declined in the October pair and rose in the
+November pair. These are completed auction observations from
+later API retrievals. Pre-close quote observations retain their
+own event and receipt clocks.
+[Arca closing auction records](reviews/2026-12-04-expiration-close-quotes.md#nyse-arca-closing-auction-prints)
