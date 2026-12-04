@@ -337,6 +337,15 @@ under `xlf-cutoff-inputs-v1` in the private archive.
 
 ## Pre-cutoff holdings refresh and the money-market filing clock
 
+The scheduled 9:25 a.m. Eastern refresh received holdings at
+14:25:05.633014 UTC and NAV history at 14:25:06.188988 UTC. Both
+workbook bodies matched the copies received at 11:50 UTC byte
+for byte. Replay confirmed the December 3 holdings and 934,095,427
+shares outstanding for the same preceding session. The latest
+eligible holdings receipt at 14:25 specified 78 stock symbols,
+including XLF. The issuer audit report SHA-256 is
+`d9e5405a348fc3653be64f149181052cf75c47c3a81d087a55ecfd8a377ebc83`.
+
 The next issuer request returned holdings dated December 3 at
 11:50:48.999 UTC and the matching shares-outstanding file at
 11:50:49.152 UTC. Both preceded the December 4 decision cutoff. The

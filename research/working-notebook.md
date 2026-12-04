@@ -1781,6 +1781,10 @@ of the after minute. This observation records source availability and
 quote coverage across the clock boundary.
 [December 4 employment evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)
 
+FRED still showed October at 8:45 a.m. Eastern. At 9:30 it
+first supplied the November point, which matched the first BLS
+API response. [Payroll-series receipts](reviews/2026-12-04-employment-quote-window.md#payroll-series-publication-receipts)
+
 ### E111. The SIP archive and IEX stream have different clocks
 
 The delayed December 4 SIP archive recorded usable XLF quote events

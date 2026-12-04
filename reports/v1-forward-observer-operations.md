@@ -440,6 +440,20 @@ the earlier audit even after a later attempt with an unreadable
 manifest appeared. A separate fixture withheld the frame evidence
 until the recorded completion time.
 
+On December 4 the scheduled capture published its start at
+14:29:06.193531 UTC. The collector received the first regular-session
+bar for both XLF and SPY at 14:31:00.327072 UTC. This was a partial
+read of the active archive. The final manifest and 10:00 a.m.
+Eastern checkpoint were still pending. The start receipt SHA-256
+is `a6d5c8d738a9986e43f41686fabc8e07a37b4719a32d7da52eb792883d4235af`.
+
+The clock preflight at 14:27 UTC reported an offset of
++8.547 ± 34.733 ms from NIST and +8.977 ± 6.089 ms from Apple.
+The analysis retains the collector's recorded local receipt times.
+The respective clock receipt hashes are
+`a8b801e8bc54a5575c6de7ce6d43c0d13209e69a18c10d633b7ee473eaa90faa`
+and `7e43268d8aff5d46f11aa37bf3ef7688c15748a5ec02bc551aa31c5095d01490`.
+
 Each trace retains the scheduled checkpoint in `as_of`. Its
 `available_at` records when the archive audit produced the trace. A
 later recovery writes a separate audit run. This is a retrospective

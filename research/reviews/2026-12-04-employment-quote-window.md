@@ -280,6 +280,11 @@ The 8:31 FRED receipt SHA-256 is
 `8d27c1565a30f45e151942047a04a46c9c3499715633708666307493d5529b1a`.
 The 8:45 FRED receipt still ended in October. Its SHA-256 is
 `094ac1cd99a787e277911edae25933bf0cc722b468832d7cf02af31ac59a06f8`.
+The 9:30 FRED poll first supplied November at 14:30:05.675756
+UTC. The series point matched the first observed BLS API reading.
+This brackets the local observation between the 8:45 and 9:30 polls.
+The first FRED receipt containing November has SHA-256
+`c9abbbbf25a49d631cfa9f7120a44c76fa8ed1069e12c40ee7919bbd6771fd84`.
 
 ### Employment Situation feed preflight
 
