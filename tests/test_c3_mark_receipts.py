@@ -9,6 +9,8 @@ import pandas as pd
 import pytest
 
 from tradingbuddy.data.alpaca import Page
+from tradingbuddy.data.collect import bar_parameters
+from tradingbuddy.data.snapshots import fetch_snapshot, verify_snapshot
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_c3_historical_trade_counts as historical_counts  # noqa: E402
@@ -17,6 +19,7 @@ import audit_c3_quote_cadence as cadence  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
 import observe_c3_late_iex_quotes as late_stream  # noqa: E402
+import observe_c3_opening_counts as opening_counts  # noqa: E402
 import reconcile_c3_late_quotes as reconciliation  # noqa: E402
 
 
@@ -65,6 +68,84 @@ def test_first_opening_crosscheck_preserves_changed_and_unpaired_minutes():
         "exact_count_minutes": 1,
         "changed_count_minutes_utc": [minutes[1].isoformat()],
         "unpaired_minutes_utc": [minutes[2].isoformat(), minutes[3].isoformat()],
+    }
+
+
+def test_scheduled_opening_counts_capture_once_and_compare_after_full_snapshot(
+    tmp_path, monkeypatch
+):
+    session = opening_counts.SESSIONS[0]
+    _, market = c3.market_sessions(session)
+    end = market.open + c3.HALF_HOUR
+    now = end + timedelta(minutes=17, seconds=3)
+    clock = end + timedelta(minutes=14)
+    monkeypatch.setattr(opening_counts, "now_utc", lambda: clock)
+
+    class Feed:
+        def __init__(self, after_close=False):
+            self.requests = 0
+            self.after_close = after_close
+
+        def pages(self, kind, request):
+            assert kind == "bars" and request["feed"] == "sip" and request["symbols"] == "SPY"
+            self.requests += 1
+            finish = market.close if self.after_close else end
+            assert pd.Timestamp(request["end"]) == finish - pd.Timedelta(nanoseconds=1)
+            rows = []
+            for index, stamp in enumerate(
+                pd.date_range(market.open, finish, freq="min", inclusive="left")
+            ):
+                count = 11 if self.after_close and index == 29 else 10
+                rows.append(
+                    {
+                        "t": stamp.isoformat(),
+                        "o": 100,
+                        "h": 101,
+                        "l": 99,
+                        "c": 100,
+                        "v": 30,
+                        "n": count,
+                    }
+                )
+            raw = {"bars": {"SPY": rows}, "next_page_token": None}
+            retrieved = (
+                market.close + timedelta(hours=1)
+                if self.after_close
+                else now - timedelta(seconds=1)
+            )
+            yield Page(json.dumps(raw).encode(), raw, request, retrieved.isoformat())
+
+    feed = Feed()
+    with pytest.raises(ValueError, match="completed delayed window"):
+        opening_counts.audit(tmp_path, session, client=feed)
+    assert feed.requests == 0
+    clock = now
+    observed = opening_counts.audit(tmp_path, session, client=feed)
+    assert observed["opening_snapshot"]["registered_by_late_cutoff"]
+    assert observed["opening_snapshot"]["opening_counts"]["reported_trades"] == 300
+    assert observed["end_of_day_snapshot"]["status"] == "pending"
+    assert opening_counts.audit(tmp_path, session, client=feed) == observed
+    assert feed.requests == 1
+    earlier = opening_counts.audit(tmp_path, session, as_of=now - timedelta(microseconds=1))
+    assert earlier["opening_snapshot"] == {
+        "status": "not_observed",
+        "reason": "snapshot_registered_after_check",
+    }
+
+    folder = tmp_path / historical_counts.ARCHIVE / str(session) / "SPY"
+    request = bar_parameters("SPY", "sip", str(session), str(session))
+    full = fetch_snapshot(Feed(after_close=True), folder, "bars", request)
+    marker = {
+        "path": str(full.relative_to(tmp_path)),
+        "checksum": verify_snapshot(full)["checksum"],
+    }
+    (folder / "snapshot.json").write_text(json.dumps(marker))
+    later = opening_counts.audit(tmp_path, session, as_of=market.close + timedelta(hours=2))
+    assert later["end_of_day_snapshot"]["opening_counts"]["reported_trades"] == 301
+    assert later["comparison"] == {
+        "exact_count_minutes": 29,
+        "changed_count_minutes_utc": [(end - c3.MINUTE).isoformat()],
+        "unpaired_minutes_utc": [],
     }
 
 

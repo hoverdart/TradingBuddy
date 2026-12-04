@@ -158,6 +158,28 @@ The private comparison receipt SHA-256 is
 uv run --no-sync python scripts/audit_c3_historical_trade_counts.py --compare-first-opening --as-of 2026-12-04T20:33:00Z
 ```
 
+### December 7–11 opening SIP collection
+
+On each of the five scheduled sessions, a 10:17 a.m. Eastern
+read-only request covers SPY's raw SIP bars from 9:30 up to
+10:00 a.m. The completed response is bound by its original page
+checksum and registered with a separate local timestamp. A
+replay exposes the snapshot only after that registration, and
+reports whether it occurred by the 3:30 p.m. checkpoint.
+[Alpaca historical SIP availability](https://docs.alpaca.markets/us/v1.4.2/docs/market-data-faq) · [Opening SIP observer](../../scripts/observe_c3_opening_counts.py)
+
+The 5:25 p.m. Eastern check compares valid opening-minute
+counts with the existing full-session archive if it has
+arrived. Missing values remain missing, and a changed count
+retains the exact affected minute. The five prospective sessions
+are pending. The fixture exercised the capture, a repeated
+invocation, the registration cutoff, and an after-close change
+to one minute's count.
+
+```sh
+uv run --no-sync python scripts/observe_c3_opening_counts.py --session 2026-12-07
+```
+
 ## Closing auction clocks
 
 State Street lists SPY on NYSE Arca. On a regular session, Alpaca
