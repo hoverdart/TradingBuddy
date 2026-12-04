@@ -1629,3 +1629,12 @@ lookup uses explicit trade-date pairs. Annual closure schedules support
 year-end planning, and the broker's receipt still governs actual cash
 availability.
 [2026 double settlement dates](reviews/2026-12-04-equity-settlement-calendar.md#2026-double-settlement-days)
+
+### E95. Overnight reporting uses a trade date and an event date
+
+A Sunday 9:00 p.m. Eastern event has a Sunday civil date, even though
+the UTC timestamp is on Monday. FINRA's overnight reporting schedule
+assigns that clock to Monday's trade date. The regular-session loader
+uses the exchange calendar. In the prelaunch reference, Blue Ocean ATS
+had Sunday quotes while consolidated SIP returned an empty window.
+[Overnight quote review](reviews/2026-12-04-overnight-quote-rollout.md)

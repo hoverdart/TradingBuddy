@@ -395,6 +395,15 @@ December 4 and 11 collections were pending at the audit time. Four
 read-only follow-up audits are loaded to verify the collected artifacts.
 [Cutoff replay evidence](reviews/2026-12-04-employment-quote-window.md#replaying-the-evidence-at-each-cutoff)
 
+## December 6, 2026 overnight rollout coverage
+
+The prelaunch Sunday overnight SIP response was empty. Blue Ocean ATS
+returned 6,701 SPY updates and two XLF updates in the same window. The
+Monday opening SIP request covered both symbols. The December 7
+collection is scheduled to check the new overnight coverage and the
+regular open using the same windows.
+[Overnight quote review](reviews/2026-12-04-overnight-quote-rollout.md)
+
 ## December 4, 2026 full-opening abstention audit
 
 The scheduled post-open audit now emits both due checkpoints when the

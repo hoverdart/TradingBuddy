@@ -1,0 +1,164 @@
+"""Measure historical quote coverage around the December 2026 overnight SIP rollout."""
+
+import argparse
+import json
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from itertools import pairwise
+from pathlib import Path
+
+from audit_employment_quote_window import HISTORICAL_DELAY, NEW_YORK, SYMBOLS, WINDOW, summarize
+from audit_xlf_basket_sources import safe_path
+from check_forward_coverage import DEFAULT_ROOT
+from check_sector_data_pilot import archived_pages, market_rows
+
+from buddycore.contracts import utc
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.alpaca import Credentials, FetchError, HistoricalClient, MissingCredentials
+from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.snapshots import sha256
+from tradingbuddy.research.registration import publish
+
+ARCHIVE = Path("data/quarantine/overnight-quote-rollout-v1")
+SESSIONS = {"reference": date(2026, 11, 30), "launch": date(2026, 12, 7)}
+UNREADABLE = (OSError, ValueError, KeyError, TypeError, OverflowError)
+
+
+def windows(session):
+    calendar = schedule(session.isoformat(), session.isoformat())
+    if len(calendar) != 1:
+        raise ValueError("Overnight comparison requires a regular exchange session")
+    opening, closing = calendar.iloc[0][["open", "close"]]
+    prior_evening = datetime.combine(session - timedelta(days=1), time(21), NEW_YORK)
+    return (
+        {
+            "overnight_boundary": (prior_evening.astimezone(UTC), ("sip", "boats")),
+            "regular_open": (opening.to_pydatetime(), ("sip",)),
+        },
+        opening,
+        closing,
+    )
+
+
+def quote_request(feed, mark):
+    return {
+        "symbols": ",".join(SYMBOLS),
+        "feed": feed,
+        "start": (mark - WINDOW).isoformat(),
+        "end": (mark + WINDOW).isoformat(),
+        "asof": "-",
+        "sort": "asc",
+        "limit": 10000,
+    }
+
+
+def inspect_window(directory, window_name, feed, mark, opening, closing, at, client):
+    metadata = {
+        "feed": feed,
+        "boundary_utc": mark.isoformat(),
+        "original_quote_receipt_times": "unobserved",
+    }
+    start, end = mark - WINDOW, mark + WINDOW
+    due = end + HISTORICAL_DELAY
+    if at < due:
+        return {**metadata, "status": "pending", "eligible_for_retrieval_at_utc": due.isoformat()}
+    path = safe_path(directory / f"{window_name}-{feed}.json")
+    failure = safe_path(directory / f"{window_name}-{feed}-unavailable.json")
+    params = quote_request(feed, mark)
+    if failure.is_file():
+        if path.exists():
+            raise ValueError("Both a quote archive and a refusal exist for the same request")
+        result = json.loads(failure.read_bytes())
+        if result["request"] != params:
+            raise ValueError("Archived quote refusal request disagrees")
+        return {**metadata, "status": "request_failed", "failure": result}
+    if client is None and not path.is_file():
+        return {**metadata, "status": "not_observed"}
+    try:
+        pages = list(archived_pages(path, "quotes", params, client, parse_float=Decimal))
+    except FetchError as error:
+        refusal = {
+            "request": params,
+            "received_at_utc": datetime.now(UTC).isoformat(),
+            "http_status": error.status,
+            "provider_code": error.code,
+            "entitlement_refusal": error.entitlement_refusal,
+            "response_body_sha256": error.body_hash or None,
+        }
+        publish(failure, refusal)
+        return {**metadata, "status": "request_failed", "failure": refusal}
+    archived = json.loads(path.read_bytes())["pages"]
+    receipts = [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in archived]
+    if receipts[0] < due or receipts != sorted(receipts):
+        raise ValueError("Historical quote receipt times disagree with the retrieval window")
+    if any("next_page_token" not in page for page in pages):
+        raise ValueError("Historical quote pagination metadata is absent")
+    market = market_rows(pages, "quotes", symbols=SYMBOLS)
+    summaries = {}
+    for symbol in SYMBOLS:
+        rows = market[symbol]
+        if any(previous[0] > following[0] for previous, following in pairwise(rows)):
+            raise ValueError("Historical quote times are out of order within a symbol")
+        summaries[symbol] = {
+            **summarize(rows, start, mark, end),
+            "events_in_regular_session": sum(
+                opening <= event < closing for event, _ in rows if event < end
+            ),
+            "observed_event_dates_et": sorted(
+                {event.tz_convert(NEW_YORK).date().isoformat() for event, _ in rows if event < end}
+            ),
+        }
+    return {
+        **metadata,
+        "status": "verified_archive",
+        "start_utc_inclusive": start.isoformat(),
+        "end_utc_exclusive": end.isoformat(),
+        "receipt_sha256": sha256(path),
+        "page_count": len(pages),
+        "last_page_retrieved_at_utc": receipts[-1].isoformat(),
+        "symbols": summaries,
+    }
+
+
+def audit(directory, session, at, client=None):
+    at = utc(at)
+    periods, opening, closing = windows(session)
+    return {
+        "scope": "historical_quote_coverage_and_spreads_only",
+        "regular_session_date_et": session.isoformat(),
+        "windows": {
+            name: {
+                feed: inspect_window(directory, name, feed, mark, opening, closing, at, client)
+                for feed in feeds
+            }
+            for name, (mark, feeds) in periods.items()
+        },
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("phase", choices=tuple(SESSIONS))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--fetch", action="store_true", help="Collect missing historical windows")
+    args = parser.parse_args()
+    try:
+        root = _check(args.root, collection=True)
+        if not root.is_dir():
+            raise ValueError("The private archive root does not exist")
+        directory = safe_path(root / ARCHIVE / args.phase)
+        client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
+        report = audit(directory, SESSIONS[args.phase], datetime.now(UTC), client)
+        states = {
+            source["status"] for group in report["windows"].values() for source in group.values()
+        }
+        if not states & {"pending", "not_observed"}:
+            publish(safe_path(directory / "report.json"), report)
+    except (*UNREADABLE, MissingCredentials) as error:
+        parser.error(str(error))
+    print(json.dumps(report, sort_keys=True))
+    return 3 if states & {"pending", "not_observed"} else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
