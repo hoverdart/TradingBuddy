@@ -1118,3 +1118,12 @@ Alpaca's fractional time-in-force table lists day orders and does not
 support immediate-or-cancel, so an unfinished basket needs explicit
 accounting for open orders, fills and spendable cash.
 [Fractional sizing audit](reviews/2026-12-03-sector-fractional-funding.md)
+
+### E37. A ticker can keep trading while its sector changes
+
+Alphabet, Facebook, Comcast and Netflix accounted for over half of
+XLC's June 2018 net assets. XLK or XLY owned those names at the same
+time. After the September rebalance, the older funds removed the stocks
+moving to Communication Services. Three windows in each research grid
+span that change. Count the underlying exposure as well as the number
+of tickers. [Sector mandate audit](reviews/2026-12-03-sector-mandate-change.md)

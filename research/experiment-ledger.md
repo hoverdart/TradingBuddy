@@ -96,3 +96,10 @@ within a cent of equal dollars and within the displayed ask size in the
 diagnostic. Alpaca's paper asset endpoint currently lists all eleven
 funds as fractionable. Basket execution remains unverified.
 [Fractional sizing audit](reviews/2026-12-03-sector-fractional-funding.md)
+
+The sector mandate audit flagged three six-month windows and three
+twelve-month windows spanning the September 2018 change. Four shared
+issuers alone accounted for 52.40% of XLC's June net assets while
+also held by XLK or XLY. The overlap matters for interpreting an
+equal-sector control during the transition.
+[Sector mandate audit](reviews/2026-12-03-sector-mandate-change.md)

@@ -84,6 +84,10 @@ The companion audit found 34 missing NYSE Arca closing trades and
 formation windows also include a documented consolidated-tape outage.
 [Closing-trade reconciliation](2026-12-03-sector-close-auctions.md)
 
+The first three daily windows cross the September 2018 sector mandate
+change. The affected funds and their verified pre-change holdings are
+documented in the [mandate-window audit](2026-12-03-sector-mandate-change.md).
+
 ## Reproduction
 
 `uv run --no-sync --env-file .env python scripts/audit_sector_high_coverage.py --fetch`
