@@ -113,3 +113,10 @@ supplied the payable dates. The proposed control is a fixed SPY/cash mix
 matched on intended development exposure. Official-close provenance,
 point-in-time availability, cash terms and the allocation rule remain open.
 [SPY input audit](reviews/2026-12-03-spy-volatility-inputs.md)
+
+State Street's first direct SPY close capture contained the December 3
+price before the December 4 opening cutoff. Its distribution history
+still had zero December entries. The sponsor's December 18 regular and
+December 31 conditional ex-dates now have prospective receipt checks.
+The February 1 cutoff will test all twenty closes required for the
+January formation window. [Issuer availability audit](reviews/2026-12-03-spy-issuer-availability.md)

@@ -15,7 +15,7 @@ from uuid import uuid4
 import requests
 from bs4 import BeautifulSoup
 from check_forward_coverage import DEFAULT_ROOT
-from observe_sector_distributions import EASTERN, capture_paths, parse_time
+from observe_sector_distributions import EASTERN, SPY_SYMBOLS, capture_paths, parse_time
 from probe_sector_quote_clock import checked_path
 
 from buddycore.contracts import utc
@@ -24,7 +24,9 @@ from tradingbuddy.data.calendar import collection_window, schedule
 from tradingbuddy.data.snapshots import write_json
 
 ARCHIVE = Path("data/quarantine/sector-official-close-observations-v1")
+SPY_ARCHIVE = Path("data/quarantine/spy-official-close-observations-v1")
 START, END = "2026-12-04", "2027-01-06"
+SPY_END = "2027-02-01"
 WINDOWS = ("manual", "before-open", "after-close")
 SECTORS = {
     "XLB": "materials",
@@ -43,6 +45,8 @@ USD = re.compile(r"\$(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)\.[0-9]{2}")
 
 
 def fund_url(symbol):
+    if symbol == "SPY":
+        return "https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy"
     return (
         "https://www.ssga.com/us/en/individual/etfs/"
         f"state-street-{SECTORS[symbol]}-select-sector-spdr-etf-{symbol.lower()}"
@@ -123,11 +127,11 @@ def observed_close(record, symbol):
     return day, price
 
 
-def in_window(now, window):
+def in_window(now, window, *, end=END):
     if window == "manual":
         return True
     day = now.astimezone(EASTERN).date().isoformat()
-    if not START <= day <= END:
+    if not START <= day <= end:
         return False
     calendar = schedule(day, day)
     if calendar.empty:
@@ -137,17 +141,17 @@ def in_window(now, window):
     return now >= calendar.close.iloc[0]
 
 
-def capture(archive, window):
+def capture(archive, window, *, symbols=SECTORS, end=END):
     now = datetime.now(UTC)
     day = now.astimezone(EASTERN).date().isoformat()
-    if not in_window(now, window):
+    if not in_window(now, window, end=end):
         return {"status": "outside_scheduled_window", "capture_date_et": day, "window": window}
     target = collection_window(now, months=0)[1]
     folder = checked_path(archive / day / f"{now:%H%M%S%fZ}-{window}-{uuid4().hex}")
     folder.mkdir(mode=0o700, parents=True)
     results = {}
     with requests.Session() as client:
-        for symbol in SECTORS:
+        for symbol in symbols:
             record = fetch_page(client, symbol)
             write_json(folder / f"{symbol}.json", record)
             try:
@@ -168,7 +172,7 @@ def capture(archive, window):
     }
 
 
-def audit(archive, as_of):
+def audit(archive, as_of, *, symbols=SECTORS):
     cutoff = utc(as_of)
     observations, failed = [], Counter()
     for path in capture_paths(archive):
@@ -177,7 +181,7 @@ def audit(archive, as_of):
         if seen > cutoff:
             continue
         if (
-            path.stem not in SECTORS
+            path.stem not in symbols
             or path.parents[1].name
             != parse_time(record["requested_at_utc"]).astimezone(EASTERN).date().isoformat()
         ):
@@ -212,17 +216,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("capture", "audit"))
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--cohort", choices=("sector", "spy"), default="sector")
     parser.add_argument("--window", choices=WINDOWS)
     parser.add_argument("--as-of", type=parse_time)
     args = parser.parse_args()
     if (args.mode == "audit" and args.window) or (args.mode == "capture" and args.as_of):
         parser.error("--window applies to capture and --as-of applies to audit")
     try:
-        archive = checked_path(_check(args.root, collection=True) / ARCHIVE)
+        relative, symbols, end = (
+            (SPY_ARCHIVE, SPY_SYMBOLS, SPY_END) if args.cohort == "spy" else (ARCHIVE, SECTORS, END)
+        )
+        archive = checked_path(_check(args.root, collection=True) / relative)
         if args.mode == "capture":
-            result = capture(archive, args.window or "manual")
+            result = capture(archive, args.window or "manual", symbols=symbols, end=end)
         else:
-            result = audit(archive, args.as_of or datetime.now(UTC))
+            result = audit(archive, args.as_of or datetime.now(UTC), symbols=symbols)
         print(json.dumps(result, indent=2))
         return 1 if result.get("status") == "incomplete" else 0
     except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:

@@ -27,9 +27,9 @@ def page(symbol="XLC", day="Dec 03 2026", price="110.57"):
     """.encode()
 
 
-def record(body, time="2026-12-04T13:00:00Z"):
+def record(body, time="2026-12-04T13:00:00Z", *, symbol="XLC"):
     return {
-        "url": closing.fund_url("XLC"),
+        "url": closing.fund_url(symbol),
         "requested_at_utc": "2026-12-04T12:59:59Z",
         "observed_at_utc": time,
         "status_code": 200,
@@ -91,3 +91,16 @@ def test_scheduled_windows_respect_early_closes_holidays_and_late_starts():
     assert closing.in_window(parse("2026-12-24T18:00:00Z"), "after-close")
     assert not closing.in_window(parse("2026-12-25T23:15:00Z"), "after-close")
     assert not closing.in_window(parse("2027-01-07T23:15:00Z"), "after-close")
+    assert closing.in_window(parse("2027-02-01T14:28:00Z"), "before-open", end=closing.SPY_END)
+    assert not closing.in_window(parse("2027-02-02T14:28:00Z"), "before-open", end=closing.SPY_END)
+
+
+def test_spy_official_close_uses_an_isolated_cohort(tmp_path):
+    run = tmp_path / "2026-12-04" / "run"
+    run.mkdir(parents=True)
+    write_json(run / "SPY.json", record(page(symbol="SPY"), symbol="SPY"))
+    cutoff = closing.parse_time("2026-12-04T14:32:00Z")
+    result = closing.audit(tmp_path, cutoff, symbols=("SPY",))
+    assert set(result["versions"]["2026-12-03"]) == {"SPY"}
+    with pytest.raises(ValueError, match="Unexpected issuer observation partition"):
+        closing.audit(tmp_path, cutoff)

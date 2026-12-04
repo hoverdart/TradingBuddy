@@ -23,6 +23,8 @@ from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.snapshots import write_json
 
 ARCHIVE = Path("data/quarantine/sector-distribution-observations-v1")
+SPY_ARCHIVE = Path("data/quarantine/spy-distribution-observations-v1")
+SPY_SYMBOLS = ("SPY",)
 START, END = "2026-12-04", "2027-01-06"
 EX_START, EX_END = "2026-12-01", "2026-12-31"
 EASTERN = ZoneInfo("America/New_York")
@@ -69,7 +71,7 @@ def fetch_symbol(symbol):
     }
 
 
-def capture(archive, *, scheduled=False):
+def capture(archive, *, scheduled=False, symbols=SYMBOLS):
     now = datetime.now(UTC)
     day = now.astimezone(EASTERN).date().isoformat()
     if not START <= day <= END:
@@ -81,7 +83,7 @@ def capture(archive, *, scheduled=False):
     folder = checked_path(archive / day / f"{now:%H%M%S%fZ}-{uuid4().hex}")
     folder.mkdir(mode=0o700, parents=True)
     results = {}
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         record = fetch_symbol(symbol)
         write_json(folder / f"{symbol}.json", record)
         try:
@@ -131,9 +133,9 @@ def capture_paths(archive):
             yield from sorted(checked_path(run).glob("*.json"))
 
 
-def audit(archive, as_of):
+def audit(archive, as_of, *, symbols=SYMBOLS):
     cutoff = utc(as_of)
-    observations = {symbol: [] for symbol in SYMBOLS}
+    observations = {symbol: [] for symbol in symbols}
     failed, complete_days = Counter(), {}
     for path in capture_paths(archive):
         record = json.loads(checked_path(path).read_bytes())
@@ -162,7 +164,7 @@ def audit(archive, as_of):
             symbol: len(records) for symbol, records in observations.items()
         },
         "failed_observations": dict(failed),
-        "funds_captured_by_day_et": {day: len(symbols) for day, symbols in complete_days.items()},
+        "funds_captured_by_day_et": {day: len(funds) for day, funds in complete_days.items()},
         "versions": {symbol: _record_versions(records) for symbol, records in observations.items()},
     }
 
@@ -171,17 +173,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("capture", "audit"))
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--cohort", choices=("sector", "spy"), default="sector")
     parser.add_argument("--as-of", type=parse_time)
     parser.add_argument("--scheduled", action="store_true")
     args = parser.parse_args()
     if (args.mode == "audit" and args.scheduled) or (args.mode == "capture" and args.as_of):
         parser.error("--scheduled applies to capture and --as-of applies to audit")
     try:
-        archive = checked_path(_check(args.root, collection=True) / ARCHIVE)
+        relative, symbols = (
+            (SPY_ARCHIVE, SPY_SYMBOLS) if args.cohort == "spy" else (ARCHIVE, SYMBOLS)
+        )
+        archive = checked_path(_check(args.root, collection=True) / relative)
         if args.mode == "capture":
-            report = capture(archive, scheduled=args.scheduled)
+            report = capture(archive, scheduled=args.scheduled, symbols=symbols)
         else:
-            report = audit(archive, args.as_of or datetime.now(UTC))
+            report = audit(archive, args.as_of or datetime.now(UTC), symbols=symbols)
         print(json.dumps(report, indent=2))
         return 1 if report.get("status") == "incomplete" else 0
     except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:

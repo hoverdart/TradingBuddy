@@ -1,0 +1,115 @@
+"""Verify prospective SPY issuer input coverage at declared cutoffs."""
+
+import argparse
+import json
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
+from pathlib import Path
+
+import observe_sector_closes as closes
+import observe_sector_distributions as distributions
+from check_forward_coverage import DEFAULT_ROOT
+from probe_sector_quote_clock import checked_path
+
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.calendar import schedule
+
+FIRST_CLOSE = "2026-12-03"
+FORMATION_BASELINE = "2026-12-31"
+EX_DATES = ("2026-12-18", "2026-12-31")
+
+
+def close_coverage(report, calendar, as_of):
+    first_receipt = {
+        day: closes.parse_time(funds["SPY"][0]["available_at_utc"])
+        for day, funds in report["versions"].items()
+    }
+    sessions = list(calendar.itertuples())
+    daily = {}
+    for completed, following in pairwise(sessions):
+        day = str(completed.Index.date())
+        cutoff = following.open + timedelta(minutes=2)
+        receipt = first_receipt.get(day)
+        daily[day] = {
+            "cutoff_utc": cutoff.isoformat(),
+            "first_receipt_utc": receipt.isoformat() if receipt is not None else None,
+            "status": (
+                "observed_by_cutoff"
+                if receipt is not None and receipt <= cutoff
+                else "cutoff_pending"
+                if as_of < cutoff
+                else "unobserved_at_cutoff"
+            ),
+        }
+
+    formation_cutoff = sessions[-1].open + timedelta(minutes=2)
+    required = [day for day in daily if day >= FORMATION_BASELINE]
+    observed = [
+        day for day in required if day in first_receipt and first_receipt[day] <= formation_cutoff
+    ]
+    return {
+        "daily_next_open": daily,
+        "january_formation": {
+            "cutoff_utc": formation_cutoff.isoformat(),
+            "baseline_session_et": FORMATION_BASELINE,
+            "required_closes": len(required),
+            "observed_by_cutoff": len(observed),
+            "unobserved_sessions_et": sorted(set(required) - set(observed)),
+            "cutoff_elapsed": as_of >= formation_cutoff,
+        },
+    }
+
+
+def distribution_coverage(report, calendar, as_of):
+    history = report["versions"]["SPY"]
+    result = {}
+    for day in EX_DATES:
+        cutoff = calendar.loc[day, "open"] + timedelta(minutes=2)
+        versions = history.get(day, [])
+        visible = [
+            row for row in versions if distributions.parse_time(row["observed_at_utc"]) <= cutoff
+        ]
+        latest = visible[-1] if visible else None
+        issuer_record = latest["issuer_record"] if latest else None
+        result[day] = {
+            "cutoff_utc": cutoff.isoformat(),
+            "observed_by_cutoff": issuer_record is not None,
+            "payable_date_seen_by_cutoff": issuer_record["payable_date"] if issuer_record else None,
+            "latest_version_receipt_by_cutoff_utc": latest["observed_at_utc"] if latest else None,
+            "cutoff_elapsed": as_of >= cutoff,
+        }
+    return result
+
+
+def audit(root, as_of):
+    root = _check(root, collection=True)
+    calendar = schedule(FIRST_CLOSE, closes.SPY_END)
+    cohort = distributions.SPY_SYMBOLS
+    close_report = closes.audit(checked_path(root / closes.SPY_ARCHIVE), as_of, symbols=cohort)
+    payment_report = distributions.audit(
+        checked_path(root / distributions.SPY_ARCHIVE), as_of, symbols=cohort
+    )
+    return {
+        "as_of_utc": close_report["as_of_utc"],
+        "successful_close_responses": close_report["successful_observations"],
+        "failed_close_responses": close_report["failed_observations"].get("SPY", 0),
+        "successful_distribution_responses": payment_report["successful_observations"]["SPY"],
+        "failed_distribution_responses": payment_report["failed_observations"].get("SPY", 0),
+        **close_coverage(close_report, calendar, as_of),
+        "december_distribution_ex_dates": distribution_coverage(payment_report, calendar, as_of),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--as-of", type=closes.parse_time)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(audit(args.root, args.as_of or datetime.now(UTC)), indent=2))
+    except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

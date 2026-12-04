@@ -1,0 +1,61 @@
+# Measuring when SPY issuer prices and distributions are visible
+
+State Street's SPY page names NYSE Arca as the primary listing exchange. The
+`Fund Market Price` section has its own date and identifies `Closing Price`
+as the exchange's official close. The same section displays a bid/ask
+midpoint, and the NAV appears separately. Use the dated close row for this
+observation. [State Street SPY fund page](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy)
+
+The first direct response, received at `2026-12-04T07:26:20.433107Z`,
+contained the December 3 official close. That puts the price in the local
+archive before the next 9:32 a.m. Eastern cutoff. The same overnight run
+successfully retrieved the SPY distribution history, which contained zero
+December records. State Street's U.S. calendar lists December 18 as the
+regular December ex-date and December 31 as a potential excise distribution.
+Both entries list January 29, 2027 as the payable date. The calendar can be
+visible before either amount, and the potential entry is conditional.
+[State Street U.S. distribution calendar, page 3](https://www.ssga.com/library-content/products/fund-data/etfs/us/distribution/SPDR_Dividend_Distribution_Schedule.pdf#page=3)
+
+## Collection and cutoff checks
+
+| Observation | Scheduled local time, Eastern | Window |
+|---|---|---|
+| Official close before the next open | 9:28 a.m. | Each trading session from December 4 to February 1, 39 requests scheduled |
+| Official close after the current close | 6:25 p.m. | Each trading session from December 4 to January 29, 38 requests scheduled |
+| December distribution history | 7:40 p.m., plus 9:28 a.m. on December 18 and 31 | December 4 through January 6, 24 requests scheduled |
+
+Every sample retains the response body, its hash, the request time and the
+actual UTC receipt time. The exchange calendar determines the Eastern session
+labels. The close audit tags each observed price version with its first local
+receipt. The distribution audit preserves prior snapshots and later changes,
+including the disappearance of a present record. The sampling interval leaves
+first publisher availability between responses unresolved. The distribution
+payable date is an issuer field. A broker cash receipt would require separate
+account evidence.
+
+The cutoffs are diagnostics. The close check measures availability by
+9:32 a.m. Eastern on the next trading session and again by February 1 at
+9:32 a.m. Eastern for the full January window. The latter needs the
+December 31 close and all nineteen January closes. A close can miss its next
+open and still be visible when the monthly window closes. The two distribution
+checks use 9:32 a.m. Eastern on their respective calendar dates. A missing
+conditional amount records the absence of an observed publication by that
+cutoff. Confirming that no excise distribution occurred requires separate
+issuer evidence. The 9:32 time follows the earlier coverage grid and leaves
+the strategy's execution policy unresolved.
+
+```bash
+uv run --no-sync python scripts/check_spy_issuer_availability.py
+uv run --no-sync python scripts/observe_sector_closes.py audit --cohort spy
+uv run --no-sync python scripts/observe_sector_distributions.py audit --cohort spy
+```
+
+Each command accepts an `--as-of` UTC cutoff. The SPY sources use separate
+quarantine archives. The local LaunchAgents are
+`org.tradingbuddy.spy-closes-before-open-202612`,
+`org.tradingbuddy.spy-closes-after-close-202612`, and
+`org.tradingbuddy.spy-distributions-202612`. Manual LaunchAgent triggers
+repeated the pre-open close and distribution observations. The after-close
+agent reported that its window had yet to open. January formation coverage
+and historical official-close provenance remain open.
+[Historical SPY SIP coverage](2026-12-03-spy-volatility-inputs.md)

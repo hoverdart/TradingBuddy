@@ -1155,3 +1155,14 @@ SPY. The twelve-month input check found every daily close, baseline and
 opening mark it requested. It also showed why a distribution's ex-date and
 the date its cash becomes spendable belong in separate fields.
 [SPY volatility-sizing input audit](reviews/2026-12-03-spy-volatility-inputs.md)
+
+### E41. A late daily close can still reach a monthly decision
+
+State Street's first SPY response showed the December 3 official close
+before the December 4 opening diagnostic. The archive now checks each
+close at the next open and the whole January window at the February 1
+cutoff. The two views distinguish a daily delay from a missing formation
+input. State Street's calendar also names a conditional December 31
+distribution. An empty amount history alone cannot establish whether
+that distribution occurred.
+[SPY issuer availability audit](reviews/2026-12-03-spy-issuer-availability.md)
