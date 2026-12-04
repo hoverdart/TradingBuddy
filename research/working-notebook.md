@@ -1448,3 +1448,12 @@ the cutoff changed only the later assessment. The retained preflight
 had December 3 shares outstanding and still lacked timely holdings,
 local futures and equity quotes, and several non-equity references.
 [Exact-contract and basket readiness](reviews/2026-12-04-xlf-basket-source.md#exact-contract-quotes-and-basket-readiness)
+
+### E76. Missing capture evidence has an explicit abstention record
+
+Both due opening checkpoints now get a recorded abstention when the
+archive is missing or unverifiable. Those records use zero trusted
+bars and become visible at the audit timestamp. The deployed replay
+also reproduced December 2's four input hashes and kept the original
+receipt intact.
+[Full-opening abstention audit](../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)

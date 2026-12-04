@@ -423,6 +423,29 @@ receipt under `data/quarantine/iex-opening-availability-status/`, even
 if the capture is missing or late. The scheduled check is pending its
 first calendar run.
 
+### Full-opening abstentions when evidence is missing
+
+The batch audit now records abstentions at the model cutoff and capture
+deadline for every due session, including missing, unfinished,
+ambiguous, incomplete and invalid captures. Missing or conflicting
+verification receipts also produce two abstentions. Those records use
+zero trusted bars, identify the reason and keep the archive status and
+exit code. Sessions before the verification slot remain pending.
+
+Each trace retains the scheduled checkpoint in `as_of`. Its
+`available_at` records when the archive audit produced the trace. A
+later recovery writes a separate audit run. This is a retrospective
+reconstruction from observed receipt times.
+
+The deployed audit replayed the December 2 archive with the same
+58, 59, 60 and 60 visible-bar counts and the same four input hashes.
+Its report recorded two abstentions for unavailable opening bars and
+two for disabled execution. An empty scratch archive produced two
+missing-capture abstentions and exited `1`. The report from the
+retained December 2 archive has SHA-256
+`7ca2d1271dc8ad65497121a2117ca7bcd88abdbbc796e6d5d0d0a7ed22eeb6bc`.
+The five scheduled sessions still showed pending before their due slots.
+
 ### Initial versus later IEX bars
 
 The December 2 capture has 30 initial IEX bars for each of XLF and SPY.

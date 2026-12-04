@@ -13,9 +13,10 @@ from opening_decision_trace import trace_opening
 from probe_alpaca_stream import FEED, MINUTE, MODEL_MINUTES, opening_archive, opening_bounds
 from verify_alpaca_stream import cutoff_readiness, read_attempt, record_cutoff_readiness, safe_read
 
-from buddycore.contracts import utc
+from buddycore.contracts import Decision, utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.snapshots import sha256 as file_sha256
 from tradingbuddy.data.snapshots import write_json
 from tradingbuddy.research.registration import publish
 
@@ -54,12 +55,12 @@ def verification_status(archive, check, *, recover):
 
 def opening_trace(session, opening, deadline, observations, cutoff, available):
     checkpoints = [("model_input_cutoff", cutoff)]
-    if available > cutoff:
+    if available is not None and available > cutoff:
         before = available - timedelta(microseconds=1)
         if before > cutoff:
             checkpoints.append(("before_complete_grid", before))
         checkpoints.append(("first_complete_grid", available))
-    if deadline > available:
+    if available is None or deadline > available:
         checkpoints.append(("capture_deadline", deadline))
     return trace_opening(
         session,
@@ -72,7 +73,31 @@ def opening_trace(session, opening, deadline, observations, cutoff, available):
     )
 
 
-def session_status(root, session, as_of, *, recover=False):
+def stamp_audit_trace(trace, session, checked_at, *, blocker=None):
+    """Expose the reconstructed trace only once the archive audit has run."""
+    version = file_sha256(Path(__file__))
+    evidence_state = blocker or "verified"
+    run = f"iex-full-opening-audit:{session.isoformat()}:{checked_at.isoformat()}:{evidence_state}"
+    for row in trace:
+        decision = row["decision"]
+        decision = Decision.model_validate(
+            {
+                **decision,
+                "available_at": checked_at,
+                "decision_id": f"{run}:{row['checkpoint']}",
+                "run_id": run,
+                "code_version": sha256(
+                    f"{version}:{decision['code_version']}".encode()
+                ).hexdigest(),
+                "config_version": "iex-full-opening-audit-v1",
+                "no_trade_reason": blocker or decision["no_trade_reason"],
+            }
+        )
+        row["decision"] = decision.model_dump(mode="json")
+    return trace
+
+
+def session_status(root, session, as_of, *, recover=False, audit_clock=None):
     opening, deadline = opening_bounds(session, minutes=MODEL_MINUTES)
     cutoff, due = opening + MODEL_MINUTES * MINUTE, opening + VERIFY_OFFSET
     timing = {
@@ -82,21 +107,43 @@ def session_status(root, session, as_of, *, recover=False):
     }
     if as_of < due:
         return {**timing, "capture_status": "pending"}
+
+    def recorded_time():
+        return max(as_of, utc(audit_clock())) if audit_clock else as_of
+
+    def without_verified_inputs(result):
+        status = result["capture_status"]
+        if status in {"ready", "late"}:
+            blocker = f"opening_verification_{result['verification']['status']}"
+        else:
+            blocker = f"opening_capture_{status}"
+        empty = opening_trace(session, opening, deadline, (), cutoff, None)
+        return {
+            **result,
+            "offline_no_trade_trace": stamp_audit_trace(
+                empty, session, recorded_time(), blocker=blocker
+            ),
+        }
+
     try:
         parent = checked_path(opening_archive(root, session, MODEL_MINUTES))
         attempts = sorted(parent.glob(f"{FEED}-*"))
         if not attempts:
-            return {**timing, "capture_status": "missing"}
+            return without_verified_inputs({**timing, "capture_status": "missing"})
         if len(attempts) != 1:
-            return {**timing, "capture_status": "ambiguous", "attempt_count": len(attempts)}
+            return without_verified_inputs(
+                {**timing, "capture_status": "ambiguous", "attempt_count": len(attempts)}
+            )
         archive = checked_path(attempts[0])
         if not checked_path(archive / "manifest.json").is_file():
-            return {**timing, "capture_status": "unfinished"}
+            return without_verified_inputs({**timing, "capture_status": "unfinished"})
         check, observations = read_attempt(
             archive, session, opening, deadline, minutes=MODEL_MINUTES
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        return {**timing, "capture_status": "invalid", "capture_error": str(error)}
+        return without_verified_inputs(
+            {**timing, "capture_status": "invalid", "capture_error": str(error)}
+        )
 
     ready = check["model_input_cutoff"]["complete_minute_grid_at_cutoff"]
     capture_status = "incomplete"
@@ -123,14 +170,17 @@ def session_status(root, session, as_of, *, recover=False):
         "frames_sha256": check["frames_sha256"],
         "verification": receipts,
     }
-    if available is not None and receipts["status"] == "verified":
-        result["offline_no_trade_trace"] = opening_trace(
-            session, opening, deadline, observations, cutoff, available
-        )
+    if available is None or receipts["status"] != "verified":
+        return without_verified_inputs(result)
+    result["offline_no_trade_trace"] = stamp_audit_trace(
+        opening_trace(session, opening, deadline, observations, cutoff, available),
+        session,
+        recorded_time(),
+    )
     return result
 
 
-def audit(root, start, end, now, *, recover=False):
+def audit(root, start, end, now, *, recover=False, audit_clock=None):
     root = _check(root, collection=True)
     now = utc(now)
     calendar = schedule(start.isoformat(), end.isoformat())
@@ -139,10 +189,17 @@ def audit(root, start, end, now, *, recover=False):
     if calendar.empty:
         raise ValueError("No regular exchange sessions in the requested range")
     results = {
-        day.date().isoformat(): session_status(root, day.date(), now, recover=recover)
+        day.date().isoformat(): session_status(
+            root, day.date(), now, recover=recover, audit_clock=audit_clock
+        )
         for day in calendar.index
     }
     counts = Counter(row["capture_status"] for row in results.values())
+    abstentions = Counter(
+        row["decision"]["no_trade_reason"]
+        for item in results.values()
+        for row in item.get("offline_no_trade_trace", ())
+    )
     incomplete = sum(
         row["capture_status"] not in {"pending", "ready", "late"}
         or row.get("verification", {}).get("status") in {"missing", "invalid"}
@@ -153,6 +210,7 @@ def audit(root, start, end, now, *, recover=False):
         "checked_at_utc": now.isoformat(),
         "sessions": results,
         "counts": dict(counts),
+        "abstentions_by_reason": dict(abstentions),
         "sessions_requiring_archive_review": incomplete,
     }, (1 if incomplete else 3 if counts["late"] else 0)
 
@@ -171,7 +229,12 @@ def main():
     args = parser.parse_args()
     try:
         report, code = audit(
-            args.root, args.start, args.end, datetime.now(UTC), recover=args.recover_verification
+            args.root,
+            args.start,
+            args.end,
+            datetime.now(UTC),
+            recover=args.recover_verification,
+            audit_clock=lambda: datetime.now(UTC),
         )
         if args.write_report:
             root = _check(args.root, collection=True)

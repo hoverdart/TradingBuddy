@@ -315,3 +315,12 @@ result fixed. The preflight remained blocked on issuer-date, quote and
 non-equity evidence, even though December 3 shares outstanding were
 present.
 [Exact-contract and basket readiness](reviews/2026-12-04-xlf-basket-source.md#exact-contract-quotes-and-basket-readiness)
+
+## December 4, 2026 full-opening abstention audit
+
+The scheduled post-open audit now emits both due checkpoints when the
+capture or its verification is unavailable. A scratch archive returned
+two missing-capture abstentions. The retained December 2 archive replay
+matched all four input hashes and recorded the audit-time availability
+of the reconstructed decisions.
+[Full-opening abstention audit](../reports/v1-forward-observer-operations.md#full-opening-abstentions-when-evidence-is-missing)

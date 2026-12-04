@@ -351,17 +351,29 @@ def test_batch_waits_until_verifier_schedule_then_distinguishes_absence_and_ambi
 
     report, code = opening_batch.audit(tmp_path, day, day, due - timedelta(microseconds=1))
     assert report["counts"] == {"pending": 1} and code == 0
-    report, code = opening_batch.audit(tmp_path, day, day, due)
+    assert "offline_no_trade_trace" not in report["sessions"][date_key]
+    recorded_at = due + timedelta(milliseconds=1)
+    report, code = opening_batch.audit(tmp_path, day, day, due, audit_clock=lambda: recorded_at)
     assert report["counts"] == {"missing": 1} and code == 1
+    assert report["abstentions_by_reason"] == {"opening_capture_missing": 2}
+    missing = report["sessions"][date_key]["offline_no_trade_trace"]
+    assert [row["checkpoint"] for row in missing] == ["model_input_cutoff", "capture_deadline"]
+    assert {row["decision"]["available_at"] for row in missing} == {
+        recorded_at.isoformat().replace("+00:00", "Z")
+    }
+    assert all(row["decision"]["as_of"] < row["decision"]["available_at"] for row in missing)
+    assert [row["visible_bar_count"] for row in missing] == [0, 0]
 
     parent = probe.opening_archive(tmp_path, day, probe.MODEL_MINUTES)
     (parent / "iex-first").mkdir(parents=True)
     report, code = opening_batch.audit(tmp_path, day, day, due)
     assert report["counts"] == {"unfinished": 1} and code == 1
+    assert report["abstentions_by_reason"] == {"opening_capture_unfinished": 2}
     (parent / "iex-second").mkdir()
     report, code = opening_batch.audit(tmp_path, day, day, due)
     assert report["sessions"][date_key]["attempt_count"] == 2
     assert report["counts"] == {"ambiguous": 1} and code == 1
+    assert report["abstentions_by_reason"] == {"opening_capture_ambiguous": 2}
 
 
 @pytest.mark.parametrize(
@@ -387,7 +399,11 @@ def test_batch_replays_frames_and_recovers_only_missing_receipts(
     assert session["capture_status"] == expected_status
     assert session["milliseconds_after_cutoff"] == gap
     assert session["verification"]["status"] == "missing" and code == 1
-    assert "offline_no_trade_trace" not in session
+    blocked = session["offline_no_trade_trace"]
+    reason = "opening_capture_incomplete" if omit_final else "opening_verification_missing"
+    assert report["abstentions_by_reason"] == {reason: 2}
+    assert [row["visible_bar_count"] for row in blocked] == [0, 0]
+    assert all(len(row["missing_at_cutoff"]) == 60 for row in blocked)
     assert not (archive / "verification.json").exists()
 
     report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
@@ -401,7 +417,7 @@ def test_batch_replays_frames_and_recovers_only_missing_receipts(
     session = report["sessions"][day.isoformat()]
     assert session["verification"]["recovered_files"] == ()
     if omit_final:
-        assert "offline_no_trade_trace" not in session
+        assert session["offline_no_trade_trace"] == blocked
     else:
         trace = session["offline_no_trade_trace"]
         assert trace[0]["checkpoint"] == "model_input_cutoff"
@@ -412,6 +428,7 @@ def test_batch_replays_frames_and_recovers_only_missing_receipts(
         )
         assert trace[-1]["decision"]["no_trade_reason"] == "execution_disabled"
         assert {row["decision"]["proposed_side"] for row in trace} == {"none"}
+        assert trace[0]["decision"]["decision_id"] != blocked[0]["decision"]["decision_id"]
 
 
 def test_full_opening_trace_keeps_the_last_late_bar_out_until_its_receipt(tmp_path):
@@ -512,14 +529,63 @@ def test_batch_recovery_leaves_conflicting_receipts_and_changed_frames_intact(tm
     receipt.write_bytes(altered)
     report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
     assert report["sessions"][str(day)]["verification"]["status"] == "invalid"
-    assert "offline_no_trade_trace" not in report["sessions"][str(day)]
+    assert report["abstentions_by_reason"] == {"opening_verification_invalid": 2}
     assert receipt.read_bytes() == altered and code == 1
 
     transcript = archive / "frames.jsonl"
     transcript.write_bytes(transcript.read_bytes() + b" ")
     report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
     assert report["counts"] == {"invalid": 1} and code == 1
+    assert report["abstentions_by_reason"] == {"opening_capture_invalid": 2}
     assert receipt.read_bytes() == altered
+
+
+def test_batch_writes_one_trace_per_due_session_with_audit_receipt_times(
+    tmp_path, monkeypatch, capsys
+):
+    first, second = date(2026, 12, 1), date(2026, 12, 2)
+    archive = probe.opening_archive(tmp_path, first, probe.MODEL_MINUTES) / "iex-fixture"
+    archive.mkdir(parents=True)
+    save_opening(archive, probe.MODEL_MINUTES, final_delay_ms=0)
+    start = datetime(2026, 12, 2, 15, 8, tzinfo=UTC)
+    now = iter((start, start + timedelta(milliseconds=5), start + timedelta(milliseconds=6)))
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _):
+            return next(now)
+
+    monkeypatch.setattr(opening_batch, "datetime", Clock)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "audit",
+            "--root",
+            str(tmp_path),
+            "--start",
+            str(first),
+            "--end",
+            str(second),
+            "--recover-verification",
+            "--write-report",
+        ],
+    )
+    assert opening_batch.main() == 1
+    printed = json.loads(capsys.readouterr().out)
+    receipt = tmp_path / printed.pop("status_receipt")
+    assert json.loads(receipt.read_bytes()) == printed
+    assert printed["abstentions_by_reason"] == {
+        "execution_disabled": 2,
+        "opening_capture_missing": 2,
+    }
+    for offset, day in ((5, first), (6, second)):
+        trace = printed["sessions"][str(day)]["offline_no_trade_trace"]
+        assert [item["checkpoint"] for item in trace] == ["model_input_cutoff", "capture_deadline"]
+        assert {item["decision"]["proposed_side"] for item in trace} == {"none"}
+        assert {datetime.fromisoformat(item["decision"]["available_at"]) for item in trace} == {
+            start + timedelta(milliseconds=offset)
+        }
 
 
 def test_batch_cli_can_archive_a_missing_capture_status(tmp_path, monkeypatch, capsys):
