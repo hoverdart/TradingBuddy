@@ -13,6 +13,7 @@ from tradingbuddy.data.calendar import expected_minutes, schedule
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_feed_coverage as audit  # noqa: E402
 import audit_iex_gap_bar_timeframes as timeframes  # noqa: E402
+import audit_iex_gap_screen_trades as screen_trades  # noqa: E402
 import audit_iex_gap_session_quote_grid as gap_grid  # noqa: E402
 import audit_iex_opening_gap_quotes as quotes  # noqa: E402
 import audit_iex_opening_gap_trades as gaps  # noqa: E402
@@ -327,3 +328,57 @@ def test_screen_timeframe_audit_binds_candidates_and_keeps_paired_receipts_separ
     config.write_bytes(raw.replace(b"[SPY]", b"[XLF]"))
     with pytest.raises(ValueError, match="distinct symbols"):
         timeframes.read_instrument_screen(config)
+
+
+def test_screen_trade_coverage_uses_only_iex_venue_records_from_sip():
+    opening = pd.Timestamp("2025-03-10T13:30:00Z")
+    rows = [
+        (opening, {"x": "P", "c": [" "]}),
+        (opening + pd.Timedelta(nanoseconds=1), {"x": "V", "c": [" ", "I"]}),
+        (opening + pd.Timedelta(seconds=59), {"x": "V", "c": [" ", "F"]}),
+    ]
+    counts = screen_trades.opening_venue_counts(rows, opening, "sip")
+    assert counts == {
+        "all_records": 3,
+        "iex_venue_records": 2,
+        "iex_odd_lot_records": 1,
+        "iex_records_without_odd_lot_code": 1,
+        "iex_records_with_regular_sale_and_without_odd_lot_code": 1,
+        "iex_venue_trade_status": "other_conditions_present",
+    }
+    with pytest.raises(ValueError, match="yielded a different venue"):
+        screen_trades.opening_venue_counts(rows, opening, "iex")
+    with pytest.raises(ValueError, match="outside the requested opening sequence"):
+        screen_trades.opening_venue_counts(
+            [*rows, (opening + quotes.MINUTE, {"x": "P", "c": [" "]})], opening, "sip"
+        )
+    request = gaps.minute_parameters("XLF,XLK,SPY", opening)
+    client = screen_trades.ScreenOpeningTradeHistory(
+        Credentials("unused-key", "unused-secret"), request
+    )
+    with pytest.raises(ValueError, match="exact frozen-screen opening trade request"):
+        list(client.pages("trades", {**request, "symbols": "SPY"}))
+
+
+def test_screen_trade_identity_preserves_nanosecond_differences_and_keeps_feeds_separate():
+    opening = pd.Timestamp("2025-03-10T13:30:00Z")
+    row = {"i": 1, "x": "V", "c": [" "], "p": 100, "s": 100, "z": "B"}
+    iex = screen_trades.index_venue_trades(
+        [(opening, row), (opening, {**row, "i": 2}), (opening, {**row, "i": 3})]
+    )
+    sip = screen_trades.index_venue_trades(
+        [
+            (opening, row),
+            (opening, {**row, "i": 3, "x": "P"}),
+            (opening, {**row, "i": 4}),
+            (opening + pd.Timedelta(nanoseconds=1), {**row, "i": 2}),
+        ]
+    )
+    assert screen_trades.compare_venue_trades(iex, sip) == {
+        "exact_matches": 1,
+        "shared_ids_with_differences": 1,
+        "iex_only_ids": 1,
+        "sip_only_iex_venue_ids": 1,
+    }
+    with pytest.raises(ValueError, match="Duplicate IEX trade ID"):
+        screen_trades.index_venue_trades([(opening, row), (opening, row)])

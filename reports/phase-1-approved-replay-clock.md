@@ -271,6 +271,39 @@ uv run --no-sync python scripts/audit_iex_gap_bar_timeframes.py --instrument-scr
 The retained `opening-gap-bar-timeframe-screen.json` has SHA-256
 `03c4441a0f8b5728cf32ecb5f03e906c082580349b8717ceb80e85e17b11b7b2`.
 
+### IEX trades reported by both historical feeds during the gap
+
+The trade check used the same seven symbols and only the first
+regular-session minute on March 10. It queried Alpaca's IEX and
+consolidated SIP trade history separately. The SIP comparison used
+only IEX venue code `V`. Each matched record shared the trade ID,
+event timestamp, reported price, size, condition codes, and tape.
+[Alpaca historical trades](https://docs.alpaca.markets/us/reference/stocktrades-1) · [IEX SIP venue identifier](https://iextrading.com/trading/alerts/2015/030/)
+
+| Symbol | Matching IEX-venue trades | Regular-sale code and no odd-lot code |
+| --- | ---: | ---: |
+| SMH | 30 | 11 |
+| SOXX | 7 | 6 |
+| XLK | 26 | 16 |
+| XLF | 72 | 43 |
+| XLE | 44 | 37 |
+| XLV | 23 | 18 |
+| SPY | 358 | 75 |
+| Total | 560 | 206 |
+
+Both historical feeds returned the same 560 IEX-venue records
+for the opening minute. The intraday bar responses contained zero
+bars for those seven symbols on the same date. The original
+dissemination and local receipt times remain unverified. The cause
+of the bar gap remains open.
+
+```sh
+uv run --no-sync python scripts/audit_iex_gap_screen_trades.py
+```
+
+The retained `opening-gap-screen-trade-reconciliation.json` has SHA-256
+`6bb792361e7dbfabd1b92b176840097c2ef3a31f6901f49ff5f607948f08ad31`.
+
 ## Quote coverage in the same IEX bar gaps
 
 The quote audit used the 53 symbol-minutes selected before looking

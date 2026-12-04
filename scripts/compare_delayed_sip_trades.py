@@ -70,7 +70,7 @@ class StockTradeHistory:
                 if token is None or token == "":
                     break
                 if not isinstance(token, str) or token in seen:
-                    raise ValueError("Invalid historical SIP pagination token")
+                    raise ValueError(f"Invalid historical {self.feed.upper()} pagination token")
                 seen.add(token)
                 request = {**parameters, "page_token": token}
 

@@ -59,6 +59,12 @@ the separate SIP queries supplied the complete regular intraday
 grids. The diagnostic binds the original screen and comparison dates.
 [Frozen screen timeframe comparison](phase-1-approved-replay-clock.md#the-intraday-gap-across-the-frozen-etf-screen)
 
+The separately archived IEX and SIP trade responses matched all
+560 IEX-venue trades in the opening minute across the seven symbols.
+Each symbol had records carrying the regular-sale code without an
+odd-lot code.
+[Same-venue opening trade comparison](phase-1-approved-replay-clock.md#iex-trades-reported-by-both-historical-feeds-during-the-gap)
+
 March 10 IEX history contained two-sided books for both ETFs in
 every one of the first 30 minutes. The latest XLF timestamp carried
 two bid sizes at the 9:59 a.m. boundary. The March 7 comparison had

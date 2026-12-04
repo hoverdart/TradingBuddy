@@ -1955,3 +1955,12 @@ bar responses for the requested windows, while SIP returned the
 complete regular minute and five-minute grids. Adjacent IEX
 sessions had 545 and 544 out of 546 regular five-minute slots.
 [Frozen ETF screen timeframe audit](../reports/phase-1-approved-replay-clock.md#the-intraday-gap-across-the-frozen-etf-screen)
+
+### E128. Both historical feeds retain IEX trades from the missing-bar opening
+
+Separate IEX and consolidated SIP responses matched 560 IEX-venue
+trades during the March 10, 2025, opening minute. All seven surveyed
+symbols had records carrying the regular-sale code without an
+odd-lot code. The IEX intraday bar responses were empty for the
+same symbols and date.
+[Opening trade records by symbol](../reports/phase-1-approved-replay-clock.md#iex-trades-reported-by-both-historical-feeds-during-the-gap)
