@@ -119,3 +119,24 @@ def test_opening_candle_clock_keeps_first_receipt_and_later_revision_separate():
         "status": "unresolved_minute_updates",
         "minute_starts_utc": [(START + MINUTE).isoformat()],
     }
+
+
+def test_candle_requires_all_frame_commits_on_the_disk_clock():
+    end = START + FIVE_MINUTES
+    received = [minute(i, received=START + (i + 1) * MINUTE, feed="iex") for i in range(5)]
+    entries = [
+        {
+            "frame_sha256": item.vendor_response_hash,
+            "received_at_utc": item.received_time.isoformat(),
+            "committed_at_utc": (item.received_time + TICK).isoformat(),
+        }
+        for item in received
+    ]
+    committed, updates = opening_candles.committed_observations(received, None, entries)
+    assert (
+        opening_candles.candle_at(received, None, OPEN, START, end)["initial"]["status"] == "ready"
+    )
+    at_close = opening_candles.candle_at(committed, updates, OPEN, START, end)
+    assert at_close["initial"]["missing_minute_starts_utc"] == [(end - MINUTE).isoformat()]
+    after_sync = opening_candles.candle_at(committed, updates, OPEN, START, end + TICK)
+    assert after_sync["initial"]["delay_from_close_ms"] == 0.001

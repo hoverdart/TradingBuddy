@@ -280,6 +280,7 @@ async def capture(
     include_updates=False,
     include_status=False,
     include_quotes=False,
+    record_frame_commits=False,
 ):
     frames = archive / "frames.jsonl"
     quote_frames = archive / QUOTE_FRAMES_FILE
@@ -301,6 +302,7 @@ async def capture(
     publication = None
     complete_grid_commit = None
     committed_bytes = 0
+    frame_commits = []
     quote_frame_count = 0
     expected_count = minutes * len(SYMBOLS)
 
@@ -373,10 +375,17 @@ async def capture(
                         output.write(line)
                         output.flush()
                         os.fsync(output.fileno())
-                        if checkpoint is not None:
+                        if checkpoint is not None or record_frame_commits:
                             committed_at = datetime.now(UTC)
                             committed_bytes += len(line.encode("utf-8"))
-                            if publication is None:
+                            if record_frame_commits:
+                                frame_commits.append(
+                                    {
+                                        "frames_prefix_bytes": committed_bytes,
+                                        "committed_at_utc": committed_at.isoformat(),
+                                    }
+                                )
+                            if checkpoint is not None and publication is None:
                                 checkpoint.track(line, selected, committed_at)
                         for channel, item in selected:
                             destination = arrivals if channel == "b" else revisions
@@ -446,6 +455,7 @@ async def capture(
             "bar_before_end": early,
             "arrivals": arrivals,
             "frames_sha256": sha256(frames),
+            **({"frame_commits": frame_commits} if record_frame_commits else {}),
             **(
                 {
                     "live_cutoff_sha256": sha256(checkpoint_path) if publication else None,
@@ -519,7 +529,10 @@ def main():
     )
     parser.add_argument("--include-status", action="store_true")
     parser.add_argument("--include-quotes", action="store_true")
+    parser.add_argument("--record-frame-commits", action="store_true")
     args = parser.parse_args()
+    if args.preflight and args.record_frame_commits:
+        parser.error("--record-frame-commits requires a capture session")
     if args.minutes == RESEARCH_MINUTES and (args.preflight or not args.include_quotes):
         parser.error("--minutes 45 requires --session and --include-quotes")
     try:
@@ -558,6 +571,7 @@ def main():
                 include_updates=args.include_updates,
                 include_status=args.include_status,
                 include_quotes=args.include_quotes,
+                record_frame_commits=args.record_frame_commits,
             )
         )
     except (ValueError, MissingCredentials) as error:

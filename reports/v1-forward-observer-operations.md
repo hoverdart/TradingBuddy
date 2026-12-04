@@ -654,6 +654,32 @@ report SHA-256 is
 The December 4 report SHA-256 is
 `81f5967ba1ea820f2010d542374395abe4f2f99713f06c7199e377342d296c0c`.
 
+#### Frame commit receipts for opening candles
+
+The opening recorder can retain the local sync return time and
+byte boundary for each scoped raw frame. The candle audit checks
+the ordered commit entries against the original frame bytes,
+receipt times, live cutoff prefix and first complete opening grid
+where those receipts are present. It then assembles a separate
+view using the frame commit clock. A bar or revision enters that
+view only after its frame's sync has returned.
+
+In the synthetic boundary test, the final minute arrived exactly
+at the candle close. Its sync returned one microsecond later.
+The receipt view was ready at the close and the disk view
+became ready at the following microsecond. A commit entry with a
+changed byte offset failed verification. The new frame receipts
+are enabled on the scheduled December 7–10 full-opening captures
+and the December 11 45-minute capture.
+[Recorder](../scripts/probe_alpaca_stream.py) · [Candle audit](../scripts/audit_iex_opening_candles.py)
+
+The December 4 live preflight observed the 2:46–2:47 p.m. Eastern
+minute. It verified two initial bars and both frame commit receipts.
+The local sync returns followed receipt by 0.485 ms and 3.913 ms.
+This preflight covered one regular-session minute. The scheduled
+opening captures remain pending. The preflight manifest SHA-256 is
+`dbbcbe7a5bd28ecbfcfa0195c81e2af4474fbb0f35a1008e7787d4de72ea9872`.
+
 ### Direct exchange-status receipts through the opening cutoff
 
 The opening probe can retain trading-status frames on the same IEX

@@ -367,6 +367,7 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
             include_updates=True,
             include_status=include_status,
             include_quotes=include_quotes,
+            record_frame_commits=True,
         )
     )
     assert code == 0
@@ -391,6 +392,25 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
         "committed_by_model_cutoff": False,
         "committed_by_capture_deadline": True,
     }
+    assert "frame_commit_receipts" not in result
+    with_commits, _, _ = verify.read_opening_versions(
+        tmp_path, session, opening, deadline, minutes=minutes, include_commit_receipts=True
+    )
+    entries = with_commits["frame_commit_receipts"]
+    raw_lines = (tmp_path / "frames.jsonl").read_bytes().splitlines(keepends=True)
+    assert len(entries) == len(raw_lines)
+    assert entries[-1]["frames_prefix_bytes"] == sum(map(len, raw_lines))
+    assert entries[-1]["committed_at_utc"] == expected_receipt
+    path = tmp_path / "manifest.json"
+    original_manifest = path.read_bytes()
+    manifest = json.loads(original_manifest)
+    manifest["frame_commits"][-1]["frames_prefix_bytes"] -= 1
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="Frame commit receipt disagrees"):
+        verify.read_opening_versions(
+            tmp_path, session, opening, deadline, minutes=minutes, include_commit_receipts=True
+        )
+    path.write_bytes(original_manifest)
     if include_status:
         status_report = result["trading_status_observations"]
         assert status_report["received_messages"] == 2

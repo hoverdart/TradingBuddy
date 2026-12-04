@@ -103,6 +103,30 @@ def candle_windows(opening, deadline, initial, updates, minutes):
     return windows
 
 
+def committed_observations(initial, updates, entries):
+    recorded = {
+        (entry["frame_sha256"], stamp(entry["received_at_utc"])): stamp(entry["committed_at_utc"])
+        for entry in entries
+    }
+    if len(recorded) != len(entries):
+        raise ValueError("Multiple frame commits share the same frame hash and receipt clock")
+
+    def project(items):
+        return [
+            item.model_copy(
+                update={
+                    "available_at": max(
+                        item.available_at,
+                        recorded[item.vendor_response_hash, item.received_time],
+                    )
+                }
+            )
+            for item in items
+        ]
+
+    return project(initial), project(updates) if updates is not None else None
+
+
 def audit(root, session, at, *, minutes=MODEL_MINUTES):
     opening, deadline = opening_bounds(session, minutes=minutes)
     timing = {
@@ -118,7 +142,7 @@ def audit(root, session, at, *, minutes=MODEL_MINUTES):
     if blocker:
         return {**timing, "status": "unfinished" if attempt else "not_observed", "reason": blocker}
     checked, observations, revisions = read_opening_versions(
-        attempt, session, opening, deadline, minutes=minutes
+        attempt, session, opening, deadline, minutes=minutes, include_commit_receipts=True
     )
     if checked["manifest_sha256"] != sha256(manifest).hexdigest():
         raise ValueError("Opening manifest changed during the candle archive audit")
@@ -131,11 +155,19 @@ def audit(root, session, at, *, minutes=MODEL_MINUTES):
         return {**evidence, "status": "unverified", "blockers": checked["blockers"]}
     if "bar_revisions" not in checked:
         revisions = None
-    return {
+    report = {
         **evidence,
         "status": "verified",
         "windows": candle_windows(opening, deadline, observations, revisions, minutes),
     }
+    if "frame_commit_receipts" in checked:
+        entries = checked["frame_commit_receipts"]
+        committed, committed_updates = committed_observations(observations, revisions, entries)
+        report["committed_frames"] = {
+            "verified_frame_commits": len(entries),
+            "windows": candle_windows(opening, deadline, committed, committed_updates, minutes),
+        }
+    return report
 
 
 def main():

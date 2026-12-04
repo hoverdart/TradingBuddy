@@ -254,6 +254,38 @@ def verify_complete_grid_commit(commit, prefix, cutoff, deadline, finished):
     }
 
 
+def verify_frame_commits(frames, entries, finished):
+    """Bind each successful fsync return to its exact raw frame boundary."""
+    lines = frames.splitlines(keepends=True)
+    if not isinstance(entries, list) or len(entries) != len(lines):
+        raise ValueError("Frame commit receipts do not cover the raw opening frames")
+    result = []
+    prefix = 0
+    previous = None
+    for line, entry in zip(lines, entries, strict=True):
+        prefix += len(line)
+        envelope = json.loads(line)
+        received = parse_utc(envelope["received_at"])
+        committed = parse_utc(entry["committed_at_utc"])
+        count = entry["frames_prefix_bytes"]
+        if (
+            type(count) is not int
+            or count != prefix
+            or not received <= committed <= finished
+            or (previous is not None and previous > committed)
+        ):
+            raise ValueError("Frame commit receipt disagrees with its boundary or clocks")
+        previous = committed
+        result.append(
+            {
+                **entry,
+                "frame_sha256": sha256(envelope["raw"].encode()).hexdigest(),
+                "received_at_utc": received.isoformat(),
+            }
+        )
+    return result
+
+
 def verify_quote_frames(
     archive,
     manifest,
@@ -300,7 +332,14 @@ def verify_quote_frames(
 
 
 def read_opening_versions(
-    archive, session, opening, deadline, *, minutes=PROBE_MINUTES, compare_price_agreement=False
+    archive,
+    session,
+    opening,
+    deadline,
+    *,
+    minutes=PROBE_MINUTES,
+    compare_price_agreement=False,
+    include_commit_receipts=False,
 ):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
@@ -527,6 +566,29 @@ def read_opening_versions(
                     ("after_opening_range", cutoffs[MODEL_MINUTES:]),
                 )
             }
+    if include_commit_receipts and "frame_commits" in manifest:
+        commits = verify_frame_commits(frames, manifest["frame_commits"], finished)
+        live = result.get("live_cutoff_observation", {})
+        if live.get("status") == "verified":
+            limit = parse_utc(live["cutoff_at_utc"])
+            prefix_bytes = live["frames_prefix_bytes"]
+            times_by_prefix = {
+                entry["frames_prefix_bytes"]: entry["committed_at_utc"] for entry in commits
+            }
+            if times_by_prefix.get(prefix_bytes) != live["last_prefix_fsync_return_at_utc"] or any(
+                entry["frames_prefix_bytes"] > prefix_bytes
+                and parse_utc(entry["committed_at_utc"]) < limit
+                for entry in commits
+            ):
+                raise ValueError("Live cutoff prefix disagrees with the frame commit receipts")
+        first_complete = result.get("first_complete_grid_commit", {})
+        if first_complete.get("status") == "verified" and not any(
+            entry["frames_prefix_bytes"] == first_complete["frames_prefix_bytes"]
+            and entry["committed_at_utc"] == first_complete["committed_at_utc"]
+            for entry in commits
+        ):
+            raise ValueError("Opening grid commit disagrees with the frame commit receipts")
+        result["frame_commit_receipts"] = commits
     return result, observations, revisions
 
 

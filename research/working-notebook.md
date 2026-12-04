@@ -2338,3 +2338,15 @@ the nominal close. The complete input arrived 52.585 to
 the volume of XLF's 9:35–9:40 Eastern candle. Its open, high,
 low, and close stayed equal across the two versions.
 [Five-minute IEX receipts](../reports/v1-forward-observer-operations.md#receipt-timing-for-five-minute-iex-candles)
+
+### E166. Receipt and disk commit have separate cutoff clocks
+
+The opening collector can record the sync return time and byte
+boundary of each raw frame. In the test, the last minute arrived
+at the candle close and its sync returned one microsecond later.
+The disk-clock view delayed the complete candle until that
+later time. The December 7–11 IEX captures will record this
+clock alongside the original receipt times. A December 4
+live minute verified both frame commit receipts, with sync
+returns 0.485 ms and 3.913 ms after receipt.
+[Frame commit receipts](../reports/v1-forward-observer-operations.md#frame-commit-receipts-for-opening-candles)
