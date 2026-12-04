@@ -1964,3 +1964,13 @@ symbols had records carrying the regular-sale code without an
 odd-lot code. The IEX intraday bar responses were empty for the
 same symbols and date.
 [Opening trade records by symbol](../reports/phase-1-approved-replay-clock.md#iex-trades-reported-by-both-historical-feeds-during-the-gap)
+
+### E129. A VWAP definition and wick geometry can be varied on the same clocks
+
+In the synthetic C1 rehearsal, two closes crossed the VWAP that
+included the opening auction. They stayed below the version that
+excluded it. Changing only the later candle's low changed the wick
+geometry and left both recovery checks the same. Each reference
+froze at its own bar's start. A trade correction received one
+nanosecond later left that reference intact.
+[Synthetic recovery and wick comparison](reviews/2026-12-04-opening-vwap-definition.md#synthetic-recovery-and-wick-comparison)

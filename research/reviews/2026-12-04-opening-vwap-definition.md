@@ -51,6 +51,30 @@ at a decision cutoff still need prospective evidence. The registered
 wick rule uses a completed-bar typical-price proxy, which has its own
 definition. [V0 VWAP calculation](../../src/tradingbuddy/features.py)
 
+### Synthetic recovery and wick comparison
+
+The rehearsal compares two consecutive completed bars. Each
+eligible-trade VWAP is frozen at the start of the corresponding
+bar, using only earlier trade events available by that cutoff.
+The close has a separate receipt cutoff. An auction receipt that
+arrives after the first reference freezes leaves the pair unavailable.
+
+In the synthetic example, closes of 101 and 103 crossed the
+auction-inclusive reference of 102. The auction-exclusive reference
+was 104, so the second close stayed below it. In the five-minute
+fixtures, changing the later bar's low changed whether its wick met
+H2's geometry while both recovery results stayed the same. The
+geometry uses the three existing H2 wick and close-location checks.
+Full H2 admission also requires its warmup, range, and VWAP conditions.
+
+A prior trade correction received exactly at the second reference
+cutoff changed only the second reference. Moving that receipt one
+nanosecond later preserved the original sample. A completed close
+received after its own cutoff left the paired comparison unavailable.
+The eventual observation schedule, holding horizon, and exits remain
+open for registration.
+[C1 rehearsal](../../src/tradingbuddy/research/vwap_recovery.py) · [Synthetic cutoff tests](../../tests/test_vwap_recovery.py)
+
 ## Reproduction
 
 Three read-only Alpaca historical endpoints supplied nine snapshots and

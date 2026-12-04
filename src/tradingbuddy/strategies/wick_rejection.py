@@ -14,6 +14,18 @@ from tradingbuddy.features import (
 )
 
 
+def wick_geometry_matches(candle: Bar) -> bool:
+    span = candle.high - candle.low
+    body = abs(candle.close - candle.open)
+    wick = min(candle.open, candle.close) - candle.low
+    return (
+        span > 0
+        and wick >= 2 * body
+        and 5 * wick >= 3 * span
+        and 3 * (candle.high - candle.close) <= span
+    )
+
+
 def wick_rejection_stop(
     minutes: dict[datetime, Bar], *, session_open: datetime, as_of: datetime
 ) -> Decimal | None:
@@ -32,14 +44,9 @@ def wick_rejection_stop(
     *prior, candidate = candles
     vwap = session_vwap(history)
     span = candidate.high - candidate.low
-    body = abs(candidate.close - candidate.open)
-    wick = min(candidate.open, candidate.close) - candidate.low
     if (
         vwap is None
-        or span <= 0
-        or wick < 2 * body
-        or 5 * wick < 3 * span
-        or 3 * (candidate.high - candidate.close) > span
+        or not wick_geometry_matches(candidate)
         or candidate.low > vwap
         or span < median(bar.high - bar.low for bar in prior)
         or candidate.low <= Decimal("0.01")

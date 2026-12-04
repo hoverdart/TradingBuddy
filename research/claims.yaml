@@ -17,8 +17,10 @@ entries:
 - source_url: https://ocw.mit.edu/courses/15-401-finance-theory-i-fall-2008/6445d784e4bacb5a5b0fee96716bc084_MIT15_401F08_lec01.pdf
   date: '2026-11-05'
   creator: TradingBuddy notebook; our C1 synthesis, not a rule prescribed by MIT
-  claim: 'C1: Ask whether a recovery above session VWAP needs H2''s special wick shape. Untested comparison
-    idea. The source supplies a general observation/decision framework, not this rule.'
+  claim: 'C1: Ask whether a recovery above session VWAP needs H2''s special wick shape. Synthetic
+    fixtures independently varied the opening-auction reference and the wick geometry at fixed
+    receipt cutoffs. The empirical comparison remains open. The source supplies a general
+    observation and decision framework.'
   entry_pseudocode: 'NOT EXECUTABLE: specify causal VWAP and recovery boundaries; identify a completed
     recovery from below to above; propose entry only on a subsequent observation with data and risk
     approval.'
