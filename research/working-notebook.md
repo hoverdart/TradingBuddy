@@ -4538,3 +4538,49 @@ and all 22 registered file hashes verified in the checkout and the
 deployment. The first live publication receipt is pending a new
 capture. Original market receipt times remain unknown.
 [Active-interval archive evidence](../reports/v1-forward-observer-operations.md#active-interval-page-receipt-records)
+
+### E317. A weekly bank-reserve and Treasury balance input for XLF
+
+A candidate study would test whether XLF opening-range breakouts
+are less persistent after a week in which reserve balances fall
+and the Treasury General Account rises. It would use successive
+weekly averages from Table 1 of the Fed's H.4.1 release, with each week taken
+from its own archived release. Compare the joint condition with the
+same opening setup and a reserve-only condition. Both balances sit on
+the Fed's balance sheet alongside other liabilities. Observations
+that reuse a weekly release belong to the same inference group.
+[Federal Reserve balance sheet research](https://www.federalreserve.gov/econres/feds/files/2026019pap.pdf) · [H.4.1 release notes](https://www.federalreserve.gov/releases/h41/about.htm)
+
+The audit archived 90 original Board releases including the lead-in,
+and 32 ALFRED response batches. At each opening it uses the latest
+Board release dated before the Eastern session date. The two ALFRED
+series switched from billions to millions on November 13, 2025.
+Applying the units for each vintage reconciled both series to the
+Board's reported millions on 89 of 90 release dates. The Board's
+April 3, 2025 document contains the April 2 weekly averages. Both
+ALFRED series first matched that week in the April 10 vintage.
+[WRESBAL vintage units](https://alfred.stlouisfed.org/series?seid=WRESBAL) · [WTREGEN vintage units](https://alfred.stlouisfed.org/series?seid=WTREGEN) · [April 3 Board release](https://www.federalreserve.gov/releases/h41/20250403/)
+
+| Coverage measure | Exploration | Validation |
+| --- | ---: | ---: |
+| Regular openings with an earlier Board release | 329 / 329 | 83 / 83 |
+| Both series corroborated by an earlier ALFRED vintage | 324 / 329 | 83 / 83 |
+| Distinct reference weeks used by regular openings | 70 | 18 |
+| Reference age in calendar days | 2–12 | 2–8 |
+
+The latest reference weeks are disjoint across the two regular
+opening splits. Five exploration openings from April 4 through
+April 10 used the April 2 Board week while ALFRED still lacked
+prior-date corroboration. Six of the 90 Board releases followed
+the reference Wednesday by more than a day. The December 24,
+2025 week was published on December 29, and the December 29
+opening used the earlier reference week. Original local receipt
+times remain unverified. The candidate has only a coverage audit.
+[Board release calendar](https://www.federalreserve.gov/releases/h41/) · [December 29 Board release](https://www.federalreserve.gov/releases/h41/20251229/)
+
+```sh
+uv run --no-sync python scripts/audit_opening_h41_liquidity.py
+```
+
+The private `opening-h41-liquidity-v1/reconciliation.json` has
+SHA-256 `e37f9a0851c1de94e5265d7da494d40ef4bba57616c93fe3d902018b8f92fcbe`.
