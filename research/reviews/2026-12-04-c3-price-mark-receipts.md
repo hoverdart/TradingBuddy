@@ -281,8 +281,7 @@ the cutoff, and the REST mark was 1,681.671 ms old then.
 The exact quote returned in the REST snapshot first appeared
 in the stream at 20:29:58.365449 UTC. The REST response arrived
 35.474 ms later. The transport comparison matches the event
-timestamp and full quote record. The independent historical
-comparison remains scheduled for 4:25 p.m. Eastern.
+timestamp and full quote record.
 
 The private `late-stream-v1/verification.json` receipt has
 SHA-256 `bfb4f2c85351614b29d918107d8b7b62d960b21c5626d3bf152871928d7094a3`.
@@ -293,10 +292,9 @@ uv run --no-sync python scripts/observe_c3_late_iex_quotes.py verify --session 2
 
 ## Reconciliation across stream, snapshot and history
 
-The December 4 follow-up is scheduled at 4:25 p.m. Eastern. It
-requests all historical IEX pages for the same SPY minute, verifies
-the original stream archive and reads the separate REST receipt.
-It matches exchange timestamps, bid and ask prices and sizes,
+The December 4 job retrieved the historical IEX pages for the same
+SPY minute, verified the original stream archive and read the separate
+REST receipt. It matches exchange timestamps, bid and ask prices and sizes,
 venues, tape and quote conditions. Repeated copies of an identical
 record are counted individually. [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Reconciliation audit](../../scripts/reconcile_c3_late_quotes.py)
 
@@ -306,15 +304,30 @@ the captured stream. The latter case leaves its original receipt
 time unknown. The REST check records when the identical quote first
 appeared in the stream and whether it was present by the snapshot's
 own receipt time. A synthetic three-source replay verified both
-cutoffs and preserved a later historical match. The scheduled
-December 4 comparison is pending. [Reconciliation tests](../../tests/test_c3_mark_receipts.py)
+cutoffs and preserved a later historical match.
+[Reconciliation tests](../../tests/test_c3_mark_receipts.py)
 
 The reconciliation uses a separate evidence-check clock. A
 historical comparison becomes visible only after its final page
 arrives. A two-page fixture kept the historical result out of
 the check after page one and reproduced it at the exact receipt
-time of page two. The scheduled job retains its report and the
-original historical page receipt clocks in the private archive.
+time of page two. The actual terminal page arrived at 4:29:47.915283
+p.m. Eastern. A replay one microsecond earlier withheld the historical
+comparison. The retained reconciliation receipt has SHA-256
+`715a5e62c968a59cc07dc42f4d7bc9f9c7109a40dee2a0bca1353461165f8560`.
+
+| December 4 IEX comparison | Records |
+| --- | ---: |
+| Historical records matched in the stream by 3:30 p.m. | 17,997 |
+| Historical records matched in the stream during the grace period | 27 |
+| Historical records with no matching stream copy | 0 |
+| Extra repeated copies in the stream | 58 |
+
+The latest event in history was `20:29:59.996276024 UTC`.
+Its first matching stream receipt was `20:30:00.040659 UTC`,
+40.659 ms after the cutoff. The REST quote matched one historical
+record and was already visible in the stream when the REST response
+arrived. [One-second comparison](2026-12-04-iex-displayed-size.md#what-later-iex-history-can-reconstruct)
 
 ```sh
 uv run --no-sync python scripts/reconcile_c3_late_quotes.py --session 2026-12-04 --as-of 2026-12-04T20:30:10Z
@@ -331,13 +344,19 @@ archive at 4:00:53.308072 p.m. Eastern. The first scheduled pilot receipt
 at 4:10:06.334818 p.m. Eastern again had the same body and the December 3
 label. [State Street SPY fund page](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy)
 
-The pilot samples at 4:10, 4:30, 5:00, 5:30, and 6:00 p.m. Eastern,
-with the regular issuer sample at 6:25 p.m. The audit retains the last
-verified earlier-date receipt before the first verified December 4
-receipt. This interval describes the local observations. Publication
-at the issuer and cache refresh may occur at other times. Unverifiable
-responses are counted separately. The decision's `available_at` comes
-from the first verified receipt for the date it requires.
+The 5:00 p.m. sample again showed December 3. The archive has no
+receipts from the planned 4:30, 5:30 or 6:00 p.m. samples. The regular
+after-close attempt recorded a connection failure at 6:37 p.m. A
+fresh response at 7:05:08.598998 p.m. still showed December 3. The
+first verified December 4 receipt remained unknown. Additional
+checks are scheduled at 8:05 and 10:05 p.m. Friday and 8:45 a.m.
+Saturday, Eastern.
+
+The audit keeps the last verified earlier-date receipt and the first
+verified target-date receipt once it arrives. The interval describes
+the local observations. Issuer publication and cache refresh may use
+different clocks. The decision's `available_at` comes from the first
+verified receipt for the date it requires.
 [Issuer receipt audit](../../scripts/audit_spy_close_publication.py)
 
 ### Exchange close messages and the issuer field
@@ -366,9 +385,8 @@ The December 4 request returned a single Arca closing trade at
 21:00:00.334422305 UTC. Their prices matched. The one-minute window
 contained zero Arca condition `9` records. The single SIP response
 arrived at 21:20:05.624627 UTC. A replay one microsecond earlier
-withheld both records. No verified December 4 issuer receipt was
-available at the check, so the 6:33 p.m. Eastern follow-up will use
-the retained SIP response for the issuer comparison. The original
-market-data delivery clock remains unknown. The retained report has
+withheld both records. The issuer comparison was still pending in the
+7:05 p.m. follow-up, which reused the same SIP page. The original
+market-data delivery clock remains unknown. The 4:20 p.m. report has
 SHA-256 `344a1e9b3250a016c25f9a50a15d4e75eaf077150ad45baaa1e4943a40c46ea5`.
 [SPY Arca close audit](../../scripts/audit_spy_arca_close.py)

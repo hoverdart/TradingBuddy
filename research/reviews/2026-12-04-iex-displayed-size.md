@@ -46,3 +46,25 @@ uv run --no-sync python scripts/audit_iex_queue_coverage.py --session 2026-12-04
 
 The retained receipt SHA-256 is
 `b47bd82d9852b8cff02ab77fba58f8a7f943334aba53ea9c6386c00ecb2fa29e`.
+
+## What later IEX history can reconstruct
+
+The same-feed comparison builds the same 60-boundary grid from the
+historical page bundle using its exchange event timestamps. It compares
+that retrospective projection with the books actually received by each
+boundary. The comparison records changes in book availability, event
+time and displayed terms. It becomes available after the last historical
+page arrives. The original stream remains the evidence for local receipt
+times. [Comparison audit](../../scripts/audit_iex_queue_coverage.py)
+
+| One-second boundary result | Count |
+| --- | ---: |
+| Same latest event and displayed books | 9 |
+| History selected a newer event with the same availability status | 49 |
+| History selected a conflicting book where the stream had a usable book | 2 |
+
+The two availability differences occurred at 3:29:31 and 3:29:47 p.m.
+Eastern. At 3:29:25 p.m. both views had conflicting sizes, at different
+event times. A replay one microsecond before the terminal page kept the
+comparison pending. The comparison receipt has SHA-256
+`681bb4e0727abb9156174907a84f99a58cb64e79d58fc18df6c0e1a89783208b`.

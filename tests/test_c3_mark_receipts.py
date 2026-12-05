@@ -54,6 +54,63 @@ def test_queue_size_coverage_uses_only_quotes_visible_at_each_second_boundary():
     assert result["largest_usable_event_age_ns"] == 1_500_000_000
 
 
+def test_queue_history_comparison_waits_for_terminal_page(tmp_path, monkeypatch):
+    session = date(2026, 12, 3)
+    start, cutoff = (pd.Timestamp(stamp) for stamp in late_stream.bounds(session))
+    first_page = cutoff + timedelta(minutes=20)
+    terminal_page = first_page + timedelta(milliseconds=1)
+    event = start + pd.Timedelta(milliseconds=900)
+    book = {
+        "t": event.isoformat(),
+        "bp": 100,
+        "bs": 20,
+        "bx": "V",
+        "ap": 101,
+        "as": 15,
+        "ax": "V",
+    }
+
+    class History:
+        def pages(self, kind, request):
+            yield Page(
+                json.dumps({"quotes": {"SPY": [book]}, "next_page_token": "next"}).encode(),
+                {},
+                request,
+                first_page.isoformat(),
+            )
+            yield Page(
+                json.dumps({"quotes": {}, "next_page_token": None}).encode(),
+                {},
+                {**request, "page_token": "next"},
+                terminal_page.isoformat(),
+            )
+
+    archive = reconciliation.historical_archive(tmp_path, session)
+    reconciliation.history_rows(archive, "SPY", start, cutoff, cutoff, History())
+    source = {
+        "transport_status": "verified",
+        "finished_at_utc": (cutoff + timedelta(seconds=12)).isoformat(),
+        "frames_sha256": "fixture",
+        "in_window_event_after_receipt_conflicts": 0,
+    }
+    records = [(event, book, (start + timedelta(milliseconds=1001)).to_pydatetime())]
+    monkeypatch.setattr(late_stream, "read_window", lambda *_: (source, records))
+    assert queues.audit(tmp_path, session, history_as_of=first_page)["history_comparison"] == {
+        "status": "pending"
+    }
+    complete = queues.audit(tmp_path, session, history_as_of=terminal_page)["history_comparison"]
+    assert complete["status"] == "verified"
+    assert complete["boundary_comparison_counts"] == {
+        "different_book_availability": 1,
+        "same_event_and_books": 59,
+    }
+    (difference,) = complete["differences"]
+    assert difference["boundary_utc"] == (start + timedelta(seconds=1)).isoformat()
+    assert difference["stream"]["status"] == "no_visible_quote"
+    assert difference["historical_event_only"]["status"] == "two_sided_quote"
+    assert "first_receipt_at_utc" not in difference["historical_event_only"]
+
+
 def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monkeypatch):
     session = date(2026, 12, 2)
     _, market = c3.market_sessions(session)

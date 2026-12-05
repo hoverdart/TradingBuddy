@@ -2156,7 +2156,8 @@ The December 4 pilot is timed for 3:29–3:30 p.m. Eastern, with
 ten seconds afterward to count late arrivals. The separate REST
 snapshot remains useful as a single real observation. Synthetic
 frames verified that a late receipt cannot replace the latest quote
-visible by the cutoff. The scheduled provider run is pending.
+visible by the cutoff. The provider run recorded 18,055 SPY quote
+receipts by 3:30 p.m. and 27 during the grace period.
 [Live receipt pilot](reviews/2026-12-04-c3-price-mark-receipts.md#live-receipt-pilot-at-the-late-checkpoint)
 
 ### E149. An identical quote can arrive at different times on two transports
@@ -2165,8 +2166,9 @@ The December 4 follow-up matches exact quote records across the
 IEX stream, REST snapshot and historical pages for the same minute.
 Synthetic replay confirmed that a quote matched in history and the
 stream can still have reached the stream after the REST response.
-Historical records with no captured match retain an unknown live
-receipt time. The 4:25 p.m. Eastern comparison is pending.
+The provider run matched all 18,024 historical records to the stream.
+Twenty-seven first matched after 3:30 p.m. Eastern. The quote with the
+latest historical event arrived 40.659 ms after the cutoff.
 [Quote reconciliation](reviews/2026-12-04-c3-price-mark-receipts.md#reconciliation-across-stream-snapshot-and-history)
 
 ### E150. A conference needs its own clock after the statement
@@ -2529,3 +2531,12 @@ exchange event clocks were about 100 ms apart. The replay withheld
 both until the page arrived. At that check, the archive was still
 awaiting a State Street receipt dated December 4.
 [SPY exchange close check](reviews/2026-12-04-c3-price-mark-receipts.md#exchange-close-messages-and-the-issuer-field)
+
+### E184. Later quote history changed the visible book at most second boundaries
+
+The historical event-time grid and receipt-time stream agreed on the
+latest event and quote terms at nine of 60 second boundaries. The
+historical grid selected a newer event with the same availability
+status at 49 boundaries. Two other boundaries showed conflicting
+historical books while the live stream had usable books at the time.
+[One-second history comparison](reviews/2026-12-04-iex-displayed-size.md#what-later-iex-history-can-reconstruct)

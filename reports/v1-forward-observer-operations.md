@@ -224,6 +224,18 @@ window, an omitted continuation response, a wrong continuation token
 and a normalized timestamp that differed from the raw response. Each
 failed check preserved the archived files.
 
+On December 4 the three scheduled collectors exhausted their network
+retries. The first coverage check verified eight of ten bar snapshots,
+12 of 15 quote windows and three of four active intervals. An early
+recovery run requested one retry per affected collector. It verified all
+ten bar snapshots, 15 quote windows and four active intervals at
+7:05:46 p.m. Eastern. A separate check after rerunning the coverage job
+also verified exit code 0 for all four monitored jobs. Its retained
+receipt SHA-256 is
+`465d153068d9b1ef5d1cb3daa0340e8713b78cff39cd210934ae9a9ed6fd22f1`.
+The recovered files provide historical archive coverage at their actual
+retrieval clocks.
+
 Read the recovery logs in the private deployment:
 
 ```sh
@@ -910,11 +922,11 @@ verified all five boundaries and found agreement between the rules.
 #### December 4 opening-to-late-day price marks
 
 The SPY mark audit reproduced the prior official close, the late
-10:00 a.m. IEX bar, and the IEX quote received before 10:00. A
-separate collector starts at 3:29 p.m. Eastern for the 3:30 p.m.
-quote cutoff. The read-only summary runs again at 6:40 p.m., after
-the scheduled issuer close observation. The afternoon and evening
-jobs are pending. [Price mark receipt audit](../research/reviews/2026-12-04-c3-price-mark-receipts.md)
+10:00 a.m. IEX bar, and the IEX quote received before 10:00. A separate
+collector captured the quote before 3:30 p.m. Eastern. The evening
+summary at 6:50 p.m. kept the current official issuer close unobserved
+after the issuer request encountered a connection failure.
+[Price mark receipt audit](../research/reviews/2026-12-04-c3-price-mark-receipts.md)
 
 The C3 corporate-action observer runs at 9:56 a.m. Eastern on
 December 7–11. It retains State Street distribution responses and
