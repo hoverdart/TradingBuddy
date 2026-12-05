@@ -367,6 +367,16 @@ An unavailable or invalid receipt is diagnostic and does not trigger a
 re-fetch of an otherwise verified tape. The receipt check also verifies
 the recorded transport and its version fields.
 
+For new complete tapes, the wrapper also writes `archive-publication.json`
+with the local time it verified the manifest and tape and synced the
+archive directory. The receipt links the exact manifest and tape hashes
+to a matching HTTP attempt that began before the manifest existed.
+If a run stopped after the tape and manifest were published, the next
+run can record a later observation from the saved attempt without
+collecting the tape again. The health report counts observations made
+after collection, later recoveries, and unrecorded or unverified clocks.
+The four tapes through December 4 have unrecorded publication clocks.
+
 The December 4 health check verified all four due active tapes and
 reported unknown HTTP receipts for all four in the collection archive.
 The separate December 4 drill still verifies eight later page receipts

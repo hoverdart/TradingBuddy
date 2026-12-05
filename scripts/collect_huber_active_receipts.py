@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import json
+import os
 import zlib
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
@@ -21,6 +22,7 @@ from tradingbuddy.research.registration import publish
 ARCHIVE = Path("data/quarantine/huber-active-retrieval-receipts-v1")
 EASTERN = ZoneInfo("America/New_York")
 TRANSPORT = "requests_original_response_bytes"
+PUBLICATION = "archive-publication.json"
 
 
 def checked(path):
@@ -40,13 +42,14 @@ class ReceiptClient:
     def __init__(self, root, client):
         self.root = root
         self.client = client
-        self.sessions = set()
+        self.attempts = {}
 
     def pages(self, kind, parameters):
         if kind != "quotes" or (parameters["symbols"], parameters["feed"]) != ("XLF", "sip"):
             raise ValueError("Expected the registered XLF SIP quote request")
         day = utc_clock(parameters["start"]).astimezone(EASTERN).date()
         tape = checked(self.root / active.ARCHIVE / str(day) / "pages.gz")
+        manifest = checked(tape.with_name("manifest.json"))
         attempt = checked(self.root / ARCHIVE / str(day) / uuid4().hex)
         started = datetime.now(UTC)
         if utc_clock(parameters["end"]) > started:
@@ -58,12 +61,13 @@ class ReceiptClient:
                 "request_parameters": parameters,
                 "request_started_at_utc": started.isoformat(),
                 "tape_present_at_start": tape.is_file(),
+                "manifest_present_at_start": manifest.is_file(),
                 "transport": TRANSPORT,
                 "transport_version": version("requests"),
                 "sdk_version": version("alpaca-py"),
             },
         )
-        self.sessions.add(day)
+        self.attempts[day] = attempt.name
         previous = started
         for index, page in enumerate(self.client.pages(kind, parameters)):
             received = utc_clock(page.retrieved_at)
@@ -128,6 +132,10 @@ def matched_attempt(attempt, session, params, tape, now):
         meta["session_date_et"] != str(session)
         or meta["request_parameters"] != params
         or type(meta["tape_present_at_start"]) is not bool
+        or (
+            "manifest_present_at_start" in meta
+            and type(meta["manifest_present_at_start"]) is not bool
+        )
         or meta.get("transport") != TRANSPORT
         or not all(
             isinstance(meta.get(key), str) and meta[key].strip()
@@ -154,6 +162,33 @@ def matched_attempt(attempt, session, params, tape, now):
     return {"attempt": attempt.name, **meta, "page_receipts_utc": receipts}
 
 
+def publication_receipt(evidence, manifest_hash, tape_hash, matches, now):
+    path = checked(evidence / PUBLICATION)
+    if not path.is_file():
+        return {"status": "unrecorded"}
+    marker = json.loads(path.read_bytes())
+    if not isinstance(marker, dict) or marker.keys() != {
+        "attempt",
+        "manifest_sha256",
+        "tape_sha256",
+        "archive_observed_at_utc",
+        "observation",
+    }:
+        return {"status": "unverified"}
+    available = utc_clock(marker["archive_observed_at_utc"])
+    attempt = next((row for row in matches if row["attempt"] == marker["attempt"]), None)
+    if (
+        marker["manifest_sha256"] != manifest_hash
+        or marker["tape_sha256"] != tape_hash
+        or marker["observation"] not in {"collection", "recovery"}
+        or attempt is None
+        or attempt.get("manifest_present_at_start") is not False
+        or not utc_clock(attempt["page_receipts_utc"][-1]) <= available <= now
+    ):
+        return {"status": "unverified"}
+    return {"status": "verified", **marker}
+
+
 def audit(root, session):
     now = datetime.now(UTC)
     day = str(session)
@@ -164,19 +199,30 @@ def audit(root, session):
         "session_date_et": day,
         "original_market_quote_receipt_times": "unknown",
         "status": "archive_pending",
+        "archive_publication": {"status": "unrecorded"},
     }
     if not manifest_path.is_file():
         return report
 
-    manifest = json.loads(manifest_path.read_bytes())
+    raw = manifest_path.read_bytes()
+    manifest = json.loads(raw)
     if manifest.get("status") == "exceeds_limit":
-        return {**report, "status": "exceeds_limit"}
+        return {
+            **report,
+            "status": "exceeds_limit",
+            "archive_publication": {"status": "not_applicable"},
+        }
 
     evidence = checked(root / ARCHIVE / day)
     tape = checked(folder / "pages.gz")
     attempts = [checked(p.parent) for p in sorted(evidence.glob("*/request.json"))]
     if not attempts:
-        return {**report, "status": "retrieval_receipts_unknown"}
+        status = "unverified" if checked(evidence / PUBLICATION).is_file() else "unrecorded"
+        return {
+            **report,
+            "status": "retrieval_receipts_unknown",
+            "archive_publication": {"status": status},
+        }
 
     identities = tape_identity(tape, manifest)
     matches = []
@@ -184,12 +230,61 @@ def audit(root, session):
         match = matched_attempt(attempt, session, manifest["params"], identities, now)
         if match is not None:
             matches.append(match)
+    manifest_hash = sha256(raw).hexdigest()
+    if raw != manifest_path.read_bytes():
+        raise ValueError("Active-interval manifest changed during verification")
     return {
         **report,
         "status": "verified" if matches else "no_matching_attempt",
+        "manifest_sha256": manifest_hash,
         "tape_sha256": manifest["sha256"],
         "matching_attempts": sorted(matches, key=lambda record: record["request_started_at_utc"]),
+        "archive_publication": publication_receipt(
+            evidence, manifest_hash, manifest["sha256"], matches, now
+        ),
     }
+
+
+def sync_directory(directory):
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def retain_publication(root, session, report, current_attempt):
+    if report["archive_publication"]["status"] != "unrecorded":
+        return report
+    if report["status"] != "verified":
+        return report
+    matches = [
+        row for row in report["matching_attempts"] if row.get("manifest_present_at_start") is False
+    ]
+    if not matches:
+        return report
+    current = next((row for row in matches if row["attempt"] == current_attempt), None)
+    linked = current or matches[-1]
+    archive = checked(root / active.ARCHIVE / str(session))
+    evidence = checked(root / ARCHIVE / str(session))
+    for directory in (archive, archive.parent):
+        sync_directory(directory)
+    if file_sha256(checked(archive / "manifest.json")) != report["manifest_sha256"]:
+        raise ValueError("Active-interval manifest changed before recording publication")
+    observed = datetime.now(UTC)
+    if observed < utc_clock(linked["page_receipts_utc"][-1]):
+        raise ValueError("Active-interval publication clock precedes its HTTP receipts")
+    marker = {
+        "attempt": linked["attempt"],
+        "manifest_sha256": report["manifest_sha256"],
+        "tape_sha256": report["tape_sha256"],
+        "archive_observed_at_utc": observed.isoformat(),
+        "observation": "collection" if current is not None else "recovery",
+    }
+    publish(checked(evidence / PUBLICATION), marker)
+    sync_directory(evidence)
+    sync_directory(evidence.parent)
+    return {**report, "archive_publication": {"status": "verified", **marker}}
 
 
 def collect(root, now, client_factory):
@@ -210,9 +305,21 @@ def collect(root, now, client_factory):
     with checked(receipt_root / "collection.lock").open("ab") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         active.collect(root, now, instrumented_client)
-        if client is None:
-            return []
-        return [audit(root, session) for session in sorted(client.sessions)]
+        attempts = client.attempts if client is not None else {}
+        pending = {
+            date.fromisoformat(folder.name)
+            for folder in receipt_root.glob("????-??-??")
+            if not checked(folder / PUBLICATION).is_file()
+            and checked(tape_root / folder.name / "manifest.json").is_file()
+        }
+        results = []
+        for day in sorted(attempts.keys() | pending):
+            report = audit(root, day)
+            old_status = report["archive_publication"]["status"]
+            report = retain_publication(root, day, report, attempts.get(day))
+            if day in attempts or old_status != report["archive_publication"]["status"]:
+                results.append(report)
+        return results
 
 
 def main():

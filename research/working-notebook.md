@@ -4521,3 +4521,20 @@ for each snapshot. The daily health receipts separately show
 when a completed check first recorded the archives as verified.
 The report leaves original market receipt times unknown.
 [First-week retrieval audit](../reports/v1-forward-observer-operations.md#first-week-retrieval-cutoffs)
+
+### E316. Active quote tapes retain their local publication observation
+
+The active quote wrapper now records when it verified and synced a
+completed tape. The receipt binds that observation to the manifest,
+the compressed tape and a matching HTTP attempt. A rehearsal
+interrupted receipt publication after the tape was complete. The next
+run verified the saved tape and recorded the later observation without
+another fetch. A clock set before the terminal HTTP receipt failed
+publication verification.
+
+The installed collector reran successfully against the four complete
+tapes through December 4. Their publication clocks remain unrecorded,
+and all 22 registered file hashes verified in the checkout and the
+deployment. The first live publication receipt is pending a new
+capture. Original market receipt times remain unknown.
+[Active-interval archive evidence](../reports/v1-forward-observer-operations.md#active-interval-page-receipt-records)

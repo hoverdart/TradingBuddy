@@ -453,6 +453,7 @@ def report_active_receipt_coverage(root, due):
     if due.empty:
         return
     counts = Counter()
+    publications = Counter()
     for session in due.index:
         day = session.date()
         try:
@@ -460,7 +461,15 @@ def report_active_receipt_coverage(root, due):
         except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
             print(f"{day} active interval HTTP receipts invalid: {error}")
             counts["invalid"] += 1
+            publications["unverified"] += 1
             continue
+        publication = report["archive_publication"]
+        source = (
+            publication["observation"]
+            if publication["status"] == "verified"
+            else publication["status"]
+        )
+        publications[source] += 1
         status = report["status"]
         if status == "verified":
             if any(not attempt["tape_present_at_start"] for attempt in report["matching_attempts"]):
@@ -478,6 +487,14 @@ def report_active_receipt_coverage(root, due):
         f"{counts['retrieval_receipts_unknown']} unknown, "
         f"{counts['no_matching_attempt']} unmatched, {counts['invalid']} invalid, "
         f"{no_tape} without archived tape. Original market reception remains unknown."
+    )
+    print(
+        f"Active interval archive publication ({len(due)} due): "
+        f"{publications['collection']} observed after collection, "
+        f"{publications['recovery']} recovered later, "
+        f"{publications['unrecorded']} unrecorded, "
+        f"{publications['unverified']} unverified, "
+        f"{publications['not_applicable']} without a tape due to the byte cap."
     )
 
 

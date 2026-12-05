@@ -43,6 +43,7 @@ def test_receipts_bind_original_bytes_and_keep_legacy_receipts_unknown(tmp_path,
     legacy = tmp_path / "legacy"
     active.collect(legacy, due, History)
     assert receipts.audit(legacy, SESSION)["status"] == "retrieval_receipts_unknown"
+    assert receipts.audit(legacy, SESSION)["archive_publication"]["status"] == "unrecorded"
 
     (report,) = receipts.collect(tmp_path, due, History)
     assert report == receipts.audit(tmp_path, SESSION)
@@ -52,6 +53,14 @@ def test_receipts_bind_original_bytes_and_keep_legacy_receipts_unknown(tmp_path,
     assert not attempt["tape_present_at_start"]
     assert len(attempt["page_receipts_utc"]) == 2
     assert attempt["page_receipts_utc"] == sorted(attempt["page_receipts_utc"])
+    publication = report["archive_publication"]
+    assert publication["status"] == "verified" and publication["observation"] == "collection"
+    assert publication["attempt"] == attempt["attempt"]
+    assert publication["manifest_sha256"] == report["manifest_sha256"]
+    assert publication["tape_sha256"] == report["tape_sha256"]
+    assert receipts.utc_clock(publication["archive_observed_at_utc"]) >= receipts.utc_clock(
+        attempt["page_receipts_utc"][-1]
+    )
     for name in ("pages.gz", "manifest.json"):
         relative = active.ARCHIVE / str(SESSION) / name
         assert (legacy / relative).read_bytes() == (tmp_path / relative).read_bytes()
@@ -99,6 +108,35 @@ def test_retry_after_tape_publication_records_the_later_retrieval_separately(
     (report,) = receipts.collect(tmp_path, due, History)
     assert path.stat().st_ino == original
     assert [item["tape_present_at_start"] for item in report["matching_attempts"]] == [False, True]
+    assert report["archive_publication"]["attempt"] == report["matching_attempts"][-1]["attempt"]
+
+
+def test_completed_tape_without_publication_receipt_can_recover_without_refetching(
+    tmp_path, due, monkeypatch
+):
+    retain = receipts.retain_publication
+
+    def interrupted(*_):
+        raise OSError("publication receipt interrupted")
+
+    monkeypatch.setattr(receipts, "retain_publication", interrupted)
+    with pytest.raises(OSError, match="publication receipt interrupted"):
+        receipts.collect(tmp_path, due, History)
+    assert receipts.audit(tmp_path, SESSION)["archive_publication"]["status"] == "unrecorded"
+
+    monkeypatch.setattr(receipts, "retain_publication", retain)
+    (recovered,) = receipts.collect(tmp_path, due, lambda: pytest.fail("duplicate fetch"))
+    publication = recovered["archive_publication"]
+    assert publication["status"] == "verified" and publication["observation"] == "recovery"
+    assert recovered == receipts.audit(tmp_path, SESSION)
+    assert receipts.collect(tmp_path, due, lambda: pytest.fail("duplicate fetch")) == []
+
+    marker = tmp_path / receipts.ARCHIVE / str(SESSION) / receipts.PUBLICATION
+    raw = json.loads(marker.read_bytes())
+    marker.write_text(json.dumps({**raw, "archive_observed_at_utc": due.isoformat()}))
+    report = receipts.audit(tmp_path, SESSION)
+    assert report["status"] == "verified"
+    assert report["archive_publication"] == {"status": "unverified"}
 
 
 def test_byte_cap_retains_received_page_metadata_without_claiming_a_tape(
@@ -107,6 +145,7 @@ def test_byte_cap_retains_received_page_metadata_without_claiming_a_tape(
     monkeypatch.setattr(active, "LIMIT", 1)
     (report,) = receipts.collect(tmp_path, due, History)
     assert report["status"] == "exceeds_limit"
+    assert report["archive_publication"] == {"status": "not_applicable"}
     assert list((tmp_path / receipts.ARCHIVE / str(SESSION)).glob("*/page-000000.json"))
     assert not (tmp_path / active.ARCHIVE / str(SESSION) / "pages.gz").exists()
 
@@ -151,3 +190,9 @@ def test_health_distinguishes_fetch_provenance_from_tape_integrity(
     assert "Active intervals (optional): 1/1 verified" in output
     assert expected in output
     assert "Original market reception remains unknown." in output
+    if evidence == "initial":
+        assert "archive publication (1 due): 1 observed after collection" in output
+    elif evidence in {"invalid", "invalid_transport"}:
+        assert "0 unrecorded, 1 unverified" in output
+    else:
+        assert "1 unrecorded, 0 unverified" in output
