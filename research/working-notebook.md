@@ -4383,3 +4383,43 @@ uv run --no-sync python scripts/audit_opening_funding_vintages.py
 
 The private `opening-funding-alfred-vintages-v1/coverage.json` has
 SHA-256 `16b8dea5310eece66caab56d1b6f374afe7cae345fb5fdc9702e6cefe08e04c0`.
+
+### E311. Dated evidence for the VIX leg of the XLF volatility pair
+
+Cboe's public histories contain the required prior-session VIX and
+VIX9D closes for all 417 approved openings. The archived ALFRED Cboe
+release listing lists VIXCLS. It provides no VIX9D series for this
+audit, so the dated comparison covers the VIX leg. VIX3M is a separate
+index with a different horizon. [Cboe daily histories](https://www.cboe.com/tradable_products/vix/vix_historical_data) · [ALFRED Cboe release](https://alfred.stlouisfed.org/release?rid=200)
+
+| Split | Openings | Required VIX in prior-day vintage | Required VIX in opening-date vintage | Prior close under original / updated method |
+| --- | ---: | ---: | ---: | ---: |
+| Exploration | 334 | 306 | 327 | 91 / 243 |
+| Validation | 83 | 83 | 81 | 0 / 83 |
+
+Nine batched vintages contained a VIX observation dated after the
+vintage itself. Each single-vintage request reproduced the later row.
+All nine later dates fell outside the NYSE core-session calendar. The
+audit excludes those vintages and retains the original responses and
+the anomaly dates. Every required close was present in at least one
+usable vintage, and the compared opening-date VIX closes agreed with
+Cboe. The opening-date vintages included that session's own close on
+380 dates, so those vintages cannot establish visibility at 10:00 a.m.
+Eastern. Original local receipt times for the pair remain unverified.
+[VIXCLS dated archive](https://alfred.stlouisfed.org/series?seid=VIXCLS)
+
+Cboe applied its revised strike-selection rule to both indices on
+February 10, 2025, excluding options with either side quoted at zero.
+The February 10 opening still used February 7 closes. February 11
+was the first opening whose prior close used the new rule. On the
+common regular-session calendar, the original method covers 87 of
+324 exploration opens and zero of 82 validation opens. This records
+the method exposure from source dates without measuring its effect
+on the candidate. [Cboe notice C2025013102](https://cdn.cboe.com/resources/release_notes/2025/Modifications-to-the-Strike-Selection-in-Volatility-Index-Calculations.pdf)
+
+```sh
+uv run --no-sync python scripts/audit_opening_cboe_vix_vintages.py
+```
+
+The private `opening-cboe-vix-vintages-v1/coverage.json` has SHA-256
+`eca4e8d8ba5bc5a050639c5dd2e218d282629d297720bbd63e4624a10cc6eb7f`.

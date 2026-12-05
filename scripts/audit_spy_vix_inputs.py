@@ -28,7 +28,7 @@ def alfred_closes(body, *, day, start, end):
     return alfred_vintage_closes(body, (day,), start=start, end=end)[day]
 
 
-def alfred_vintage_closes(body, vintages, *, start, end):
+def alfred_vintage_closes(body, vintages, *, start, end, future_observations=None):
     reader = csv.reader(StringIO(body.decode("utf-8-sig")))
     if next(reader, None) != ["observation_date", *(f"{SERIES}_{day:%Y%m%d}" for day in vintages)]:
         raise ValueError("Wrong ALFRED VIX series or vintage columns")
@@ -42,8 +42,13 @@ def alfred_vintage_closes(body, vintages, *, start, end):
             if close in ("", "."):
                 continue
             value = Decimal(close)
-            if observed > day or not value.is_finite() or value <= 0:
+            if not value.is_finite() or value <= 0:
                 raise ValueError(f"Invalid ALFRED VIX close on {observed} for vintage {day}")
+            if observed > day:
+                if future_observations is None:
+                    raise ValueError(f"Invalid ALFRED VIX close on {observed} for vintage {day}")
+                future_observations.setdefault(day, []).append(observed)
+                continue
             versions[day][observed] = value
     return versions
 
