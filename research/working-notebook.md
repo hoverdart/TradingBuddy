@@ -2886,3 +2886,14 @@ IEX history recovered the same 44 at that receipt's event-time limit.
 The paired comparison became available at 10:16:48 a.m. Eastern.
 Original delivery times for the historical events remain unknown.
 [Paired XLF basket quote evidence](reviews/2026-12-04-xlf-basket-source.md#comparing-constituent-coverage-at-the-two-clocks)
+
+### E222. A trailing reference and an opening range can admit different sessions
+
+At 10:01 a.m. Eastern on the approved exploration dates, 326 of
+334 XLF IEX sessions supported some positive C5 lookback. Only
+298 also had the full H1 opening range and its test pair. The audit
+measures the maximum contiguous trailing window at each of the
+first five post-range cutoffs. A future comparison can use the
+recorded common cohort for its chosen lookback. The historical
+bars use their bar-end availability assumption.
+[C5 common-cohort coverage](reviews/2026-12-04-trailing-average-crossing.md#input-coverage-on-the-approved-exploration-and-validation-dates)

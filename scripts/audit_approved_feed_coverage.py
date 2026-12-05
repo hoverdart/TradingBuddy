@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import pandas as pd
@@ -23,6 +24,7 @@ VALIDATION_ARCHIVE = Path("data/quarantine/iex-huber-quote-validation-v1")
 VALIDATION_COVERAGE_SHA256 = "69d0fa69888fb3ad38da2dd51fa28600b54b7d1d262f4d6b96ae95363aad97ad"
 SYMBOLS = ("XLF", "SPY")
 READINESS_WINDOWS = ("first_30", "first_35", "closing_minute", "complete_session")
+REFERENCE_CUTOFFS = range(31, 36)
 ROLES = ["approved_exploration_feed_coverage"]
 
 
@@ -69,7 +71,20 @@ def read_iex(path, request, *, bound_checksum=None):
     }
 
 
-def day_coverage(expected, available):
+def opening_reference_windows(expected, missing, *, opening_range_complete):
+    windows, contiguous = {}, 0
+    for offset, minute in enumerate(expected[: REFERENCE_CUTOFFS.stop - 1], start=1):
+        contiguous = 0 if minute in missing else contiguous + 1
+        if offset in REFERENCE_CUTOFFS:
+            windows[str(offset)] = {
+                "cutoff_utc": (minute + pd.Timedelta(minutes=1)).isoformat(),
+                "opening_range_and_test_pair_complete": opening_range_complete and contiguous >= 2,
+                "max_complete_trailing_lookback_minutes": max(0, contiguous - 2),
+            }
+    return windows
+
+
+def day_coverage(expected, available, *, opening_references=False):
     missing = expected.difference(available)
     result = {
         "expected_minutes": len(expected),
@@ -79,6 +94,10 @@ def day_coverage(expected, available):
         "closing_minute": bool(expected[-1] not in missing),
         "complete_session": len(missing) == 0,
     }
+    if opening_references:
+        result["opening_reference_windows"] = opening_reference_windows(
+            expected, missing, opening_range_complete=result["first_30"]
+        )
     return result
 
 
@@ -92,7 +111,32 @@ def summarize(days):
     }
 
 
-def compare_coverage(calendar, series, start, end):
+def summarize_opening_references(days):
+    by_offset = defaultdict(list)
+    for day in days.values():
+        for offset, window in day["opening_reference_windows"].items():
+            by_offset[offset].append(window)
+
+    summary = {}
+    for offset, windows in by_offset.items():
+        trailing, common = Counter(), Counter()
+        for window in windows:
+            capacity = window["max_complete_trailing_lookback_minutes"]
+            trailing[capacity] += 1
+            if window["opening_range_and_test_pair_complete"]:
+                common[capacity] += 1
+        summary[offset] = {
+            "sessions": len(windows),
+            "opening_range_and_test_pair_complete_sessions": sum(common.values()),
+            "sessions_by_trailing_lookback_capacity": dict(sorted(trailing.items())),
+            "opening_range_and_pair_sessions_by_trailing_lookback_capacity": dict(
+                sorted(common.items())
+            ),
+        }
+    return summary
+
+
+def compare_coverage(calendar, series, start, end, *, opening_references=False):
     reports = {}
     for feed, frames in series.items():
         usable = {}
@@ -108,9 +152,13 @@ def compare_coverage(calendar, series, start, end):
             day = session.date().isoformat()
             expected = pd.date_range(row.open, row.close, freq="min", inclusive="left")
             for tag, available in by_series.items():
-                reports[feed][tag]["sessions"][day] = day_coverage(expected, available)
+                reports[feed][tag]["sessions"][day] = day_coverage(
+                    expected, available, opening_references=opening_references
+                )
         for value in reports[feed].values():
             value.update(summarize(value["sessions"]))
+            if opening_references:
+                value["opening_reference_summary"] = summarize_opening_references(value["sessions"])
     return reports
 
 
@@ -138,7 +186,7 @@ def scoped_iex_frames(repo, archive, split, start, end, *, fetch=False):
     return frames, evidence
 
 
-def audit_split(repo, archive, split, *, fetch=False):
+def audit_split(repo, archive, split, *, fetch=False, opening_references=False):
     approved = load_approved_replay_inputs(
         split, config_dir=repo / "configs", data_dir=repo / "data"
     )
@@ -161,7 +209,9 @@ def audit_split(repo, archive, split, *, fetch=False):
         "paired_sip_minutes": matched,
         "session_count": len(calendar),
         "sources": evidence,
-        "coverage": compare_coverage(calendar, sources, start, end),
+        "coverage": compare_coverage(
+            calendar, sources, start, end, opening_references=opening_references
+        ),
     }
 
 
@@ -169,6 +219,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("split", choices=(*SPLITS, "both"), nargs="?", default="both")
     parser.add_argument("--fetch", action="store_true", help="Collect absent IEX exploration bars")
+    parser.add_argument(
+        "--opening-reference-windows", action="store_true", help="Check common H1 and C5 inputs"
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     try:
@@ -179,22 +232,38 @@ def main():
         select = SPLITS if args.split == "both" else (args.split,)
         repo = Path(__file__).resolve().parents[1]
         result = {
-            "scope": "approved_dates_historical_minute_coverage",
+            "scope": (
+                "approved_dates_historical_opening_reference_coverage"
+                if args.opening_reference_windows
+                else "approved_dates_historical_minute_coverage"
+            ),
             "original_provider_receipt_times": "unobserved",
             "splits": {
-                split: audit_split(repo, archive, split, fetch=args.fetch) for split in select
+                split: audit_split(
+                    repo,
+                    archive,
+                    split,
+                    fetch=args.fetch,
+                    opening_references=args.opening_reference_windows,
+                )
+                for split in select
             },
         }
-        publish(_check(archive / f"{args.split}.json", collection=True), result)
+        if args.opening_reference_windows:
+            result["availability_basis"] = "historical_bar_end_assumption"
+        suffix = "-opening-references" if args.opening_reference_windows else ""
+        receipt = _check(archive / f"{args.split}{suffix}.json", collection=True)
+        publish(receipt, result)
     except (OSError, RuntimeError, TypeError, KeyError, ValueError) as error:
         parser.error(str(error))
     for split, entry in result["splits"].items():
         for feed, rows in entry["coverage"].items():
-            print(
-                split,
-                feed,
-                json.dumps({k: v["complete_sessions_by_window"] for k, v in rows.items()}),
+            key = (
+                "opening_reference_summary"
+                if args.opening_reference_windows
+                else "complete_sessions_by_window"
             )
+            print(split, feed, json.dumps({label: values[key] for label, values in rows.items()}))
 
 
 if __name__ == "__main__":

@@ -66,9 +66,32 @@ def test_feed_coverage_keeps_opening_and_closing_gaps_separate():
     assert gaps.first_unusable_each_day(iex_xlf, calendar) == [(day, minutes[32], True)]
     assert gaps.first_unusable_each_day(bars.iloc[:-1], calendar) == []
 
+    references = audit.compare_coverage(calendar, feeds, day, day, opening_references=True)
+    paired = references["iex"]["paired"]
+    windows = paired["sessions"][day]["opening_reference_windows"]
+    assert windows["31"]["max_complete_trailing_lookback_minutes"] == 29
+    assert windows["33"]["cutoff_utc"] == "2026-05-29T14:03:00+00:00"
+    assert windows["33"]["opening_range_and_test_pair_complete"] is False
+    assert windows["35"]["opening_range_and_test_pair_complete"] is True
+    assert windows["35"]["max_complete_trailing_lookback_minutes"] == 0
+    assert paired["opening_reference_summary"]["35"] == {
+        "sessions": 1,
+        "opening_range_and_test_pair_complete_sessions": 1,
+        "sessions_by_trailing_lookback_capacity": {0: 1},
+        "opening_range_and_pair_sessions_by_trailing_lookback_capacity": {0: 1},
+    }
+
     feeds["iex"]["XLF"] = iex_xlf.assign(available_at=end + pd.Timedelta(microseconds=1))
     with pytest.raises(ValueError, match="historical bar-end availability assumption"):
         audit.compare_coverage(calendar, feeds, day, day)
+
+
+def test_opening_reference_capacity_can_survive_a_gap_in_the_opening_range():
+    minutes = expected_minutes("2026-05-29", "2026-05-29")
+    windows = audit.day_coverage(minutes, minutes.delete(5), opening_references=True)
+    opening_reference = windows["opening_reference_windows"]["31"]
+    assert opening_reference["opening_range_and_test_pair_complete"] is False
+    assert opening_reference["max_complete_trailing_lookback_minutes"] == 23
 
 
 def test_trade_classification_keeps_a_half_open_iex_minute():
