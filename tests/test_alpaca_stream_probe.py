@@ -1151,6 +1151,132 @@ def test_opening_status_disconnect_blocks_until_a_new_subscription_and_message()
     assert snapshot(fresh)["symbols"]["XLF"]["received_at_utc"] == fresh.isoformat()
 
 
+def test_quote_connection_audit_drops_books_across_disconnect_and_keeps_old_report(
+    tmp_path, monkeypatch, capsys
+):
+    minutes = probe.MODEL_MINUTES
+    session = date(2026, 12, 1)
+    archive = probe.opening_archive(tmp_path, session, minutes) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, opening, deadline = save_opening(archive, minutes)
+    interrupted = opening + 2 * probe.MINUTE
+    restarted = opening + 3 * probe.MINUTE
+    received = restarted + timedelta(microseconds=1)
+
+    def frame(at, *symbols):
+        rows = [
+            {
+                "T": "q",
+                "S": symbol,
+                "t": at.isoformat(),
+                "bx": "V",
+                "bp": 100,
+                "bs": 1,
+                "ax": "V",
+                "ap": 102,
+                "as": 1,
+            }
+            for symbol in symbols
+        ]
+        return json.dumps({"received_at": at.isoformat(), "raw": json.dumps(rows)}) + "\n"
+
+    quote_path = archive / probe.QUOTE_FRAMES_FILE
+    first = frame(opening + timedelta(seconds=30), "XLF", "SPY")
+    last = frame(received, "XLF")
+    quote_path.write_text(first + last)
+    bars = archive / "frames.jsonl"
+    bars.write_bytes(b"")
+    manifest_path = archive / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    channels = probe.requested_channels(False, True, include_quotes=True)
+    subscriptions = [manifest["subscriptions_at"][0], restarted.isoformat()]
+    manifest.update(
+        status="incomplete",
+        interruptions=["ConnectionClosedError"],
+        status_interruptions_at=[interrupted.isoformat()],
+        subscriptions_at=subscriptions,
+        subscription=channels,
+        subscription_frames=[
+            {"received_at": at, "raw": json.dumps([{"T": "subscription", **channels}])}
+            for at in subscriptions
+        ],
+        arrivals=[],
+        record_count=0,
+        missing=[
+            [symbol, (opening + offset * probe.MINUTE).isoformat()]
+            for symbol in probe.SYMBOLS
+            for offset in range(minutes)
+        ],
+        frames_sha256=sha256(bars),
+        quote_frames_sha256=sha256(quote_path),
+        quote_frame_count=2,
+    )
+    manifest_path.write_text(json.dumps(manifest))
+    original = verify.verify_attempt(archive, session, opening, deadline, minutes=minutes)
+    old_path = archive / "verification.json"
+    old_path.write_text(json.dumps(original))
+    old_proof = old_path.read_bytes()
+    assert (
+        original["quote_observations"]["cutoffs"][1]["symbols"]["SPY"]["status"]
+        == "two_sided_quote"
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "verify",
+            "--root",
+            str(tmp_path),
+            "--session",
+            session.isoformat(),
+            "--minutes",
+            str(minutes),
+            "--audit-quote-connections",
+        ],
+    )
+    assert verify.main() == 1
+    recorded = json.loads(capsys.readouterr().out)
+    path = archive / "quote-connection-audit.json"
+    assert json.loads(path.read_bytes()) == recorded
+    assert path.with_suffix(".publication.json").is_file()
+    assert old_path.read_bytes() == old_proof
+    connection = recorded["quote_observations"]
+    assert (
+        connection["status"] == "unverified" and not connection["continuous_subscription_from_open"]
+    )
+    early, outage, new_connection, refreshed = connection["cutoffs"][:4]
+    assert early["symbols"]["SPY"]["status"] == "two_sided_quote"
+    assert outage["connection_state"] == "no_active_subscription"
+    assert outage["symbols"]["SPY"]["status"] == "no_visible_quote"
+    assert new_connection["subscription_at_utc"] == restarted.isoformat()
+    assert new_connection["symbols"]["XLF"]["status"] == "no_visible_quote"
+    assert refreshed["symbols"]["XLF"]["first_receipt_at_utc"] == received.isoformat()
+    assert refreshed["symbols"]["SPY"]["status"] == "no_visible_quote"
+
+    manifest.pop("status_interruptions_at")
+    manifest_path.write_text(json.dumps(manifest))
+    audit, _, _ = verify.read_opening_versions(
+        archive, session, opening, deadline, minutes=minutes, connection_scoped_quotes=True
+    )
+    assert audit["quote_observations"]["reason"] == "subscription_interruption_clocks_unrecorded"
+
+    quote_path.write_text(first + frame(interrupted + timedelta(microseconds=1), "SPY") + last)
+    manifest.update(
+        status_interruptions_at=[interrupted.isoformat()],
+        quote_frame_count=3,
+        quote_frames_sha256=sha256(quote_path),
+    )
+    manifest_path.write_text(json.dumps(manifest))
+    audit, _, _ = verify.read_opening_versions(
+        archive, session, opening, deadline, minutes=minutes, connection_scoped_quotes=True
+    )
+    assert audit["quote_observations"] == {
+        "status": "invalid",
+        "reason": "Opening quote receipt falls inside an observed subscription interruption",
+    }
+
+
 def test_opening_status_received_by_the_cutoff_can_miss_the_committed_prefix(tmp_path):
     minutes = probe.MODEL_MINUTES
     session, opening, deadline = save_opening(tmp_path, minutes, final_delay_ms=0)

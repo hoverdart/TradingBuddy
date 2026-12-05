@@ -1,6 +1,7 @@
 """Project opening quote coverage from original exchange and local receipt times."""
 
 import json
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
@@ -136,6 +137,17 @@ def boundary_coverage(cutoffs):
     }
 
 
+def subscription_epoch(subscriptions, interruptions, at, *, frame=False):
+    subscribed = bisect_right(subscriptions, at)
+    # A frame may share the failure's clock tick, but a cutoff at that tick is disconnected.
+    interrupted = (bisect_left if frame else bisect_right)(interruptions, at)
+    if not subscribed or (
+        interrupted and subscriptions[subscribed - 1] <= interruptions[interrupted - 1]
+    ):
+        return None
+    return subscribed - 1
+
+
 def quote_clock(
     frames,
     *,
@@ -149,6 +161,7 @@ def quote_clock(
     mixed_frames,
     expected_frame_count,
     compare_price_agreement=False,
+    interruptions=None,
 ):
     opening_ns = pd.Timestamp(opening).value
     slots = [{} for _ in range(minutes)]
@@ -164,6 +177,15 @@ def quote_clock(
         received = timestamp({"t": envelope["received_at"]})
         if not subscriptions or not max(prior_receipt, subscriptions[0]) <= received <= finished:
             raise ValueError("Opening quote receipt outside its subscription, order, or deadline")
+        epoch = (
+            subscription_epoch(subscriptions, interruptions, received, frame=True)
+            if interruptions is not None
+            else 0
+        )
+        if epoch is None:
+            raise ValueError(
+                "Opening quote receipt falls inside an observed subscription interruption"
+            )
         prior_receipt = received
         rows = decode_message(envelope["raw"], parse_float=Decimal)
         if any(row["T"] not in allowed_channels for row in rows):
@@ -191,30 +213,50 @@ def quote_clock(
             usable = usable_quote(row)
             if usable and (row.get("bx"), row.get("ax")) != ("V", "V"):
                 raise ValueError("Two-sided quote has an unexpected IEX venue")
-            latest = slots[slot].get(symbol)
+            key = epoch, symbol
+            latest = slots[slot].get(key)
             if latest is None or stamp.value > latest.event_ns:
-                latest = slots[slot][symbol] = LatestBook(stamp.value, {})
+                latest = slots[slot][key] = LatestBook(stamp.value, {})
             if stamp.value == latest.event_ns:
                 latest.add(tuple(row.get(key) for key in BOOK_FIELDS), received, usable)
 
     if required or frame_count != expected_frame_count:
         raise ValueError("Opening quote frames disagree with the capture record")
-    states = {symbol: None for symbol in SYMBOLS}
+    states = {}
     cutoffs = []
     price_cutoffs = []
     for index, slot in enumerate(slots, start=1):
         boundary = pd.Timestamp(opening) + index * MINUTE
-        for symbol, incoming in slot.items():
-            states[symbol] = later_book(states[symbol], incoming)
-        full = {symbol: boundary_state(book, boundary) for symbol, book in states.items()}
-        cutoffs.append({"boundary_utc": boundary.isoformat(), "symbols": full})
+        for key, incoming in slot.items():
+            states[key] = later_book(states.get(key), incoming)
+        clock = {"boundary_utc": boundary.isoformat()}
+        epoch = 0
+        if interruptions is not None:
+            epoch = (
+                subscription_epoch(subscriptions, interruptions, boundary)
+                if boundary <= finished
+                else None
+            )
+            clock["subscription_at_utc"] = (
+                subscriptions[epoch].isoformat() if epoch is not None else None
+            )
+            clock["connection_state"] = (
+                "capture_ended"
+                if boundary > finished
+                else "no_active_subscription"
+                if epoch is None
+                else "subscribed"
+            )
+        books = {symbol: states.get((epoch, symbol)) for symbol in SYMBOLS}
+        full = {symbol: boundary_state(book, boundary) for symbol, book in books.items()}
+        cutoffs.append({**clock, "symbols": full})
         if compare_price_agreement:
             price_cutoffs.append(
                 {
-                    "boundary_utc": boundary.isoformat(),
+                    **clock,
                     "symbols": {
                         symbol: price_only_state(book, full[symbol])
-                        for symbol, book in states.items()
+                        for symbol, book in books.items()
                     },
                 }
             )

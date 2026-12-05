@@ -6164,3 +6164,16 @@ publication it reconstructed both reports, including their fixed
 stream receipt cutoffs. The two Mac comparison jobs kept their
 December 7 schedule. The market observations are pending.
 [Overnight comparison publication](reviews/2026-12-04-overnight-quote-rollout.md#publication-of-the-comparison-result)
+
+### E388. Keep opening quote books within one subscription
+
+The synthetic opening replay now clears both books at the interruption
+receipt. The new acknowledgement begins a separate subscription, and
+only the ETF with a new receipt regains a visible book. The audit
+rejected a frame assigned to the outage and withheld the book view
+when the interruption time was unknown. It also reproduced both real
+books from the December 4 one-minute transport preflight. The archived
+capture and original verification hashes matched before and after the
+independent check. The actual December opening-window quotes remain
+pending.
+[Quote connection audit](../reports/v1-forward-observer-operations.md#quote-books-after-a-subscription-interruption)

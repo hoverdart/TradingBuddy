@@ -1305,6 +1305,31 @@ runtime. The scheduled market-opening comparison will run at
 uv run --no-sync python scripts/compare_iex_opening_quotes.py --preflight
 ```
 
+#### Quote books after a subscription interruption
+
+The independent connection audit assigns each quote to the most
+recent subscription acknowledgement visible at its receipt time.
+An interruption clears the quote book for both symbols at that
+cutoff. A later acknowledgement starts a separate subscription, and
+each symbol needs a quote on that subscription before its book
+appears again. A quote strictly inside a recorded outage invalidates
+the audit. A capture with an interruption and no failure clock gets
+an unverified result. Any reconnect still fails continuous coverage.
+
+```sh
+uv run --no-sync python scripts/verify_alpaca_stream.py \
+  --session 2026-12-07 --minutes 30 --audit-quote-connections
+```
+
+The command publishes `quote-connection-audit.json` separately from
+the normal verification. An interrupted fixture showed books for both
+ETFs before the failure. After a new acknowledgement, only XLF
+regained a visible book when its first fresh quote arrived. The
+retrospective one-minute December 4 transport check reproduced both
+original books and recorded a single subscription for 3,163 XLF and
+19,199 SPY quote messages. Its private connection audit has SHA-256
+`3eed5227d15e7ed12b564f0320b8bc68921e9ed9d0a60c4c7b0b5cf7a068b967`.
+
 ### Scheduled observation receipts
 
 For December 7–10, the separate delayed SIP tape starts at

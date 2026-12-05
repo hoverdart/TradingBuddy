@@ -427,12 +427,20 @@ def verify_quote_frames(
     subscriptions,
     mixed_frames,
     compare_price_agreement=False,
+    connection_scoped=False,
+    status_interruptions=None,
 ):
     try:
         frames = safe_read(archive / QUOTE_FRAMES_FILE)
         digest = sha256(frames).hexdigest()
         if digest != manifest["quote_frames_sha256"]:
             raise ValueError("Opening quote frame checksum mismatch")
+        if connection_scoped and status_interruptions is None:
+            return {
+                "status": "unverified",
+                "reason": "subscription_interruption_clocks_unrecorded",
+                "frames_sha256": digest,
+            }
         expected_count = manifest["quote_frame_count"]
         if type(expected_count) is not int or expected_count < 0:
             raise ValueError("Invalid opening quote frame count")
@@ -450,6 +458,7 @@ def verify_quote_frames(
                 and finished >= deadline
             ),
             allowed_channels={channels[name] for name in manifest["subscription"]},
+            **({"interruptions": status_interruptions} if connection_scoped else {}),
         )
         result = quote_clock(
             frames,
@@ -474,6 +483,7 @@ def read_opening_versions(
     minutes=PROBE_MINUTES,
     compare_price_agreement=False,
     include_commit_receipts=False,
+    connection_scoped_quotes=False,
 ):
     manifest_bytes = safe_read(archive / "manifest.json")
     manifest = json.loads(manifest_bytes)
@@ -712,6 +722,8 @@ def read_opening_versions(
             subscriptions=subscriptions,
             mixed_frames=mixed_quote_frames,
             compare_price_agreement=compare_price_agreement,
+            connection_scoped=connection_scoped_quotes,
+            status_interruptions=status_interruptions,
         )
         if minutes == RESEARCH_MINUTES and result["quote_observations"]["status"] == "verified":
             cutoffs = result["quote_observations"]["cutoffs"]
@@ -821,10 +833,17 @@ def main():
         action="store_true",
         help="For the 30-minute window, publish cutoff readiness and exit 3 on late inputs",
     )
+    parser.add_argument(
+        "--audit-quote-connections",
+        action="store_true",
+        help="Publish a separate quote audit that resets books across connection interruptions",
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     if args.require_cutoff and args.minutes != MODEL_MINUTES:
         parser.error("--require-cutoff requires --minutes 30")
+    if args.require_cutoff and args.audit_quote_connections:
+        parser.error("Quote connection auditing is separate from --require-cutoff")
     try:
         opening, deadline = opening_bounds(args.session, minutes=args.minutes)
         if datetime.now(UTC) < deadline:
@@ -837,6 +856,26 @@ def main():
         if len(attempts) != 1:
             raise ValueError(f"Expected one opening capture, found {len(attempts)}")
         (archive,) = attempts
+        if args.audit_quote_connections:
+            verified, _, _ = read_opening_versions(
+                archive,
+                args.session,
+                opening,
+                deadline,
+                minutes=args.minutes,
+                connection_scoped_quotes=True,
+            )
+            if "quote_observations" not in verified:
+                raise ValueError("The opening capture did not record quotes")
+            result = {
+                "scope": "opening_quote_connection_audit",
+                "session_date_et": verified["session_date_et"],
+                "manifest_sha256": verified["manifest_sha256"],
+                "quote_observations": verified["quote_observations"],
+            }
+            publish_timed_report(archive / "quote-connection-audit.json", result)
+            print(json.dumps(result, sort_keys=True))
+            return int(result["quote_observations"]["status"] != "verified")
         result = verify_attempt(archive, args.session, opening, deadline, minutes=args.minutes)
         destination = archive / "verification.json"
         publish_timed_report(destination, result)
