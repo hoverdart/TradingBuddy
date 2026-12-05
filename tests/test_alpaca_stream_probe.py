@@ -23,6 +23,7 @@ import check_opening_research_receipts as research_receipts  # noqa: E402
 import compare_iex_opening_quotes as quote_reconciliation  # noqa: E402
 import employment_entry_stream  # noqa: E402
 import observe_employment_entry_quotes as entry_quotes  # noqa: E402
+import observe_opening_quote_reader as quote_reader  # noqa: E402
 import opening_quote_clock  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
@@ -775,6 +776,19 @@ def test_two_minute_capture_excludes_a_quote_fsynced_after_the_cutoff(tmp_path, 
 
         async def recv(self):
             Clock.current, payload = next(self.frames)
+            if Clock.current > deadline:
+                tape = (tmp_path / probe.QUOTE_FRAMES_FILE).read_bytes()
+                receipt = {
+                    "scope": probe.QUOTE_READER_SCOPE,
+                    "session_date_et": session.isoformat(),
+                    "boundary_utc": cutoff.isoformat(),
+                    "started_at_utc": opening.isoformat(),
+                    "finished_at_utc": (cutoff + tick).isoformat(),
+                    "last_prefix_read_at_utc": cutoff.isoformat(),
+                    "frames_prefix_bytes": len(tape),
+                    "frames_prefix_sha256": hashlib.sha256(tape).hexdigest(),
+                }
+                (tmp_path / probe.QUOTE_READER_FILE).write_text(json.dumps(receipt))
             return json.dumps(payload)
 
     sync = probe.os.fsync
@@ -815,16 +829,69 @@ def test_two_minute_capture_excludes_a_quote_fsynced_after_the_cutoff(tmp_path, 
     assert proof["symbols"]["SPY"]["status"] == "two_sided_quote"
     assert proof["quote_frame_count"] == 1
     assert proof["last_fsync_at_utc"] == cutoff.isoformat()
-    (first_line, _) = (tmp_path / probe.QUOTE_FRAMES_FILE).read_bytes().splitlines(keepends=True)
+    tape = (tmp_path / probe.QUOTE_FRAMES_FILE).read_bytes()
+    (first_line, _) = tape.splitlines(keepends=True)
     assert proof["frames_prefix_sha256"] == hashlib.sha256(first_line).hexdigest()
+    reader_path = tmp_path / probe.QUOTE_READER_FILE
+    receipt_bytes = reader_path.read_bytes()
+    reader = observed["reader_cutoff"]
+    assert manifest["quote_reader_sha256"] == hashlib.sha256(receipt_bytes).hexdigest()
+    assert reader["reader_prefix_bytes"] == len(tape)
+    assert reader["frames_prefix_bytes"] == len(first_line)
+    assert reader["symbols"] == proof["symbols"]
+
+    receipt = json.loads(receipt_bytes)
+    receipt.update(
+        frames_prefix_bytes=0,
+        frames_prefix_sha256=hashlib.sha256(b"").hexdigest(),
+        last_prefix_read_at_utc=None,
+    )
+    reader_path.write_text(json.dumps(receipt))
+    assert "checksum" in verified_quotes()["reader_cutoff"]["reason"]
+    manifest["quote_reader_sha256"] = sha256(reader_path)
+    manifest_path.write_text(json.dumps(manifest))
+    assert verified_quotes()["reader_cutoff"]["symbols"]["SPY"]["status"] == "no_visible_quote"
+
+    manifest["quote_reader_sha256"] = None
+    manifest_path.write_text(json.dumps(manifest))
+    assert verified_quotes()["reader_cutoff"] == {"status": "not_recorded"}
 
     first["frames_prefix_bytes"] -= 1
     manifest_path.write_text(json.dumps(manifest))
     assert verified_quotes()["durable_cutoff"]["status"] == "invalid"
 
     manifest.pop("quote_frame_commits")
+    manifest.pop("quote_reader_sha256")
     manifest_path.write_text(json.dumps(manifest))
     assert "durable_cutoff" not in verified_quotes()
+
+
+def test_independent_reader_excludes_partial_and_late_reads(tmp_path, monkeypatch):
+    session = date(2027, 1, 4)
+    opening, _ = probe.opening_bounds(session)
+    boundary = opening + 2 * probe.MINUTE
+    archive = probe.opening_archive(tmp_path, session, probe.PROBE_MINUTES) / "iex-fixture"
+    archive.mkdir(parents=True)
+    tape = archive / probe.QUOTE_FRAMES_FILE
+    current = boundary - timedelta(seconds=1)
+    tape.write_bytes(b"first frame\npartial")
+
+    def clock():
+        return current
+
+    def pause(_):
+        nonlocal current
+        with tape.open("ab") as stream:
+            stream.write(b" frame\nreader missed this line\n")
+        current = boundary
+
+    monkeypatch.setattr(quote_reader, "READ_BYTES", len(b"first frame\npartial"))
+    found, receipt = quote_reader.observe(tmp_path, session, clock=clock, pause=pause)
+    assert found == archive
+    assert receipt["frames_prefix_bytes"] == len(b"first frame\n")
+    assert receipt["frames_prefix_sha256"] == hashlib.sha256(b"first frame\n").hexdigest()
+    assert receipt["last_prefix_read_at_utc"] == (boundary - timedelta(seconds=1)).isoformat()
+    assert receipt["finished_at_utc"] == boundary.isoformat()
 
 
 def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_later():

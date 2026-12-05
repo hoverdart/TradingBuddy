@@ -17,6 +17,8 @@ from probe_alpaca_stream import (
     MODEL_MINUTES,
     PROBE_MINUTES,
     QUOTE_FRAMES_FILE,
+    QUOTE_READER_FILE,
+    QUOTE_READER_SCOPE,
     RESEARCH_MINUTES,
     SYMBOLS,
     URL,
@@ -286,28 +288,89 @@ def verify_frame_commits(frames, entries, finished):
     return result
 
 
-def durable_quote_cutoff(frames, entries, finished, minutes, clock):
-    """Rebuild the cutoff book from the locally committed raw prefix."""
+def project_quote_prefix(frames, entries, clock):
+    last = entries[-1] if entries else None
+    count = last["frames_prefix_bytes"] if last else 0
+    prefix = frames[:count]
+    result = quote_clock(prefix, **clock, mixed_frames=(), expected_frame_count=len(entries))
+    return {
+        "status": result["status"],
+        **result["cutoffs"][-1],
+        "frames_prefix_bytes": count,
+        "frames_prefix_sha256": sha256(prefix).hexdigest(),
+        "quote_frame_count": len(entries),
+        "last_fsync_at_utc": last["committed_at_utc"] if last else None,
+    }
+
+
+def verify_reader_cutoff(archive, manifest, frames, commits, committed, cutoff, finished, clock):
+    raw = safe_read(archive / QUOTE_READER_FILE)
+    digest = sha256(raw).hexdigest()
+    if digest != manifest["quote_reader_sha256"]:
+        raise ValueError("Opening quote reader receipt checksum mismatch")
+    receipt = json.loads(raw)
+    if (
+        receipt["scope"] != QUOTE_READER_SCOPE
+        or receipt["session_date_et"] != manifest["session_date_et"]
+        or parse_utc(receipt["boundary_utc"]) != cutoff
+    ):
+        raise ValueError("Opening quote reader receipt disagrees with the session or cutoff")
+    reader_start = parse_utc(receipt["started_at_utc"])
+    reader_finish = parse_utc(receipt["finished_at_utc"])
+    count = receipt["frames_prefix_bytes"]
+    if not clock["opening"] <= reader_start < cutoff <= reader_finish <= finished:
+        raise ValueError("Opening quote reader receipt is outside the capture clocks")
+    if type(count) is not int or not 0 <= count <= len(frames):
+        raise ValueError("Invalid quote reader prefix length")
+    if sha256(frames[:count]).hexdigest() != receipt["frames_prefix_sha256"]:
+        raise ValueError("Opening quote reader prefix checksum mismatch")
+
+    read_at = receipt["last_prefix_read_at_utc"]
+    if count:
+        match = next((item for item in commits if item["frames_prefix_bytes"] == count), None)
+        if (
+            match is None
+            or not max(reader_start, parse_utc(match["received_at_utc"]))
+            <= parse_utc(read_at)
+            <= cutoff
+        ):
+            raise ValueError("Quote reader prefix disagrees with frame boundaries or clocks")
+    elif read_at is not None:
+        raise ValueError("An empty quote reader prefix has no frame read time")
+
+    shared = [item for item in committed if item["frames_prefix_bytes"] <= count]
+    return {
+        **project_quote_prefix(frames, shared, clock),
+        "reader_receipt_sha256": digest,
+        "reader_prefix_bytes": count,
+        "last_prefix_read_at_utc": read_at,
+    }
+
+
+def quote_prefix_evidence(archive, manifest, frames, finished, clock):
+    """Rebuild books from the committed prefix and from its overlap with the reader."""
+    has_reader = manifest.get("quote_reader_sha256") is not None
     try:
-        if minutes != PROBE_MINUTES:
+        if clock["minutes"] != PROBE_MINUTES:
             raise ValueError("Quote frame commits require the two-minute quote capture")
-        cutoff = clock["opening"] + minutes * MINUTE
-        commits = verify_frame_commits(frames, entries, finished)
+        cutoff = clock["opening"] + PROBE_MINUTES * MINUTE
+        commits = verify_frame_commits(frames, manifest["quote_frame_commits"], finished)
         known = [entry for entry in commits if parse_utc(entry["committed_at_utc"]) <= cutoff]
-        last = known[-1] if known else None
-        count = last["frames_prefix_bytes"] if last else 0
-        prefix = frames[:count]
-        result = quote_clock(prefix, **clock, mixed_frames=(), expected_frame_count=len(known))
-        return {
-            "status": result["status"],
-            **result["cutoffs"][-1],
-            "frames_prefix_bytes": count,
-            "frames_prefix_sha256": sha256(prefix).hexdigest(),
-            "quote_frame_count": len(known),
-            "last_fsync_at_utc": last["committed_at_utc"] if last else None,
-        }
+        result = {"durable_cutoff": project_quote_prefix(frames, known, clock)}
     except (OSError, ValueError, TypeError, KeyError) as error:
-        return {"status": "invalid", "reason": str(error)}
+        invalid = {"status": "invalid", "reason": str(error)}
+        return {"durable_cutoff": invalid, **({"reader_cutoff": invalid} if has_reader else {})}
+
+    if has_reader:
+        try:
+            result["reader_cutoff"] = verify_reader_cutoff(
+                archive, manifest, frames, commits, known, cutoff, finished, clock
+            )
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            result["reader_cutoff"] = {"status": "invalid", "reason": str(error)}
+    elif "quote_reader_sha256" in manifest:
+        result["reader_cutoff"] = {"status": "not_recorded"}
+    return result
 
 
 def verify_quote_frames(
@@ -353,10 +416,8 @@ def verify_quote_frames(
             expected_frame_count=expected_count,
             compare_price_agreement=compare_price_agreement,
         )
-        if "quote_frame_commits" in manifest:
-            result["durable_cutoff"] = durable_quote_cutoff(
-                frames, manifest["quote_frame_commits"], finished, minutes, clock
-            )
+        if "quote_frame_commits" in manifest or "quote_reader_sha256" in manifest:
+            result.update(quote_prefix_evidence(archive, manifest, frames, finished, clock))
         return {**result, "frames_sha256": digest}
     except (OSError, ValueError, TypeError, KeyError) as error:
         return {"status": "invalid", "reason": str(error)}

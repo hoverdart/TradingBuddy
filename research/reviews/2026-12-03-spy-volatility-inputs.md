@@ -272,9 +272,26 @@ The scheduled monthly agent was loaded with the new option, and its
 collector confirmed the real IEX subscriptions in a read-only preflight.
 Both scheduled sessions are pending. The December shared capture still
 supports subscriber receipt times only. The new evidence measures when
-the local write completed. A downstream reader's receipt at the cutoff
-and a live decision remain unverified.
+the local write completed.
 [Quote capture](../../scripts/probe_alpaca_stream.py) · [Cutoff verification](../../scripts/verify_alpaca_stream.py)
+
+#### Independent quote reads at the monthly cutoff
+
+A second process is scheduled at 9:31 a.m. Eastern on January 4 and
+February 1. It reads the growing local tape and records a checksum
+through the last complete frame it read by 9:32. The collector records
+that receipt's checksum in its closing manifest. The verifier projects
+the `reader_cutoff` book from frames that were both read by that process
+and committed by the collector before or at the cutoff. The audit
+continues to report the subscriber receipt and local write views, so an
+absent reader receipt cannot count as evidence of a read.
+
+A separate-process fixture found both complete lines and excluded the
+one completed after the cutoff. A second fixture confirms that a frame
+read by the independent process can still be excluded when its write
+completed late. These fixtures test file and clock behavior. Both
+scheduled sessions and any consumption by a strategy remain unverified.
+[Independent quote reader](../../scripts/observe_opening_quote_reader.py) · [Cutoff verification](../../scripts/verify_alpaca_stream.py)
 
 ## Historical coverage
 

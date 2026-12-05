@@ -36,6 +36,8 @@ RESEARCH_MINUTES = 45
 LIVE_CUTOFF_FILE = "live-cutoff.json"
 CAPTURE_START_FILE = "capture-start.json"
 QUOTE_FRAMES_FILE = "quote-frames.jsonl"
+QUOTE_READER_FILE = "quote-reader-cutoff.json"
+QUOTE_READER_SCOPE = "opening_quote_reader_v1"
 
 
 class StreamError(ValueError):
@@ -436,6 +438,14 @@ async def capture(
     missing = [item for item in expected if counts[item] == 0]
     duplicates = [item for item in expected if counts[item] > 1]
     early = any(item["receive_delay_ms"] < 0 for item in arrivals)
+    reader_receipt = archive / QUOTE_READER_FILE
+    reader_digest = None
+    if record_quote_frame_commits:
+        try:
+            if _check(reader_receipt, collection=True) == reader_receipt:
+                reader_digest = sha256(reader_receipt)
+        except (OSError, ValueError):
+            pass
     finished = datetime.now(UTC)
     subscription_times = [receipt["received_at"] for receipt in subscriptions]
     covered_opening = (
@@ -472,7 +482,14 @@ async def capture(
             "arrivals": arrivals,
             "frames_sha256": sha256(frames),
             **({"frame_commits": frame_commits} if record_frame_commits else {}),
-            **({"quote_frame_commits": quote_frame_commits} if record_quote_frame_commits else {}),
+            **(
+                {
+                    "quote_frame_commits": quote_frame_commits,
+                    "quote_reader_sha256": reader_digest,
+                }
+                if record_quote_frame_commits
+                else {}
+            ),
             **(
                 {
                     "live_cutoff_sha256": sha256(checkpoint_path) if publication else None,

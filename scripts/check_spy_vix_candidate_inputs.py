@@ -65,17 +65,15 @@ def quote_at_cutoff(root, day, as_of, cutoff):
     (row,) = [item for item in quotes["cutoffs"] if pd.Timestamp(item["boundary_utc"]) == boundary]
     book = qualify_book(row["symbols"]["SPY"], opened, boundary)
     result = {**evidence, "quote_frames_sha256": quotes["frames_sha256"], **book}
-    if "durable_cutoff" in quotes:
-        durable = quotes["durable_cutoff"]
-        result["durable_cutoff"] = {
-            key: value for key, value in durable.items() if key != "symbols"
-        }
-        if durable["status"] == "verified":
-            if pd.Timestamp(durable["boundary_utc"]) != boundary:
-                raise ValueError("Committed SPY quote cutoff disagrees with the opening cutoff")
-            result["durable_cutoff"]["spy_quote"] = qualify_book(
-                durable["symbols"]["SPY"], opened, boundary
-            )
+    for name in ("durable_cutoff", "reader_cutoff"):
+        if name not in quotes:
+            continue
+        proof = quotes[name]
+        result[name] = {key: value for key, value in proof.items() if key != "symbols"}
+        if proof["status"] == "verified":
+            if pd.Timestamp(proof["boundary_utc"]) != boundary:
+                raise ValueError("SPY quote evidence disagrees with the opening cutoff")
+            result[name]["spy_quote"] = qualify_book(proof["symbols"]["SPY"], opened, boundary)
     return result
 
 

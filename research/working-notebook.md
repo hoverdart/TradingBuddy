@@ -3346,3 +3346,13 @@ view saw both quotes and the committed prefix retained only the first.
 The January 4 and February 1 observer now collects both clocks. Both
 scheduled runs and downstream reader availability remain unverified.
 [Monthly cutoff writes](reviews/2026-12-03-spy-volatility-inputs.md#local-quote-writes-at-the-monthly-cutoff)
+
+### E269. A separate process verifies the opening quote tape it could read
+
+The independent reader accepted two complete lines and excluded a line
+finished after the cutoff in a local process fixture. The joined audit
+uses the overlap of what the reader saw and what the collector finished
+writing by 9:32 a.m. Eastern. It detects a changed reader receipt and
+distinguishes an empty observed prefix from an absent receipt. January 4
+and February 1 are the first scheduled market checks.
+[Independent quote reads](reviews/2026-12-03-spy-volatility-inputs.md#independent-quote-reads-at-the-monthly-cutoff)

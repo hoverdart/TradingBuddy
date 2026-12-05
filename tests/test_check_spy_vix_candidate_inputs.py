@@ -37,6 +37,7 @@ def test_quote_guard_retains_a_stale_book_but_excludes_a_late_receipt(tmp_path, 
                 "frames_sha256": "test-quote-frames",
                 "cutoffs": [{"boundary_utc": CUTOFF, "symbols": {"SPY": book}}],
                 "durable_cutoff": durable,
+                "reader_cutoff": {**durable, "symbols": {"SPY": {"status": "no_visible_quote"}}},
             },
         }
 
@@ -47,6 +48,7 @@ def test_quote_guard_retains_a_stale_book_but_excludes_a_late_receipt(tmp_path, 
     assert row["capture_manifest_sha256"] == digest
     assert row["quote_frames_sha256"] == "test-quote-frames"
     assert row["durable_cutoff"]["spy_quote"]["status"] == "observed"
+    assert row["reader_cutoff"]["spy_quote"]["status"] == "no_visible_quote"
 
     book["quote_event_at_utc"] = "2027-01-04T14:31:57.999999999+00:00"
     book["event_age_ns"] += 1
