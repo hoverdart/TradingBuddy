@@ -2763,3 +2763,13 @@ by the ordered bid and ask prices. At each aligned row, both reported
 Alpaca sizes equaled native shares rounded down to 100-share lots.
 That confirms the size representation for this historical sample.
 [Historical IEX quote clock and size comparison](reviews/2026-12-04-iex-quote-order.md#same-session-alpaca-clock-and-size-comparison)
+
+### E210. The IEX endpoints agree on sizes and can reorder tied quote updates
+
+In the December 4 windows, all 26,852 eligible bid and ask size pairs
+agreed as recorded. None matched after multiplying stream sizes by
+the dated CTA round lots. Both endpoints supplied the same set of
+distinct books at every shared timestamp, and 677 tied timestamps
+listed those books in a different order. The sizes support the
+historical REST share convention for these samples.
+[Same-event IEX size and order audit](reviews/2026-12-04-iex-displayed-size.md#size-values-and-book-order-at-exact-event-times)

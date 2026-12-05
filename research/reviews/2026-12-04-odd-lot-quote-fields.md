@@ -36,11 +36,14 @@ Each layout supplied one bid and one ask, with no separate best odd-lot
 prices or sizes. The sampled endpoints leave the two-price comparison
 unresolved. Alpaca's REST reference describes shares from November 3,
 2025, and its general CTA/UTP notice announces that change. The WebSocket
-schema still labels size in round lots. This check preserves the raw size
-values and leaves IEX stream size units unresolved for a share-count gate.
+schema still labels size in round lots. A same-event comparison supports
+the historical REST share convention for sizes in the checked IEX
+stream windows. A native same-session check for a share-count gate is
+still open.
 [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotesingle-1)
 · [Alpaca size change](https://docs.alpaca.markets/us/v1.1/changelog/marketdata-bid-and-ask-size-display-change)
 · [Alpaca WebSocket quote schema](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#quotes)
+· [Same-event size reconciliation](2026-12-04-iex-displayed-size.md#size-values-and-book-order-at-exact-event-times)
 
 ## A bounded NYSE sample confirms the field format
 
@@ -143,8 +146,9 @@ December 4 file. At 8:17:40.021579 p.m. Eastern, the listing showed
 `CTA.Symbol.File.20261204.201325.csv`. TradingBuddy received its body at
 8:17:40.618081 p.m. Eastern. The first edition for the December 7 session
 again reported 40 shares for SPY, 100 for XLF, and one-cent increments
-for both. These are CTA share assignments. The Alpaca stream's size
-units still need their own evidence.
+for both. The CTA files establish the lot assignments. The same-event
+Alpaca comparison supplies separate vendor evidence about the stream
+size fields.
 
 The scheduled 8:42 p.m. Eastern follow-up observed a regenerated
 edition, `CTA.Symbol.File.20261204.203425.csv`. Its filename shows

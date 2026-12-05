@@ -114,3 +114,11 @@ uv run --no-sync python scripts/audit_iex_historical_quote_clocks.py --retain
 
 The comparison receipt has SHA-256
 `ea5cf2261738f8fee9619b2094f0f2f16acf48e7336c449dc55fca078deefc9d`.
+
+On December 4, 2026, the Alpaca WebSocket and historical IEX records
+contained the same six quote terms across all 28,164 shared event
+timestamps in the selected windows. Their ordering differed at 677
+of the 1,312 shared timestamps with multiple distinct books. This
+comparison records what each Alpaca endpoint delivered. Native
+sequence numbers for those December updates remain unverified.
+[Same-event quote order comparison](2026-12-04-iex-displayed-size.md#size-values-and-book-order-at-exact-event-times)

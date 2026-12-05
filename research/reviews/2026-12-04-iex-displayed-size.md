@@ -11,8 +11,8 @@ eligible observations. [Gould and Bonart](https://arxiv.org/abs/1512.03492)
 
 IEX describes its top-of-book quotes as aggregate displayed interest at
 each best price. The Alpaca stream provides separate bid and ask prices,
-sizes, venue codes and a market timestamp. The proof below uses only
-IEX quote receipts for SPY. Extending the study to consolidated quotes
+sizes, venue codes and a market timestamp. The first receipt pilot
+uses SPY IEX quotes. Extending the study to consolidated quotes
 would require a separate feed definition and size convention. An eventual
 execution study would also need the price and liquidity available at the
 order's actual arrival. [IEX historical data description](https://iextrading.com/trading/alerts/2017/014/) · [Alpaca quote schema](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#quotes)
@@ -103,6 +103,44 @@ The SPY comparison became available after its second page at
 ```sh
 uv run --no-sync python scripts/audit_iex_queue_coverage.py --preflight \
   --compare-history-as-of 2026-12-04T16:14:44.474142Z --retain
+```
+
+## Size values and book order at exact event times
+
+The comparison matched the bid and ask prices, venue codes and sizes
+at each event timestamp shared by the timely WebSocket receipts and
+later IEX historical response. It tested size agreement only where
+each source supplied one distinct, usable IEX book with the same
+prices. The audit also checked equal-time book sets, multiplicity and
+the order in which the distinct books first appeared.
+
+| December 4 window Eastern | Symbol | Shared timestamps | Eligible size pairs agreeing as recorded | Shared timestamps with conflicting books | Conflicting book sets in a different order |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 11:10–11:11 a.m. | SPY | 9,776 | 9,495 | 281 | 149 |
+| 11:10–11:11 a.m. | XLF | 1,392 | 1,325 | 67 | 29 |
+| 3:29–3:30 p.m. | SPY | 16,996 | 16,032 | 964 | 499 |
+| Total | | 28,164 | 26,852 | 1,312 | 677 |
+
+All eligible pairs agreed on both raw size values. Zero pairs agreed
+after multiplying the stream sizes by the dated CTA round lot of 40
+shares for SPY and 100 shares for XLF. This supports a share-count
+interpretation for the checked stream values under Alpaca's historical
+REST schema. Alpaca's WebSocket schema still labels the size fields in
+round lots. An independent native December 4 capture remains open.
+[Alpaca historical quote sizes](https://docs.alpaca.markets/us/reference/stockquotesingle-1)
+· [WebSocket quote fields](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#quotes)
+
+The two sources agreed on the set of distinct books at every shared
+timestamp. Multiplicity differed at 105 timestamps. In the afternoon
+the historical archive also contained 26 timestamps absent from the
+stream by the cutoff. The live archive provides the original local
+arrival order. TradingBuddy received the CTA file at 8:14:56.802635 p.m.
+Eastern, after both windows. The retained comparison receipt has
+SHA-256 `4a9bbdd0727786c4e73e7df36028ae5178c4903c20e8c46f891530f31c0167ac`.
+[Dated CTA source](2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
+
+```sh
+uv run --no-sync python scripts/audit_iex_quote_size_reconciliation.py --retain
 ```
 
 ## December 7 to 10 opening observations
