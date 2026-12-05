@@ -123,6 +123,39 @@ already blocked decision stayed blocked, and a subsequent operator
 halt withheld the confirmed balance from new decisions.
 [Integrated rehearsal tests](../../tests/test_synthetic_order_journal.py)
 
+## Wick-rule inputs after a halt
+
+The existing H2 rule requires every minute from the open through its
+current candle. A missing halt minute can therefore leave its session
+VWAP unavailable after trading resumes. For a separate research
+candidate, the synthetic rehearsal starts history at the first whole
+five-minute boundary at or after receipt of both the halt and trade
+resumption. It keeps H2's six prior candles plus a candidate candle.
+The receipt builder requires all five positive-volume minute bars per
+candle on the same observed feed. A future comparison would need to
+decide how to handle zero-volume bars and whether to use post-resumption
+VWAP. It would also need a separate account and order-readiness check.
+[Original H2 rule](../../src/tradingbuddy/strategies/wick_rejection.py) ·
+[Warmup rehearsal](../../src/tradingbuddy/research/resumed_wick_warmup.py)
+
+A halt receipt one nanosecond after a boundary moved the start to the
+following five-minute boundary, even though the trade resumption was
+already visible. A late warmup minute made the evidence available one
+microsecond after the last candle end. Rechecking the earlier cutoff
+preserved the missing minute. A repeated resume left the original
+start in place, and a second halt invalidated the warmup. Quote-only
+status, conflicting exchange states, and a resumed state from a new
+subscription without a visible halt each left the pair unverified.
+[Status fixtures](../../tests/test_alpaca_trading_status.py) ·
+[Candle fixtures](../../tests/test_candle_receipts.py)
+
+The exchange's published reopening procedure can extend a volatility
+pause until reopening. Public schedules may therefore disagree with the
+actual status received by a subscriber. The warmup fixtures establish
+the behavior of the replay on synthetic receipts. The archive still
+lacks an observed SPY or XLF halt-to-resume pair for this check.
+[NYSE reopening process](https://www.nyse.com/network/article/nyse-increases-resiliancy-during-extreme-volatility/)
+
 ## Shutdown and flat-account confirmation
 
 The offline shutdown procedure commits an entry halt before it reads

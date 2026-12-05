@@ -2977,3 +2977,14 @@ and supplied H2's inputs at 6,385. SIP covered all those cutoffs for both
 rules. These counts describe completed-bar coverage under the historical
 clock. The original delivery times remain unknown.
 [Full-window input audit](../reports/phase-1-approved-replay-clock.md#h1-and-h2-input-coverage-through-the-entry-window)
+
+### E231. Exchange resumption and wick-rule warmup have different clocks
+
+The synthetic rehearsal starts a fresh candle window only after both
+the halt and the trade resumption are visible. A one-nanosecond delay
+past a five-minute boundary moved the warmup start to the next
+boundary. Seven candles later, one missing minute still blocked
+coverage until its receipt arrived. A repeat resume left the warmup
+clock intact and a second halt invalidated it. A wick rule with a
+post-resumption reference remains a research candidate.
+[Wick-rule resumption rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md#wick-rule-inputs-after-a-halt)

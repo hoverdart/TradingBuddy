@@ -2,12 +2,15 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from buddycore.contracts import Bar, MarketObservation
 from tradingbuddy.features import FIVE_MINUTES, MINUTE
+from tradingbuddy.research.alpaca_status_projection import StatusReceipt
 from tradingbuddy.research.alpaca_trade_window import DELAYED_SIP_LAG
 from tradingbuddy.research.candle_receipts import assemble_five_minute_receipt
+from tradingbuddy.research.resumed_wick_warmup import wick_warmup_after_resume
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_iex_opening_candles as opening_candles  # noqa: E402
@@ -50,6 +53,59 @@ def minute(index, *, received=None, volume=10, feed="delayed_sip", instrument="X
 
 def assemble(observations, cutoff):
     return assemble_five_minute_receipt(observations, session_open=OPEN, start=START, as_of=cutoff)
+
+
+def status(code, event, received):
+    return StatusReceipt(
+        "sip", pd.Timestamp(received), {"T": "s", "S": "XLF", "z": "B", "sc": code, "t": event}
+    )
+
+
+def test_wick_warmup_starts_after_confirmed_resume_and_needs_each_complete_candle():
+    prior_boundary = START + 2 * FIVE_MINUTES
+    next_boundary = prior_boundary + FIVE_MINUTES
+    end = next_boundary + 7 * FIVE_MINUTES
+    halt = status("2", START + FIVE_MINUTES, pd.Timestamp(prior_boundary) + pd.Timedelta(1, "ns"))
+    resume = status("3", prior_boundary - MINUTE, prior_boundary)
+    rows = [
+        minute(
+            i,
+            received=end + TICK if i == 24 else START + (i + 1) * MINUTE,
+            feed="sip",
+        )
+        for i in range(50)
+    ]
+
+    def warmup(cutoff, statuses):
+        return wick_warmup_after_resume(
+            rows,
+            statuses,
+            feed="sip",
+            symbol="XLF",
+            session_open=OPEN,
+            session_close=OPEN + 390 * MINUTE,
+            subscribed_at=pd.Timestamp(OPEN),
+            as_of=cutoff,
+        )
+
+    assert warmup(prior_boundary, [halt, resume]) is None
+    first = warmup(end, [halt, resume])
+    assert first.start == next_boundary and first.end == end
+    assert first.resumption.available_at == halt.available_at
+    assert first.candles[1].missing_minute_starts == (START + 24 * MINUTE,)
+    assert first.available_at is None
+
+    later_resume = status("3", next_boundary + MINUTE, next_boundary + MINUTE)
+    ready = warmup(end + TICK, [halt, resume, later_resume])
+    assert ready.start == next_boundary
+    assert ready.available_at == end + TICK
+    assert [receipt.observation.bar.start for receipt in ready.candles] == [
+        next_boundary + offset * FIVE_MINUTES for offset in range(7)
+    ]
+    assert warmup(end, [halt, resume, later_resume]) == first
+
+    second_halt = status("2", end + MINUTE, end + MINUTE)
+    assert warmup(end + MINUTE, [halt, resume, second_halt]) is None
 
 
 def test_complete_candle_uses_latest_receipt_and_keeps_the_market_interval():

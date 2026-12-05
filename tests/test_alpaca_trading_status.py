@@ -4,6 +4,7 @@ from datetime import timedelta
 import pandas as pd
 
 from buddycore.halt import HaltJournal, HealthSample
+from tradingbuddy.research.alpaca_status_projection import visible_resume_after_halt
 from tradingbuddy.research.alpaca_trading_status import (
     StatusReceipt,
     check_exchange_status,
@@ -64,6 +65,26 @@ def test_quotation_resumption_and_unresolved_statuses_never_clear_a_halt():
         state([newer_resume, limit, unknown], unknown.available_at)
         == "unrecognized_exchange_status"
     )
+
+
+def test_post_halt_interval_requires_trade_resumption_on_the_current_subscription():
+    halt = status("P", START, START, tape="C")
+    quote = status("Q", START + SECOND, START + SECOND, tape="C")
+    resume = status("T", START + 2 * SECOND, START + 3 * SECOND, tape="C")
+    conflict = status("P", resume.available_at - SECOND, START + 4 * SECOND, tape="C")
+    receipts = [halt, quote, resume, conflict]
+
+    assert visible_resume_after_halt(receipts, as_of=resume.available_at - NS, **SCOPE) is None
+    window = visible_resume_after_halt(receipts, as_of=resume.available_at, **SCOPE)
+    assert window.event_at == START + 2 * SECOND
+    assert window.available_at == resume.available_at
+    assert visible_resume_after_halt(receipts, as_of=conflict.available_at, **SCOPE) is None
+
+    restarted = {**SCOPE, "subscribed_at": quote.available_at}
+    assert visible_resume_after_halt(receipts, as_of=resume.available_at, **restarted) is None
+    delayed = {**SCOPE, "feed": "delayed_sip"}
+    copies = [replace(receipt, feed="delayed_sip") for receipt in receipts]
+    assert visible_resume_after_halt(copies, as_of=resume.available_at, **delayed) is None
 
 
 def test_exchange_state_blocks_entries_and_restarts_require_new_receipts(tmp_path):

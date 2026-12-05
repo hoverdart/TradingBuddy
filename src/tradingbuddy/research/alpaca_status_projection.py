@@ -40,7 +40,7 @@ def classify_status(tape: str, code: str) -> str | None:
     return "unrecognized_exchange_status"
 
 
-def visible_trading_status(
+def _visible_actions(
     receipts: Iterable[StatusReceipt],
     *,
     feed: str,
@@ -48,8 +48,7 @@ def visible_trading_status(
     session: date,
     subscribed_at: pd.Timestamp,
     as_of: pd.Timestamp,
-) -> TradingStatus:
-    """Use the latest exchange event among receipts visible at the cutoff."""
+) -> dict[pd.Timestamp, dict[str, pd.Timestamp]]:
     cutoff, subscription = map(utc_timestamp, (as_of, subscribed_at))
     if (
         feed not in FEEDS
@@ -79,6 +78,27 @@ def visible_trading_status(
         if state is not None:
             recorded = actions.setdefault(event, {})
             recorded[state] = min(recorded.get(state, received), received)
+    return actions
+
+
+def visible_trading_status(
+    receipts: Iterable[StatusReceipt],
+    *,
+    feed: str,
+    symbol: str,
+    session: date,
+    subscribed_at: pd.Timestamp,
+    as_of: pd.Timestamp,
+) -> TradingStatus:
+    """Use the latest exchange event among receipts visible at the cutoff."""
+    actions = _visible_actions(
+        receipts,
+        feed=feed,
+        symbol=symbol,
+        session=session,
+        subscribed_at=subscribed_at,
+        as_of=as_of,
+    )
     if not actions:
         return TradingStatus("exchange_status_unverified")
     newest = max(actions)
@@ -87,6 +107,46 @@ def visible_trading_status(
         state, received = next(iter(states.items()))
         return TradingStatus(state, newest, received)
     return TradingStatus("exchange_status_conflict", newest, max(states.values()))
+
+
+def visible_resume_after_halt(
+    receipts: Iterable[StatusReceipt],
+    *,
+    feed: str,
+    symbol: str,
+    session: date,
+    subscribed_at: pd.Timestamp,
+    as_of: pd.Timestamp,
+) -> TradingStatus | None:
+    """Find a confirmed halt-to-trading transition for the current trading interval."""
+    actions = _visible_actions(
+        receipts,
+        feed=feed,
+        symbol=symbol,
+        session=session,
+        subscribed_at=subscribed_at,
+        as_of=as_of,
+    )
+    if feed == "delayed_sip":
+        return None
+    halt_received, result = None, None
+    for event, states in sorted(actions.items()):
+        if len(states) != 1:
+            halt_received, result = None, None
+            continue
+        state, received = next(iter(states.items()))
+        if state == "resumed":
+            if halt_received is not None:
+                result = TradingStatus(state, event, max(halt_received, received))
+                halt_received = None
+            continue
+
+        result = None
+        if state == "exchange_halt":
+            halt_received = received
+        elif state not in {"quotation_only", "exchange_limit_status"}:
+            halt_received = None
+    return result
 
 
 def exchange_status_for_readiness(
