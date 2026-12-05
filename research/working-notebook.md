@@ -2550,3 +2550,12 @@ those rows to leave original receipt and replay availability fields
 empty. The active-interval manifest proves coverage by the recovery
 check, with individual page receipt times unknown.
 [Recovery clocks](../reports/v1-forward-observer-operations.md#historical-quote-retrieval-and-replay-clocks)
+
+### E186. Byte-identical tapes can have different retrieval histories
+
+A separate December 4 retrieval reproduced all eight pages of the XLF
+active-interval tape. The new receipt records give the exact local HTTP
+clock for each page of that retrieval. The existing archive still has
+unknown page clocks. The collector ties each receipt to its own request
+and response bytes, so a retry retains its own chronology.
+[Active-interval receipt drill](../reports/v1-forward-observer-operations.md#active-interval-page-receipt-records)

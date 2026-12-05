@@ -267,6 +267,30 @@ The stricter checker passed all 15 retained quote windows, and all
 22 Huber registration hashes matched in the checkout and private
 deployment. [Calendar quote verifier](../scripts/check_forward_health.py) · [Receipt-clock tests](../tests/test_forward_health.py)
 
+#### Active-interval page receipt records
+
+The active-interval job records each historical HTTP page's local
+retrieval time, request parameters, byte count and response hash before
+passing the page to the registered collector. The verifier binds the
+receipt sequence to the compressed tape through page order, pagination,
+byte lengths and hashes. Interrupted requests keep their own evidence.
+A retry records whether the tape already existed when the request began.
+The registered collector still owns tape and manifest publication.
+
+A separate December 4 retrieval verified eight pages from
+`00:17:24.902660` through `00:17:30.869930 UTC` on December 5. Its tape
+bytes matched the existing December 4 archive. The older tape's page
+retrieval times remain unknown. The retained drill receipt has SHA-256
+`14ba6772a992cbecf4946789106f1e7453e035428a05f328af953f3b6dae9cbc`.
+Each timestamp describes receipt of a later HTTP response. Original
+market-time quote receipt remains unknown.
+
+```sh
+uv run --no-sync python scripts/collect_huber_active_receipts.py --audit 2026-12-04
+```
+
+[Active-interval receipt recorder](../scripts/collect_huber_active_receipts.py) · [Interrupted-collection tests](../tests/test_huber_active_receipts.py)
+
 Read the recovery logs in the private deployment:
 
 ```sh
