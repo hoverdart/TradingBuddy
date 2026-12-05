@@ -4181,3 +4181,30 @@ uv run --no-sync python scripts/audit_opening_treasury_release_calendar.py
 
 The private `opening-treasury-release-calendar-v1/reconciliation.json`
 has SHA-256 `3477a9e288ed460ede54d31589396c9b183f2a0c2162b41a234818f1de1f4d89`.
+
+### E300. An afternoon pilot for the direct Treasury publication
+
+Five December 7 samples at 3:24, 3:40, 3:55, 4:20 and 6:05 p.m.
+Eastern target the December 7 curve for the December 8 opening.
+Treasury builds the curve from quotes around 3:30 p.m. and says
+it is usually available by 6:00 p.m. The sample times bracket
+those clocks and the prior December 4 publisher timestamp.
+[Treasury yield curve methodology](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology)
+
+Each sample verifies the publisher manifest and both rate artifacts.
+The audit keeps the manifest receipt, publisher timestamp and
+local archive time for the earlier and expected curves it observes.
+The first verified local copy determines availability by the next
+opening cutoff. A synthetic run reproduced the earlier view after
+the expected pair arrived and kept each sample on the December 8
+opening. The first observation is bounded by the sampling schedule.
+
+A December 5 preflight verified the December 4 pair with publisher
+time 20:46:57.759 UTC on December 4 and a new local archive time
+of 10:23:24.049 UTC on December 5. The Mac loaded all 15 Treasury
+slots and the reader verified the retained December 8 preflight.
+The five afternoon market samples remain pending.
+[Scheduled receipt checks](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+The private `treasury-release-pilot-deployment-v2/deployment.json`
+has SHA-256 `59ec27e2bf9e4d29e030012536a49f0a1b2a133c92051f8f7efe97fead7f401c`.

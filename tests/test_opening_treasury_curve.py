@@ -104,7 +104,7 @@ def encode(value):
     return json.dumps(value).encode()
 
 
-def artifacts(*, effective=REQUIRED, xml_two_year="1.0", update_manifest=None):
+def artifacts(*, effective=REQUIRED, published=PUBLISHED, xml_two_year="1.0", update_manifest=None):
     current = encode(
         {
             "schema_version": 1,
@@ -113,7 +113,7 @@ def artifacts(*, effective=REQUIRED, xml_two_year="1.0", update_manifest=None):
             "rate_type": "par_yield_curve",
             "complete": True,
             "effective_date": effective.isoformat(),
-            "published_at": PUBLISHED,
+            "published_at": published,
             "current": {"Date": effective.strftime("%m/%d/%Y"), "2 Yr": "1.0", "10 Yr": "2.0"},
         }
     )
@@ -125,7 +125,7 @@ def artifacts(*, effective=REQUIRED, xml_two_year="1.0", update_manifest=None):
         "manifest_path": MANIFEST,
         "complete": True,
         "effective_date": effective.isoformat(),
-        "published_at": PUBLISHED,
+        "published_at": published,
         "artifacts": [
             {"path": path, "bytes": len(body), "sha256": sha256(body).hexdigest()}
             for path, body in parts.items()
@@ -241,3 +241,46 @@ def test_review_uses_an_existing_timely_pair_or_records_a_late_one(monkeypatch, 
     else:
         assert observed["attempt_status"] == "expected_pair"
         assert observed["opening"]["first_verified_pair_at_utc"] == review.isoformat()
+
+
+def test_afternoon_samples_belong_to_next_opening_and_replay_only_visible_receipts(
+    monkeypatch, tmp_path
+):
+    scheduled = datetime(2026, 12, 7, 20, 24, tzinfo=UTC)
+    next_opening = observer.PRIOR_RELEASE_OPENING
+    required = observer.PRIOR_RELEASE_DATE
+    priors = observer.previous_sessions()
+    assert priors[next_opening] == required
+    assert observer.due_slot(scheduled) == "prior_1524"
+    assert observer.due_slot(scheduled + timedelta(minutes=6)) is None
+    assert observer.due_slot(scheduled + timedelta(days=1)) is None
+
+    def run(start, parts):
+        received = start + timedelta(seconds=2)
+        available = received + timedelta(seconds=1)
+        records = response_records(parts, received)
+        monkeypatch.setattr(observer, "request", lambda url: records[url.removeprefix(BASE)])
+        monkeypatch.setattr(observer, "now_utc", lambda: available)
+        return observer.observe(tmp_path, "run-due", None, priors, start), available
+
+    earlier, earlier_at = run(scheduled, artifacts())
+    assert earlier["opening"]["opening_session_et"] == next_opening.isoformat()
+    assert earlier["attempt_status"] == "different_effective_date"
+    published = "2026-12-07T20:46:00Z"
+    seen, seen_at = run(
+        scheduled.replace(minute=55), artifacts(effective=required, published=published)
+    )
+    assert seen["opening"]["expected_pair_visible_by_cutoff"]
+    assert seen["opening"]["first_verified_pair_at_utc"] == seen_at.isoformat()
+    summary = seen["opening"]["prior_release_samples"]
+    assert summary["last_verified_earlier_curve"]["available_at_utc"] == earlier_at.isoformat()
+    assert summary["first_verified_expected_curve"]["slot"] == "prior_1555"
+    assert summary["first_verified_expected_curve"]["publisher_timestamp_utc"] == (
+        observer.stamp(published).isoformat()
+    )
+    folder = tmp_path / observer.ARCHIVE / next_opening.isoformat()
+    assert not (tmp_path / observer.ARCHIVE / required.isoformat()).exists()
+    assert observer.audit(folder, next_opening, required, earlier_at) == earlier["opening"]
+    assert not observer.audit(folder, next_opening, required, earlier_at - timedelta(seconds=1))[
+        "attempts"
+    ]

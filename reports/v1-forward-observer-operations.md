@@ -1029,6 +1029,18 @@ The report gives ALFRED its own status and keeps both receipt clocks.
 If both sources provide the December 4 reference week, their
 first locally observed values are compared for agreement.
 
+For the December 8 opening, the Treasury observer also samples
+the direct publication on December 7 at 3:24, 3:40, 3:55,
+4:20 and 6:05 p.m. Eastern. The report retains the last verified
+earlier curve before the first verified December 7 sample, when
+both are observed. It records Treasury's publisher timestamp,
+the manifest HTTP receipt and the verified local archive time.
+Opening eligibility still uses the local archive time and the
+December 8 10:00 a.m. cutoff. Treasury describes 3:30 p.m. as
+the approximate quote observation time and says the curve is
+usually available by 6:00 p.m.
+[Treasury yield curve methodology](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology)
+
 On December 5, both deployed readers reproduced their earlier
 report sections and retained the added candidate section. The
 December 7 preflight recovered the verified Cboe and Treasury
