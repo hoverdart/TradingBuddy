@@ -1,0 +1,15 @@
+{
+  "registered_utc": "2026-12-05T21:53:26.980961+00:00",
+  "files": {
+    "research/proposals/c19-fdic-margin-opening-v1.json": "76310795e9388cf3532505d5ee1d42e82a6d8dfdf2509ccea2f46f6510acca51",
+    "research/registrations/source-review-fdic-v1/protocol.md": "8195003f23e748364837e9d9fcfadc41f9b621b1625008d19298cd8a0a7b0d68",
+    "research/registrations/source-review-synthetic-v1/prompt.txt": "4338d761e1d8f514f5232aeeb92b44ccdcdfb5b112ecb16955a206121b8551f2",
+    "scripts/evaluate_fdic_source_review.py": "46dc4a9fc367e32ccf264e493b7311dd840e48c4cb08098273d78b2e7a3de4c3",
+    "scripts/evaluate_source_review.py": "de4a8faa76d99b15722706edd57fb7725e24926a87a5636bb63e85af85fc0c0c",
+    "scripts/fdic_margin_source.py": "31e3b36488787f8b6d6fe688de0c9c795f7acee6a7de522a67d6836e15453768",
+    "scripts/public_http_receipt.py": "005e99a61c3f94b846ce037967a0700acb76231c16ef758717051cff97eeb212",
+    "scripts/review_fdic_margin_proposal.py": "a4928c37835ff142cc04370e6ac8294246d71e6b34499336d6c4a0e59ef46ce0",
+    "src/tradingbuddy/research/source_review_eval.py": "9f55c23e846bebefdcbb72536efad656e3a99c62e306dcac5b08b1df71845a9b",
+    "uv.lock": "3e6aeb8f5bd0480961e00ab3678dbbe010cfe9e7278d57e45584ff9774073685"
+  }
+}
