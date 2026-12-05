@@ -13,7 +13,9 @@ import audit_expiration_close_auctions as auctions  # noqa: E402
 import audit_expiration_close_quotes as expiration  # noqa: E402
 import audit_expiration_open_interest as open_interest  # noqa: E402
 import audit_expiration_option_series as option_series  # noqa: E402
+import audit_shared_spy_close_quote as shared  # noqa: E402
 import observe_expiration_close_quotes as live  # noqa: E402
+import opening_receipt_publication as publication  # noqa: E402
 from compare_iex_opening_quotes import quote_request  # noqa: E402
 
 from tradingbuddy.data.alpaca import Page  # noqa: E402
@@ -229,31 +231,18 @@ def test_closing_quote_comparison_keeps_feed_and_empty_minutes_separate(tmp_path
     assert expiration.spread_changes(windows) == {"SPY": 98.517314}
 
 
-@pytest.mark.parametrize(
-    ("pair", "session"),
-    [
-        ("2026-12", date(2026, 12, 18)),
-        ("2027-02", date(2027, 2, 19)),
-    ],
-)
-def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_closes(
-    tmp_path, pair, session
-):
-    window = "final_regular_minute"
+def retain_close_stream(tmp_path, session, window, quote_rows):
     start, end = live.bounds(session, window)
     began = start - 2 * expiration.MINUTE
     tick = timedelta(microseconds=1)
     finished = end + live.stream.GRACE + tick
     attempt = tmp_path / live.ARCHIVE / str(session) / window
     attempt.mkdir(parents=True)
-    quote = {"T": "q", "S": "SPY", "bp": 100, "ap": 101, "bs": 1, "as": 1, "bx": "V", "ax": "V"}
     rows = [
         (began, {"T": "success", "msg": "connected"}),
         (began + tick, {"T": "success", "msg": "authenticated"}),
         (start - expiration.MINUTE, {"T": "subscription", "quotes": list(live.SYMBOLS)}),
-        (start - tick, {**quote, "ap": 120, "t": (start - tick).isoformat()}),
-        (start + tick, {**quote, "t": start.isoformat()}),
-        (end + tick, {**quote, "ap": 120, "t": end.isoformat()}),
+        *quote_rows,
     ]
     raw = "".join(
         json.dumps({"received_at": received.isoformat(), "raw": json.dumps([message])}) + "\n"
@@ -276,6 +265,33 @@ def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_c
     }
     path = attempt / "manifest.json"
     path.write_text(json.dumps(manifest))
+    return path, manifest, finished
+
+
+@pytest.mark.parametrize(
+    ("pair", "session"),
+    [
+        ("2026-12", date(2026, 12, 18)),
+        ("2027-02", date(2027, 2, 19)),
+    ],
+)
+def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_closes(
+    tmp_path, pair, session
+):
+    window = "final_regular_minute"
+    start, end = live.bounds(session, window)
+    tick = timedelta(microseconds=1)
+    quote = {"T": "q", "S": "SPY", "bp": 100, "ap": 101, "bs": 1, "as": 1, "bx": "V", "ax": "V"}
+    path, manifest, finished = retain_close_stream(
+        tmp_path,
+        session,
+        window,
+        [
+            (start - tick, {**quote, "ap": 120, "t": (start - tick).isoformat()}),
+            (start + tick, {**quote, "t": start.isoformat()}),
+            (end + tick, {**quote, "ap": 120, "t": end.isoformat()}),
+        ],
+    )
 
     assert live.read_window(tmp_path, session, window, end)["status"] == "pending"
     assert live.read_window(tmp_path, session, window, finished - tick)["status"] == (
@@ -292,6 +308,77 @@ def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_c
     path.write_text(json.dumps(manifest))
     audited = live.audit(tmp_path, finished, pair=pair)["sessions"][str(session)][window]
     assert audited["status"] == "unverifiable"
+
+
+@pytest.mark.parametrize("window", list(shared.WINDOWS))
+def test_shared_spy_close_replay_matches_exact_quote_at_the_receipt_boundaries(
+    tmp_path, monkeypatch, window
+):
+    day = shared.SESSION
+    checkpoint = shared.WINDOWS[window]
+    timing = shared.russell.plan(day, checkpoint)
+    started = shared.stamp(timing["request_not_before_utc"])
+    response = started + timedelta(milliseconds=4)
+    published = response + timedelta(milliseconds=1)
+    event = started - timedelta(milliseconds=2)
+    _, cutoff = live.bounds(day, window)
+    quote = {
+        "t": event.isoformat(),
+        "bp": 100.1234,
+        "ap": 100.125,
+        "bs": 1,
+        "as": 2,
+        "bx": "V",
+        "ax": "V",
+        "c": ["R"],
+        "z": "B",
+    }
+    payload = json.dumps({"quotes": {"SPY": quote}}).encode()
+    packet = {
+        "timing": timing,
+        "started_at_utc": started.isoformat(),
+        "source": {
+            "url": shared.russell.QUOTE_URL,
+            "requested_at_utc": started.isoformat(),
+            "received_at_utc": response.isoformat(),
+            "http_status": 200,
+            "error": None,
+            "body": b64encode(payload).decode(),
+            "body_sha256": sha256(payload).hexdigest(),
+        },
+    }
+    rest_path = shared.russell.path_for(tmp_path, day, checkpoint)
+    monkeypatch.setattr(publication, "now_utc", lambda: published)
+    publication.publish_timed_report(rest_path, packet)
+    first_exact = cutoff + timedelta(microseconds=window == "final_regular_minute")
+    spy = {"T": "q", "S": "SPY", **quote}
+    path, manifest, finished = retain_close_stream(
+        tmp_path,
+        day,
+        window,
+        [
+            (started, {**spy, "bs": 3}),
+            (response, {**spy, "t": (event + timedelta(milliseconds=1)).isoformat()}),
+            (first_exact, spy),
+        ],
+    )
+
+    not_visible = shared.audit(tmp_path, published - timedelta(microseconds=1))["windows"][window]
+    assert not_visible["rest"]["status"] == "pending"
+    assert shared.audit(tmp_path, cutoff)["windows"][window]["status"] == "pending"
+    result = shared.audit(tmp_path, finished)["windows"][window]
+    assert result["status"] == "compared"
+    assert result["first_exact_stream_receipt_utc"] == first_exact.isoformat()
+    assert result["exact_stream_record_visible_at_rest_receipt"] is False
+    assert result["exact_stream_record_visible_at_cutoff"] is (window == "preceding_reference")
+    assert result["distinct_other_stream_quotes_at_rest_event_time"] == 1
+    assert result["newer_stream_event_times_visible_by_rest_response"] == 1
+    assert result["stream"]["frames_sha256"] == manifest["frames_sha256"]
+    assert result["rest"]["receipt_sha256"] == sha256(rest_path.read_bytes()).hexdigest()
+
+    with path.with_name("frames.jsonl").open("ab") as out:
+        out.write(b"\n")
+    assert shared.audit(tmp_path, finished)["windows"][window]["status"] == "unverifiable"
 
 
 def test_expiration_pair_produces_differences_only_with_four_eligible_minute_medians():

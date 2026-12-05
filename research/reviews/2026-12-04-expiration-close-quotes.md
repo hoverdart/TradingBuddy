@@ -262,6 +262,23 @@ windows are pending.
 uv run --no-sync python scripts/observe_expiration_close_quotes.py audit
 ```
 
+### Shared SPY quote on December 11
+
+C10 records the IEX stream while the Russell study takes an IEX REST
+snapshot for IWM and SPY. The shared SPY readout verifies both
+archives and looks for the REST book in the corresponding 3:49–3:50
+and 3:59–4:00 p.m. Eastern stream minutes. The identity includes the
+nanosecond event time, both venues, prices and sizes, tape, and quote
+conditions. [Alpaca REST quote endpoint](https://docs.alpaca.markets/us/reference/stocklatestquotes-1) · [Alpaca WebSocket quote schema](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#quotes)
+
+The readout reports the first exact stream receipt and whether it was
+visible by the REST response or the common cutoff. It counts other
+records at the same event timestamp and newer stream timestamps already
+visible when REST returned. Those counts describe the retained windows.
+The readout is scheduled for 4:06 p.m. Eastern and uses the two existing
+collectors' files. The December 11 market comparison is pending.
+[Shared SPY receipt audit](../../scripts/audit_shared_spy_close_quote.py)
+
 ### Delayed SIP auction collection
 
 At 4:25 p.m. Eastern on December 11 and 18, a scheduled audit

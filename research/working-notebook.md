@@ -5836,3 +5836,22 @@ The private `wash-sale-flag-summary.json` binds both detailed receipts.
 Its SHA-256 is
 `917504e8309efabd92f95576dd74a6f27014da5c752969c14eb582abd3e8666f`.
 [Wash-sale evidence review](reviews/2026-12-04-wash-sale-evidence.md#flags-from-the-frozen-phase-2-fills)
+
+### E370. Reconcile SPY across the two December closing observers
+
+The December 11 IEX expiration stream and Russell REST snapshot both
+observe SPY in the reference and final minutes. The readout compares
+exact quote records and keeps the first stream receipt separate from
+the HTTP response and the window cutoff. A fixture admitted an exact
+match at the cutoff and withheld an exact match one microsecond later.
+It identified a different bid size at the same quote timestamp and
+counted a newer stream update already visible at the HTTP response.
+
+The private Mac preflight replayed an original December 4 premarket
+stream with a synthetic REST counterpart. It changed the visibility
+result at the original receipt, `13:29:00.106326 UTC`, and rejected the
+altered-size counterpart. The loaded job is due at 4:06 p.m. Eastern on
+December 11. The Mac's active AC sleep assertion covered that time when
+checked. Both scheduled closing comparisons are pending. Preflight
+SHA-256 `fb98501a6ac7b7db4f8a3f9b2616d478ec710503b3ffcf3a8f15447f8c519185`.
+[Shared SPY quote method](reviews/2026-12-04-expiration-close-quotes.md#shared-spy-quote-on-december-11)
