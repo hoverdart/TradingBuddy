@@ -819,6 +819,20 @@ def record_cutoff_readiness(verification, result):
     return receipt, code
 
 
+def quote_connection_audit(archive, session, opening, deadline, *, minutes):
+    verified, _, _ = read_opening_versions(
+        archive, session, opening, deadline, minutes=minutes, connection_scoped_quotes=True
+    )
+    if "quote_observations" not in verified:
+        raise ValueError("The opening capture did not record quotes")
+    return {
+        "scope": "opening_quote_connection_audit",
+        "session_date_et": verified["session_date_et"],
+        "manifest_sha256": verified["manifest_sha256"],
+        "quote_observations": verified["quote_observations"],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=date.fromisoformat, required=True)
@@ -857,22 +871,9 @@ def main():
             raise ValueError(f"Expected one opening capture, found {len(attempts)}")
         (archive,) = attempts
         if args.audit_quote_connections:
-            verified, _, _ = read_opening_versions(
-                archive,
-                args.session,
-                opening,
-                deadline,
-                minutes=args.minutes,
-                connection_scoped_quotes=True,
+            result = quote_connection_audit(
+                archive, args.session, opening, deadline, minutes=args.minutes
             )
-            if "quote_observations" not in verified:
-                raise ValueError("The opening capture did not record quotes")
-            result = {
-                "scope": "opening_quote_connection_audit",
-                "session_date_et": verified["session_date_et"],
-                "manifest_sha256": verified["manifest_sha256"],
-                "quote_observations": verified["quote_observations"],
-            }
             publish_timed_report(archive / "quote-connection-audit.json", result)
             print(json.dumps(result, sort_keys=True))
             return int(result["quote_observations"]["status"] != "verified")

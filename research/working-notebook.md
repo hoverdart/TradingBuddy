@@ -6177,3 +6177,15 @@ capture and original verification hashes matched before and after the
 independent check. The actual December opening-window quotes remain
 pending.
 [Quote connection audit](../reports/v1-forward-observer-operations.md#quote-books-after-a-subscription-interruption)
+
+### E389. Include verified quote connection audits in the opening reports
+
+The December 7–11 combined reports now check a separate connection
+audit against the capture manifest and its publication clock. Both
+installed test cases withheld the result before publication and
+reproduced the retained report afterward. The 30- and 45-minute
+fixtures each exposed one disconnected boundary and unverified
+continuity. The five Mac audit launches precede the regular combined
+reports. Twelve prior reports replayed, and two retained their earlier
+replay failures. The new market receipts remain pending.
+[Scheduled quote connection audits](../reports/v1-forward-observer-operations.md#quote-books-after-a-subscription-interruption)

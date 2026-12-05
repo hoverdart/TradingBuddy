@@ -80,6 +80,91 @@ def test_full_report_replays_the_original_visibility_of_iex_verification(tmp_pat
         receipts.verify_saved_report(path, tmp_path, available)
 
 
+def test_combined_report_replays_quote_connection_publication_and_original_scope(
+    tmp_path, monkeypatch
+):
+    session = receipts.SESSIONS[0]
+    minutes = receipts.MODEL_MINUTES
+    opened, finished = receipts.opening_bounds(session, minutes=minutes)
+    due = opened + timedelta(minutes=minutes) + receipts.QUOTE_CONNECTION_DELAY
+    available = due + timedelta(seconds=1)
+    attempt = receipts.opening_archive(tmp_path, session, minutes) / "iex-test"
+    attempt.mkdir(parents=True)
+    manifest = json.dumps({"started_at": opened.isoformat(), "finished_at": finished.isoformat()})
+    (attempt / "manifest.json").write_text(manifest)
+    data = {
+        "scope": "opening_quote_connection_audit",
+        "session_date_et": session.isoformat(),
+        "manifest_sha256": sha256(manifest.encode()).hexdigest(),
+        "quote_observations": {
+            "status": "unverified",
+            "continuous_subscription_from_open": False,
+            "both_symbols_two_sided": 1,
+            "cutoffs": [
+                {"connection_state": "subscribed"},
+                {"connection_state": "no_active_subscription"},
+            ],
+        },
+    }
+    name = "c2_iex_quote_connections"
+
+    def session_at(clock):
+        return receipts.session_status(tmp_path, session, clock, include_quote_connections=True)
+
+    def write_report(path, row, clock, **scope):
+        path.write_text(
+            json.dumps(
+                {
+                    "scope": "scheduled_opening_research_input_receipts",
+                    "checked_at_utc": clock.isoformat(),
+                    "available_at_utc": clock.isoformat(),
+                    "sessions": [row],
+                    **scope,
+                }
+            )
+        )
+
+    assert session_at(due - timedelta(microseconds=1))[name]["status"] == "pending"
+    previous = tmp_path / "previous.json"
+    write_report(previous, receipts.session_status(tmp_path, session, due), due)
+    source = attempt / "quote-connection-audit.json"
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    publication.publish_timed_report(source, data)
+    before = available - timedelta(microseconds=1)
+    assert session_at(before)[name]["status"] == "not_observed"
+    monkeypatch.setattr(receipts.opening_stream, "quote_connection_audit", lambda *_a, **_k: data)
+    current = session_at(available)
+    assert current[name] == {
+        "scheduled_at_utc": due.isoformat(),
+        "status": "unverified",
+        "manifest_sha256": data["manifest_sha256"],
+        "audit_available_at_utc": available.isoformat(),
+        "audit_sha256": sha256(source.read_bytes()).hexdigest(),
+        "continuous_subscription_from_open": False,
+        "both_symbols_two_sided": 1,
+        "boundary_connection_states": {"subscribed": 1, "no_active_subscription": 1},
+    }
+    latest = tmp_path / "latest.json"
+    write_report(latest, current, available, include_quote_connections=True)
+    assert (
+        name
+        not in receipts.verify_saved_report(previous, tmp_path, available)["verified_sections"][
+            session.isoformat()
+        ]
+    )
+    assert (
+        name
+        in receipts.verify_saved_report(latest, tmp_path, available)["verified_sections"][
+            session.isoformat()
+        ]
+    )
+
+    wrong = {**data, "manifest_sha256": "a" * 64}
+    source.write_text(json.dumps(wrong))
+    with pytest.raises(ValueError, match="does not reproduce.*c2_iex_quote_connections"):
+        receipts.verify_saved_report(latest, tmp_path, available)
+
+
 def test_opening_context_distinguishes_pending_missing_and_unscheduled(tmp_path):
     session = receipts.SESSIONS[0]
     cutoff = datetime(2026, 12, 7, 15, tzinfo=UTC)

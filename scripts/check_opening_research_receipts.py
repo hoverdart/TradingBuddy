@@ -27,6 +27,7 @@ EXTENDED_SESSION = date(2026, 12, 11)
 SESSIONS = tuple(date(2026, 12, day) for day in range(7, 12))
 STATUS_ARCHIVE = Path("data/quarantine/opening-research-receipts")
 STAMP = "%Y%m%dT%H%M%S%fZ"
+QUOTE_CONNECTION_DELAY = timedelta(minutes=13)
 
 
 def checked_path(path):
@@ -147,6 +148,48 @@ def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINU
 
 def boundary_status_counts(rows):
     return dict(Counter(row["symbols"][symbol]["status"] for row in rows for symbol in SYMBOLS))
+
+
+def iex_quote_connections(root, session, checked_at, opening, deadline, minutes, stream):
+    attempt, manifest, blocker = opening_capture(root, session, checked_at, minutes)
+    if blocker:
+        return {"status": "incomplete" if attempt else "not_observed", "reason": blocker}
+    publication = read_timed_report(attempt / "quote-connection-audit.json", checked_at)
+    if publication is None:
+        return {"status": "not_observed", "reason": "quote_connection_audit_not_observed"}
+    raw, available = publication
+    finished = opening_stream.parse_utc(json.loads(manifest)["finished_at"])
+    if available < finished:
+        raise ValueError("Quote connection audit publication precedes its capture")
+    retained = json.loads(raw)
+    capture = sha256(manifest).hexdigest()
+    if retained["manifest_sha256"] != capture or stream.get("manifest_sha256", capture) != capture:
+        raise ValueError(
+            "IEX quote connection audit and opening verification identify different captures"
+        )
+    replayed = opening_stream.quote_connection_audit(
+        attempt, session, opening, deadline, minutes=minutes
+    )
+    if retained != replayed:
+        raise ValueError("Retained IEX quote connection audit disagrees with capture replay")
+    quotes = replayed["quote_observations"]
+    report = {
+        "status": quotes["status"],
+        "manifest_sha256": capture,
+        "audit_available_at_utc": available.isoformat(),
+        "audit_sha256": sha256(raw).hexdigest(),
+    }
+    if reason := quotes.get("reason"):
+        report["reason"] = reason
+    if "cutoffs" in quotes:
+        report.update(
+            continuous_subscription_from_open=quotes["continuous_subscription_from_open"],
+            both_symbols_two_sided=quotes["both_symbols_two_sided"],
+            boundary_connection_states=dict(
+                Counter(row["connection_state"] for row in quotes["cutoffs"])
+            ),
+        )
+    return report
 
 
 def iex_history(root, session, checked_at, opening, deadline, stream, minutes=MODEL_MINUTES):
@@ -365,7 +408,7 @@ def delayed_history(root, session, checked_at, reference, candles):
     }
 
 
-def session_status(root, session, checked_at):
+def session_status(root, session, checked_at, *, include_quote_connections=False):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
     opening, deadline = opening_bounds(session, minutes=minutes)
@@ -390,6 +433,14 @@ def session_status(root, session, checked_at):
             checked_at,
         ),
     }
+    if include_quote_connections:
+        report["c2_iex_quote_connections"] = scheduled(
+            lambda: iex_quote_connections(
+                root, session, checked_at, opening, deadline, minutes, stream
+            ),
+            opening + timedelta(minutes=minutes) + QUOTE_CONNECTION_DELAY,
+            checked_at,
+        )
     if extended:
         candles = scheduled(
             lambda: delayed_candles(root, session, checked_at, reference),
@@ -410,7 +461,12 @@ def verify_saved_report(path, root, now):
     checked = opening_stream.parse_utc(metadata["checked_at_utc"])
     verified = {}
     for session, row in saved.items():
-        replayed = session_status(root, session, checked)
+        replayed = session_status(
+            root,
+            session,
+            checked,
+            include_quote_connections=metadata.get("include_quote_connections", False),
+        )
         if row != replayed:
             absent = object()
             changed = sorted(
@@ -430,6 +486,11 @@ def main():
     parser.add_argument("--session", type=date.fromisoformat, choices=SESSIONS)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
+    parser.add_argument(
+        "--include-quote-connections",
+        action="store_true",
+        help="Check the independently published quote connection audit",
+    )
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -438,8 +499,12 @@ def main():
         "--verify-report", type=Path, help="Replay the entire retained report"
     )
     args = parser.parse_args()
-    if (args.verify_context or args.verify_report) and (args.session or args.retain):
-        parser.error("Report verification takes no --session or --retain")
+    if (args.verify_context or args.verify_report) and (
+        args.session or args.retain or args.include_quote_connections
+    ):
+        parser.error(
+            "Report verification uses the retained scope and accepts no new report options"
+        )
     checked_at = datetime.now(UTC)
     try:
         root = _check(args.root, collection=True)
@@ -457,7 +522,16 @@ def main():
         report = {
             "scope": "scheduled_opening_research_input_receipts",
             "checked_at_utc": checked_at.isoformat(),
-            "sessions": [session_status(root, session, checked_at) for session in sessions],
+            **({"include_quote_connections": True} if args.include_quote_connections else {}),
+            "sessions": [
+                session_status(
+                    root,
+                    session,
+                    checked_at,
+                    include_quote_connections=args.include_quote_connections,
+                )
+                for session in sessions
+            ],
         }
         if args.retain:
             available = datetime.now(UTC)

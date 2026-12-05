@@ -1330,6 +1330,29 @@ original books and recorded a single subscription for 3,163 XLF and
 19,199 SPY quote messages. Its private connection audit has SHA-256
 `3eed5227d15e7ed12b564f0320b8bc68921e9ed9d0a60c4c7b0b5cf7a068b967`.
 
+The December 7–11 Mac schedule now runs the connection audit at
+10:13 a.m. Eastern Monday through Thursday and at 10:28 a.m. Friday.
+The combined report reads that result only after its separate
+publication, ties it to the original capture manifest and replays
+the quote evidence. It lists the boundary states and the count with
+two-sided books. An interruption still yields unverified continuity.
+Reports from before this option replay with their original scope.
+
+```sh
+uv run --no-sync python scripts/check_opening_research_receipts.py \
+  --session 2026-12-07 --include-quote-connections
+```
+
+The native 30- and 45-minute fixtures both withheld the branch before
+publication, replayed one disconnected boundary, and reproduced the
+retained combined report. Twelve earlier reports reproduced exactly.
+Two earlier reports still fail replay in the same sections reported by
+their prior readers. All five audit launches and five combined-report
+launches were verified in launchd. The market observations are pending.
+The private `quote-connections-launchd-20261205T190424903914Z.json`
+receipt has SHA-256
+`947ff8ad7d629c6ddd42232d63c98bcf29d375c0d7fd82f8e9b0e6524148794d`.
+
 ### Scheduled observation receipts
 
 For December 7–10, the separate delayed SIP tape starts at
@@ -1575,6 +1598,7 @@ subsequent scheduler update.
 | Market context cutoff | 10:00 a.m. | 10:00 a.m. |
 | IEX capture deadline | 10:00:45 a.m. | 10:15:45 a.m. |
 | IEX verification launches | 10:03 a.m. | 10:18 a.m. |
+| IEX quote connection audit launches | 10:13 a.m. | 10:28 a.m. |
 | Delayed SIP audit launches | 10:05 a.m. | 10:05 a.m. |
 | Delayed SIP candle and bar comparisons launch | — | 10:07 and 10:09 a.m. |
 | IEX historical quote comparison launches | 10:29 a.m. | 10:46 a.m. |

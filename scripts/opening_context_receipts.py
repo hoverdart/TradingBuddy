@@ -217,10 +217,14 @@ def read_saved_report(path, now, sessions):
         by_session[session] = row
     if not by_session:
         raise ValueError("The retained opening research report has no sessions")
+    include_connections = receipt.get("include_quote_connections", False)
+    if "include_quote_connections" in receipt and include_connections is not True:
+        raise ValueError("Unexpected quote connection scope in retained opening research report")
     return by_session, {
         "receipt_sha256": sha256(raw).hexdigest(),
         "checked_at_utc": checked.isoformat(),
         "available_at_utc": available.isoformat(),
+        **({"include_quote_connections": True} if include_connections else {}),
     }
 
 
