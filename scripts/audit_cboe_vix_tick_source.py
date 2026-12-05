@@ -27,7 +27,7 @@ TICK_COLUMNS = ("symbol", "datetime", "price", "total_option_volume")
 SUMMARY_COLUMNS = ("symbol", "date", "open", "high", "low", "close", "total_option_volume")
 
 
-def vix_rows(body, name, fields):
+def vix_rows(body, name, fields, *, symbol="VIX"):
     with ZipFile(BytesIO(body)) as archive:
         members = [member for member in archive.infolist() if not member.is_dir()]
         if len(members) != 1 or PurePosixPath(members[0].filename).name != name:
@@ -36,7 +36,7 @@ def vix_rows(body, name, fields):
             rows = csv.DictReader(stream)
             if tuple(rows.fieldnames or ()) != fields:
                 raise ValueError("Unexpected Cboe Main channel CSV columns")
-            return [row for row in rows if row["symbol"] == "VIX"]
+            return [row for row in rows if row["symbol"] == symbol]
 
 
 def positive(value):

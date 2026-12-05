@@ -3517,3 +3517,50 @@ hourly bars. At the open, both timestamp offsets and date-specific
 ticker mapping produced the same gap. These checks leave the
 source of the missing historical IEX bars unresolved.
 [Bar request comparison](../reports/phase-1-approved-replay-clock.md#combined-and-exact-opening-bar-requests)
+
+### E280. Prior-session VIX9D and VIX as an opening risk input
+
+**Candidate.** At the existing 10:00 a.m. Eastern XLF decision,
+reduce hypothetical size when the prior VIX9D close exceeds the
+prior VIX close by a preregistered amount. Both closes must come
+from the same immediately preceding exchange session and be
+locally available by the decision. A missing close leaves that
+paired comparison unavailable for the day. Compare with the
+unchanged opening rule, a VIX-only rule and a constant-size
+control matched on intended development exposure. Keep the
+threshold, development window and reduction size open until
+registration.
+
+VIX9D targets nine days of expected S&P 500 volatility and VIX
+targets 30 days. The two indices use Cboe's VIX methodology with
+different option maturities and contract selection. Cboe added
+the VIX9D spot-value filter on June 21, 2022, before the approved
+dates. The candidate uses closes from both histories and avoids
+combining the 30-day VIX close with the different clock and
+annualization of VIX1D.
+[Cboe term-structure overview](https://www.cboe.com/tradable-products/vix/term-structure/) · [Methodology](https://cdn.cboe.com/api/global/us_indices/governance/Volatility_Index_Methodology_Selected_SPX_Target_Expected_Volatility_Term_Indices.pdf) · [2022 filter change](https://cdn.cboe.com/resources/index_values/2022/CGIF_Volatility_Indices_Threshold_Corrections.pdf)
+
+Cboe's public histories have both required prior-session closes
+for all 334 exploration decisions and all 83 validation decisions.
+The September 3, 2024 Main-channel daily summary matches both
+public closes, and the tick sample contains 59 VIX rows and zero
+VIX9D rows. Cboe describes the summary file as arriving shortly
+after the next trading day's open. The public sample and daily
+histories leave the original receipt time at 10:00 unverified.
+[Public history index](https://www.cboe.com/tradable-products/vix/vix-historical-data) · [Daily summary delivery](https://datashop.cboe.com/main-channel-end-of-day-summary) · [Tick sample](https://datashop.cboe.com/main-channel-tick-data)
+
+One prospective check used the public exports directly. Both
+December 4, 2026 close rows were saved and verified in the local
+archive at 08:21:06 UTC on December 5, before the December 7
+15:00 UTC decision cutoff. That verifies local availability for
+one upcoming decision. Weekday coverage and the quality of the
+candidate as a risk input remain open.
+
+```sh
+uv run --no-sync python scripts/audit_cboe_term_close_coverage.py
+```
+
+The private `cboe-term-close-coverage-v1/coverage.json` has SHA-256
+`c5a4e5bbb0f9d25bb0100313586d3d2d9f8424417c5c62f0cccc877be8d3d3a4`.
+The paired timing receipt `prospective-2026-12-07.json` has SHA-256
+`dd8a7aa92f4686bc85f3e5ee751ceb61255dd14f212e39eb24545de5796365d1`.

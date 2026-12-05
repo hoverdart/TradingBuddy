@@ -8,6 +8,7 @@ from zipfile import ZipFile
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_cboe_term_close_coverage as term  # noqa: E402
 import audit_cboe_vix_tick_source as tick_source  # noqa: E402
 import audit_spy_vix_inputs as vix  # noqa: E402
 import audit_vix1d_source as vix1d  # noqa: E402
@@ -119,3 +120,22 @@ def test_vix1d_daily_coverage_keeps_flat_prelaunch_rows_separate_from_launched_r
         vix1d.daily_levels(tape.replace(b"12,13,11,12", b"12,13,11,14"), start, end)
     with pytest.raises(ValueError, match="duplicate"):
         vix1d.daily_levels(tape + b"04/24/2023,12,13,11,12\n", start, end)
+
+
+def test_term_close_coverage_requires_both_indices_on_the_same_prior_session():
+    friday, monday, tuesday = map(date.fromisoformat, ("2026-12-04", "2026-12-07", "2026-12-08"))
+    history = {"VIX": {friday: 16, monday: 17}, "VIX9D": {monday: 15, tuesday: 16}}
+    previous = {monday: friday, tuesday: monday}
+    coverage = term.prior_close_coverage([monday, tuesday], previous, history)
+
+    assert coverage["decision_sessions_with_both_daily_closes"] == 1
+    assert coverage["required_daily_closes_present"] == {"VIX": 2, "VIX9D": 1}
+    assert coverage["missing_prior_closes"] == [
+        {
+            "decision_session_et": "2026-12-07",
+            "required_session_et": "2026-12-04",
+            "symbols": ["VIX9D"],
+        }
+    ]
+    with pytest.raises(ValueError, match="previous exchange session"):
+        term.prior_close_coverage([monday], {monday: monday}, history)
