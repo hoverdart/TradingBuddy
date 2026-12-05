@@ -2,6 +2,7 @@ import json
 import sys
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -50,6 +51,14 @@ def test_archive_cutoff_excludes_revision_and_later_missing_record(tmp_path, mon
     observed = at_cutoff["openings"]["2026-12-04"]["latest_rate_observed"]
     assert observed["percent_rate"] == "4.01"
     assert observed["available_at_utc"] == cutoff.isoformat()
+    assert "source_receipt_sha256" not in observed
+    receipts = [path.read_bytes() for path in tmp_path.glob("*/*/EFFR.json")]
+    original = next(
+        raw for raw in receipts if json.loads(raw)["observed_at_utc"] == cutoff.isoformat()
+    )
+    bound = observer.audit(tmp_path, cutoff, include_receipt_hashes=True)
+    bound_observation = bound["openings"]["2026-12-04"]["latest_rate_observed"]
+    assert bound_observation == {**observed, "source_receipt_sha256": sha256(original).hexdigest()}
 
     rows[-1] = rate("2026-12-03", 4.03, "R")
     Clock.current = datetime(2026, 12, 4, 19, 45, tzinfo=UTC)
@@ -61,6 +70,12 @@ def test_archive_cutoff_excludes_revision_and_later_missing_record(tmp_path, mon
     assert after_revision["openings"]["2026-12-04"]["latest_rate_observed"] == observed
     assert after_revision["versions"]["2026-12-03"][-1]["revision_indicator"] == "R"
     assert len(after_revision["failed_responses"]) == 1
+    bound_revision = observer.audit(tmp_path, Clock.current, include_receipt_hashes=True)
+    assert bound_revision["openings"]["2026-12-04"]["latest_rate_observed"] == bound_observation
+    assert (
+        bound_revision["versions"]["2026-12-03"][-1]["source_receipt_sha256"]
+        != sha256(original).hexdigest()
+    )
 
     rows.pop()
     status = 200

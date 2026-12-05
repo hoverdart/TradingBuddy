@@ -130,13 +130,15 @@ def latest_before(versions, cutoff):
     return None
 
 
-def audit(archive, as_of):
+def audit(archive, as_of, *, include_receipt_hashes=False):
     as_of = utc(as_of)
     samples, failures = [], []
+    receipt_hashes = {}
     for path in capture_paths(archive):
         if path.name != "EFFR.json":
             raise ValueError("Unexpected file in EFFR observation archive")
-        record = json.loads(checked_path(path).read_bytes())
+        raw = checked_path(path).read_bytes()
+        record = json.loads(raw)
         seen = parse_time(record["observed_at_utc"])
         if seen > as_of:
             continue
@@ -147,7 +149,13 @@ def audit(archive, as_of):
             failures.append({"observed_at_utc": seen.isoformat(), "error": str(error)})
             continue
         samples.append((seen, day, rows, record["sha256"]))
+        if include_receipt_hashes:
+            receipt_hashes[seen.isoformat()] = sha256(raw).hexdigest()
     versions = rate_versions(samples)
+    if include_receipt_hashes:
+        for changes in versions.values():
+            for change in changes:
+                change["source_receipt_sha256"] = receipt_hashes[change["available_at_utc"]]
     openings = {}
     calendar = schedule(START.isoformat(), END.isoformat())
     for row in calendar.itertuples():

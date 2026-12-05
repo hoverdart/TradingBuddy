@@ -3151,3 +3151,13 @@ The correction one microsecond later stayed outside it. The deployed
 archive check recovered the original December 3 version at its exact
 receipt. January formation requires twenty closes and remains pending.
 [Issuer close versions](reviews/2026-12-03-spy-issuer-availability.md#close-versions-at-the-daily-and-formation-cutoffs)
+
+### E249. The opening snapshot identifies the exact cash benchmark receipt
+
+The December 4 opening audit selected the December 3 EFFR observation.
+Its version appeared at 9:27:04.411232 a.m. Eastern, and both hashes
+matched the archived response. The previous effective date remained
+selected a microsecond earlier. In a fixture, a revision received after
+the cutoff appeared in the version history and left the opening
+observation and its receipt hash intact.
+[Combined cutoff evidence](reviews/2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)

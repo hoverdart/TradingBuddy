@@ -69,7 +69,10 @@ def test_combined_inputs_compare_at_the_same_cutoffs_and_keep_formation_pending(
     rate = {
         "effective_date": "2026-12-03",
         "available_at_utc": "2026-12-04T14:32:00+00:00",
+        "percent_rate": "4.01",
+        "revision_indicator": "",
         "source_sha256": "rate",
+        "source_receipt_sha256": "rate-receipt",
     }
     effr["openings"]["2026-12-04"].update(latest_rate_observed=rate, calendar_day_age=1)
 

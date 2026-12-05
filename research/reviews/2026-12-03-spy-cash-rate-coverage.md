@@ -121,10 +121,12 @@ retains the actual local observation time even if a job runs late.
 The December 4 manual capture at `07:55:07.601558Z` and the LaunchAgent
 trial at `07:56:27.584554Z` both found December 2 as the latest effective
 date. The installed audit retained the first receipt and counted two
-successful responses. The first scheduled cutoff has yet to pass. Future
-samples can bound the publication visible to this collector. The first
-publisher timestamp, the eventual cash convention, and account credits
-remain separate questions.
+successful responses before the first scheduled cutoff. The December 3
+effective date entered the archive at `14:27:04.411232Z` on December 4
+and was the selected version at 9:32 a.m. Eastern. The combined audit
+binds that version to its HTTP body and archived receipt. The first
+publisher timestamp, the cash convention, and account credits remain
+unverified. [December 4 combined audit](2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)
 
 ```bash
 uv run --no-sync python scripts/observe_spy_cash_rates.py audit

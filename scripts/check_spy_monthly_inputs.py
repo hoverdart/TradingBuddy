@@ -28,13 +28,8 @@ def input_coverage(*, elapsed, close_observed, rate):
 
 
 def benchmark_evidence(opening):
-    rate = opening["latest_rate_observed"]
     return {
-        "latest_observation": {
-            key: rate[key] for key in ("effective_date", "available_at_utc", "source_sha256")
-        }
-        if rate is not None
-        else None,
+        "latest_observation": opening["latest_rate_observed"],
         "calendar_day_age": opening["calendar_day_age"],
         "same_day_responses_by_cutoff": opening["same_day_responses_by_cutoff"],
     }
@@ -95,7 +90,7 @@ def audit(root, as_of):
         raise ValueError("Expected an existing forward archive")
     return combine_coverage(
         issuer.audit(root, as_of, include_distributions=False),
-        cash.audit(checked_path(root / cash.ARCHIVE), as_of),
+        cash.audit(checked_path(root / cash.ARCHIVE), as_of, include_receipt_hashes=True),
     )
 
 

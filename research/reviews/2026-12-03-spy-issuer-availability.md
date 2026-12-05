@@ -66,10 +66,12 @@ The combined check joins the issuer and EFFR archives on the same
 9:32 a.m. Eastern cutoffs. Its daily view requires the previous trading
 session's official close. The February 1 view requires all twenty
 closes for January formation, including December 31. Both views report
-the newest effective EFFR date received by the cutoff, its age, and the
-number of same-day responses. A future cutoff stays pending. The
-diagnostic records source availability. Rate freshness for an eventual
-rule and the account's actual cash terms remain unresolved.
+the newest effective EFFR date received by the cutoff, its reported
+rate and revision indicator, its age, and the number of same-day
+responses. The selected EFFR version includes hashes of its response
+body and archived receipt. A future cutoff stays pending. The diagnostic
+records source availability. Rate freshness for an eventual rule and
+the account's actual cash terms remain unresolved.
 [Combined coverage check](../../scripts/check_spy_monthly_inputs.py) · [EFFR receipt audit](2026-12-03-spy-cash-rate-coverage.md#timestamped-new-york-fed-observations)
 
 On December 4, the cutoff was `14:32:00Z`. The archive had the December 3
@@ -78,7 +80,10 @@ SPY close at `07:26:20.433107Z` and the December 3 EFFR observation at
 same command showed December 2 as the newest effective date. Four
 successful EFFR responses were visible at the opening cutoff. The
 December 7 opening and February 1 formation checks were pending as of
-the audit below.
+the audit below. The selected EFFR version's two hashes and local
+receipt time matched the original response in the deployed archive.
+A fixture with a same-day revision after the opening preserved the
+original opening observation and its receipt hash.
 
 ```sh
 uv run --no-sync python scripts/check_spy_monthly_inputs.py \
