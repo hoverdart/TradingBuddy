@@ -1,4 +1,6 @@
 import json
+import runpy
+import sys
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -336,6 +338,42 @@ def test_approved_split_accepts_the_shortened_exchange_grid(tmp_path):
     approved = load_approved_replay_inputs("exploration", config_dir=config, data_dir=tmp_path)
     assert len(approved.frame) == 210
     assert approved.frame.bar_end.iloc[-1] == pd.Timestamp("2026-11-27T18:00:00Z")
+
+
+def test_evaluator_cli_verifies_approved_inputs_without_running_scenarios(
+    tmp_path, monkeypatch, capsys
+):
+    from tradingbuddy import evaluation
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Input verification must not reach the replay scenario matrix")
+
+    day = "2026-11-27"
+    _, original_manifest = write_bound_exploration(tmp_path, session_frame(day), day)
+    data = tmp_path / "data"
+    data.mkdir()
+    (tmp_path / "approved").rename(data / "approved")
+    manifest = data / original_manifest.relative_to(tmp_path)
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", [str(command), "exploration", "--verify-inputs"])
+    monkeypatch.setattr(evaluation, "_scenario_matrix", unexpected)
+
+    runpy.run_path(str(command), run_name="__main__")
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["snapshot_manifest_sha256"] == sha256(manifest.read_bytes()).hexdigest()
+    assert receipt["availability_basis"] == "historical_bar_end_assumption"
+    assert receipt["sessions_by_minute_count"] == {"210": 1}
+    assert receipt["sessions"] == 1
+    assert receipt["bars"] == 210
+
+    manifest.write_text(manifest.read_text() + "\n")
+    with pytest.raises(SystemExit) as failure:
+        runpy.run_path(str(command), run_name="__main__")
+    assert failure.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "manifest does not match the frozen approval" in captured.err
 
 
 def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):

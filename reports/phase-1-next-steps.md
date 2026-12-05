@@ -154,6 +154,20 @@ uv run --no-sync python scripts/audit_phase1_handoff.py
 uv run --no-sync python scripts/audit_approved_replay_clock.py both --include-spy-context
 ```
 
+The evaluator can also verify its own inputs through session assembly.
+This mode prints the approved configuration and snapshot checksums,
+the historical availability assumption and the count of sessions by
+minute length. It ends before the scenario matrix. On December 5,
+exploration verified 129,360 XLF SIP bars across 329 full sessions
+and five 210-minute sessions. Validation verified 32,370 bars
+across 83 full sessions.
+[Replay evaluator](../scripts/evaluate_replay.py)
+
+```sh
+uv run --no-sync python scripts/evaluate_replay.py exploration --verify-inputs
+uv run --no-sync python scripts/evaluate_replay.py validation --verify-inputs
+```
+
 The private `phase1-handoff-v1/evidence.json` receipt has SHA-256
 `faf685c2f25625c1ac79392f408e1eef94f40262819d2c1d91230987c2516e13`.
 

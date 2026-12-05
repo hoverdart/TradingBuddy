@@ -1,10 +1,11 @@
 """Offline scenario matrix and gated access to approved replay snapshots."""
 
 from calendar import monthrange
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
@@ -15,7 +16,7 @@ from buddycore.contracts import MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
 from tradingbuddy.config import parse_config, read_config, unresolved_fields
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.approved_replay import load_approved_bars
+from tradingbuddy.data.approved_replay import HISTORICAL_BAR_AVAILABILITY, load_approved_bars
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.replay import _session_bars
 from tradingbuddy.data.validate import validate_bars
@@ -50,6 +51,20 @@ class ApprovedReplayInputs:
     start: date
     end: date
     days: tuple[date, ...]
+
+    def sessions(self) -> Iterator[tuple[date, list[MarketObservation]]]:
+        for day in self.days:
+            yield day, _session_bars(self.frame, symbol="XLF", feed="sip", session_date=str(day))
+
+    @property
+    def spread_bps(self) -> Decimal:
+        try:
+            spread = Decimal(str(self.approval["exploration_spread_bps"]))
+        except InvalidOperation as error:
+            raise ValueError("Approved spread must be a finite, non-negative decimal") from error
+        if not spread.is_finite() or spread < 0:
+            raise ValueError("Approved spread must be a finite, non-negative decimal")
+        return spread
 
 
 def infrastructure_sensitivity(start: date, end: date) -> Decimal:
@@ -227,6 +242,33 @@ def load_approved_replay_inputs(
     return ApprovedReplayInputs(frame, manifest, approval, start, end, days)
 
 
+def verify_approved_inputs(split: Split) -> dict:
+    """Check the approved inputs through evaluator session assembly, without scoring."""
+    inputs = load_approved_replay_inputs(split)
+    spread = inputs.spread_bps
+    session_minutes = Counter(len(observations) for _, observations in inputs.sessions())
+    bar_count = sum(minutes * count for minutes, count in session_minutes.items())
+    if bar_count != inputs.manifest["record_count"]:
+        raise ValueError("Replay session bars disagree with the approved manifest count")
+    return {
+        "split": split,
+        "date_bounds": {"start": str(inputs.start), "end": str(inputs.end)},
+        "symbol": "XLF",
+        "feed": "sip",
+        "adjustment": "raw",
+        "implementation": inputs.approval["implementation"],
+        "availability_basis": HISTORICAL_BAR_AVAILABILITY,
+        "snapshot_manifest_sha256": inputs.approval["snapshot_manifests"][split],
+        "snapshot_checksum": inputs.manifest["checksum"],
+        "experiment_sha256": inputs.approval["experiment_sha256"],
+        "risk_sha256": inputs.approval["risk_sha256"],
+        "exploration_spread_bps": str(spread),
+        "sessions": session_minutes.total(),
+        "sessions_by_minute_count": dict(sorted(session_minutes.items())),
+        "bars": bar_count,
+    }
+
+
 def evaluate_approved(
     split: Split,
     *,
@@ -235,10 +277,6 @@ def evaluate_approved(
     trend_challenger: bool = False,
 ) -> dict:
     inputs = load_approved_replay_inputs(split, config_dir=config_dir, data_dir=data_dir)
-    sessions = (
-        (day, _session_bars(inputs.frame, symbol="XLF", feed="sip", session_date=day.isoformat()))
-        for day in inputs.days
-    )
     return {
         "split": split,
         "registration": "v1-slower-trend-challenger" if trend_challenger else "v0.1.0",
@@ -246,8 +284,8 @@ def evaluate_approved(
         "experiment_sha256": inputs.approval["experiment_sha256"],
         "risk_sha256": inputs.approval["risk_sha256"],
         **_scenario_matrix(
-            sessions,
-            spread_bps=Decimal(str(inputs.approval["exploration_spread_bps"])),
+            inputs.sessions(),
+            spread_bps=inputs.spread_bps,
             feed="sip",
             infrastructure_start=inputs.start,
             infrastructure_end=inputs.end,

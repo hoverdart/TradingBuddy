@@ -4049,3 +4049,18 @@ snapshot based on later evidence.
 The verified December 9 preflight
 `opening-research-receipts/20261205T094744744979Z.json` has SHA-256
 `dbef410496925d7d94da75c834d471bc767c780289c3363ce313193a0ee3f46f`.
+
+### E295. The evaluator can verify its approved inputs before scoring
+
+`evaluate_replay.py --verify-inputs` uses the same frozen approval,
+snapshot loader and session constructor as the evaluator. The
+December 5 checks verified all 417 approved XLF SIP sessions and
+161,730 minutes. All five early closes were in exploration and
+had 210 minutes each. Both splits use the historical bar-end
+availability assumption. Original delivery times remain unknown.
+
+A command-level test verified the short-session count, failed
+on a changed manifest and would fail if the verifier called the
+scenario matrix. The input checks used only exploration and
+validation.
+[Commands and split counts](../reports/phase-1-next-steps.md#reproducing-the-phase-1-handoff)

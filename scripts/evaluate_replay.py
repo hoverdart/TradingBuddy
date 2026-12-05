@@ -1,22 +1,29 @@
-"""Evaluate one approved replay split after the offline protocol is frozen."""
+"""Verify or evaluate one approved replay split after the offline protocol is frozen."""
 
 import argparse
 import json
 from pathlib import Path
 
-from tradingbuddy.evaluation import evaluate_approved
+from tradingbuddy.evaluation import evaluate_approved, verify_approved_inputs
 from tradingbuddy.reports import replay_markdown
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("split", choices=("exploration", "validation"))
-    parser.add_argument("--output", type=Path, required=True, help="new report directory")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--output", type=Path, help="new report directory")
+    mode.add_argument("--verify-inputs", action="store_true", help="print a data checks receipt")
     parser.add_argument("--trend-challenger", action="store_true")
     args = parser.parse_args()
-    if args.output.exists():
+    if args.verify_inputs and args.trend_challenger:
+        parser.error("--trend-challenger requires --output")
+    if args.output is not None and args.output.exists():
         parser.error("output directory already exists")
     try:
+        if args.verify_inputs:
+            print(json.dumps(verify_approved_inputs(args.split), indent=2))
+            return
         report = evaluate_approved(args.split, trend_challenger=args.trend_challenger)
     except (RuntimeError, ValueError, OSError, KeyError) as error:
         parser.error(str(error))
