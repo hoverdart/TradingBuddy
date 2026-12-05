@@ -1,6 +1,7 @@
 """Decode complete packets in a bounded Databento nanosecond PCAP prefix."""
 
 from io import BytesIO
+from socket import inet_ntoa
 from struct import Struct, unpack_from
 
 import pyarrow as pa
@@ -25,7 +26,7 @@ def decoded_prefix(compressed):
     return BytesIO(chunks)
 
 
-def packets(wire):
+def packets(wire, *, allow_partial_tail=True, include_destination_ip=False):
     header = wire.read(PCAP_HEADER.size)
     if len(header) != PCAP_HEADER.size or PCAP_HEADER.unpack(header) != (
         0xA1B23C4D,
@@ -39,13 +40,17 @@ def packets(wire):
         raise ValueError("Expected the public sample's nanosecond Ethernet capture header")
     while record := wire.read(PCAP_RECORD.size):
         if len(record) != PCAP_RECORD.size:
-            break
+            if allow_partial_tail:
+                break
+            raise ValueError("Capture ended in a partial packet header")
         seconds, nanos, captured, original = PCAP_RECORD.unpack(record)
         if not 46 <= captured == original <= 262_144 or nanos >= NS_PER_SECOND:
             raise ValueError("Invalid capture packet metadata")
         frame = wire.read(captured)
         if len(frame) != captured:
-            break
+            if allow_partial_tail:
+                break
+            raise ValueError("Capture ended in a partial packet body")
         if (
             frame[12:14] != b"\x81\x00"
             or frame[16:18] != b"\x08\x00"
@@ -57,4 +62,5 @@ def packets(wire):
         line, udp_length = unpack_from(">HH", frame, 40)
         if ip_length != udp_length + 20 or len(frame) != ip_length + 18:
             raise ValueError("Capture packet lengths disagree")
-        yield seconds * NS_PER_SECOND + nanos, line, frame[46:]
+        destination = (inet_ntoa(frame[34:38]), line) if include_destination_ip else line
+        yield seconds * NS_PER_SECOND + nanos, destination, frame[46:]

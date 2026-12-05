@@ -157,9 +157,15 @@ became available at the complete local HTTP receipt on December 5 at
 independent match to an original stream before they can establish a
 revision in that stream.
 
-The December 4 CXE file returned HTTP 404 at `02:37:23.858386 UTC`
-and `02:41:11.282846 UTC` on December 5. Those receipts had no
-trade-revision rows.
+The December 4 CXE file returned HTTP 404 at `02:37:23.858386 UTC`,
+`02:41:11.282846 UTC` and `02:41:53.046339 UTC` on December 5. The
+first successful receipt completed at `02:49:20.865749 UTC`. The file
+contained 872 cancellations and seven corrections. FINRA reported
+five SPY cancellations, one SPY correction and one XLF cancellation.
+The earliest reported revision for either ETF was the SPY cancellation
+at 1:14:59 p.m. Eastern. The file supplies revision report times.
+Connecting a later revision to its original opening trade still
+requires the earlier trade's native identity.
 
 The trade projector now exposes the local availability time on every
 visible original and corrected version alongside the original event
@@ -175,6 +181,43 @@ uv run --no-sync python scripts/audit_cta_trade_revisions.py \
 
 The December 3 audit has SHA-256
 `504de3e142a4f110c47bffa95053e7e8ae26d37f14574d669f32570920daa729`.
+The December 4 audit has SHA-256
+`3915bc3d82497582f3d62651112bed1dcac2852089a3293eb4262821641a6988`.
+
+### Native CTS cancellation with its earlier trade
+
+Two public September 21 Databento CTS samples cover the first ten
+minutes after the regular open. All 3,649,050 blocks passed the wire
+checksum. Checking sequence on each multicast IP and port found zero
+breaks in the observed 24 destinations in file A and 12 in file B.
+The captures supplied four prior-day cancellation messages in A and
+two in B. Only A supplied a same-day cancellation in the window.
+[Databento SIP capture description](https://databento.com/blog/cta-utp-sip-pcaps)
+· [CTS output specification, sections 3.5 and 6.7](https://www.ctaplan.com/publicdocs/ctaplan/CTS_Pillar_Output_Specification.pdf)
+
+The native VST cancellation referenced the matching original trade
+on the same multicast destination. The sale conditions, price and
+size matched byte for byte. The original trade and cancellation
+carried the same participant trade timestamp of `13:34:39.748000 UTC`.
+The cancellation's second participant timestamp was
+`13:35:57.758941434 UTC`. The vendor received the cancellation about
+78 seconds after receiving the original. The two messages would
+therefore be visible at different cutoffs even with the same trade
+timestamp.
+
+The September 21 CXE file corroborated the VST cancellation by its
+participant, facility, conditions and millisecond revision time. The
+output sequence, participant reference and adjusted reference differ
+between the two archive products. The native references bind the
+original trade to its cancellation within the packet sequence. Local
+Alpaca revision delivery for this example remains unverified.
+
+```sh
+uv run --no-sync python scripts/audit_cta_native_trade_revisions.py --retain
+```
+
+The combined audit has SHA-256
+`fdb778f42a1ba4f00100131175981b7557a55939bd62b3d6cc1b1a399a612b5f`.
 
 ### Trade subscription receipts
 

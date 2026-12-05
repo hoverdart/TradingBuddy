@@ -2820,3 +2820,13 @@ clocks alongside the complete HTTP retrieval time. Projected trade
 versions now expose their own local availability times alongside
 the provider clocks.
 [CTA revision evidence](reviews/2026-12-04-opening-vwap-definition.md#cta-same-day-correction-and-cancellation-files)
+
+### E216. A native cancellation kept the trade clock and arrived 78 seconds later
+
+The September 21 CTS capture linked a VST cancellation to its
+original FINRA trade by the native reference. Both carried the same
+original timestamp. The vendor received the cancellation 78 seconds
+after the original. The end-of-day CXE row corroborated the revision
+clock and terms and carried different identifiers. The December 4
+CXE file later supplied six SPY revisions and one XLF cancellation.
+[Native CTS revision evidence](reviews/2026-12-04-opening-vwap-definition.md#native-cts-cancellation-with-its-earlier-trade)

@@ -95,7 +95,7 @@ def capture(root, session):
     return attempt
 
 
-def read_cxe(body, session):
+def read_cxe(body, session, *, selected_symbols=SYMBOLS):
     rows = csv.reader(StringIO(body.decode("utf-8-sig")), strict=True)
     banner = next(rows, [])
     words = banner[0].split() if len(banner) == 1 else []
@@ -110,7 +110,7 @@ def read_cxe(body, session):
     indexes = {field: header.index(field) for field in REQUIRED_FIELDS}
     required_width = max(indexes.values()) + 1
     counts = Counter()
-    symbols = {symbol: [] for symbol in SYMBOLS}
+    symbols = {symbol: [] for symbol in selected_symbols}
     for row in rows:
         if len(row) == 1 and row[0].startswith("total "):
             if row[0] != f"total {counts.total()}" or any(rows):
@@ -155,7 +155,7 @@ def read_cxe(body, session):
     }
 
 
-def audit(root, session, as_of, *, retain=False):
+def audit(root, session, as_of, *, retain=False, selected_symbols=SYMBOLS):
     visible = []
     for path in cxe_directory(root, session).glob("*/receipt.json"):
         receipt_raw = checked_path(path).read_bytes()
@@ -191,7 +191,7 @@ def audit(root, session, as_of, *, retain=False):
     }
     if not succeeded:
         return {**report, "status": "http_unavailable"}
-    report |= {"status": "verified", **read_cxe(body, session)}
+    report |= {"status": "verified", **read_cxe(body, session, selected_symbols=selected_symbols)}
     if retain:
         publish(checked_path(path.with_name("audit.json")), report)
     return report
