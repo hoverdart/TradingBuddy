@@ -290,6 +290,12 @@ uv run python scripts/evaluate_replay.py validation \
   --trace-fill-id "$fill_id" --trace-fill-as-of 2026-02-04T15:43:00Z
 ```
 
+Add `--format html` and redirect the output to a local file to browse
+the same cutoff in a browser. The scenario selector switches among the
+matching traces. The entry and exit show their order and bar evidence,
+including the exact prices and source bindings. The exported file works
+offline and contains only the selected trace and its report bindings.
+
 The approved-source check also reconstructs the ordered event stream.
 It verifies entry expirations, sizing rejections, exit decisions, risk
 halts, failed exits and unresolved positions at their recorded cutoffs.

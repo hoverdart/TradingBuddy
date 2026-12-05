@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Verified fill trace · TradingBuddy</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162b28;
+      --muted: #4d645e;
+      --page: #f0f4f1;
+      --paper: #fcfdfb;
+      --line: #c9d6d0;
+      --accent: #145d4c;
+      --selected: #dcece5;
+      --warning: #793a16;
+      --focus: #146c9d;
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); }
+    ::selection { background: var(--selected); color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    h1, h2, h3, p, dd { margin: 0; }
+    h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.035em; }
+    h2 { font-size: 1.25rem; line-height: 1.3; letter-spacing: -.024em; }
+    h3 { font-size: 1rem; }
+    .shell { max-width: 81rem; margin-inline: auto; padding-inline: 2rem; }
+    .top { border-bottom: 1px solid var(--line); background: var(--paper); }
+    .top .shell { display: flex; justify-content: space-between; gap: .25rem 1rem; flex-wrap: wrap; padding-block: .85rem; }
+    .brand { color: var(--accent); font-weight: 750; letter-spacing: -.02em; }
+    .quiet, dt { color: var(--muted); font-size: .875rem; }
+    .head { padding-block: 2.2rem 1.5rem; }
+    .head p { margin-top: .45rem; }
+    .mono, time { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .workspace { border: 1px solid var(--line); background: var(--paper); }
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem; padding: 1.25rem 1.5rem; background: var(--selected); border-bottom: 1px solid var(--line); }
+    .toolbar p { margin-top: .3rem; }
+    .scenario-control { display: grid; gap: .25rem; max-width: 100%; }
+    label { font-size: .875rem; font-weight: 650; }
+    select { padding: .625rem .75rem; min-height: 2.75rem; min-width: 16rem; max-width: 100%; color: var(--ink); font: inherit; font-size: .875rem; background: var(--paper); border: 1px solid #91ada1; border-radius: .4rem; }
+    select:hover { border-color: var(--accent); }
+    .legs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .leg { min-width: 0; padding: 1.5rem; }
+    .leg + .leg { border-left: 1px solid var(--line); }
+    .leg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .8rem; }
+    .status { font-size: .875rem; font-weight: 650; color: var(--accent); }
+    .status.pending, .status.failed { color: var(--warning); }
+    .status.missing { color: var(--muted); }
+    .events { display: grid; gap: 1rem; margin-top: 1rem; }
+    .events section + section { padding-top: 1rem; border-top: 1px solid var(--line); }
+    .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1.25rem; margin: .6rem 0 0; }
+    .facts dd { font-size: .875rem; overflow-wrap: anywhere; }
+    .facts .wide { grid-column: 1 / -1; }
+    .leg-evidence { margin-top: .75rem; }
+    .leg-evidence .facts { margin: 0 0 .5rem; }
+    .mobile-outcome { display: none; }
+    .bar-evidence { border-top: 1px solid var(--line); }
+    summary { padding: .75rem 0; cursor: pointer; color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
+    summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+    .bar-evidence > summary { padding-inline: 1.5rem; }
+    .bar-evidence[open] > summary { border-bottom: 1px solid var(--line); }
+    .source-content { padding: .5rem 1.5rem 1.25rem; }
+    .table-wrap { max-height: 26rem; overflow: auto; scrollbar-color: #91ada1 var(--page); }
+    table { border-collapse: collapse; width: 100%; min-width: 50rem; font-size: .875rem; text-align: left; }
+    th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); }
+    th { position: sticky; top: 0; background: var(--paper); color: var(--muted); font-size: .8125rem; }
+    th:nth-child(n + 3):not(:last-child), td:nth-child(n + 3):not(:last-child) { text-align: right; }
+    .empty { padding: 1.5rem; }
+    .empty p { margin-top: .5rem; }
+    .provenance { padding-block: .75rem 2rem; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 46rem) {
+      .shell { padding-inline: 1rem; }
+      .head { padding-block: 1.45rem 1rem; }
+      .toolbar, .leg, .empty { padding: 1rem; }
+      .bar-evidence > summary, .source-content { padding-inline: 1rem; }
+      .legs { grid-template-columns: minmax(0, 1fr); }
+      .leg + .leg { border-left: 0; border-top: 1px solid var(--line); }
+      .mobile-outcome { display: block; font-size: .875rem; font-weight: 650; }
+    }
+    @media (max-width: 33rem) {
+      .scenario-control { width: 100%; }
+      select { min-width: 0; width: 100%; }
+      .facts .mobile-wide { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="shell"><span class="brand">TradingBuddy</span><span class="quiet">Simulated replay · Read only</span></div></header>
+  <main class="shell">
+    <header class="head">
+      <h1>Verified fill trace</h1>
+      <p class="quiet" id="cutoff"></p>
+    </header>
+    <section class="workspace" id="workspace" aria-label="Trade evidence" hidden>
+      <div class="toolbar">
+        <div><h2 id="trade"></h2><p id="session" class="quiet"></p><p id="mobile-outcome" class="mobile-outcome"></p></div>
+        <div class="scenario-control"><label for="scenario">Scenario</label><select id="scenario"></select></div>
+      </div>
+      <p id="announcement" class="sr-only" role="status"></p>
+      <div id="legs" class="legs"></div>
+      <details class="bar-evidence" id="entry-bars">
+        <summary id="bars-summary">Entry source bars</summary>
+        <div class="source-content">
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Entry source bars table">
+            <table aria-labelledby="bars-summary">
+              <thead><tr><th scope="col">Minute start (UTC)</th><th scope="col">Available (UTC)</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th><th scope="col">Source hash prefix</th></tr></thead>
+              <tbody id="bars"></tbody>
+            </table>
+          </div>
+          <dl class="facts" id="bar-provenance"></dl>
+        </div>
+      </details>
+    </section>
+    <section class="workspace empty" id="unavailable" hidden>
+      <h2>Fill unavailable at this cutoff</h2>
+      <p class="quiet">Review the fill ID or export the trace at a later replay cutoff.</p>
+    </section>
+    <section class="workspace empty" id="load-error" role="alert" hidden>
+      <h2>Trace could not be loaded</h2>
+      <p class="quiet">Export the verified fill trace again with the replay command.</p>
+    </section>
+    <footer class="provenance" id="provenance" hidden>
+      <details><summary>Report and source bindings</summary><dl class="facts" id="bindings"></dl></details>
+    </footer>
+    <noscript><p>Enable JavaScript to review the trace, or export it as JSON.</p></noscript>
+  </main>
+  <script type="application/json" id="trace-data">__FILL_TRACE__</script>
+  <script>
+    const byId = id => document.getElementById(id);
+    const timeText = stamp => stamp.replace('T', ' ').replace(/\+00:00$/, 'Z');
+    const usd = value => `$${value}`;
+    const decisions = {stop: 'Stop', horizon: 'Holding period', flatten: 'Scheduled flatten', protective_exit: 'Protective exit'};
+    const statuses = {
+      execution_bar_unavailable: 'Execution bar unavailable', invalid_execution_bar: 'Invalid execution bar',
+      zero_volume: 'Zero volume', outside_intent_window: 'Outside intent window',
+      price_constraint: 'Price cap exceeded', session_ended_before_execution: 'Session ended before execution',
+    };
+
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    function field(list, label, value, {mono = false, wide = false, mobileWide = false} = {}) {
+      const row = element('div', undefined, wide ? 'wide' : mobileWide ? 'mobile-wide' : undefined);
+      row.append(element('dt', label), element('dd', value, mono ? 'mono' : undefined));
+      list.append(row);
+    }
+
+    function clock(list, label, stamp) {
+      const row = element('div', undefined, 'mobile-wide');
+      const time = element('time', timeText(stamp));
+      time.dateTime = stamp;
+      const value = element('dd');
+      value.append(time);
+      row.append(element('dt', label), value);
+      list.append(row);
+    }
+
+    function event(list, title) {
+      const item = element('section');
+      const facts = element('dl', undefined, 'facts');
+      item.append(element('h3', title), facts);
+      list.append(item);
+      return facts;
+    }
+
+    function observation(list, label, item) {
+      if (!item) return;
+      clock(list, `${label} minute start`, item.bar.start);
+      clock(list, `${label} available`, item.available_at);
+      field(list, `${label} OHLC`, [item.bar.open, item.bar.high, item.bar.low, item.bar.close].join(' / '), {mono: true, wide: true});
+      field(list, `${label} volume`, item.bar.volume, {mono: true});
+      field(list, `${label} source hash`, item.vendor_response_hash, {mono: true, wide: true});
+    }
+
+    function outcome(execution) {
+      if (!execution) return ['No decision by cutoff', 'missing'];
+      if (execution.fill) return ['Filled', ''];
+      if (!execution.result) return ['Awaiting execution check', 'pending'];
+      const status = execution.result.status;
+      return [statuses[status] ?? status, 'failed'];
+    }
+
+    function tradeLeg(title, execution, decision, entryInputs) {
+      const panel = element('section', undefined, 'leg');
+      const heading = element('div', undefined, 'leg-head');
+      const [label, state] = outcome(execution);
+      heading.append(element('h2', title), element('span', label, state ? `status ${state}` : 'status'));
+      panel.append(heading);
+      if (!execution) return panel;
+      const {intent, result, fill} = execution;
+
+      const events = element('div', undefined, 'events');
+      const proposal = event(events, decision ? `${decisions[decision.reason] ?? decision.reason} decision` : 'Buy decision');
+      clock(proposal, 'Order available', intent.available_at);
+      clock(proposal, 'Designated execution minute', execution.execution_start);
+      field(proposal, 'Order quantity', intent.quantity, {mono: true});
+      if (intent.price_constraint) field(proposal, 'Purchase cap', usd(intent.price_constraint), {mono: true});
+      if (entryInputs) field(proposal, 'Entry stop', usd(entryInputs.stop_price), {mono: true});
+      if (decision?.stop_price) field(proposal, 'Triggered stop', usd(decision.stop_price), {mono: true});
+
+      if (result) {
+        const check = event(events, fill ? 'Simulated fill' : 'Execution check');
+        clock(check, 'Checked at', result.checked_at);
+        if (fill) {
+          clock(check, 'Fill available', fill.available_at);
+          field(check, 'Fill price', usd(fill.price), {mono: true, mobileWide: true});
+          field(check, 'Fees', usd(fill.fees), {mono: true});
+        }
+      }
+      const proof = element('details', undefined, 'leg-evidence');
+      const facts = element('dl', undefined, 'facts');
+      field(facts, 'Order ID', intent.client_order_id, {mono: true, wide: true});
+      if (fill) field(facts, 'Fill ID', fill.fill_id, {mono: true, wide: true});
+      observation(facts, 'Stop bar', decision?.stop_observation);
+      observation(facts, 'Execution bar', result?.observation);
+      proof.append(element('summary', `${title} order and bar evidence`), facts);
+      panel.append(events, proof);
+      return panel;
+    }
+
+    function scenarioName([hypothesis, arm, profitStop, slippage]) {
+      const arms = {strategy: 'Strategy', random: 'Random control', buy_and_hold: 'Buy-and-hold control'};
+      return [hypothesis, arms[arm] ?? arm, `${slippage} bps per side`, profitStop ? 'Profit stop' : null].filter(Boolean).join(' · ');
+    }
+
+    function render(report) {
+      const {trace} = report;
+      const split = report.split === 'validation' ? 'Validation' : 'Exploration';
+      byId('cutoff').textContent = `${split} · Replay cutoff ${timeText(trace.cutoff_at_utc)}`;
+      const bindings = byId('bindings');
+      field(bindings, 'Requested fill ID', trace.fill_id, {mono: true, wide: true});
+      field(bindings, 'Registration', trace.registration);
+      field(bindings, 'Implementation', trace.implementation);
+      field(bindings, 'Saved report SHA-256', report.report_sha256, {mono: true, wide: true});
+      field(bindings, 'Snapshot manifest SHA-256', report.snapshot_manifest_sha256, {mono: true, wide: true});
+      field(bindings, 'Approval SHA-256', report.approval_sha256, {mono: true, wide: true});
+      field(bindings, 'Experiment SHA-256', trace.experiment_sha256, {mono: true, wide: true});
+      field(bindings, 'Risk SHA-256', trace.risk_sha256, {mono: true, wide: true});
+      byId('provenance').hidden = false;
+      if (!trace.scenarios.length) {
+        byId('unavailable').hidden = false;
+        return;
+      }
+
+      const select = byId('scenario');
+      trace.scenarios.forEach(({scenario}, index) => select.add(new Option(scenarioName(scenario), index)));
+      const primary = trace.scenarios.findIndex(({scenario}) => scenario[2] === false && scenario[3] === report.primary_slippage_bps);
+      select.selectedIndex = primary < 0 ? 0 : primary;
+
+      function renderScenario() {
+        const {scenario, entry, exit} = trace.scenarios[select.selectedIndex];
+        byId('trade').textContent = `${entry.execution.intent.symbol} trade`;
+        byId('session').textContent = `Session date (ET) ${entry.execution.intent.session_date} · SIP minute bars`;
+        byId('mobile-outcome').textContent = `Entry ${outcome(entry.execution)[0].toLowerCase()} · Exit ${outcome(exit?.execution)[0].toLowerCase()}`;
+        byId('legs').replaceChildren(
+          tradeLeg('Entry', entry.execution, null, entry.inputs),
+          tradeLeg('Exit', exit?.execution, exit?.decision, null),
+        );
+        const sources = entry.inputs.observation_ids.map(id => trace.entry_observations[id]);
+        byId('bars-summary').textContent = `Entry source bars (${sources.length})`;
+        byId('bars').replaceChildren(...sources.map(({bar, available_at, vendor_response_hash}) => {
+          const row = element('tr');
+          for (const value of [timeText(bar.start), timeText(available_at), bar.open, bar.high, bar.low, bar.close, bar.volume]) {
+            row.append(element('td', value, 'mono'));
+          }
+          const hash = element('td', vendor_response_hash.slice(0, 12), 'mono');
+          hash.title = vendor_response_hash;
+          row.append(hash);
+          return row;
+        }));
+        const provenance = byId('bar-provenance');
+        provenance.replaceChildren();
+        field(provenance, 'Availability basis', report.availability_basis === 'historical_bar_end_assumption' ? 'Historical bar-end assumption' : report.availability_basis);
+        field(provenance, 'Ordered input SHA-256', entry.inputs.inputs_sha256, {mono: true, wide: true});
+        for (const hash of new Set(sources.map(source => source.vendor_response_hash))) {
+          field(provenance, 'Provider response hash', hash, {mono: true, wide: true});
+        }
+        byId('announcement').textContent = scenarioName(scenario);
+      }
+
+      select.addEventListener('change', renderScenario);
+      renderScenario();
+      byId('workspace').hidden = false;
+    }
+
+    try {
+      render(JSON.parse(byId('trace-data').textContent));
+    } catch {
+      byId('workspace').hidden = true;
+      byId('unavailable').hidden = true;
+      byId('provenance').hidden = true;
+      byId('load-error').hidden = false;
+    }
+  </script>
+</body>
+</html>

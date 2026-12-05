@@ -1345,14 +1345,26 @@ def test_fill_trace_projects_both_legs_only_after_their_clocks(
     sell_at = datetime.fromisoformat(sell["available_at"])
     command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
 
-    def verify(fill_id, as_of, *, verify_sources=True):
+    def verify(fill_id, as_of, *, verify_sources=True, output_format="json"):
         args = [str(command), "exploration", "--verify-evidence", str(enriched_path)]
         if verify_sources:
             args.append("--verify-sources")
-        args.extend(["--trace-fill-id", fill_id, "--trace-fill-as-of", as_of.isoformat()])
+        args.extend(
+            [
+                "--trace-fill-id",
+                fill_id,
+                "--trace-fill-as-of",
+                as_of.isoformat(),
+                "--format",
+                output_format,
+            ]
+        )
         monkeypatch.setattr(sys, "argv", args)
         runpy.run_path(str(command), run_name="__main__")
-        return json.loads(capsys.readouterr().out)["source_verification"]["fill_trace"]
+        output = capsys.readouterr().out
+        if output_format == "html":
+            return output
+        return json.loads(output)["source_verification"]["fill_trace"]
 
     def primary(trace):
         return next(
@@ -1389,6 +1401,36 @@ def test_fill_trace_projects_both_legs_only_after_their_clocks(
     assert sale["entry"]["execution"]["fill"]["fill_id"] == buy["fill_id"]
     assert sale["exit"]["execution"]["result"]["status"] == "filled"
     assert sale["exit"]["execution"]["fill"]["fill_id"] == sell["fill_id"]
+
+    html = verify(buy["fill_id"], stop_at, output_format="html")
+    payload = json.loads(html.split('id="trace-data">', 1)[1].split("</script>", 1)[0])
+    assert payload["trace"]["fill_id"] == buy["fill_id"]
+    assert primary(payload["trace"])["exit"] == pending
+    assert sell["fill_id"] not in html
+    assert set(payload) == {
+        "split",
+        "report_sha256",
+        "snapshot_manifest_sha256",
+        "approval_sha256",
+        "availability_basis",
+        "primary_slippage_bps",
+        "trace",
+    }
+
+    renderer = runpy.run_path(str(command))["fill_trace_html"]
+    payload["trace"]["scenarios"][0]["entry"]["execution"]["intent"]["symbol"] = "</script>"
+    rendered = renderer(
+        {
+            **payload,
+            "source_verification": {
+                "approval_sha256": payload["approval_sha256"],
+                "availability_basis": payload["availability_basis"],
+                "fill_trace": payload["trace"],
+            },
+        }
+    )
+    encoded = rendered.split('id="trace-data">', 1)[1].split("</script>", 1)[0]
+    assert json.loads(encoded) == payload
 
 
 def test_wash_sale_screen_waits_for_replacement_and_full_simulated_window(saved_execution_reports):

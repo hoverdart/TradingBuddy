@@ -6505,3 +6505,32 @@ exploration scenarios and six validation scenarios.
 | `fill-trace-first-h1-validation.json` | `195d8d1b95df0155a498a6bc771d4d51f5b959868ca7e578c70497a193ff489f` |
 
 [Verified fill trace command](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E402. Browse a verified fill trace offline
+
+The `--format html` export opens in a local browser. A reviewer can
+switch scenarios, see the entry and exit at the requested cutoff, and
+expand the exact order, source bar and report hashes. The export embeds
+the selected trace and its bindings. The CLI test checked that a sell
+fill after the requested cutoff was absent from the entire HTML file.
+
+Chrome checks covered 320, 390 and 1440 px layouts. Each opened the
+32-bar validation trace and kept horizontal scrolling inside the source
+table when needed. The exploration trace exposed its stop bar and sell
+intent without an execution result. The browser also exercised the
+unavailable and invalid states and loaded no external resources.
+Keyboard focus and evidence disclosure worked at all three widths.
+The scenario selector used keyboard input at both narrow widths and a
+browser change event on the desktop check.
+
+The screenshots are retained under `fill-trace-browser-evidence` in
+the private Phase 2 evidence archive. A fresh validation CLI run
+reverified its approved sources and reproduced the archived receipt's
+HTML byte for byte.
+
+| Local export | SHA-256 |
+| --- | --- |
+| `fill-trace-first-h1-exploration.html` | `72ec7fc0d348edef366d7bcfc659579b1dd6042702bd4b778fabcfe8d21b7fc7` |
+| `fill-trace-first-h1-validation.html` | `a1ab91be446bce2b25f17993d01e13a8ef6bd5a653e8c6930af2920016feec76` |
+
+[Offline export instructions](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

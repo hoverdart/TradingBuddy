@@ -7,10 +7,26 @@ from decimal import DecimalException
 from pathlib import Path
 
 from tradingbuddy.data.access import _check
-from tradingbuddy.evaluation import evaluate_approved, verify_approved_inputs
+from tradingbuddy.evaluation import PRIMARY, evaluate_approved, verify_approved_inputs
 from tradingbuddy.reports import replay_markdown
 from tradingbuddy.research.replay_evidence import verify_execution_evidence
 from tradingbuddy.research.replay_fill_trace import FillTraceRequest
+
+
+def fill_trace_html(receipt: dict) -> str:
+    sources = receipt["source_verification"]
+    payload = {
+        "split": receipt["split"],
+        "report_sha256": receipt["report_sha256"],
+        "snapshot_manifest_sha256": receipt["snapshot_manifest_sha256"],
+        "approval_sha256": sources["approval_sha256"],
+        "availability_basis": sources["availability_basis"],
+        "primary_slippage_bps": PRIMARY,
+        "trace": sources["fill_trace"],
+    }
+    template = Path(__file__).with_name("verified_replay_fill.html").read_text(encoding="utf-8")
+    serialized = json.dumps(payload, allow_nan=False, sort_keys=True).replace("<", "\\u003c")
+    return template.replace("__FILL_TRACE__", serialized, 1)
 
 
 def main() -> None:
@@ -43,6 +59,12 @@ def main() -> None:
         type=datetime.fromisoformat,
         help="show fill evidence visible at this offset-aware ISO cutoff",
     )
+    parser.add_argument(
+        "--format",
+        choices=("json", "html"),
+        default="json",
+        help="use HTML to browse a verified fill trace locally",
+    )
     parser.add_argument("--trend-challenger", action="store_true")
     parser.add_argument(
         "--include-execution-evidence",
@@ -64,6 +86,8 @@ def main() -> None:
         parser.error("--trace-fill-id and --trace-fill-as-of must be used together")
     if args.trace_fill_id is not None and not args.verify_sources:
         parser.error("fill trace requires --verify-sources")
+    if args.format == "html" and args.trace_fill_id is None:
+        parser.error("--format html requires a fill trace")
     try:
         if args.verify_evidence is not None:
             saved = _check(args.verify_evidence, collection=True)
@@ -79,7 +103,9 @@ def main() -> None:
                     else None
                 ),
             )
-            print(json.dumps(receipt, indent=2))
+            print(
+                fill_trace_html(receipt) if args.format == "html" else json.dumps(receipt, indent=2)
+            )
             return
         if args.verify_inputs:
             print(json.dumps(verify_approved_inputs(args.split), indent=2))
