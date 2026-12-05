@@ -56,3 +56,29 @@ unavailable eligibility receipt leaves the batch open. The result
 records quantities and lot identities for that supplied batch. The
 complete taxpayer-wide disposition history, cross-account eligibility
 and cost-basis adjustments remain future accounting work.
+
+## Flags from the frozen Phase 2 fills
+
+The source verifier can project the screen at an explicit UTC cutoff
+from either approved Phase 2 split. Each scenario has an independent
+simulated account. The original purchase is linked by the verified exit
+record. The screen compares that purchase's original fill cost and
+fees with the sale proceeds after fees. It retains sale and purchase
+identifiers for review and exposes each purchase only after its fill
+availability time.
+
+Coverage refers to completed New York dates in the verified simulated
+session range. A loss near the beginning of the split or near a halt
+can lack part of its purchase history. A still-open 30-day window stays
+open at the requested cutoff. Candidate flags leave eligibility,
+adjusted basis and purchases in other accounts for separate evidence.
+[IRS Publication 550](https://www.irs.gov/publications/p550) · [Replay screen](../../src/tradingbuddy/research/replay_wash_sale_evidence.py)
+
+```sh
+uv run python scripts/evaluate_replay.py validation \
+  --verify-evidence /path/to/replay.json --verify-sources \
+  --wash-sale-as-of 2026-05-30T04:00:00Z
+```
+
+The receipt includes the complete saved-report verification. Only the
+`wash_sale_flags` section is projected to the requested cutoff.

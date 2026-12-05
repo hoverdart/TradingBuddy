@@ -42,6 +42,7 @@ from tradingbuddy.evaluation import (
 )
 from tradingbuddy.features import MINUTE, TracedMinutes
 from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
+from tradingbuddy.research.replay_wash_sale_evidence import replay_wash_sale_flags
 from tradingbuddy.strategies.mandate import (
     CENT,
     Arm,
@@ -477,7 +478,9 @@ def _verify_scenario(
         raise ValueError("report exit list does not match its evidence")
 
 
-def _check_approved_sources(report: SavedReport) -> dict:
+def _check_approved_sources(
+    report: SavedReport, *, wash_sale_as_of: datetime | None = None
+) -> dict:
     inputs = load_approved_replay_inputs(report.split)
     bindings = (
         (
@@ -601,10 +604,16 @@ def _check_approved_sources(report: SavedReport) -> dict:
         receipt["unresolved_position_flags_verified"] = sum(
             scenario.unresolved_position is not None for scenario in report.scenarios
         )
+    if wash_sale_as_of is not None:
+        receipt["wash_sale_flags"] = replay_wash_sale_flags(
+            report.scenarios, inputs.days, wash_sale_as_of
+        )
     return receipt
 
 
-def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = False) -> dict:
+def verify_execution_evidence(
+    raw: bytes, *, split: str, verify_sources: bool = False, wash_sale_as_of: datetime | None = None
+) -> dict:
     """Verify saved execution evidence and optionally audit the approved decision cutoffs."""
     try:
         report = SavedReport.model_validate_json(raw)
@@ -620,6 +629,10 @@ def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = 
     ):
         raise ValueError("execution evidence split or schema does not match")
     verify_sizing = schema == SIZING_EVIDENCE_SCHEMA
+    if wash_sale_as_of is not None:
+        if not verify_sources or not verify_sizing or report.registration != "v0.1.0":
+            raise ValueError("wash-sale flags require source-verified v0.1.0 sizing evidence")
+        wash_sale_as_of = utc(wash_sale_as_of)
     if report.infrastructure_baseline_usd != 0:
         raise ValueError("saved replay baseline data cost must be zero")
     sources = report.entry_observations if schema != EXECUTION_EVIDENCE_SCHEMA else None
@@ -684,5 +697,7 @@ def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = 
             receipt["entry_sizing_checks_verified"] = len(entries) + len(rejected)
             receipt["rejected_entries_verified"] = len(rejected)
     if verify_sources:
-        receipt["source_verification"] = _check_approved_sources(report)
+        receipt["source_verification"] = _check_approved_sources(
+            report, wash_sale_as_of=wash_sale_as_of
+        )
     return receipt

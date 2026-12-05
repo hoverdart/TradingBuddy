@@ -1116,6 +1116,119 @@ def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
             verify_decision_policy(scenario, hours, bars)
 
 
+def test_saved_wash_sale_flags_use_approved_fills_and_observation_cutoffs(
+    saved_execution_reports, monkeypatch, capsys
+):
+    _, enriched_path, _ = saved_execution_reports
+    report = json.loads(enriched_path.read_bytes())
+    row = next(
+        row
+        for row in report["scenarios"]
+        if row["primary"]
+        and row["hypothesis"] == "H1"
+        and row["arm"] == "strategy"
+        and not row["profit_stop"]
+    )
+    buy, sale = row["execution_evidence"]["fills"]
+    available = datetime.fromisoformat(sale["available_at"])
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+
+    def verify(as_of, *flags):
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                str(command),
+                "exploration",
+                "--verify-evidence",
+                str(enriched_path),
+                "--wash-sale-as-of",
+                as_of.isoformat(),
+                *flags,
+            ],
+        )
+        runpy.run_path(str(command), run_name="__main__")
+        receipt = json.loads(capsys.readouterr().out)
+        screen = receipt["source_verification"]["wash_sale_flags"]
+        return next(s for s in screen["scenarios"] if s["scenario"] == ["H1", "strategy", False, 5])
+
+    with pytest.raises(SystemExit) as failure:
+        verify(available)
+    assert failure.value.code == 2
+    assert "--wash-sale-as-of requires --verify-sources" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as failure:
+        verify(available.replace(tzinfo=None), "--verify-sources")
+    assert failure.value.code == 2
+    assert "timezone-aware timestamp required" in capsys.readouterr().err
+
+    previous = verify(available - timedelta(microseconds=1), "--verify-sources")
+    assert previous["simulated_loss_sales"] == []
+    result = verify(available, "--verify-sources")
+    (loss,) = result["simulated_loss_sales"]
+    assert loss["sale_fill_id"] == sale["fill_id"]
+    assert loss["sold_purchase_fill_id"] == buy["fill_id"]
+    assert loss["simulated_history_status"] == "window_open"
+    assert loss["purchases_to_review"] == []
+    closed = verify(available + timedelta(days=31), "--verify-sources")
+    assert closed["completed_simulated_history_through_et"] == sale["session_date"]
+    assert closed["simulated_loss_sales"][0]["simulated_history_status"] == "history_unverified"
+
+
+def test_wash_sale_screen_waits_for_replacement_and_full_simulated_window(saved_execution_reports):
+    from tradingbuddy.data.calendar import schedule
+    from tradingbuddy.research.replay_evidence import SavedReport
+    from tradingbuddy.research.replay_wash_sale_evidence import replay_wash_sale_flags
+
+    _, enriched_path, _ = saved_execution_reports
+    report = SavedReport.model_validate_json(enriched_path.read_bytes())
+    scenario = next(
+        row for row in report.scenarios if row.identity() == ("H1", "strategy", False, 5)
+    )
+    evidence = scenario.execution_evidence
+    original, sale = evidence.fills
+    replacement = original.model_copy(
+        update={
+            "fill_id": "a" * 64,
+            "broker_order_id": "replacement",
+            "session_date": original.session_date + timedelta(days=3),
+            "event_time": original.event_time + timedelta(days=3),
+            "available_at": original.available_at + timedelta(days=3),
+        }
+    )
+    attempt = next(row for row in evidence.attempts if row.fill_id == original.fill_id)
+    intent = attempt.intent.model_copy(update={"client_order_id": replacement.broker_order_id})
+    evidence.attempts.append(
+        attempt.model_copy(update={"intent": intent, "fill_id": replacement.fill_id})
+    )
+    evidence.fills.append(replacement)
+    calendar = schedule("2026-08-26", "2026-10-26")
+    days = tuple(day.date() for day in calendar.index)
+    scenario.sessions_processed = len(days)
+
+    def loss_at(cutoff):
+        (result,) = replay_wash_sale_flags([scenario], days, cutoff)["scenarios"]
+        (loss,) = result["simulated_loss_sales"]
+        return loss
+
+    assert (
+        loss_at(replacement.available_at - timedelta(microseconds=1))["purchases_to_review"] == []
+    )
+    at_replacement = loss_at(replacement.available_at)
+    assert at_replacement["purchases_to_review"] == [
+        {
+            "purchase_fill_id": replacement.fill_id,
+            "trade_date_et": "2026-09-28",
+            "shares_to_review": int(original.quantity),
+            "available_at_utc": replacement.available_at.isoformat(),
+        }
+    ]
+    midnight = datetime(2026, 10, 26, 4, tzinfo=UTC)
+    assert (
+        loss_at(midnight - timedelta(microseconds=1))["simulated_history_status"] == "window_open"
+    )
+    assert loss_at(midnight)["simulated_history_status"] == "covered"
+
+
 def test_saved_sizing_releases_sale_credits_at_the_next_exchange_session():
     from tradingbuddy.research.replay_evidence import SavedAttempt, SizingCheck, _check_sizing
     from tradingbuddy.strategies.mandate import sell_fee

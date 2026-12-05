@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from datetime import datetime
 from decimal import DecimalException
 from pathlib import Path
 
@@ -25,6 +26,11 @@ def main() -> None:
         action="store_true",
         help="also match saved evidence to the approved split",
     )
+    parser.add_argument(
+        "--wash-sale-as-of",
+        type=datetime.fromisoformat,
+        help="add simulated purchase-review flags at an offset-aware ISO cutoff",
+    )
     parser.add_argument("--trend-challenger", action="store_true")
     parser.add_argument(
         "--include-execution-evidence",
@@ -38,11 +44,16 @@ def main() -> None:
         parser.error("--include-execution-evidence requires --output")
     if args.verify_sources and args.verify_evidence is None:
         parser.error("--verify-sources requires --verify-evidence")
+    if args.wash_sale_as_of is not None and not args.verify_sources:
+        parser.error("--wash-sale-as-of requires --verify-sources")
     try:
         if args.verify_evidence is not None:
             saved = _check(args.verify_evidence, collection=True)
             receipt = verify_execution_evidence(
-                saved.read_bytes(), split=args.split, verify_sources=args.verify_sources
+                saved.read_bytes(),
+                split=args.split,
+                verify_sources=args.verify_sources,
+                wash_sale_as_of=args.wash_sale_as_of,
             )
             print(json.dumps(receipt, indent=2))
             return

@@ -5810,3 +5810,29 @@ The receipts sit beside the existing replay artifacts.
 | JSON and Markdown report pairing | `399a34d620f85a86a43ca0c20fa527764d44c1163cdb8dd35930f8cb0fb99ec2` |
 
 [Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E369. Connect the purchase-review screen to verified replay fills
+
+The frozen Phase 2 audit can project purchase-review flags at a supplied
+cutoff. It links each sale to its original buy and compares recorded net
+sale proceeds with the original fill cost including fees. The comparison
+uses a separate simulated XLF account for every scenario. The output
+keeps the UTC fill availability, New York trade dates, inclusive review
+window and fill identifiers. The synthetic check admitted a replacement
+at its own receipt and advanced a fully observed window only after the
+following New York midnight. A completed clock alone leaves history
+unverified if the approved simulation did not cover the whole window.
+
+The first midnight after each split's last session served as its review
+cutoff. Both archived reports passed source verification and the audit
+reconciled every candidate purchase to its saved fill.
+
+| Approved split | Simulated sale windows covered | History unverified | Window still open |
+| --- | ---: | ---: | ---: |
+| Exploration | 724 | 1,161 | 0 |
+| Validation | 469 | 682 | 207 |
+
+The private `wash-sale-flag-summary.json` binds both detailed receipts.
+Its SHA-256 is
+`917504e8309efabd92f95576dd74a6f27014da5c752969c14eb582abd3e8666f`.
+[Wash-sale evidence review](reviews/2026-12-04-wash-sale-evidence.md#flags-from-the-frozen-phase-2-fills)
