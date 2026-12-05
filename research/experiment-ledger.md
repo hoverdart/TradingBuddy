@@ -112,6 +112,12 @@ Every formation window had a gap in auction coverage. Official fallback
 prices and original receipt times remain unresolved.
 [Closing-trade reconciliation](reviews/2026-12-03-sector-close-auctions.md)
 
+Two public NYSE reports matched the Arca closing trade on all 22
+sampled fund-sessions. Twenty-one raw SIP daily closes matched. XLV's
+October 7 daily close equaled the exchange report's bid/ask midpoint
+fields. The reason for that equality remains unknown.
+[Independent exchange samples](reviews/2026-12-03-sector-close-auctions.md#public-nyse-reports-for-two-sector-sessions)
+
 The official-close source review found an explicit issuer field and two
 historical NYSE source leads. The first issuer capture downloaded all
 eleven official-close displays. Every page was a session behind. Two

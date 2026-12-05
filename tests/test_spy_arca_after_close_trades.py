@@ -133,9 +133,19 @@ def test_nyse_sample_preserves_distinct_close_fields_and_checks_exchange_identit
         "Primary Exchange Close Price": Decimal("100.01"),
         "Consolidated Close Price": Decimal("100.02"),
     }
-    assert eod.price_fields(eod.text_row(text.encode("latin-1")), day) == expected
-    assert eod.price_fields(eod.xml_row(xml.encode()), day) == expected
-    with pytest.raises(ValueError, match="date or SPY identity"):
+    assert eod.price_fields(eod.text_rows(text.encode("latin-1"), ("SPY",))["SPY"], day) == expected
+    assert eod.price_fields(eod.xml_rows(xml.encode(), ("SPY",))["SPY"], day) == expected
+    with pytest.raises(ValueError, match="date or instrument identity"):
         eod.price_fields({**quote, "Primary Exchange": "T"}, day)
     with pytest.raises(ValueError, match="positive prices"):
         eod.price_fields({**quote, "Primary Exchange Close Price": "0"}, day)
+
+
+def test_nyse_sample_rejects_missing_and_duplicate_cohort_rows():
+    first = {"Symbol": "XLV"}
+    second = {"Symbol": "XLF"}
+    assert eod.select_rows([first, second], ("XLV", "XLF")) == {"XLV": first, "XLF": second}
+    with pytest.raises(ValueError, match="missing a requested symbol"):
+        eod.select_rows([first], ("XLV", "XLF"))
+    with pytest.raises(ValueError, match="duplicate NYSE report row for XLV"):
+        eod.select_rows([first, first, second], ("XLV", "XLF"))

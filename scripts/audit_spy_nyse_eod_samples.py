@@ -37,36 +37,51 @@ IDENTITY = {
 PRICES = ("Primary Exchange Close Price", "Consolidated Close Price")
 
 
-def text_row(body):
+def select_rows(rows, symbols):
+    found = {}
+    for row in rows:
+        symbol = row.get("Symbol")
+        if symbol not in symbols:
+            continue
+        if symbol in found or None in row or None in row.values():
+            raise ValueError(f"Incomplete or duplicate NYSE report row for {symbol}")
+        found[symbol] = row
+    if found.keys() != set(symbols):
+        raise ValueError("NYSE report is missing a requested symbol")
+    return found
+
+
+def text_rows(body, symbols):
     # The historical text export contains single-byte characters in issuer names.
     text = body.removeprefix(b"\xef\xbb\xbf").decode("latin-1")
     reader = csv.DictReader(StringIO(text), delimiter="|")
     fields = reader.fieldnames or []
     if not {"Trade Date", *IDENTITY, *PRICES}.issubset(fields) or len(fields) != len(set(fields)):
         raise ValueError("Unexpected NYSE ETF report columns")
-    matches = [row for row in reader if row["Symbol"] == "SPY"]
-    if len(matches) != 1 or None in matches[0] or None in matches[0].values():
-        raise ValueError("Expected one complete SPY row in the NYSE text sample")
-    return matches[0]
+    return select_rows(reader, symbols)
 
 
-def xml_row(body):
+def xml_rows(body, symbols):
     root = ElementTree.fromstring(body)
-    matches = [row for row in root.findall("IssueSymbol") if row.findtext("Symbol") == "SPY"]
-    if root.tag != "ArcaEODIndexReport" or len(matches) != 1:
-        raise ValueError("Expected one SPY row in the NYSE XML sample")
-    row = {field.tag.replace("_", " "): field.text for field in matches[0]}
-    if len(row) != len(matches[0]):
-        raise ValueError("Duplicate NYSE XML fields for SPY")
-    return row
+    if root.tag != "ArcaEODIndexReport":
+        raise ValueError("Unexpected NYSE ETF XML report")
+    matches = []
+    for element in root.findall("IssueSymbol"):
+        if element.findtext("Symbol") not in symbols:
+            continue
+        row = {field.tag.replace("_", " "): field.text or "" for field in element}
+        if len(row) != len(element):
+            raise ValueError("Duplicate NYSE XML fields for a requested symbol")
+        matches.append(row)
+    return select_rows(matches, symbols)
 
 
-def price_fields(row, day):
+def price_fields(row, day, *, identity=IDENTITY, fields=PRICES):
     if row.get("Trade Date") != day.replace("-", "") or any(
-        row.get(field) != value for field, value in IDENTITY.items()
+        row.get(field) != value for field, value in identity.items()
     ):
-        raise ValueError("NYSE sample date or SPY identity disagrees")
-    prices = {field: Decimal(row[field]) for field in PRICES}
+        raise ValueError("NYSE sample date or instrument identity disagrees")
+    prices = {field: Decimal(row[field]) for field in fields}
     if not all(positive(price) for price in prices.values()):
         raise ValueError("NYSE close fields must have positive prices")
     return prices
@@ -104,8 +119,8 @@ def audit(root, *, fetch=False):
     for day in DATES:
         text, text_receipt = read_sample(archive, day, "txt", fetch)
         xml, xml_receipt = read_sample(archive, day, "xml", fetch)
-        prices = price_fields(text_row(text), day)
-        if prices != price_fields(xml_row(xml), day):
+        prices = price_fields(text_rows(text, ("SPY",))["SPY"], day)
+        if prices != price_fields(xml_rows(xml, ("SPY",))["SPY"], day):
             raise ValueError(f"NYSE sample text and XML close prices disagree on {day}")
         primary = Fraction(prices["Primary Exchange Close Price"])
         status, _, closing_trade = arca_close(auctions[day], close_by_date[day])

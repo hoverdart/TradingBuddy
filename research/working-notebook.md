@@ -3122,3 +3122,12 @@ different venue's closing trade. The four downloads preserve the HTTP
 receipt clock. The public samples leave full historical coverage and
 original publication times unverified.
 [Public NYSE EOD report samples](reviews/2026-12-03-spy-volatility-inputs.md#public-nyse-eod-report-samples)
+
+### E246. The sector reports separate the closing price from the midpoint
+
+The two public NYSE dates covered all eleven sector funds. All 22
+exchange closes agreed with the Arca closing trade. The raw SIP daily
+bars agreed on 21. For XLV on October 7 the daily close equaled the two
+exchange midpoint fields. The exchange close and closing trade agreed
+at a different price. No original delivery clocks were recovered.
+[Sector close and midpoint comparison](reviews/2026-12-03-sector-close-auctions.md#public-nyse-reports-for-two-sector-sessions)

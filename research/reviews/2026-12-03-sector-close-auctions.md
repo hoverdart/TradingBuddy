@@ -60,6 +60,35 @@ The issuer's current fund pages expose an explicitly labeled official
 close. A separate prospective capture measures when each session's value
 is visible through that interface. [Issuer close observations](2026-12-03-sector-official-close-source.md)
 
+## Public NYSE reports for two sector sessions
+
+The October 7 and 8, 2019 NYSE sample files cover all eleven funds in
+the January 2019 prospectus. The text and XML copies agreed on the
+security identifiers, primary and consolidated closing prices, and both
+bid/ask midpoint fields. On all **22 of 22 fund-sessions**, the primary
+and consolidated close agreed with the NYSE Arca closing trade in the
+SIP auction archive. The raw SIP daily bar matched on **21 of 22**.
+[NYSE sample files](https://ftp.nyse.com/Reference%20Data%20Samples/NYSE%20ARCA%20EOD%20ETF%20REPORT/) · [Sector fund prospectus](https://www.sec.gov/Archives/edgar/data/1064641/000119312519019003/d685543d485bpos.htm)
+
+The one difference was XLV on October 7. Its raw SIP daily close
+equaled both NYSE report midpoint fields. The primary and consolidated
+close fields agreed with the closing trade. That price equality leaves
+the vendor daily bar's selection rule unresolved. The two public dates
+come from the exchange's sample directory. The other dates and the
+original delivery clocks still lack exchange-report verification.
+[Report field definitions](https://www.nyse.com/publicdocs/nyse/data/NYSE_Arca_EOD_ETF_Report_Product_Spec.pdf#page=6)
+
+```sh
+uv run --no-sync python scripts/audit_sector_nyse_eod_samples.py
+shasum -a 256 data/quarantine/sector-nyse-eod-samples-v1/coverage.json
+```
+
+The report SHA-256 is
+`754a296cb5226a5a9a2c13f8b98a25e62dade1a4ae2f76785583091d09e3ac6b`.
+It reuses the four HTTP receipts captured by the SPY sample audit and
+the two source archives from the sector closing-trade audit.
+[Sector sample reconciliation](../../scripts/audit_sector_nyse_eod_samples.py)
+
 ## Reproduction
 
 The archive uses `GET https://data.alpaca.markets/v2/stocks/auctions`
