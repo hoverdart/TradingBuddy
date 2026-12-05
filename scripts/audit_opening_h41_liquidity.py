@@ -15,19 +15,15 @@ from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_spy_cash_rate_coverage import ALFRED, archived_response
 from bs4 import BeautifulSoup
 from check_forward_coverage import DEFAULT_ROOT
+from h41_source import BOARD, SERIES, board_week, release_url
 from probe_sector_quote_clock import checked_path
 
 from tradingbuddy.config import read_config
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
 
-BOARD = "https://www.federalreserve.gov/releases/h41/"
 ALFRED_METADATA = "https://alfred.stlouisfed.org/series"
 ARCHIVE = Path("data/quarantine/opening-h41-liquidity-v1")
-SERIES = {
-    "WRESBAL": "Reserve balances with Federal Reserve Banks",
-    "WTREGEN": "U.S. Treasury, General Account",
-}
 DAY = timedelta(days=1)
 WEEK = timedelta(weeks=1)
 UNITS_TO_MILLIONS = {
@@ -55,57 +51,6 @@ def board_calendar(body, start, end):
     if not dates or len(set(dates)) != len(dates):
         raise ValueError("H.4.1 release dates are missing or duplicated")
     return tuple(sorted(dates))
-
-
-def board_week(body, released):
-    page = BeautifulSoup(body, "html.parser")
-    label = page.select_one(".dates")
-    text = " ".join(label.get_text(" ", strip=True).split()) if label is not None else ""
-    if not text.startswith("Release Date: "):
-        raise ValueError(f"Missing date in H.4.1 release document for {released}")
-    dated = datetime.strptime(text.removeprefix("Release Date: "), "%B %d, %Y").date()
-    if dated != released:
-        raise ValueError(f"H.4.1 document disagrees with the requested release date {released}")
-
-    selected = []
-    for table in page.select("table"):
-        head = table.thead
-        if head is None or not head.get_text(" ", strip=True).startswith(
-            "Reserve Bank credit, related items, and reserve balances of depository institutions"
-        ):
-            continue
-        average = next(
-            (
-                cell
-                for cell in head.select("td[id], th[id]")
-                if cell.get_text(" ", strip=True).startswith("Week ended ")
-            ),
-            None,
-        )
-        if average is None or "Averages of daily figures" not in head.get_text(" ", strip=True):
-            raise ValueError(f"Missing H.4.1 weekly-average column on {released}")
-        rows = {}
-        for row in table.select("tbody tr"):
-            cells = row.find_all(["th", "td"], recursive=False)
-            if not cells or cells[0].get_text(" ", strip=True) not in SERIES.values():
-                continue
-            label = cells[0].get_text(" ", strip=True)
-            values = [cell for cell in cells[1:] if average["id"] in cell.get("header", "").split()]
-            if len(values) != 1 or label in rows:
-                raise ValueError(f"Ambiguous H.4.1 weekly value on {released}: {label}")
-            rows[label] = int(values[0].get_text(" ", strip=True).replace(",", ""))
-        if rows:
-            reference = datetime.strptime(
-                average.get_text(" ", strip=True).removeprefix("Week ended "), "%b %d, %Y"
-            ).date()
-            selected.append((reference, rows))
-
-    if len(selected) != 1:
-        raise ValueError(f"H.4.1 balances must come from one Table 1 weekly column on {released}")
-    ((reference, rows),) = selected
-    if rows.keys() != set(SERIES.values()) or reference.weekday() != 2 or not reference < released:
-        raise ValueError(f"Incomplete H.4.1 pair or invalid reference week on {released}")
-    return reference, {series: rows[label] for series, label in SERIES.items()}
 
 
 def vintage_units(body, series):
@@ -241,7 +186,7 @@ def audit(root, repo, *, fetch=False):
     def release(day):
         body, digest = archived_response(
             checked_path(root / f"board-{day}.json"),
-            f"{BOARD}{day:%Y%m%d}/",
+            release_url(day),
             {},
             fetch=fetch,
             source="Board H.4.1",

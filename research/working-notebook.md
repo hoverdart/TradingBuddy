@@ -4584,3 +4584,21 @@ uv run --no-sync python scripts/audit_opening_h41_liquidity.py
 
 The private `opening-h41-liquidity-v1/reconciliation.json` has
 SHA-256 `e37f9a0851c1de94e5265d7da494d40ef4bba57616c93fe3d902018b8f92fcbe`.
+
+### E318. A prospective H.4.1 check for the December 11 opening
+
+The December 11 opening report checks whether the December 3 and 10
+Board releases were both archived and verified by 10:00 a.m.
+Eastern. Each document supplies the two Table 1 weekly averages
+for its own Wednesday. The first verified versions are retained,
+and the pair becomes available at the later of their local archive
+times. A rehearsal verified a pair completing exactly at the
+cutoff and marked a pair completing one microsecond later as late.
+
+The preflight fetched and verified the December 3 Board document
+for the December 2 reference week. The December 10 release remains
+pending. The local job is loaded for the before-release and
+after-release checks and conditional retries. The deployed
+reader reproduced both the earlier December 11 report and the
+pending report with H.4.1 scope.
+[Prospective schedule](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts) · [December 3 Board release](https://www.federalreserve.gov/releases/h41/20261203/)

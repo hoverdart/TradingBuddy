@@ -7,6 +7,7 @@ from hashlib import sha256
 
 import observe_cboe_term_closes as cboe
 import observe_opening_funding_rates as funding
+import observe_opening_h41_liquidity as h41
 import observe_opening_nfci_risk as nfci
 import observe_opening_treasury_curve as treasury
 from probe_sector_quote_clock import checked_path
@@ -15,6 +16,7 @@ from public_http_receipt import stamp
 UNREADABLE = (OSError, KeyError, TypeError, ValueError, RuntimeError, OverflowError)
 # Earlier retained reports replay the funding scope that was scheduled at their check time.
 JOINT_SCHEDULE_START = datetime(2026, 12, 5, 11, 35, tzinfo=UTC)
+H41_SCHEDULE_START = datetime(2026, 12, 5, 12, tzinfo=UTC)
 
 
 def availability_status(ready, clock, cutoff, checked_at):
@@ -135,6 +137,13 @@ def opening_context_status(root, session, checked_at):
         report["nfci_risk"] = weekly_risk_status(root, session, cutoff, checked_at)
     if joint_scheduled:
         report["joint_cutoff_coverage"] = joint_cutoff_coverage(report, cutoff, checked_at)
+    if session == h41.OPENING and checked_at >= H41_SCHEDULE_START:
+        report["h41_liquidity"] = summarize(
+            lambda: h41.audit(checked_path(root / h41.ARCHIVE), checked_at),
+            ready_field="expected_pair_visible_by_cutoff",
+            timely_clock="first_verified_pair_at_utc",
+            late_clock="first_verified_pair_at_utc",
+        )
     return report
 
 

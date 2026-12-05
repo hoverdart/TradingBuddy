@@ -1085,6 +1085,23 @@ and the new one with all four sources pending. The new private
 report has SHA-256
 `bc4bcf428424d1c635ba04d855896e904c9d9a92e4d29d510e59d3a8b18d09e7`.
 
+The December 11 opening report also checks two dated H.4.1 releases,
+December 3 and December 10. Each has its own Wednesday reference
+week and must supply both Table 1 weekly averages. The job polls
+December 10 at 4:26 and 4:35 p.m. Eastern around the Board's scheduled
+4:30 release. Conditional retries are at 6:05 p.m., 9:55 a.m.
+the next morning, and 10:08 a.m. for the post-cutoff review. The
+later of the two first verified local archive times governs
+coverage at the 10:00 a.m. Friday cutoff.
+[Federal Reserve December release calendar](https://www.federalreserve.gov/newsevents/2026-december.htm)
+
+The December 5 preflight verified the December 3 document for the
+week ending December 2. The collector's scheduled path exited zero
+outside its window. The deployed reader reproduced the earlier
+December 11 preflight and the new pending report. The new private
+report has SHA-256
+`873f0c3f82c8f84a05571a81b535ab4df4588e3ef1bf229301b253ace1236b92`.
+
 For the December 8 opening, the Treasury observer also samples
 the direct publication on December 7 at 3:24, 3:40, 3:55,
 4:20 and 6:05 p.m. Eastern. The report retains the last verified
