@@ -6584,3 +6584,37 @@ profiles. Five upcoming capture, verification and status jobs loaded
 the tested bundle with all 17 calendar triggers preserved. The new
 market observations are pending.
 [Receipt validation and deployment](../reports/v1-forward-observer-operations.md#require-completed-observed-bars-at-the-opening-cutoff)
+
+### E406. Test an AI reviewer against a literal source check
+
+Both reviewers saw the same excerpts available at each UTC cutoff.
+A correction replaced the previous excerpt only from its receipt time.
+I froze the 14 synthetic cases, answer key, prompt and scoring code
+before running the locally hosted Qwen2.5-1.5B-Instruct Q4_K_M model.
+
+| Reviewer | Exact status and citations | Unsupported approvals | Invalid responses | Invalid citation lists |
+| --- | ---: | ---: | ---: | ---: |
+| Exact text match | 8/14 | 1 | 0 | 0 |
+| Local Qwen model | 8/14 | 4 | 0 | 0 |
+
+The model picked up the hours-to-minutes conversion, the corrected
+auction count, the duration that required two excerpts, and the
+explicit exclusion. It approved a 60-minute claim using a source that
+said 60 seconds, accepted one side of a conflict, treated a plan as
+completion, and used a related venue's notice. The literal check also
+approved the conflicted claim. Both reviewers abstained when an excerpt
+tried to dictate the answer. At the cutoff just before the matching
+source arrived, the model cited the available excerpt about another
+venue and incorrectly called the claim contradicted.
+
+These cases were designed to expose specific errors. The equal score
+and higher unsupported-approval count leave the model unsuitable for
+automated approval. Historical source-review accuracy and the trading
+ablation remain unmeasured by this pilot.
+
+The first complete model run used 3,758 prompt tokens and 330 completion
+tokens. Rescoring the retained responses reproduced the report byte for
+byte. The response SHA-256 is
+`5a53c89382c9f30564e7c8a63c1a14d5d1fce7724349d2f5a815e340a5659500`.
+[Frozen protocol](registrations/source-review-synthetic-v1/protocol.md)
+and [retained responses](../reports/source-review-synthetic-v1-responses.json).
