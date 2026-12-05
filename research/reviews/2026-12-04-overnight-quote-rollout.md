@@ -192,6 +192,30 @@ XLF event observed by the daytime check.
 | Later SIP pages | `3f1028ca2480b339aaf01d62a23915e781ea6c3f4b6fdd07aadb609660b39cad` |
 | Daytime comparison | `037a46fd53554b6d3c23f0d36cba86fa9ec1fa241d323d236f39c8d0c7ee15d5` |
 
+### The 4:00 a.m. Eastern transition
+
+CTA schedules zero-price messages to clear overnight bands at 4:00 a.m.
+Eastern. NYSE Arca starts its early session at that time, while CTA's
+regular-hours bands begin at 9:30 a.m. The separate December 7 capture
+measures 3:59–4:01 a.m. quote events and 3:54–4:01 a.m. reference events.
+It retains raw status and band messages on the delayed SIP receipt clock.
+[CTA extended-hours FAQ, Q20–21](https://www.ctaplan.com/publicdocs/ctaplan/CTA_Extended_Trading_Hours_FAQ.pdf#page=5) ·
+[NYSE Arca operating hours](https://www.nyse.com/publicdocs/nyse/markets/nyse-arca/rule-interpretations/2026/Extended_Hours_Trading_%28Arca_Equities%29_%2811.10.2026%29.pdf#page=3)
+
+The private job `org.tradingbuddy.overnight-early-session-dec07` is
+loaded for 4:08 a.m. Eastern. Its capture deadline is 4:16:45 a.m.
+Eastern. The preflight acknowledged quotes, status and price-band
+subscriptions for XLF and SPY at `2026-12-05T04:15:17.354296Z`.
+The preflight receipt SHA-256 is
+`25c4af3541851769e686e3c053c5e9299079daddf4655eb67eb29f74f1259b4b`.
+The synthetic replay preserved a pair of zero prices received one
+microsecond after the delayed transition and kept it outside the earlier
+cutoff. Live clearing-message delivery remains pending.
+
+```sh
+uv run --no-sync python scripts/observe_overnight_delayed_quotes.py verify --phase early-session
+```
+
 ## Comparison against the later SIP pages
 
 An archive-only comparison counts exact quote messages in the

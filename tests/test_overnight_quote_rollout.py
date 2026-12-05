@@ -318,18 +318,23 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
     assert delayed.verify(attempt)["status"] == "incomplete_capture"
 
 
-def test_delayed_launch_keeps_preopen_bands_and_retains_later_status_receipts(tmp_path):
-    _, mark, end = delayed.marks()
+@pytest.mark.parametrize("phase", ["overnight-opening", "early-session"])
+def test_delayed_capture_preserves_the_band_values_and_later_receipts(tmp_path, phase):
+    _, mark, end = delayed.marks(phase)
+    early = phase == "early-session"
+    expected_mark = "2026-12-07T09:00:00+00:00" if early else "2026-12-07T02:00:00+00:00"
+    assert mark.isoformat() == expected_mark
     started = mark - delayed.REFERENCE_LEAD + delayed.DELAY - timedelta(minutes=1)
     cutoff = end + delayed.DELAY
     deadline = cutoff + delayed.CAPTURE_GRACE
     tick = timedelta(microseconds=1)
-    band_event = mark - timedelta(minutes=5)
+    band_event = mark if early else mark - timedelta(minutes=5)
+    band_received = band_event + delayed.DELAY + (tick if early else timedelta())
     band = {
         "T": "l",
         "S": "SPY",
-        "u": 120,
-        "d": 80,
+        "u": 0 if early else 120,
+        "d": 0 if early else 80,
         "i": "G",
         "z": "B",
         "t": band_event.isoformat(),
@@ -345,13 +350,13 @@ def test_delayed_launch_keeps_preopen_bands_and_retains_later_status_receipts(tm
         (started, {"T": "success", "msg": "connected"}),
         (started, {"T": "success", "msg": "authenticated"}),
         (started, subscription),
-        (band_event + delayed.DELAY, band),
+        (band_received, band),
         (mark + delayed.DELAY, {**quote(mark), "T": "q", "S": "SPY"}),
         (cutoff + tick, status),
     ]
     raw = "".join(
         json.dumps({"received_at": received.isoformat(), "raw": json.dumps([row])}) + "\n"
-        for received, row in frames
+        for received, row in sorted(frames, key=lambda frame: frame[0])
     ).encode()
     attempt = tmp_path / delayed.ARCHIVE / str(delayed.SESSION) / "capture"
     attempt.mkdir(parents=True)
@@ -368,26 +373,34 @@ def test_delayed_launch_keeps_preopen_bands_and_retains_later_status_receipts(tm
         "frames_sha256": sha256(raw).hexdigest(),
         "interruption": None,
     }
+    if early:
+        manifest["phase"] = phase
     (attempt / "manifest.json").write_text(json.dumps(manifest))
-    report, quotes = delayed.read_capture(attempt)
+    report, quotes = delayed.read_capture(attempt, phase=phase)
     assert report["status"] == "verified_capture"
     assert len(quotes["SPY"]) == 1 and quotes["XLF"] == []
     references = report["reference_data"]
     assert references["subscription_covers_reference_start"]
     assert references["acknowledged_symbols"] == {"statuses": ["SPY"], "lulds": ["SPY", "XLF"]}
     checkpoints = references["checkpoints"]
-    early = checkpoints["delayed_open"]["symbols"]["SPY"]
-    assert early["statuses"] == []
-    assert early["lulds"] == [
+    at_boundary = checkpoints["delayed_open"]["symbols"]["SPY"]
+    assert at_boundary["statuses"] == []
+    band_record = [
         {
             "event_at_utc": band_event.isoformat(),
-            "received_at_utc": (band_event + delayed.DELAY).isoformat(),
+            "received_at_utc": band_received.isoformat(),
             "tape": "B",
             "indicator": "G",
-            "upper_price": "120",
-            "lower_price": "80",
+            "upper_price": str(band["u"]),
+            "lower_price": str(band["d"]),
         }
     ]
+    assert at_boundary["lulds"] == ([] if early else band_record)
+    assert checkpoints["delayed_window_end"]["symbols"]["SPY"]["lulds"] == band_record
     assert checkpoints["delayed_window_end"]["symbols"]["SPY"]["statuses"] == []
     assert checkpoints["capture_deadline"]["symbols"]["SPY"]["statuses"][0]["reason_code"] == "N"
-    assert venues.delayed_venues(tmp_path, deadline)["status"] == "verified_capture"
+    if early:
+        with pytest.raises(ValueError, match="receipt provenance"):
+            delayed.read_capture(attempt)
+    else:
+        assert venues.delayed_venues(tmp_path, deadline)["status"] == "verified_capture"

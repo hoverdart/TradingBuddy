@@ -3008,3 +3008,13 @@ The remaining minute contained odd lots and an official-open report.
 Applying the provider's documented Tape B conditions found zero reports
 that could update both minute-bar price and volume in those 57 minutes.
 [Trade evidence from the missing-bar minutes](reviews/2026-12-04-exchange-status-rehearsal.md#trade-reports-in-minutes-without-a-usable-bar)
+
+### E234. Overnight price bands have a separate clearing clock
+
+CTA schedules the clearing of overnight price bands at 4:00 a.m.
+Eastern. The December 7 delayed SIP job will record that boundary
+separately from the Sunday night opening. The preflight acknowledged
+both ETFs. The replay fixture kept a zero-price clearing message out
+of the earlier cutoff when it arrived one microsecond late. Actual
+clearing-message delivery remains to be observed.
+[Early-session capture](reviews/2026-12-04-overnight-quote-rollout.md#the-400-am-eastern-transition)

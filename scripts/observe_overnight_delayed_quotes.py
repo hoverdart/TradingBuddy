@@ -1,10 +1,10 @@
-"""Measure delayed SIP quote receipts around the December 6 overnight launch."""
+"""Measure delayed SIP receipts at the overnight launch and early-session transition."""
 
 import argparse
 import asyncio
 import json
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
@@ -36,16 +36,24 @@ START_LEAD = timedelta(seconds=90)
 REFERENCE_LEAD = timedelta(minutes=6)
 SOURCE = "Delayed SIP"
 REFERENCE_CHANNELS = {"s": "statuses", "l": "lulds"}
+PHASES = ("overnight-opening", "early-session")
 
 
-def marks():
-    periods, _, _ = windows(SESSION)
-    mark, _ = periods["overnight_boundary"]
+def marks(phase=PHASES[0]):
+    if phase == "overnight-opening":
+        periods, _, _ = windows(SESSION)
+        mark, _ = periods["overnight_boundary"]
+    elif phase == "early-session":
+        mark = datetime.combine(SESSION, time(4), NEW_YORK).astimezone(UTC)
+    else:
+        raise ValueError("Unknown overnight observation phase")
     return mark - WINDOW, mark, mark + WINDOW
 
 
-async def collect(attempt, credentials, *, preflight=False, include_reference_data=False):
-    start, mark, end = marks()
+async def collect(
+    attempt, credentials, *, preflight=False, include_reference_data=False, phase=PHASES[0]
+):
+    start, mark, end = marks(phase)
     earliest = mark - REFERENCE_LEAD if include_reference_data else start
     started = datetime.now(UTC)
     if not preflight and not earliest + DELAY - START_LEAD <= started < start + DELAY:
@@ -88,6 +96,7 @@ async def collect(attempt, credentials, *, preflight=False, include_reference_da
         "feed": FEED,
         "regular_session_date_et": SESSION.isoformat(),
         "requested_quotes": list(SYMBOLS),
+        **({"phase": phase} if phase != PHASES[0] else {}),
         **({"reference_data_requested": True} if include_reference_data else {}),
         "started_at_utc": started.isoformat(),
         "finished_at_utc": datetime.now(UTC).isoformat(),
@@ -153,10 +162,10 @@ def reference_report(records, acknowledgement, subscribed, start, mark, end, dea
     }
 
 
-def read_capture(attempt):
+def read_capture(attempt, *, phase=PHASES[0]):
     manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
     raw = safe_path(attempt / "frames.jsonl").read_bytes()
-    start, mark, end = marks()
+    start, mark, end = marks(phase)
     deadline = end + DELAY + CAPTURE_GRACE
     started, finished = (parse_utc(manifest[f"{key}_at_utc"]) for key in ("started", "finished"))
     preflight = manifest["mode"] == "preflight"
@@ -167,6 +176,7 @@ def read_capture(attempt):
         manifest["mode"] not in {"capture", "preflight"}
         or manifest["endpoint"] != URL
         or manifest["feed"] != FEED
+        or manifest.get("phase", PHASES[0]) != phase
         or manifest["regular_session_date_et"] != SESSION.isoformat()
         or manifest["requested_quotes"] != list(SYMBOLS)
         or type(includes_reference) is not bool
@@ -287,8 +297,8 @@ def read_capture(attempt):
     }, quotes
 
 
-def verify(attempt):
-    report, _ = read_capture(attempt)
+def verify(attempt, *, phase=PHASES[0]):
+    report, _ = read_capture(attempt, phase=phase)
     return report
 
 
@@ -297,12 +307,15 @@ def main():
     parser.add_argument("mode", choices=("capture", "preflight", "verify"))
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--include-reference-data", action="store_true")
+    parser.add_argument("--phase", choices=PHASES, default=PHASES[0])
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
         parent = safe_path(root / ARCHIVE / SESSION.isoformat())
+        if args.phase != PHASES[0]:
+            parent = safe_path(parent / args.phase)
         attempt = safe_path(
             parent / "preflight" / uuid4().hex if args.mode == "preflight" else parent / "capture"
         )
@@ -313,9 +326,10 @@ def main():
                     Credentials.from_environment(),
                     preflight=args.mode == "preflight",
                     include_reference_data=args.include_reference_data,
+                    phase=args.phase,
                 )
             )
-        report = verify(attempt)
+        report = verify(attempt, phase=args.phase)
         publish(safe_path(attempt / "report.json"), report)
     except (*INCOMPLETE, MissingCredentials) as error:
         parser.error(str(error))
