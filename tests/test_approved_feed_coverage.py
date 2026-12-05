@@ -18,6 +18,7 @@ import audit_iex_gap_screen_trades as screen_trades  # noqa: E402
 import audit_iex_gap_session_quote_grid as gap_grid  # noqa: E402
 import audit_iex_opening_gap_quotes as quotes  # noqa: E402
 import audit_iex_opening_gap_trades as gaps  # noqa: E402
+import audit_soxx_sip_minute_gaps as soxx  # noqa: E402
 import compare_delayed_sip_trades as trade_history  # noqa: E402
 
 
@@ -325,6 +326,39 @@ def test_clock_transition_cases_use_approved_sessions_on_both_sides():
     assert [row.open.hour for row in march.values()] == [14, 13, 13]
     truncated = dst.transition_cases(schedule("2025-03-07", "2025-03-10"))
     assert list(truncated["2025-03-10"]) == ["before", "first_with_new_offset"]
+
+
+def test_soxx_tape_c_minute_trade_eligibility_keeps_price_and_volume_separate():
+    start = pd.Timestamp("2024-11-04T14:30:00Z")
+    minute = pd.Timedelta(minutes=1)
+    tick = pd.Timedelta(nanoseconds=1)
+    end = start + 4 * minute
+    regular = {"z": "C", "c": ["@"], "p": 100, "s": 1}
+    rows = [
+        (start, {**regular, "c": ["@", "I"]}),
+        (start + minute - tick, {**regular, "c": ["I", "Q"]}),
+        (start + minute, {**regular, "c": ["B"]}),
+        (start + minute + tick, {**regular, "s": 0}),
+        (start + 2 * minute, {**regular, "z": "B"}),
+        (start + 2 * minute + tick, {**regular, "c": ["I", "?"]}),
+    ]
+
+    groups = soxx.minute_trades(rows, start, end)
+    assert dict(groups) == {
+        start: {"volume_only": 1, "no_bar_update": 1},
+        start + minute: {"price_and_volume": 1, "zero_size": 1},
+        start + 2 * minute: {"conditions_unresolved": 2},
+    }
+    assert [soxx.minute_status(groups[start + i * minute]) for i in range(4)] == [
+        "no_price_eligible_trades",
+        "price_eligible_trade_present",
+        "trade_conditions_unresolved",
+        "no_trade_records",
+    ]
+    with pytest.raises(ValueError, match="unordered or outside"):
+        soxx.minute_trades([*rows, (end, regular)], start, end)
+    with pytest.raises(ValueError, match="unordered or outside"):
+        soxx.minute_trades(rows[::-1], start, end)
 
 
 def test_eastern_calendar_day_preserves_the_three_minute_bar_segments():

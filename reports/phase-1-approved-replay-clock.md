@@ -511,6 +511,35 @@ uv run --no-sync python scripts/audit_iex_dst_bar_coverage.py
 The retained `opening-gap-clock-transition-v1/coverage.json` has
 SHA-256 `d43bc3385efbd62b395babe4fe0ede4b248f207b350a0b79d6b694b90c62e1c0`.
 
+#### SOXX's November 2024 SIP minutes
+
+All 26 SOXX gaps were absent bars. A separate Alpaca SIP request for
+each affected regular session returned trades in every gap. The audit
+applied Alpaca's Tape C minute rules to those trades. Across the 26
+minutes, all 1,034 returned records had conditions that allow volume
+updates only. All 1,144 minutes with a positive-volume bar had at
+least one trade eligible to update prices and volume. Alpaca requires
+nonzero OHLCV to publish a bar, so the lack of price-eligible trades
+accounts for the 26 gaps in the historical responses.
+[Alpaca bar aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated) · [Historical SIP trades](https://docs.alpaca.markets/us/reference/stocktrades-1) · [SOXX audit](../scripts/audit_soxx_sip_minute_gaps.py)
+
+| Session (ET) | Present minutes with a price-eligible trade | Absent minutes with volume-only trades | Trade pages |
+| --- | ---: | ---: | ---: |
+| November 1, 2024 | 387 | 3 | 5 |
+| November 4, 2024 | 377 | 13 | 4 |
+| November 5, 2024 | 380 | 10 | 4 |
+
+The comparison retained 13 response pages containing 118,833 trade
+records. These historical responses establish which records Alpaca
+returned later. Original receipt times remain unverified.
+
+```sh
+uv run --no-sync python scripts/audit_soxx_sip_minute_gaps.py
+```
+
+The retained `soxx-sip-minute-gaps-v1/coverage.json` has SHA-256
+`23a534b8b35d12229807412e2333d6ad3afb8b63938424c0734adc5a1a09583b`.
+
 ## Independent SIP retrieval on the approved replay dates
 
 The December 4 recheck requested raw one-minute SIP bars for XLF

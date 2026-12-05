@@ -3485,3 +3485,15 @@ seven. The March 2026 shift to 13:30 UTC had IEX minute bars for all
 seven. XLF and SPY had complete regular SIP grids on all twelve
 dates. The isolated IEX gap still has no confirmed cause.
 [Clock-transition audit](../reports/phase-1-approved-replay-clock.md#iex-minute-coverage-across-eastern-clock-changes)
+
+### E277. All 26 missing SOXX SIP bars had volume-only trades
+
+The November 1, 4, and 5, 2024 follow-up compared each regular
+SOXX minute with Alpaca's historical SIP trades. The 26 missing
+bars had 1,034 trade records with volume-only conditions under
+Alpaca's Tape C minute rules. Every one of the 1,144 positive-volume
+bars had at least one price-eligible trade. Alpaca requires prices
+and volume to publish a bar. This explains the SOXX gaps in the
+retained historical responses. The separate March 2025 IEX gap
+still has no confirmed cause.
+[SOXX evidence and reproduction](../reports/phase-1-approved-replay-clock.md#soxxs-november-2024-sip-minutes)
