@@ -6707,3 +6707,27 @@ contains `exploration-final.json` with SHA-256
 and `validation-final.json` with SHA-256
 `b6020a68ed19d65f291f9e19ff3d0e4ae53f1dbd9d49679e99361e5d50b75cf3`.
 [Verified entry explanation](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E410. Browse a verified entry decision offline
+
+The entry explanation now exports an HTML view at one approved replay
+cutoff. A reviewer can switch scenario and variant, read why the
+entry was skipped, and expand the current minute and rule source
+hashes. The shared source catalog in the export contains only the bars
+needed by the scenario explanations at that cutoff.
+
+Chrome checks covered 320, 390, 768 and 1,440 px. Each width opened
+the validation H2 decision, switched the slippage and profit-stop
+variant, and verified the first of 65 source bars and its exact hashes.
+The narrow views kept scrolling inside the source table. Keyboard
+focus, the cash scenario, and the empty and incomplete evidence states
+were checked. The exploration view displayed the unfinished H2 warmup.
+The browser checks passed with networking disabled. Fresh CLI
+verification reproduced both HTML files byte for byte.
+
+The private `phase2-entry-browser-evidence-20261205.UTaiNqX3` directory
+contains the screenshots and both HTML exports. The exploration export
+has SHA-256 `13321195d301c9452add7b757bed9fc139471d379720fcfc18ac9a18c01b0439`.
+The validation export has SHA-256
+`c86a9dbead5abd46f0de18aca0e2c46bc84059f7074cb3379d420392a7b235d3`.
+[HTML export command](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

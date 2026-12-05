@@ -285,6 +285,17 @@ uv run python scripts/evaluate_replay.py validation \
   --explain-entry-at 2026-01-30T10:00:00-05:00
 ```
 
+Add `--format html` to open the same verified cutoff in a local browser.
+The entry view lets you switch scenarios and variants, read the rule
+outcome, and expand the referenced bars and their hashes. The command
+verifies the saved report and approved sources before writing the HTML.
+
+```sh
+uv run python scripts/evaluate_replay.py validation \
+  --verify-evidence /path/to/replay.json --verify-sources \
+  --explain-entry-at 2026-01-30T10:35:00-05:00 --format html > /path/to/private/entry.html
+```
+
 Use a `fill_id` from a scenario's `execution_evidence.fills` to trace a
 specific trade. Either the buy or sell ID locates the same entry and exit
 chain. The audit verifies the full saved report and its approved sources

@@ -1484,6 +1484,81 @@ def test_fill_trace_projects_both_legs_only_after_their_clocks(
     assert json.loads(encoded) == payload
 
 
+def test_entry_html_shows_only_the_requested_verified_explanation(
+    saved_execution_reports, monkeypatch, capsys
+):
+    _, saved, _ = saved_execution_reports
+    raw = json.loads(saved.read_bytes())
+    evidence = next(
+        row["execution_evidence"]
+        for row in raw["scenarios"]
+        if row["hypothesis"] == "H1" and row["arm"] == "strategy" and row["primary"]
+    )
+    intent = evidence["attempts"][0]["intent"]
+    decision_at = datetime.fromisoformat(intent["available_at"])
+    cutoff = decision_at - timedelta(minutes=1)
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+    query = [
+        str(command),
+        "exploration",
+        "--verify-evidence",
+        str(saved),
+        "--verify-sources",
+        "--explain-entry-at",
+        cutoff.isoformat(),
+    ]
+
+    def run(args):
+        monkeypatch.setattr(sys, "argv", args)
+        runpy.run_path(str(command), run_name="__main__")
+        return capsys.readouterr().out
+
+    def payload_from(html):
+        return json.loads(html.split('id="trace-data">', 1)[1].split("</script>", 1)[0])
+
+    receipt = json.loads(run(query))
+    html = run([*query, "--format", "html"])
+    payload = payload_from(html)
+    verification = receipt["source_verification"]
+    assert payload["trace"] == verification["entry_explanations"]
+    assert payload["report_sha256"] == receipt["report_sha256"]
+    assert set(payload) == {
+        "split",
+        "report_sha256",
+        "snapshot_manifest_sha256",
+        "approval_sha256",
+        "availability_basis",
+        "primary_slippage_bps",
+        "trace",
+    }
+    assert intent["client_order_id"] not in html
+    assert {scenario["arm"] for scenario in payload["trace"]["scenarios"]} == {
+        "cash",
+        "strategy",
+        "random",
+        "buy_and_hold",
+    }
+
+    # A source string containing HTML must survive only as inert embedded JSON.
+    observations = verification["entry_explanations"]["observations"]
+    next(iter(observations.values()))["vendor_response_hash"] = "</script><b>source</b>"
+    renderer = runpy.run_path(str(command))["entry_trace_html"]
+    escaped = renderer(receipt)
+    assert "<b>source</b>" not in escaped
+    assert payload_from(escaped)["trace"] == verification["entry_explanations"]
+
+    trace_args = [
+        "--trace-fill-id",
+        evidence["fills"][0]["fill_id"],
+        "--trace-fill-as-of",
+        decision_at.isoformat(),
+    ]
+    with pytest.raises(SystemExit) as failure:
+        run([*query, *trace_args, "--format", "html"])
+    assert failure.value.code == 2
+    assert "requires exactly one fill trace or entry explanation" in capsys.readouterr().err
+
+
 def test_wash_sale_screen_waits_for_replacement_and_full_simulated_window(saved_execution_reports):
     from tradingbuddy.data.calendar import schedule
     from tradingbuddy.research.replay_evidence import SavedReport

@@ -13,7 +13,7 @@ from tradingbuddy.research.replay_evidence import verify_execution_evidence
 from tradingbuddy.research.replay_fill_trace import FillTraceRequest
 
 
-def fill_trace_html(receipt: dict) -> str:
+def _trace_html(receipt: dict, key: str, template_name: str, placeholder: str) -> str:
     sources = receipt["source_verification"]
     payload = {
         "split": receipt["split"],
@@ -22,11 +22,21 @@ def fill_trace_html(receipt: dict) -> str:
         "approval_sha256": sources["approval_sha256"],
         "availability_basis": sources["availability_basis"],
         "primary_slippage_bps": PRIMARY,
-        "trace": sources["fill_trace"],
+        "trace": sources[key],
     }
-    template = Path(__file__).with_name("verified_replay_fill.html").read_text(encoding="utf-8")
+    template = Path(__file__).with_name(template_name).read_text(encoding="utf-8")
     serialized = json.dumps(payload, allow_nan=False, sort_keys=True).replace("<", "\\u003c")
-    return template.replace("__FILL_TRACE__", serialized, 1)
+    return template.replace(placeholder, serialized, 1)
+
+
+def fill_trace_html(receipt: dict) -> str:
+    return _trace_html(receipt, "fill_trace", "verified_replay_fill.html", "__FILL_TRACE__")
+
+
+def entry_trace_html(receipt: dict) -> str:
+    return _trace_html(
+        receipt, "entry_explanations", "verified_replay_entry.html", "__ENTRY_TRACE__"
+    )
 
 
 def main() -> None:
@@ -63,7 +73,7 @@ def main() -> None:
         "--format",
         choices=("json", "html"),
         default="json",
-        help="use HTML to browse a verified fill trace locally",
+        help="use HTML to browse a verified fill trace or entry explanation locally",
     )
     parser.add_argument("--trend-challenger", action="store_true")
     parser.add_argument(
@@ -86,8 +96,8 @@ def main() -> None:
         parser.error("--trace-fill-id and --trace-fill-as-of must be used together")
     if args.trace_fill_id is not None and not args.verify_sources:
         parser.error("fill trace requires --verify-sources")
-    if args.format == "html" and args.trace_fill_id is None:
-        parser.error("--format html requires a fill trace")
+    if args.format == "html" and (args.trace_fill_id is None) == (args.explain_entry_at is None):
+        parser.error("--format html requires exactly one fill trace or entry explanation")
     try:
         if args.verify_evidence is not None:
             saved = _check(args.verify_evidence, collection=True)
@@ -103,9 +113,12 @@ def main() -> None:
                     else None
                 ),
             )
-            print(
-                fill_trace_html(receipt) if args.format == "html" else json.dumps(receipt, indent=2)
-            )
+            if args.format == "json":
+                print(json.dumps(receipt, indent=2))
+            elif args.trace_fill_id is not None:
+                print(fill_trace_html(receipt))
+            else:
+                print(entry_trace_html(receipt))
             return
         if args.verify_inputs:
             print(json.dumps(verify_approved_inputs(args.split), indent=2))

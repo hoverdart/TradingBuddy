@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Verified entry decision · TradingBuddy</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162b28;
+      --muted: #4d645e;
+      --page: #f0f4f1;
+      --paper: #fcfdfb;
+      --line: #c9d6d0;
+      --accent: #145d4c;
+      --selected: #dcece5;
+      --focus: #146c9d;
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); }
+    ::selection { background: var(--selected); color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    h1, h2, h3, p, dd { margin: 0; }
+    h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.035em; }
+    h2 { font-size: 1.35rem; line-height: 1.3; letter-spacing: -.024em; }
+    h3 { font-size: 1rem; }
+    .shell { max-width: 81rem; margin-inline: auto; padding-inline: 2rem; }
+    .top { border-bottom: 1px solid var(--line); background: var(--paper); }
+    .top .shell { display: flex; justify-content: space-between; gap: .25rem 1rem; flex-wrap: wrap; padding-block: .85rem; }
+    .brand { color: var(--accent); font-weight: 750; letter-spacing: -.02em; }
+    .quiet, dt { color: var(--muted); font-size: .875rem; }
+    .heading { padding-block: 2.2rem 1.5rem; }
+    .heading p { margin-top: .45rem; }
+    .mono, time { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .workspace { border: 1px solid var(--line); background: var(--paper); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .875rem 1rem; padding: 1.25rem 1.5rem; background: var(--selected); border-bottom: 1px solid var(--line); }
+    .picker { display: grid; gap: .25rem; flex: 0 1 16rem; min-width: 0; }
+    label { font-size: .875rem; font-weight: 650; }
+    select { width: 100%; min-height: 2.75rem; padding: .625rem .75rem; color: var(--ink); font: inherit; font-size: .875rem; background: var(--paper); border: 1px solid #91ada1; border-radius: .4rem; }
+    select:hover { border-color: var(--accent); }
+    .decision { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .decision:has(.minute:not([hidden])) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .decision > section { min-width: 0; padding: 1.5rem; }
+    .decision > section + section { border-left: 1px solid var(--line); }
+    #explanation { max-width: 65ch; margin-top: .5rem; }
+    .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1.25rem; margin: .85rem 0 0; }
+    .facts:empty { display: none; }
+    .facts dd { font-size: .875rem; overflow-wrap: anywhere; }
+    .facts .wide { grid-column: 1 / -1; }
+    .minute-proof { margin-top: .35rem; }
+    .unavailable-minutes { margin-top: 1rem; }
+    .unavailable-minutes ul { display: flex; flex-wrap: wrap; gap: .35rem 1.5rem; margin: .3rem 0 0; padding-left: 1.25rem; }
+    .bar-evidence { border-top: 1px solid var(--line); }
+    summary { padding: .75rem 0; cursor: pointer; color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
+    summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+    .bar-evidence > summary { padding-inline: 1.5rem; }
+    .bar-evidence[open] > summary { border-bottom: 1px solid var(--line); }
+    .source-content { padding: .75rem 1.5rem 1.25rem; }
+    .table-wrap { max-height: 27rem; overflow: auto; scrollbar-color: #91ada1 var(--page); }
+    table { border-collapse: collapse; width: 100%; min-width: 51rem; font-size: .875rem; text-align: left; }
+    th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { position: sticky; top: 0; background: var(--paper); color: var(--muted); font-size: .8125rem; }
+    th:nth-child(n + 3):not(:last-child), td:nth-child(n + 3):not(:last-child) { text-align: right; }
+    td:last-child { min-width: 8.5rem; max-width: 15rem; }
+    td summary { padding: 0; }
+    td details .facts { grid-template-columns: minmax(0, 1fr); margin-top: .5rem; }
+    .empty { padding: 1.5rem; }
+    .empty p { margin-top: .5rem; }
+    .provenance { padding-block: .75rem 2rem; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 46rem) {
+      .shell { padding-inline: 1rem; }
+      .heading { padding-block: 1.45rem 1rem; }
+      .toolbar, .decision > section, .empty { padding: 1rem; }
+      .bar-evidence > summary, .source-content { padding-inline: 1rem; }
+      .decision:has(.minute:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+      .decision > section + section { border-left: 0; border-top: 1px solid var(--line); }
+      .picker { flex: 1 1 11rem; }
+    }
+    @media (max-width: 33rem) {
+      #minute-facts > :nth-child(-n + 2) { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="shell"><span class="brand">TradingBuddy</span><span class="quiet">Simulated replay · Read only</span></div></header>
+  <main class="shell">
+    <header class="heading">
+      <h1>Verified entry decision</h1>
+      <p class="quiet" id="cutoff"></p>
+    </header>
+    <section id="workspace" class="workspace" aria-label="Entry evidence" hidden>
+      <div class="toolbar">
+        <div class="picker"><label for="scenario">Scenario</label><select id="scenario"></select></div>
+        <div class="picker"><label for="variant">Variant</label><select id="variant"></select></div>
+      </div>
+      <p id="announcement" class="sr-only" role="status"></p>
+      <div class="decision">
+        <section aria-labelledby="outcome">
+          <h2 id="outcome"></h2>
+          <p id="explanation" hidden></p>
+          <dl id="decision-facts" class="facts"></dl>
+          <section id="unavailable-minutes" class="unavailable-minutes" aria-labelledby="missing-heading" hidden>
+            <h3 id="missing-heading">Minutes requested but unavailable</h3>
+            <ul id="missing"></ul>
+          </section>
+        </section>
+        <section id="minute" class="minute" aria-labelledby="minute-heading" hidden>
+          <h3 id="minute-heading">Current minute</h3>
+          <dl id="minute-facts" class="facts"></dl>
+          <details id="minute-proof" class="minute-proof" hidden>
+            <summary>Current minute hashes</summary>
+            <dl id="minute-hashes" class="facts"></dl>
+          </details>
+        </section>
+      </div>
+      <details id="source-evidence" class="bar-evidence" hidden>
+        <summary id="bars-summary">Rule source bars</summary>
+        <div class="source-content">
+          <div id="source-table" class="table-wrap" tabindex="0" role="region" aria-label="Rule source bars table">
+            <table aria-labelledby="bars-summary">
+              <thead><tr><th scope="col">Minute start (UTC)</th><th scope="col">Available (UTC)</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th><th scope="col">Observation hash</th></tr></thead>
+              <tbody id="bars"></tbody>
+            </table>
+          </div>
+          <dl id="input-binding" class="facts"></dl>
+        </div>
+      </details>
+    </section>
+    <section id="empty" class="workspace empty" hidden>
+      <h2>No entry scenarios in this trace</h2>
+      <p class="quiet">Verify the saved replay and export the entry explanation again.</p>
+    </section>
+    <section id="load-error" class="workspace empty" role="alert" hidden>
+      <h2>Entry evidence could not be loaded</h2>
+      <p class="quiet">Export the verified entry explanation again with the replay command.</p>
+    </section>
+    <footer id="provenance" class="provenance" hidden>
+      <details><summary>Report and source bindings</summary><dl id="bindings" class="facts"></dl></details>
+    </footer>
+    <noscript><p>Enable JavaScript to review the entry evidence, or export it as JSON.</p></noscript>
+  </main>
+  <script type="application/json" id="trace-data">__ENTRY_TRACE__</script>
+  <script>
+    const byId = id => document.getElementById(id);
+    const timeText = stamp => stamp.replace('T', ' ').replace(/\+00:00$/, 'Z');
+    const fallbackLabel = key => key.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+    const labelFor = (labels, key) => Object.hasOwn(labels, key) ? labels[key] : fallbackLabel(key);
+    const arms = {strategy: 'Strategy', random: 'Random control', buy_and_hold: 'Buy-and-hold control', cash: 'Cash control'};
+    const outcomes = {
+      buy_proposed: 'Buy proposed', order_pending: 'Order already pending', position_open: 'Position already open',
+      current_minute_unavailable: 'Current minute unavailable', current_minute_has_no_volume: 'Current minute has zero volume',
+      risk_gate: 'Entry blocked by risk policy', control_entry_already_attempted: 'Control entry already attempted',
+      entry_rule_not_satisfied: 'Entry rule did not pass', outside_entry_window: 'Outside the entry window',
+      cash_control: 'Cash control stays flat', budget: 'Budget too small for one share',
+      invalid_stop: 'Stop price rejected', purchase_cap_below_tick: 'Purchase cap below one tick',
+      exit_unfilled: 'Previous exit went unfilled', replay_ended_before_cutoff: 'Replay stopped before this cutoff',
+    };
+    const ruleReasons = {
+      opening_range_cross_not_yet_eligible: 'The first crossing minute has yet to close.',
+      opening_range_missing_minute: 'The opening range is missing a minute.',
+      crossing_pair_missing_minute: 'A minute in the crossing pair is unavailable.',
+      opening_range_crossed: 'The close crossed above the opening-range high.',
+      opening_range_not_crossed: 'The two closes did not cross above the opening-range high.',
+      wick_warmup_incomplete: 'The wick rule is still collecting its opening history.',
+      not_a_five_minute_close: 'The cutoff falls between five-minute closes.',
+      wick_history_missing_minute: 'The wick rule is missing a minute of session history.',
+      wick_candle_missing_minute: 'A five-minute candle is incomplete.',
+      session_vwap_unavailable: 'Session VWAP is unavailable.',
+      wick_geometry_not_met: 'The candle did not meet the wick geometry rules.',
+      wick_low_above_vwap: 'The candle low was above session VWAP.',
+      wick_range_below_median: 'The candle range was below the prior median range.',
+      wick_stop_below_tick: 'The candle low was too small to place a stop one tick below it.',
+      wick_rejection_met: 'The candle met the wick rejection rule.',
+      not_the_first_hour_cutoff: 'The first-hour rule runs at the first-hour close.',
+      first_hour_missing_minute: 'The first hour is missing a minute.',
+      first_hour_has_zero_volume_minute: 'A first-hour minute has zero volume.',
+      first_hour_trend_met: 'The second half-hour had a higher average close.',
+      first_hour_trend_not_met: 'The second half-hour did not have a higher average close.',
+      control_selected: 'The control rule selected this minute.',
+      control_conditions_not_met: 'The control rule did not select this minute.',
+    };
+    const valueLabels = {required_minutes: 'Required minutes', opening_range_high: 'Opening-range high', previous_close: 'Previous close', signal_close: 'Signal close',
+      candle_open: 'Candle open', candle_high: 'Candle high', candle_low: 'Candle low', candle_close: 'Candle close',
+      session_vwap: 'Session VWAP', candle_range: 'Candle range', prior_median_range: 'Prior median range',
+      first_half_close_sum: 'First half-hour close sum', second_half_close_sum: 'Second half-hour close sum'};
+
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    function field(list, label, value, wide = false) {
+      if (value == null) return;
+      const row = element('div', undefined, wide ? 'wide' : undefined);
+      row.append(element('dt', label), element('dd', value, 'mono'));
+      list.append(row);
+    }
+
+    function scenarioGroups(rows) {
+      const groups = new Map();
+      for (const row of rows) {
+        const label = [row.hypothesis, labelFor(arms, row.arm)].filter(Boolean).join(' · ');
+        if (!groups.has(label)) groups.set(label, []);
+        groups.get(label).push(row);
+      }
+      return groups;
+    }
+
+    function observationRow(id, item) {
+      const {bar} = item;
+      const row = element('tr');
+      for (const value of [timeText(bar.start), timeText(item.available_at), bar.open, bar.high, bar.low, bar.close, bar.volume]) {
+        row.append(element('td', value, 'mono'));
+      }
+      const hashes = element('dl', undefined, 'facts');
+      field(hashes, 'Observation SHA-256', id);
+      field(hashes, 'Source response hash', item.vendor_response_hash);
+      const proof = element('details');
+      proof.append(element('summary', id.slice(0, 12), 'mono'), hashes);
+      const cell = element('td');
+      cell.append(proof);
+      row.append(cell);
+      return row;
+    }
+
+    function showDecision(row, catalog) {
+      const outcome = labelFor(outcomes, row.reason);
+      byId('outcome').textContent = outcome;
+      const rule = row.entry_rule;
+      byId('explanation').hidden = rule == null;
+      byId('explanation').textContent = rule ? labelFor(ruleReasons, rule.reason) : '';
+      const facts = byId('decision-facts');
+      facts.replaceChildren();
+      const values = rule?.values ?? {};
+      for (const key of new Set([...Object.keys(valueLabels), ...Object.keys(values)])) {
+        if (Object.hasOwn(values, key)) field(facts, labelFor(valueLabels, key), values[key]);
+      }
+      field(facts, 'Proposed stop', rule?.stop_price);
+      field(facts, 'Order ID', row.order_id, true);
+      field(facts, 'Entry fill ID', row.entry_fill_id, true);
+      if (row.risk_halt) field(facts, 'Risk halt', fallbackLabel(row.risk_halt));
+      if (row.profit_stop_reached) field(facts, 'Profit stop reached', 'Yes');
+      field(facts, 'Prior entry attempts', row.prior_entry_attempts);
+      if (row.last_entry_attempt_at_utc) field(facts, 'Last entry attempt (UTC)', timeText(row.last_entry_attempt_at_utc));
+      if (row.terminal_reason) field(facts, 'Terminal reason', labelFor(outcomes, row.terminal_reason));
+      if (row.stopped_at_utc) field(facts, 'Replay stopped (UTC)', timeText(row.stopped_at_utc));
+
+      const missing = rule?.unavailable_minute_starts_utc ?? [];
+      byId('unavailable-minutes').hidden = missing.length === 0;
+      byId('missing').replaceChildren(...missing.map(stamp => element('li', timeText(stamp), 'mono')));
+
+      const current = row.current_observation_id ? catalog[row.current_observation_id] : null;
+      const minuteFacts = byId('minute-facts');
+      const minuteHashes = byId('minute-hashes');
+      minuteFacts.replaceChildren();
+      minuteHashes.replaceChildren();
+      byId('minute').hidden = !current && !row.expected_current_minute_start_utc;
+      byId('minute-proof').hidden = !current;
+      if (current) {
+        field(minuteFacts, 'Minute start (UTC)', timeText(current.bar.start));
+        field(minuteFacts, 'Available (UTC)', timeText(current.available_at));
+        field(minuteFacts, 'Close', current.bar.close);
+        field(minuteFacts, 'Volume', current.bar.volume);
+        field(minuteHashes, 'Observation SHA-256', row.current_observation_id, true);
+        field(minuteHashes, 'Source response hash', current.vendor_response_hash, true);
+      } else if (row.expected_current_minute_start_utc) {
+        field(minuteFacts, 'Expected minute start (UTC)', timeText(row.expected_current_minute_start_utc));
+      }
+
+      const identifiers = rule?.observation_ids ?? [];
+      byId('source-evidence').hidden = identifiers.length === 0;
+      byId('bars-summary').textContent = `Rule source bars (${identifiers.length})`;
+      byId('bars').replaceChildren(...identifiers.map(id => observationRow(id, catalog[id])));
+      byId('source-table').scrollTo(0, 0);
+      const binding = byId('input-binding');
+      binding.replaceChildren();
+      field(binding, 'Ordered inputs SHA-256', rule?.inputs_sha256, true);
+      byId('announcement').textContent = outcome;
+    }
+
+    function load() {
+      const payload = JSON.parse(byId('trace-data').textContent);
+      const {trace} = payload;
+      const catalog = trace.observations;
+      byId('cutoff').textContent = `${fallbackLabel(payload.split)} · Session ${trace.session_date_et} (ET) · Cutoff ${timeText(trace.cutoff_at_utc)}`;
+      const bindings = byId('bindings');
+      field(bindings, 'Saved report SHA-256', payload.report_sha256, true);
+      field(bindings, 'Source manifest SHA-256', payload.snapshot_manifest_sha256, true);
+      field(bindings, 'Replay approval SHA-256', payload.approval_sha256, true);
+      field(bindings, 'Availability basis', labelFor({historical_bar_end_assumption: 'Historical bar-end assumption'}, payload.availability_basis));
+      byId('provenance').hidden = false;
+      if (!trace.scenarios.length) {
+        byId('empty').hidden = false;
+        return;
+      }
+      const groups = scenarioGroups(trace.scenarios);
+      for (const row of trace.scenarios) {
+        const ids = [...(row.entry_rule?.observation_ids ?? [])];
+        if (row.current_observation_id) ids.push(row.current_observation_id);
+        if (ids.some(id => !Object.hasOwn(catalog, id) || catalog[id]?.bar == null)) throw new Error('Missing observation');
+      }
+      const scenario = byId('scenario');
+      const variant = byId('variant');
+      for (const label of groups.keys()) scenario.add(new Option(label, label));
+      scenario.value = groups.has('H1 · Strategy') ? 'H1 · Strategy' : [...groups.keys()][0];
+
+      function display() {
+        showDecision(groups.get(scenario.value)[Number(variant.value)], catalog);
+      }
+
+      function chooseVariant() {
+        const rows = groups.get(scenario.value);
+        variant.replaceChildren();
+        rows.forEach((row, index) => {
+          const stop = row.profit_stop ? 'Profit stop on' : 'Profit stop off';
+          variant.add(new Option(`${row.slippage_bps_per_side} bps per side · ${stop}`, index));
+        });
+        const primary = rows.findIndex(row => row.slippage_bps_per_side === payload.primary_slippage_bps && !row.profit_stop);
+        variant.selectedIndex = primary >= 0 ? primary : 0;
+        display();
+      }
+
+      chooseVariant();
+      scenario.addEventListener('change', chooseVariant);
+      variant.addEventListener('change', display);
+      byId('workspace').hidden = false;
+    }
+
+    try {
+      load();
+    } catch {
+      byId('workspace').hidden = true;
+      byId('provenance').hidden = true;
+      byId('load-error').hidden = false;
+    }
+  </script>
+</body>
+</html>
