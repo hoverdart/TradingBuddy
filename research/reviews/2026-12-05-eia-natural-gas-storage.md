@@ -154,3 +154,45 @@ on both dates. The private deployment-check report has SHA-256
 uv run python scripts/observe_eia_natural_gas_quotes.py plan
 uv run python scripts/observe_eia_natural_gas_quotes.py status
 ```
+
+## Draft recovery checkpoints and synthetic rehearsal
+
+The C21 timing draft fixes three FCG IEX midpoint snapshots. It takes
+the reference at the scheduled release mark, the dip check one minute
+after the first timely publisher observation, and the recovery check
+two minutes after that observation. Each stage uses the latest event
+in its preceding minute received by the cutoff. A quote received at
+the cutoff counts if its event time is earlier. If the latest event
+has conflicting or unusable books, both arms withhold the setup.
+[C21 timing proposal](../proposals/c21-eia-recovery-clock-v1.json)
+
+Both arms use identical release-day quotes and require a dip strictly
+below the reference followed by a midpoint strictly above it. The
+conditioned arm also requires negative published implied flow. The
+synthetic withdrawal case kept both setups present even though the
+net stock change was positive. The same quote frames with zero or
+positive implied flow passed only the ungated arm.
+
+| Synthetic publisher observation (Eastern) | Dip checkpoint | Recovery cutoff |
+| --- | --- | --- |
+| 10:31:04 | 10:32:04 | 10:33:04 |
+| 10:36:04 | 10:37:04 | 10:38:04 |
+| 10:38:00 | 10:39:00 | 10:40:00 |
+
+The rehearsal ran 15 cases using generated quote frames parsed by the
+same receipt code used by the quote observer. A conflict at the dip
+cutoff withheld both arms even with an earlier usable quote. The same
+conflict one microsecond later left the dip snapshot intact. Missing,
+late or crossed books withheld both arms. Equality at either price
+threshold left the setup absent. A publisher observation just after
+10:38 was withheld. The latest admissible cutoff is the planned end of
+the quote window, so the timing draft fits the capture already loaded
+on the Mac. Final quote limits, execution and registration are open.
+
+```sh
+uv run python scripts/rehearse_eia_natural_gas_recovery.py
+```
+
+Two runs produced identical reports. The private
+`eia-natural-gas-recovery-20261205.2rlCR7/rehearsal.json` report has
+SHA-256 `7982ef93c534e3f0a27d2c07eed2ed80872de85b12b1ee238274ead55475c682`.

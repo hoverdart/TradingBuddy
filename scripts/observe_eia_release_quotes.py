@@ -94,15 +94,20 @@ def market_from_frames(frames, session, start, end, *, include_bars, symbols=SYM
     return quotes, versions
 
 
+def latest_quote(quotes, cutoff):
+    current = None
+    count = 0
+    for event, received, key, usable in quotes:
+        if cutoff - BEFORE <= event < cutoff and received <= cutoff:
+            current = later_book(current, LatestBook(event.value, {key: (received, usable)}))
+            count += 1
+    return current, count
+
+
 def checkpoint(records, cutoff):
     report = {}
     for symbol, quotes in records.items():
-        current = None
-        count = 0
-        for event, received, key, usable in quotes:
-            if cutoff - BEFORE <= event < cutoff and received <= cutoff:
-                current = later_book(current, LatestBook(event.value, {key: (received, usable)}))
-                count += 1
+        current, count = latest_quote(quotes, cutoff)
         state = boundary_state(current, cutoff)
         if state["status"] == "two_sided_quote":
             ((_, bid, _, _, ask, _),) = current.books.keys()

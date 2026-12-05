@@ -7015,3 +7015,15 @@ late stayed out of the cutoff, and a changed comparison archive
 withheld the pair. The transport acknowledged all three symbols and
 launchd loaded both triggers. Scheduled quote receipts are still pending.
 [Quote capture and comparison calendar](reviews/2026-12-05-eia-natural-gas-storage.md#scheduled-fcg-xle-and-spy-quote-capture)
+
+### E425. Rehearse the draft C21 dip and recovery clocks
+
+The draft records the reference FCG midpoint at the scheduled release
+mark. It checks for a dip one minute after a timely publisher receipt
+and recovery two minutes after it. Both arms share the snapshots. The
+withdrawal arm uses implied flow even when reported net stock change
+has the opposite sign. A late or conflicted quote can withhold a stage
+without substituting an older book. The 15 synthetic cases reproduced
+byte for byte. The latest admissible receipt puts the recovery cutoff
+at 10:40 a.m. Eastern, within the scheduled quote capture.
+[Timing proposal and synthetic evidence](reviews/2026-12-05-eia-natural-gas-storage.md#draft-recovery-checkpoints-and-synthetic-rehearsal)

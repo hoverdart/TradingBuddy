@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "kind": "eia_natural_gas_recovery_timing_feasibility",
+  "proposal_id": "c21-eia-recovery-clock-v1",
+  "lead_id": "C21",
+  "authored_at": "2026-12-05T23:09:26Z",
+  "status": "draft",
+  "hypothesis": "Compare the proposed FCG quote-midpoint recovery on the same gas-release sessions with and without a negative published Lower 48 implied-flow condition.",
+  "reference": "At the scheduled release mark, require an unambiguous two-sided FCG IEX book at the latest eligible event time in the preceding minute.",
+  "setup": "Use the first verified publisher observation published within its collection slot. Require the midpoint at the dip checkpoint to be strictly below the reference and the midpoint at the recovery cutoff to be strictly above it. Each checkpoint requires an unambiguous two-sided FCG IEX book at the latest event time in its preceding minute that was received by its cutoff.",
+  "comparator": "Use the same release-day quote inputs and clock for both arms. The December 7 matched quote projection remains a coverage comparison.",
+  "timing": {
+    "publisher_window_minutes": 8,
+    "dip_after_receipt_minutes": 1,
+    "recovery_after_receipt_minutes": 2
+  },
+  "unresolved": [
+    "Final trigger and clock choices, registration, and the treatment of shared macro releases and seasonality.",
+    "Additional quote age and spread limits, executable entry, exit, sizing, costs, and failed-fill handling.",
+    "Independent release count, prospective scoring dates, and pass criteria."
+  ]
+}
