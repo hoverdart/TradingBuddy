@@ -5289,3 +5289,34 @@ The issuer schedule receipt has SHA-256
 The `dec30-launch-preflight-20261205T145009361948Z.json` receipt has
 SHA-256 `916b247ab2afaf677d9ce803bba981c5417b420d576dbf194eced06b9b2d55af`.
 [Cash-date audit](../scripts/audit_spy_month_turn_cash_evidence.py)
+
+### E347. Verify SPY sponsor publications at the December 30 boundary
+
+The two December 30 checks now retain the issuer's HTTP receipt and
+the time a hash-bound report became available on local disk. The
+pre-boundary view uses the latest complete response whose report
+became available strictly before `20:50 UTC`. A complete response
+without a December 31 row leaves the potential distribution unresolved.
+A failed or unparseable retry remains visible alongside the earlier
+complete evidence. A later complete response can withdraw a previously
+observed declaration.
+
+The replay keeps later publication attempts and subsequent sponsor
+versions in the audit record. In the installed synthetic check, a
+December 31 declaration published exactly at `20:50 UTC` was visible
+in the audit and excluded from the pre-boundary view. Restoring a
+missing publication record reused the archived source without a second
+request. The loaded December 30 jobs still start at `20:45` and
+`20:48 UTC`. Both market-day observations are pending.
+
+After the reference time, replay the retained evidence with:
+
+```sh
+uv run --no-sync python scripts/observe_spy_month_turn_distribution.py \
+  status --as-of 2026-12-30T20:50:00Z
+```
+
+The private `spy-month-turn-distribution-cutoff-v1/launch-preflight-20261205T145547413984Z.json`
+receipt has SHA-256
+`56b033dcc402b1537a53ff7807e34be9a77f60d30c09641dcf6239486f692338`.
+[SPY distribution cutoff recorder](../scripts/observe_spy_month_turn_distribution.py)
