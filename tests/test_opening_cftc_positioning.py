@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_opening_cftc_positioning as history  # noqa: E402
 import cftc_equity_positioning_source as source  # noqa: E402
 import observe_opening_cftc_positioning as observer  # noqa: E402
+import opening_context_receipts as context  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
 
 
@@ -31,7 +32,7 @@ def platform_row(day, created, updated, *, changes="-50"):
     }
 
 
-def dated_report(day):
+def dated_report(day, changes="-50"):
     return f"""<pre>
 Traders in Financial Futures - Futures Only Positions as of {day:%B} {day.day}, {day.year}
 {source.MARKET} ($50 X S&amp;P 500 INDEX)
@@ -40,7 +41,7 @@ Positions
  0 0 0 0 0 0 200 300 0 0 0 0 0 0
 
 Changes from: earlier reference date
- 0 0 0 0 0 0 -50 20 0 0 0 0 0 0
+ 0 0 0 0 0 0 {changes} 20 0 0 0 0 0 0
 </pre>""".encode()
 
 
@@ -59,22 +60,20 @@ def test_archive_uses_updated_clock_and_a_monday_holiday_reference_keeps_friday_
     assert row["values"]["published_long_change"] == -50
 
 
-@pytest.mark.parametrize("changes", ["-50", "-51"])
-def test_prospective_check_waits_for_publication_and_preserves_publisher_disagreement(
-    tmp_path, monkeypatch, changes
+def publish_comparison(
+    path, monkeypatch, available, *, slot=None, platform="-50", dated="-50", unavailable=()
 ):
-    day, cutoff = observer.REFERENCE, observer.CUTOFF
-    available = cutoff
+    day = observer.REFERENCE
     received = available - timedelta(seconds=2)
     created = received - timedelta(days=2)
     body = {
-        "platform": json.dumps([platform_row(day, created, created, changes=changes)]).encode(),
-        "dated_report": dated_report(day),
+        "platform": json.dumps([platform_row(day, created, created, changes=platform)]).encode(),
+        "dated_report": dated_report(day, changes=dated),
     }
     responses = {
         name: {
             "url": url,
-            "http_status": 200,
+            "http_status": 503 if name in unavailable else 200,
             "error": None,
             "requested_at_utc": (received - timedelta(seconds=1)).isoformat(),
             "received_at_utc": received.isoformat(),
@@ -83,10 +82,92 @@ def test_prospective_check_waits_for_publication_and_preserves_publisher_disagre
         }
         for name, url in observer.urls().items()
     }
-    path = tmp_path / "exports.json"
     monkeypatch.setattr(publication, "now_utc", lambda: available)
-    publication.publish_timed_report(path, {"scope": observer.SCOPE, "responses": responses})
+    publication.publish_timed_report(
+        path,
+        {"scope": observer.SCOPE, "responses": responses, **({"slot": slot} if slot else {})},
+    )
+
+
+@pytest.mark.parametrize("changes", ["-50", "-51"])
+def test_prospective_check_waits_for_publication_and_preserves_publisher_disagreement(
+    tmp_path, monkeypatch, changes
+):
+    available = observer.CUTOFF
+    path = tmp_path / "exports.json"
+    publish_comparison(path, monkeypatch, available, platform=changes)
     assert observer.audit(path, available - timedelta(microseconds=1))["status"] == "pending"
     checked = observer.audit(path, available)
     assert checked["status"] == ("verified_by_cutoff" if changes == "-50" else "unverified")
     assert checked["sources"]["dated_report"]["values"]["published_long_change"] == -50
+
+
+def test_opening_report_keeps_last_agreement_at_cutoff_across_late_revision(tmp_path, monkeypatch):
+    day, cutoff = observer.OPENING, observer.CUTOFF
+    path = observer.baseline_path(tmp_path)
+    publish_comparison(path, monkeypatch, cutoff - timedelta(days=1))
+    publish_comparison(
+        path.with_name("before_cutoff.json"),
+        monkeypatch,
+        cutoff,
+        slot="before_cutoff",
+        platform="-60",
+        dated="-60",
+    )
+    name = "cftc_equity_futures_positioning"
+    assert name not in context.opening_context_status(
+        tmp_path, day, context.CFTC_SCHEDULE_START - timedelta(microseconds=1)
+    )
+    assert name not in context.opening_context_status(tmp_path, day + timedelta(days=1), cutoff)
+    earlier = context.opening_context_status(tmp_path, day, cutoff - timedelta(microseconds=1))
+    assert earlier[name]["evidence"]["comparison"] == "baseline"
+    at_cutoff = context.opening_context_status(tmp_path, day, cutoff)[name]
+    assert at_cutoff["status"] == "verified_by_cutoff"
+    assert at_cutoff["evidence"]["comparison"] == "before_cutoff"
+    assert at_cutoff["evidence"]["sources"]["platform"]["values"]["published_long_change"] == -60
+    reviewed_at = cutoff + timedelta(minutes=6)
+    publish_comparison(
+        path.with_name("after_cutoff.json"),
+        monkeypatch,
+        reviewed_at,
+        slot="after_cutoff",
+        platform="-70",
+        dated="-70",
+    )
+    reviewed = context.opening_context_status(tmp_path, day, reviewed_at)[name]["evidence"]
+    assert reviewed["comparison"] == "before_cutoff"
+    assert (
+        reviewed["attempts"]["after_cutoff"]["sources"]["platform"]["values"][
+            "published_long_change"
+        ]
+        == -70
+    )
+    assert context.opening_context_status(tmp_path, day, cutoff)[name] == at_cutoff
+
+
+@pytest.mark.parametrize(
+    ("platform", "unavailable", "status"),
+    [
+        ("-51", (), "unverified"),
+        ("-51", ("dated_report",), "unverified"),
+        ("-50", ("dated_report",), "verified_by_cutoff"),
+    ],
+)
+def test_cutoff_disagreement_withholds_old_comparison_but_plain_outage_does_not(
+    tmp_path, monkeypatch, platform, unavailable, status
+):
+    cutoff = observer.CUTOFF
+    path = observer.baseline_path(tmp_path)
+    publish_comparison(path, monkeypatch, cutoff - timedelta(days=1))
+    publish_comparison(
+        path.with_name("before_cutoff.json"),
+        monkeypatch,
+        cutoff,
+        slot="before_cutoff",
+        platform=platform,
+        unavailable=unavailable,
+    )
+    late = cutoff + timedelta(minutes=6)
+    publish_comparison(path.with_name("after_cutoff.json"), monkeypatch, late, slot="after_cutoff")
+    assert observer.audit(path, cutoff)["status"] == status
+    assert observer.audit(path, late)["status"] == status

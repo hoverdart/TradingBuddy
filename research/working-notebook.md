@@ -5061,3 +5061,11 @@ The December 23 dated-source receipt has SHA-256
 `3c125c475b6ae3054df740391f47041ab5753846f549f87e28f0c6dc87193b04`.
 The December 7 `exports.json` has SHA-256
 `eb5f519ec729d990c20b1aab0f26d3db4402ac2bf9b95d480b36978cfae1e79b`.
+
+The December 7 opening report now replays the CFTC comparison at
+its recorded cutoff. Follow-up comparisons are scheduled for 9:55
+and 10:05 a.m. Eastern. An observed conflict before the cutoff
+withholds the previously verified version, and a late revision is
+retained in the audit trail. The deployed baseline and three
+earlier reports reproduced.
+[Opening report and verification schedule](../reports/v1-forward-observer-operations.md#december-7-cftc-equity-futures-positioning)

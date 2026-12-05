@@ -7,6 +7,7 @@ from hashlib import sha256
 
 import check_opening_h8_bank_credit as h8
 import observe_cboe_term_closes as cboe
+import observe_opening_cftc_positioning as cftc
 import observe_opening_dealer_fails as dealer_fails
 import observe_opening_funding_rates as funding
 import observe_opening_h41_liquidity as h41
@@ -25,6 +26,7 @@ H8_SCHEDULE_START = datetime(2026, 12, 5, 12, 37, tzinfo=UTC)
 TREASURY_AUCTION_SCHEDULE_START = datetime(2026, 12, 5, 13, 5, tzinfo=UTC)
 DEALER_FAILS_SCHEDULE_START = datetime(2026, 12, 5, 13, 19, tzinfo=UTC)
 STANDING_REPO_SCHEDULE_START = datetime(2026, 12, 5, 13, 36, tzinfo=UTC)
+CFTC_SCHEDULE_START = datetime(2026, 12, 5, 13, 54, tzinfo=UTC)
 
 
 def availability_status(ready, clock, cutoff, checked_at):
@@ -79,9 +81,9 @@ def weekly_risk_status(root, session, cutoff, checked_at):
     return {"status": publisher, "source_statuses": statuses, "evidence": evidence}
 
 
-def morning_repo_status(root, session, cutoff, checked_at):
+def reported_source_status(check, session, cutoff):
     try:
-        evidence = standing_repo.audit(root, session, checked_at)
+        evidence = check()
         verify_cutoff(evidence, session, cutoff)
     except UNREADABLE as error:
         return {"status": "unverified", "reason": str(error)}
@@ -185,8 +187,12 @@ def opening_context_status(root, session, checked_at):
             late_clock="first_verified_pair_at_utc",
         )
     if session == standing_repo.OPENING and checked_at >= STANDING_REPO_SCHEDULE_START:
-        report["nyfed_morning_standing_repo"] = morning_repo_status(
-            root, session, cutoff, checked_at
+        report["nyfed_morning_standing_repo"] = reported_source_status(
+            lambda: standing_repo.audit(root, session, checked_at), session, cutoff
+        )
+    if session == cftc.OPENING and checked_at >= CFTC_SCHEDULE_START:
+        report["cftc_equity_futures_positioning"] = reported_source_status(
+            lambda: cftc.audit(cftc.baseline_path(root), checked_at), session, cutoff
         )
     return report
 

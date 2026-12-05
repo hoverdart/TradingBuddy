@@ -1645,6 +1645,38 @@ has SHA-256
 The retained opening preflight `20261205T133634702010Z.json` has SHA-256
 `70dab90ead026e214e421bdd2a5d21e0bb9408b21d66654f61f0386583fc8d2e`.
 
+#### December 7 CFTC equity futures positioning
+
+The opening report replays the Public Reporting Environment export
+and dated HTML report for the December 1 E-mini S&P 500 futures-only
+positions. Launchd loaded follow-up checks at 9:55 and 10:05 a.m.
+Eastern on December 7. Each comparison retains both responses and
+the local publication time. The opening uses the latest matching
+comparison available by 10:00 a.m. Eastern.
+
+A pre-cutoff discrepancy between the exports withholds the prior
+comparison. If one export is unavailable and the other shows a
+different version, the report also marks the input unverified.
+An outage without a conflicting value leaves the previous matching
+comparison eligible. Responses published after the cutoff stay
+visible in the audit trail.
+
+The deployed reader reproduced the verified December 7 baseline
+at `13:49:48.452478 UTC` on December 5 and withheld it one microsecond
+earlier. The new opening preflight and three earlier reports
+reproduced from the archive. The opening reporter kept its four
+scheduled triggers. The two December 7 comparisons are pending.
+
+```sh
+uv run --no-sync python scripts/observe_opening_cftc_positioning.py status
+```
+
+The private `opening-cftc-equity-positioning-v1/prospective/deployment-20261205T135512277046Z.json`
+receipt has SHA-256
+`8a1cf3d404cf965a772311d9a6d2478aeee4002c49255e146d0e079aebcfa352`.
+The opening preflight `20261205T135515412849Z.json` has SHA-256
+`24818a884090a5f5cabaedb70918b73cb2e7e58575432b1839caf72c86050c93`.
+
 #### IEX quote agreement checks
 
 The quote agreement check replays the same receipt window with
