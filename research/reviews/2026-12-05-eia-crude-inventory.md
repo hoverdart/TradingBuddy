@@ -246,3 +246,35 @@ has SHA-256
 `63764eaf59af79f218220205b00efc0ed186e126c821fde6411013a6b6615c7b`.
 The synthetic mixed capture report has SHA-256
 `025291da4c3c84e76fb8fed161f3f235ae5081f94c882000a55327bec0f0cbcf`.
+
+### Pair release and comparison receipts at the same offset
+
+The paired audit uses the first verified EIA receipt published inside
+the release window. It measures the offset from the scheduled mark
+and applies the exact same offset to the preceding comparison
+session. Each side reports visible quotes and completed bar versions
+for XLE and SPY at its own cutoff, with any missing or ambiguous input
+listed by symbol and minute. Market receipts are reconstructed after
+capture ends. The publisher time comes from its archive publication
+marker.
+
+A complete pair has usable two-sided quotes and all expected closed
+minutes from the capture start on both sides. The comparison offset is
+assigned after the release for this input coverage check. A prospective
+comparison decision time and the continuation rule remain open.
+The audit counts pending captures, missing windows, invalid archives,
+and publisher receipts that arrived after the observation window.
+Each pair keeps both market manifest and frame hashes when verified.
+
+```sh
+uv run python scripts/audit_eia_matched_receipts.py
+uv run python scripts/audit_eia_matched_receipts.py --release-date 2026-12-09
+```
+
+The pre-window archive check found six pending pairs. The synthetic
+archive check matched a 64-second publisher offset on both sessions,
+rejected a comparison archive with changed frame bytes, and withheld
+a publisher receipt one microsecond after the window. The private
+`eia-matched-receipts-20261205.w9Wh5crk/complete-pair.json` report has
+SHA-256
+`e64c34141048362ac41d3ad26bf8418fc9d61ba6ce32a10e9f8acc1e991cef8b`.

@@ -6923,3 +6923,21 @@ The revised Mac worker loaded the original twelve triggers and exited
 normally on an off-window launch. Scheduled market captures remain
 pending. The continuation rule and market evaluation remain open.
 [Combined capture and verification](reviews/2026-12-05-eia-crude-inventory.md#completed-minute-bars-on-the-same-iex-connection)
+
+### E419. Match release and comparison sessions by receipt time
+
+The paired receipt audit takes the first verified EIA receipt inside
+the release window and applies its exact offset from the scheduled
+mark to the comparison session. It reports the XLE and SPY quotes and
+completed bar versions visible at those two cutoffs. Missing or
+ambiguous inputs stay attached to the affected session, symbol and
+minute.
+
+The synthetic archive joined both sessions 64 seconds after their
+marks. It rejected a comparison archive with changed frame bytes and
+left the pair unmatched when EIA arrived one microsecond after the
+window. Another fixture kept a comparison bar received one
+microsecond after the matched cutoff out of the report. The current
+scheduled archive shows six pending pairs. These checks measure input
+coverage and leave the continuation rule and market evaluation open.
+[Paired receipt audit](reviews/2026-12-05-eia-crude-inventory.md#pair-release-and-comparison-receipts-at-the-same-offset)

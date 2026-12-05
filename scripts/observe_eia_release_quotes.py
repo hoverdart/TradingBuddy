@@ -156,7 +156,7 @@ def market_checkpoint(evidence, start, end, cutoff):
     return result
 
 
-def verify(attempt, slot, *, preflight=False):
+def verify(attempt, slot, *, preflight=False, captured_by=None):
     report = {"feed": "iex", "clock": "observed_quote_receipt_reconstruction", **slot}
     manifest_path = checked(attempt / "manifest.json")
     if not manifest_path.exists():
@@ -164,10 +164,12 @@ def verify(attempt, slot, *, preflight=False):
         return {**report, "status": status}, None
     manifest_bytes = manifest_path.read_bytes()
     manifest = json.loads(manifest_bytes)
+    started, finished = pd.Timestamp(manifest["started_at"]), pd.Timestamp(manifest["finished_at"])
+    if captured_by is not None and finished > captured_by:
+        return {**report, "status": "capture_pending"}, None
     frames_bytes = checked(attempt / "frames.jsonl").read_bytes()
     frame_digest = sha256(frames_bytes).hexdigest()
     start, end = pd.Timestamp(slot["start_utc"]), pd.Timestamp(slot["end_utc"])
-    started, finished = pd.Timestamp(manifest["started_at"]), pd.Timestamp(manifest["finished_at"])
     include_bars = "requested_bars" in manifest or "requested_updated_bars" in manifest
     deadline = end + (BAR_GRACE if include_bars else stream.GRACE)
     if include_bars and (
