@@ -3091,3 +3091,13 @@ were visible at the 9:32 opening check. One microsecond before the later
 receipt, December 2 was still the newest effective EFFR date in the
 archive. The February 1 formation check remains pending.
 [SPY and EFFR cutoff audit](reviews/2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)
+
+### E243. Daily cash benchmark coverage includes weekends
+
+All 335 dates between the first and last 2019 opening checks had an
+EFFR observation in the prior-date vintage. The newest effective date
+was two to five days old, and every newest observation matched the
+separate New York Fed archive. All twelve previously downloaded monthly
+vintages agreed across their full lookbacks. The data supports a daily
+coverage check. Cash terms and a maximum usable age remain open.
+[Daily EFFR input coverage](reviews/2026-12-03-spy-cash-rate-coverage.md#every-calendar-day-between-the-monthly-openings)

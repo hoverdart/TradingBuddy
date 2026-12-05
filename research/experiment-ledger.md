@@ -174,6 +174,12 @@ February 1 check applies the same clock to the full set of twenty
 required closes and the EFFR observation.
 [Common-cutoff coverage](reviews/2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)
 
+The historical cash benchmark now has a prior-day ALFRED observation
+on all 335 calendar days between the first and last 2019 opening
+checks. The newest effective dates were two to five days old. All
+twelve separate monthly downloads reproduced the corresponding bulk
+vintages. [Daily EFFR coverage](reviews/2026-12-03-spy-cash-rate-coverage.md#every-calendar-day-between-the-monthly-openings)
+
 ## December 4, 2026 SPY accounting feasibility
 
 A synthetic ex-date sale preserved the distribution entitlement. At the

@@ -47,11 +47,42 @@ project account's terms and credits remain unresolved. Either eventual
 cash convention would apply equally to the variable-exposure and fixed
 SPY/cash arms. [Alpaca Broker API sweep documentation](https://docs.alpaca.markets/us/docs/fdic-sweep-program)
 
-The 2019 audit checks monthly opening inputs. A cash-accrual model would
-also need evidence for every interval over which it uses a rate, with
-explicit treatment of weekends, banking holidays, and stale observations.
-The previously registered four-ETF study has its own cash-timing rule and
-bindings. [Four-ETF protocol](../registrations/monthly-trend-v1/protocol.md)
+An eventual cash-accrual model still needs a convention for weekends,
+banking holidays, and stale observations. The previously registered
+four-ETF study has its own cash-timing rule and bindings.
+[Four-ETF protocol](../registrations/monthly-trend-v1/protocol.md)
+
+## Every calendar day between the monthly openings
+
+The daily check uses the latest effective EFFR date in each prior-calendar-day
+ALFRED vintage, over the same fixed January 2 through December 2, 2019 interval
+and the same fourteen-calendar-day lookback as the opening audit. ALFRED
+describes vintages at calendar-day resolution. The earlier vintage avoids
+assuming when a same-day release or revision reached an observer.
+[ALFRED vintage formats](https://alfred.stlouisfed.org/help/downloaddata) · [New York Fed release and revisions](https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates)
+
+All 335 calendar days had a prior-vintage observation, including all 96
+weekend days. All 335 latest observations agreed with the separately
+archived New York Fed response. In the audit, those observations were
+two calendar days old on 180 dates, three days old on 51 dates, four
+days old on 89 dates, and five days old on 15 dates.
+
+The 28 batch responses supplied all requested vintage columns. For
+each of the twelve monthly opening dates, every observation in the
+lookback matched the separately downloaded prior-day vintage. The
+archived report binds the 28 batches, twelve single vintages and one
+New York Fed response. The clock for accruing cash and the maximum
+eligible age are still open.
+
+```sh
+uv run --no-sync python scripts/audit_spy_daily_cash_inputs.py
+shasum -a 256 data/quarantine/spy-daily-cash-inputs-v1/coverage.json
+```
+
+The archived report has SHA-256
+`10ac39fa584025fb5a7203dfbdb717b8e0d64018b8aa782cdf8a0b51f34e752a`.
+Use `--fetch` to retrieve missing ALFRED batches after the original
+opening archives are available. [Daily check](../../scripts/audit_spy_daily_cash_inputs.py)
 
 ## Reproduction
 
