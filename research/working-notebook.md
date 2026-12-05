@@ -3336,3 +3336,13 @@ an EFFR observation. It still awaits the opening quote capture. The
 January and February monthly quote jobs are configured, and the
 December distribution snapshots remain available for separate checking.
 [Common opening evidence](reviews/2026-12-03-spy-volatility-inputs.md#common-opening-evidence-for-the-vix-candidate)
+
+### E268. Quote receipt and local write time can disagree at the opening cutoff
+
+In the two-minute capture fixture, two competing SPY quotes reached the
+subscriber by 9:32 a.m. Eastern. The local write for the first completed
+at the cutoff. The second completed a microsecond later. The receipt
+view saw both quotes and the committed prefix retained only the first.
+The January 4 and February 1 observer now collects both clocks. Both
+scheduled runs and downstream reader availability remain unverified.
+[Monthly cutoff writes](reviews/2026-12-03-spy-volatility-inputs.md#local-quote-writes-at-the-monthly-cutoff)

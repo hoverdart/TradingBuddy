@@ -24,6 +24,19 @@ MONTHLY_STREAM_DATES = frozenset((date(2027, 1, 4), date(2027, 2, 1)))
 MAX_QUOTE_AGE_NS = DRILL_DATA_AGE_MS * 1_000_000
 
 
+def qualify_book(book, opened, boundary):
+    if book["status"] != "two_sided_quote":
+        return book
+    event = pd.Timestamp(book["quote_event_at_utc"])
+    received = pd.Timestamp(book["first_receipt_at_utc"])
+    age_ns = boundary.value - event.value
+    if not pd.Timestamp(opened) <= event < boundary or not event <= received <= boundary:
+        raise ValueError("SPY quote was unavailable at the opening cutoff")
+    if age_ns != book["event_age_ns"]:
+        raise ValueError("SPY quote age disagrees with the opening cutoff")
+    return {**book, "status": "observed" if age_ns <= MAX_QUOTE_AGE_NS else "stale_quote"}
+
+
 def quote_at_cutoff(root, day, as_of, cutoff):
     base = {"feed": "iex", "symbol": "SPY", "maximum_event_age_ms": DRILL_DATA_AGE_MS}
     if day not in SHARED_STREAM_DATES | MONTHLY_STREAM_DATES:
@@ -50,18 +63,20 @@ def quote_at_cutoff(root, day, as_of, cutoff):
     if quotes["status"] != "verified":
         return {**evidence, "status": "quote_archive_unverified"}
     (row,) = [item for item in quotes["cutoffs"] if pd.Timestamp(item["boundary_utc"]) == boundary]
-    book = row["symbols"]["SPY"]
-    status = book["status"]
-    if status == "two_sided_quote":
-        event = pd.Timestamp(book["quote_event_at_utc"])
-        received = pd.Timestamp(book["first_receipt_at_utc"])
-        age_ns = boundary.value - event.value
-        if not pd.Timestamp(opened) <= event < boundary or not event <= received <= boundary:
-            raise ValueError("SPY quote was unavailable at the opening cutoff")
-        if age_ns != book["event_age_ns"]:
-            raise ValueError("SPY quote age disagrees with the opening cutoff")
-        status = "observed" if age_ns <= MAX_QUOTE_AGE_NS else "stale_quote"
-    return {**evidence, "quote_frames_sha256": quotes["frames_sha256"], **book, "status": status}
+    book = qualify_book(row["symbols"]["SPY"], opened, boundary)
+    result = {**evidence, "quote_frames_sha256": quotes["frames_sha256"], **book}
+    if "durable_cutoff" in quotes:
+        durable = quotes["durable_cutoff"]
+        result["durable_cutoff"] = {
+            key: value for key, value in durable.items() if key != "symbols"
+        }
+        if durable["status"] == "verified":
+            if pd.Timestamp(durable["boundary_utc"]) != boundary:
+                raise ValueError("Committed SPY quote cutoff disagrees with the opening cutoff")
+            result["durable_cutoff"]["spy_quote"] = qualify_book(
+                durable["symbols"]["SPY"], opened, boundary
+            )
+    return result
 
 
 def join_inputs(monthly, volatility, distributions, quotes):

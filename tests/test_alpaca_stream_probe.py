@@ -723,6 +723,110 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
     assert xlf["rest_record_match"]["first_exact_stream_receipt_utc"] is None
 
 
+def test_two_minute_capture_excludes_a_quote_fsynced_after_the_cutoff(tmp_path, monkeypatch):
+    session = date(2027, 1, 4)
+    opening, deadline = probe.opening_bounds(session)
+    cutoff = opening + probe.PROBE_MINUTES * probe.MINUTE
+    tick = timedelta(microseconds=1)
+    quote = {
+        "T": "q",
+        "S": "SPY",
+        "t": (cutoff - timedelta(seconds=2)).isoformat(),
+        "c": ["R"],
+        "z": "B",
+        "bx": "V",
+        "bp": 101,
+        "bs": 1,
+        "ax": "V",
+        "ap": 102,
+        "as": 2,
+    }
+
+    class Clock(datetime):
+        current = opening - probe.MINUTE
+
+        @classmethod
+        def now(cls, _):
+            return cls.current
+
+    class Stream:
+        frames = iter(
+            [
+                (Clock.current, [{"T": "success", "msg": "connected"}]),
+                (Clock.current, [{"T": "success", "msg": "authenticated"}]),
+                (
+                    opening,
+                    [{"T": "subscription", **probe.requested_channels(False, include_quotes=True)}],
+                ),
+                (cutoff - tick, [quote]),
+                (cutoff, [{**quote, "bs": 2}]),
+                (deadline + tick, [quote]),
+            ]
+        )
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            pass
+
+        async def send(self, _):
+            pass
+
+        async def recv(self):
+            Clock.current, payload = next(self.frames)
+            return json.dumps(payload)
+
+    sync = probe.os.fsync
+
+    def delayed_fsync(descriptor):
+        sync(descriptor)
+        Clock.current += tick
+
+    monkeypatch.setattr(probe, "datetime", Clock)
+    monkeypatch.setattr(probe, "websocket", Stream)
+    monkeypatch.setattr(probe.os, "fsync", delayed_fsync)
+    asyncio.run(
+        probe.capture(
+            tmp_path,
+            session,
+            opening,
+            deadline,
+            Credentials("key", "secret"),
+            include_quotes=True,
+            record_quote_frame_commits=True,
+        )
+    )
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    first, second = manifest["quote_frame_commits"]
+    assert first["committed_at_utc"] == cutoff.isoformat()
+    assert second["committed_at_utc"] == (cutoff + tick).isoformat()
+
+    def verified_quotes():
+        return verify.verify_attempt(tmp_path, session, opening, deadline)["quote_observations"]
+
+    observed = verified_quotes()
+    assert observed["status"] == "verified"
+    assert observed["cutoffs"][-1]["symbols"]["SPY"]["status"] == "conflicting_quotes"
+    proof = observed["durable_cutoff"]
+    assert proof["status"] == "verified"
+    assert proof["symbols"]["SPY"]["status"] == "two_sided_quote"
+    assert proof["quote_frame_count"] == 1
+    assert proof["last_fsync_at_utc"] == cutoff.isoformat()
+    (first_line, _) = (tmp_path / probe.QUOTE_FRAMES_FILE).read_bytes().splitlines(keepends=True)
+    assert proof["frames_prefix_sha256"] == hashlib.sha256(first_line).hexdigest()
+
+    first["frames_prefix_bytes"] -= 1
+    manifest_path.write_text(json.dumps(manifest))
+    assert verified_quotes()["durable_cutoff"]["status"] == "invalid"
+
+    manifest.pop("quote_frame_commits")
+    manifest_path.write_text(json.dumps(manifest))
+    assert "durable_cutoff" not in verified_quotes()
+
+
 def test_quote_clock_preserves_a_past_boundary_when_a_competing_book_arrives_later():
     opening = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)
     first = opening + probe.MINUTE

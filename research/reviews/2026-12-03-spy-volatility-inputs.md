@@ -255,6 +255,27 @@ The 39-opening coverage report reproduced byte for byte. The private
 `spy-vix-candidate-input-audits-v1/2026-12-05-initial.json` receipt has
 SHA-256 `be31a4cb662f4e342223395b30795b3f6be24bb0fdcf7cb8b9f70d1a796ea5cb`.
 
+#### Local quote writes at the monthly cutoff
+
+The January 4 and February 1 observer now records the completion time
+of each quote frame's local `fsync` and the byte count through that
+frame. The verifier checks each receipt against the raw quote tape and
+rebuilds the 9:32 a.m. Eastern book from the prefix committed by that
+instant. The joined audit reports the SPY book and its freshness under
+`durable_cutoff` alongside the subscriber's receipt-time book. A quote
+committed at the cutoff qualifies. A quote committed a microsecond
+later is outside the committed prefix, even when the subscriber had
+already received it. The fixture also confirms that a mismatched byte
+boundary invalidates the write evidence.
+
+The scheduled monthly agent was loaded with the new option, and its
+collector confirmed the real IEX subscriptions in a read-only preflight.
+Both scheduled sessions are pending. The December shared capture still
+supports subscriber receipt times only. The new evidence measures when
+the local write completed. A downstream reader's receipt at the cutoff
+and a live decision remain unverified.
+[Quote capture](../../scripts/probe_alpaca_stream.py) · [Cutoff verification](../../scripts/verify_alpaca_stream.py)
+
 ## Historical coverage
 
 The calendar grid reuses the twelve first trading sessions of 2019 from the

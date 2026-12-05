@@ -23,6 +23,7 @@ def test_quote_guard_retains_a_stale_book_but_excludes_a_late_receipt(tmp_path, 
         "first_receipt_at_utc": CUTOFF,
         "event_age_ns": 2_000_000_000,
     }
+    durable = {"status": "verified", "boundary_utc": CUTOFF, "symbols": {"SPY": book.copy()}}
 
     def locate(root, day, checked_at, minutes):
         assert (root, day, checked_at, minutes) == (tmp_path, DAY, as_of, candidate.PROBE_MINUTES)
@@ -35,6 +36,7 @@ def test_quote_guard_retains_a_stale_book_but_excludes_a_late_receipt(tmp_path, 
                 "status": "verified",
                 "frames_sha256": "test-quote-frames",
                 "cutoffs": [{"boundary_utc": CUTOFF, "symbols": {"SPY": book}}],
+                "durable_cutoff": durable,
             },
         }
 
@@ -44,10 +46,13 @@ def test_quote_guard_retains_a_stale_book_but_excludes_a_late_receipt(tmp_path, 
     assert row["status"] == "observed"
     assert row["capture_manifest_sha256"] == digest
     assert row["quote_frames_sha256"] == "test-quote-frames"
+    assert row["durable_cutoff"]["spy_quote"]["status"] == "observed"
 
     book["quote_event_at_utc"] = "2027-01-04T14:31:57.999999999+00:00"
     book["event_age_ns"] += 1
-    assert candidate.quote_at_cutoff(tmp_path, DAY, as_of, CUTOFF)["status"] == "stale_quote"
+    row = candidate.quote_at_cutoff(tmp_path, DAY, as_of, CUTOFF)
+    assert row["status"] == "stale_quote"
+    assert row["durable_cutoff"]["spy_quote"]["status"] == "observed"
     book["first_receipt_at_utc"] = "2027-01-04T14:32:00.000000001+00:00"
     with pytest.raises(ValueError, match="unavailable at the opening cutoff"):
         candidate.quote_at_cutoff(tmp_path, DAY, as_of, CUTOFF)

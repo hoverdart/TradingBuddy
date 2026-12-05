@@ -286,6 +286,30 @@ def verify_frame_commits(frames, entries, finished):
     return result
 
 
+def durable_quote_cutoff(frames, entries, finished, minutes, clock):
+    """Rebuild the cutoff book from the locally committed raw prefix."""
+    try:
+        if minutes != PROBE_MINUTES:
+            raise ValueError("Quote frame commits require the two-minute quote capture")
+        cutoff = clock["opening"] + minutes * MINUTE
+        commits = verify_frame_commits(frames, entries, finished)
+        known = [entry for entry in commits if parse_utc(entry["committed_at_utc"]) <= cutoff]
+        last = known[-1] if known else None
+        count = last["frames_prefix_bytes"] if last else 0
+        prefix = frames[:count]
+        result = quote_clock(prefix, **clock, mixed_frames=(), expected_frame_count=len(known))
+        return {
+            "status": result["status"],
+            **result["cutoffs"][-1],
+            "frames_prefix_bytes": count,
+            "frames_prefix_sha256": sha256(prefix).hexdigest(),
+            "quote_frame_count": len(known),
+            "last_fsync_at_utc": last["committed_at_utc"] if last else None,
+        }
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return {"status": "invalid", "reason": str(error)}
+
+
 def verify_quote_frames(
     archive,
     manifest,
@@ -308,8 +332,7 @@ def verify_quote_frames(
         if type(expected_count) is not int or expected_count < 0:
             raise ValueError("Invalid opening quote frame count")
         channels = {"bars": "b", "updatedBars": "u", "statuses": "s", "quotes": "q"}
-        result = quote_clock(
-            frames,
+        clock = dict(
             opening=opening,
             minutes=minutes,
             started=started,
@@ -322,10 +345,18 @@ def verify_quote_frames(
                 and finished >= deadline
             ),
             allowed_channels={channels[name] for name in manifest["subscription"]},
+        )
+        result = quote_clock(
+            frames,
+            **clock,
             mixed_frames=mixed_frames,
             expected_frame_count=expected_count,
             compare_price_agreement=compare_price_agreement,
         )
+        if "quote_frame_commits" in manifest:
+            result["durable_cutoff"] = durable_quote_cutoff(
+                frames, manifest["quote_frame_commits"], finished, minutes, clock
+            )
         return {**result, "frames_sha256": digest}
     except (OSError, ValueError, TypeError, KeyError) as error:
         return {"status": "invalid", "reason": str(error)}
