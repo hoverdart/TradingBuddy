@@ -2654,3 +2654,14 @@ The archived Alpaca quotes supplied one price per side. A 64 KiB slice of
 NYSE's public sample supplied distinct odd-lot fields with blank, zero,
 and positive side values. A live odd-lot receipt source remains open.
 [Odd-lot source and field audit](reviews/2026-12-04-odd-lot-quote-fields.md)
+
+### E198. Equal-time CTA updates need per-symbol sequence checks
+
+The public BOLO prefix had 161 sequence reversals between symbols at the
+same SIP publication time. Sequences increased within each symbol. The
+decoder applies each complete publication group and preserves the difference
+between an unchanged side, a clear and a replacement. It reconstructed
+6,412 rows and withheld the final group at the byte boundary.
+Targeted follow-ups confirmed SPY on channel 20 and XLF on channel 24.
+Matching national best offers and original local receipt times remain open.
+[CTA book reconstruction](reviews/2026-12-04-odd-lot-quote-fields.md#reconstructing-cta-updates-in-publication-order)

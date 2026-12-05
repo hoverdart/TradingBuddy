@@ -72,3 +72,50 @@ uv run --no-sync python scripts/audit_odd_lot_quote_fields.py --nyse-prefix --re
 The private `odd-lot-quote-fields-v1` archive retains both field audits
 and the raw NYSE range receipt. The raw range receipt has SHA-256
 `326bccaf239c5903fdf5046c92325f9af0466fe7f773a546e4003eed47d292c0`.
+
+## Reconstructing CTA updates in publication order
+
+The decoder applies the CTA indicator to each side separately. An
+unchanged side keeps its previous state and publication time. A clear
+records an explicitly absent quote. A side remains unknown until its
+first update or clear. A replacement price with zero or missing size
+supplies a price with insufficient size evidence. The TAQ timestamps
+are nanosecond Eastern clocks. The audit converts them to UTC while
+retaining the Eastern session date. [CTA indicator table](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=53)
+· [Daily TAQ time format](https://www.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_v4.3.pdf#page=9)
+
+The retained prefix reconstructed 6,412 rows across 5,769 complete
+publication groups and 163 symbols. Sequence numbers decreased 161
+times between different symbols within one SIP timestamp. They increased
+within each symbol. The audit applies the whole equal-time group and
+validates sequence order per symbol. It leaves the final group out because
+the byte range may end before the last update at that timestamp.
+
+At the last reconstructed group on channel 1, 71 symbols had a best odd-lot
+bid with positive size and 65 had an offer with positive size. The other
+bids and offers had been explicitly cleared.
+
+CTA's Network B routing table puts SPY on line B8 and XLF on line B12.
+Using the Network A lines first as the file-numbering assumption, the
+audit retrieved the same 64 KiB prefix from NYSE files 20 and 24. Each
+contained the corresponding ETF. The report keeps the channels separate.
+[CTA symbol routing](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=25)
+
+| File channel | Candidate observed | Reconstructed rows | Publication groups | Cross-symbol sequence reversals |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Neither ETF | 6,412 | 5,769 | 161 |
+| 20 | SPY | 7,181 | 6,247 | 282 |
+| 24 | XLF | 6,904 | 6,249 | 132 |
+
+These samples preserve SIP publication sequence within each symbol.
+Matching national best offers and original local quote arrival remain
+unverified, so the price-reference comparison is still open.
+
+```sh
+uv run --no-sync python scripts/audit_odd_lot_quote_fields.py \
+  --nyse-prefix --decode-cta --retain
+uv run --no-sync python scripts/audit_odd_lot_quote_fields.py \
+  --nyse-prefix --nyse-channel 20 --decode-cta --retain
+uv run --no-sync python scripts/audit_odd_lot_quote_fields.py \
+  --nyse-prefix --nyse-channel 24 --decode-cta --retain
+```
