@@ -10,12 +10,15 @@ from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, UTCDateTime, utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
-from tradingbuddy.research.settlement_calendar import published_settlement_date
+from tradingbuddy.research.settlement_calendar import (
+    PublishedSettlementDate,
+    published_settlement_date,
+)
 from tradingbuddy.research.spy_allocation_rehearsal import SYMBOL, AllocationAccount
 from tradingbuddy.research.synthetic_quote_evidence import check_fill_quotes
 
@@ -30,6 +33,21 @@ class SyntheticLimitFixture(BaseModel):
     close_at: UTCDateTime
     settles_on: date
     exit_intent: OrderIntent | None = None
+    settlement_notice: PublishedSettlementDate | None = Field(
+        default=None, exclude_if=lambda notice: notice is None
+    )
+
+    @model_validator(mode="after")
+    def check_settlement_notice(self) -> "SyntheticLimitFixture":
+        notice = self.settlement_notice
+        if notice is not None and (
+            notice.settles_on != self.settles_on
+            or notice.settles_on <= self.intent.session_date
+            or utc(notice.available_at) > self.intent.available_at
+            or not notice.source_url.strip()
+        ):
+            raise ValueError("Invalid published settlement notice for the synthetic decision")
+        return self
 
     def _replay_order(
         self,
@@ -154,11 +172,13 @@ class SyntheticOrderJournal:
                 close_at=close_at,
                 settles_on=settlement.settles_on,
                 exit_intent=exit_intent,
+                settlement_notice=settlement,
             ),
         )
 
     @classmethod
     def initialize(cls, path: Path, run_id: str, fixture: SyntheticLimitFixture):
+        fixture.check_settlement_notice()
         fixture.replay((), fixture.intent.available_at)
         journal = cls(path, run_id)
         fd = os.open(journal.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -302,6 +322,7 @@ class SyntheticOrderJournal:
             "order_journal_sha256": _evidence_hash(fixture, visible),
             "checkpoints": states,
         }
+        report.update(fixture.model_dump(mode="json", include={"settlement_notice"}))
         if quote_tape is not None:
             intents = (
                 (fixture.intent, fixture.exit_intent) if fixture.exit_intent else (fixture.intent,)

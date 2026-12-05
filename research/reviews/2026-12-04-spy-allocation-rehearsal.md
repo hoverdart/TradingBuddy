@@ -80,6 +80,12 @@ still left the original decision blocked. This is day-level accounting.
 Actual broker cash release times remain unverified.
 [Synthetic allocation tests](../../tests/test_spy_allocation_rehearsal.py)
 
+The published-settlement journal initializer also retains the notice
+date, availability time and source in the hashed opening record. A
+restart can show the original notice and reconstruct pending sale
+proceeds from the stored fills.
+[Journal settlement evidence](2026-12-04-equity-settlement-calendar.md#published-dates-in-the-synthetic-order-journal)
+
 ## Local restart rehearsal
 
 The synthetic journal stores the planned instruction and opening account

@@ -8,8 +8,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
@@ -21,6 +22,7 @@ from buddycore.halt import HaltJournal, HealthSample
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.research import settlement_calendar
 from tradingbuddy.research.alpaca_trading_status import StatusReceipt
+from tradingbuddy.research.distribution_rehearsal import EASTERN
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
 from tradingbuddy.research.spy_allocation_rehearsal import (
     SYMBOL,
@@ -432,7 +434,7 @@ def test_reconciliation_requires_an_available_complete_snapshot_and_resolved_pla
 
 
 def published_sale(opening, session):
-    decision = datetime(session.year, session.month, session.day, 14, 32, tzinfo=UTC)
+    decision = datetime.combine(session, time(9, 32), EASTERN).astimezone(UTC)
     cash = CashAccount(
         session_date=session, settled_cash=0, position=Position(symbol=SYMBOL, shares=4)
     )
@@ -454,7 +456,11 @@ def published_sale(opening, session):
 
 @pytest.mark.parametrize(
     ("trade", "due"),
-    [(date(2024, 10, 11), date(2024, 10, 15)), (date(2025, 1, 8), date(2025, 1, 9))],
+    [
+        (date(2019, 7, 1), date(2019, 7, 3)),
+        (date(2024, 10, 11), date(2024, 10, 15)),
+        (date(2025, 1, 8), date(2025, 1, 9)),
+    ],
 )
 def test_reopened_journal_recovers_published_settlement_credit(
     tmp_path, opening, partial_fill, trade, due, monkeypatch
@@ -480,14 +486,43 @@ def test_reopened_journal_recovers_published_settlement_credit(
     assert writer.append(activation)
     assert writer.append(fill)
 
+    recorded = writer.timeline(fill.available_at)
+    notice = settlement_calendar.published_settlement_date(trade, as_of=decision)
+    assert notice is not None
+    assert recorded["settlement_notice"] == {
+        "settles_on": due.isoformat(),
+        "available_at": notice.available_at.isoformat().replace("+00:00", "Z"),
+        "source_url": notice.source_url,
+    }
     monkeypatch.delitem(settlement_calendar._PUBLISHED_DATES, trade)
     recovered = SyntheticOrderJournal(path, RUN)
     before, after = recovered.replay_at(fill.event_time, fill.available_at)
     assert before[0].cash.pending == ()
     assert after[0].cash.settled_cash == 0
     assert after[0].cash.pending == (CashCredit(settles_on=due, amount=100),)
+    assert recovered.timeline(fill.available_at) == recorded
+    assert recovered.evidence_digest(fill.available_at) == recorded["order_journal_sha256"]
     assert not recovered.append(fill)
     assert recovered.replay(fill.available_at) == after
+
+
+def test_journal_rejects_a_stored_notice_after_the_decision(tmp_path, opening):
+    path = tmp_path / "published.sqlite3"
+    sale = published_sale(opening, date(2019, 7, 1))
+    journal = SyntheticOrderJournal.initialize_with_published_settlement(path, RUN, **sale)
+    decision = sale["intent"].available_at
+    with closing(sqlite3.connect(path)) as connection, connection:
+        (raw,) = connection.execute("SELECT payload FROM fixture").fetchone()
+        data = json.loads(raw)
+        late = decision + timedelta(microseconds=1)
+        data["settlement_notice"]["available_at"] = late.isoformat()
+        amended = json.dumps(data)
+        connection.execute(
+            "UPDATE fixture SET payload = ?, sha256 = ?",
+            (amended, sha256(amended.encode()).hexdigest()),
+        )
+    with pytest.raises(ValueError, match="Invalid published settlement notice"):
+        journal.timeline(decision)
 
 
 def test_published_settlement_required_at_decision_before_journal_creation(
@@ -516,6 +551,9 @@ def test_published_settlement_required_at_decision_before_journal_creation(
     )
     journal = SyntheticOrderJournal.initialize_with_published_settlement(path, RUN, **sale)
     assert journal.replay(decision)[1][0].status == "planned"
+    assert journal.timeline(decision)["settlement_notice"]["available_at"] == (
+        decision.isoformat().replace("+00:00", "Z")
+    )
 
 
 def test_settlement_date_alone_does_not_release_recovered_sale_cash(

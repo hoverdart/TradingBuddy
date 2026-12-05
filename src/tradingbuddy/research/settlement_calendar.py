@@ -3,13 +3,13 @@
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from buddycore.contracts import utc
+from buddycore.contracts import UTCDateTime, utc
 
 
 @dataclass(frozen=True)
 class PublishedSettlementDate:
     settles_on: date
-    available_at: datetime
+    available_at: UTCDateTime
     source_url: str
 
 

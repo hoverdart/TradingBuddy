@@ -3295,3 +3295,13 @@ required sign-in. The dated NYSE layouts support looking for Arca
 closing prints with their raw conditions and correction fields. Archive
 access and actual coverage of the earlier SPY closes remain open.
 [WRDS and dated tape layouts](reviews/2026-12-03-spy-volatility-inputs.md#wrds-access-and-the-historical-tape-format)
+
+### E264. The order journal retains the settlement notice through restart
+
+The stored opening record binds the settlement date, notice availability
+time and source URL. After the source lookup entry was removed, the
+reopened journal reproduced the same notice, pending credit and timeline
+digest. A stored notice later than the decision failed validation even
+with a matching record checksum. A previously saved timeline without a
+notice exported byte for byte.
+[Journal settlement evidence](reviews/2026-12-04-equity-settlement-calendar.md#published-dates-in-the-synthetic-order-journal)

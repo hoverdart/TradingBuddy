@@ -112,17 +112,22 @@ uv run --no-sync python scripts/audit_approved_market_calendar.py
 
 The journal can initialize from a published settlement date. It looks
 up the New York trading date at the opening instruction's UTC
-`available_at` and stores the date in the journal's hashed fixture.
-Missing or late evidence prevents journal creation. Recovery uses the
-stored date to rebuild the pending sale credit from persisted fills.
+`available_at` and stores the date, notice availability time and source
+URL in the journal's hashed fixture. Missing or late evidence prevents
+journal creation. Recovery uses the stored date to rebuild the pending
+sale credit from persisted fills. The timeline includes the stored
+notice for new published-settlement journals.
 [Synthetic order journal](../../src/tradingbuddy/research/synthetic_order_journal.py)
 
-The reopened journal recovered a credit due October 15 for a synthetic
-October 11, 2024 sale and a credit due January 9 for a synthetic
-January 8, 2025 sale. Each credit appeared when its fill became visible,
-and a repeated fill receipt left the same single credit. A separate
-fixture rejected evidence one microsecond after the decision cutoff and
-accepted evidence at the cutoff. Broker credit times remain unobserved.
+The reopened journal recovered notice-backed credits due July 3 for a
+synthetic July 1, 2019 sale, October 15 for an October 11, 2024 sale, and
+January 9 for a January 8, 2025 sale. Each credit appeared when its fill
+became visible. Repeating the fill left a single credit. The saved
+notice and timeline digest agreed after removing the date from the
+lookup table. A separate check rejected a stored notice whose time was
+one microsecond after the decision, even after recomputing the payload
+checksum. A previously saved timeline without notice metadata exported
+the same bytes. Broker cash release times remain unobserved.
 [Journal replay tests](../../tests/test_synthetic_order_journal.py)
 
 ## Cash confirmation after restart
