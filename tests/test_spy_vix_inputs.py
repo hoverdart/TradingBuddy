@@ -1,11 +1,14 @@
 import sys
 from datetime import date
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_cboe_vix_tick_source as tick_source  # noqa: E402
 import audit_spy_vix_inputs as vix  # noqa: E402
 
 
@@ -73,3 +76,30 @@ def test_batched_vix_vintages_keep_late_and_revised_closes_in_their_own_columns(
         vix.alfred_vintage_closes(
             body.replace(b"2019-03-01,,", b"2019-03-01,14.38,"), dates, start=previous, end=session
         )
+
+
+def test_cboe_tick_sample_converts_offsets_and_keeps_the_summary_clock_separate():
+    def zipped(name, content):
+        with BytesIO() as stream:
+            with ZipFile(stream, "w") as archive:
+                archive.writestr(name, content)
+            return stream.getvalue()
+
+    tape = (
+        "symbol,datetime,price,total_option_volume\nVIX,2024-09-03 02:29:31.321000-05:00,15.77,10\n"
+    )
+    name = "main_tick_20240903/main_tick_20240903.csv"
+    summary = zipped(
+        "main_eod_20240903.csv",
+        "symbol,date,open,high,low,close,total_option_volume\n"
+        "VIX,2024-09-03,15.76,21.99,15.71,20.72,10\n",
+    )
+    expected = Decimal("20.72")
+    observed = tick_source.sample_evidence(zipped(name, tape), summary, expected)
+    assert observed["last_dissemination_utc"] == "2024-09-03T07:29:31.321000+00:00"
+    assert observed["serialized_tick_offsets"] == ["-0500"]
+    assert observed["summary_close_matches_public_history"]
+    assert not observed["last_sample_tick_matches_summary_close"]
+    assert not observed["sample_reaches_reported_dissemination_end"]
+    with pytest.raises(ValueError, match="timezone|offset|aware"):
+        tick_source.sample_evidence(zipped(name, tape.replace("-05:00", "")), summary, expected)

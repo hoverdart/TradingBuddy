@@ -3366,3 +3366,13 @@ Those vintage dates leave availability at 9:32 a.m. Eastern
 unknown. The November 2009 close revised from 24.74 to 24.85 between
 ALFRED's June 2 and June 3, 2021 vintages.
 [Daily vintage and revision evidence](reviews/2026-12-03-spy-volatility-inputs.md#daily-coverage-and-the-dated-vintage-revision)
+
+### E271. Dated reports corroborate the VIX closes missing from three vintages
+
+Market reports dated before the three SPY openings quote the same VIX
+values as the current Cboe archive. The exchange tick sample uses a
+numerical time-zone offset and ends in the overnight session. Its
+daily-summary file matches Cboe's historical close for the sample date.
+Original dissemination on the three 2019 dates and local receipt at the
+opening cutoff still need dated evidence.
+[Contemporary quotes and exchange clock](reviews/2026-12-03-spy-volatility-inputs.md#contemporary-quotes-and-the-exchange-dissemination-clock)

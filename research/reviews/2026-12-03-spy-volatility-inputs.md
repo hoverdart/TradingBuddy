@@ -222,6 +222,43 @@ The private gap-confirmation report has SHA-256
 The private revision report has SHA-256
 `cefbeec7b7b8a5fd780d79ebf49e55380479bdd2d4d1c4429e39da95b1458e7e`.
 
+#### Contemporary quotes and the exchange dissemination clock
+
+Market reports dated April 18, April 22 and October 11 quote 12.09,
+12.42 and 15.58 respectively, matching today's Cboe archive. All
+three reports carry their publisher's closing-session date, earlier
+than the corresponding SPY opening. That supports contemporaneous
+public reporting, with no original article versions or local receipt
+times available in the archive. Eastspring and CaixaBank independently
+show 12.42 in reports dated April 23. Their PDF creation fields read
+02:04:45 and 07:02:23 UTC that day. Those fields describe document
+creation and leave release time unverified.
+[April 18 market report](https://www.investing.com/news/stock-market-news/us-stocks-higher-at-close-of-trade-dow-jones-industrial-average-up-042-1840455) · [April 22 market report](https://www.investing.com/news/stock-market-news/us-stocks-mixed-at-close-of-trade-dow-jones-industrial-average-down-018-1842125) · [October 11 market report](https://www.investing.com/news/stock-market-news/us-stocks-higher-at-close-of-trade-dow-jones-industrial-average-up-121-1995373) · [Eastspring bulletin](https://www.eastspring.com/docs/librariesprovider6/our-perspectives/daily-bulletin/daily-bulletin_190423.pdf) · [CaixaBank bulletin](https://www.caixabankresearch.com/sites/default/files/content/file/2019/04/20190423_cmorning_cxbk.pdf)
+
+Cboe lists historical Main Channel ticks for active indices beginning
+in 2004. The tick specification gives a dissemination timestamp, with
+millisecond precision from January 14, 2019. The companion daily file
+has a date and close price. The listed daily-file delivery window opens
+after 9:30 a.m. Eastern on the next trading day, so the schedule leaves
+delivery by 9:32 unverified. The products describe different clocks.
+[Tick archive](https://datashop.cboe.com/main-channel-tick-data) · [Tick specification](https://datashop.cboe.com/documents/Main_Channel_Tick_Data_v1.pdf) · [Daily summary](https://datashop.cboe.com/main-channel-end-of-day-summary)
+
+The public samples both cover September 3, 2024. The 59 VIX ticks use
+an explicit `-05:00` offset even though the file specification describes
+UTC. Their normalized UTC span is `07:15:01.261` to `07:29:31.321`.
+The sample ends before the close and its final tick differs from the
+summary close. The summary close matches the public history. The
+2019 tick files remain uninspected. The research audit leaves all
+three missing prior-day ALFRED vintages unresolved for replay.
+[Public sample audit](../../scripts/audit_cboe_vix_tick_source.py)
+
+```sh
+uv run --no-sync python scripts/audit_cboe_vix_tick_source.py
+```
+
+The private sample report has SHA-256
+`498088cfe9ad56c1d313b1e6abb0ac72aaa8c9f2c60be0ae99468121d64d0daf`.
+
 #### Prospective VIX close receipts
 
 The observer archives the public Cboe CSV and its request and receipt
