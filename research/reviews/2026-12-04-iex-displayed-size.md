@@ -104,3 +104,28 @@ The SPY comparison became available after its second page at
 uv run --no-sync python scripts/audit_iex_queue_coverage.py --preflight \
   --compare-history-as-of 2026-12-04T16:14:44.474142Z --retain
 ```
+
+## December 7 to 10 opening observations
+
+The follow-up uses the 9:30–10:00 a.m. Eastern IEX capture already
+scheduled for XLF and SPY on each of four consecutive sessions.
+It checks 1,800 fixed second boundaries per ETF and records fresh,
+older, missing, unusable and conflicting displayed books. The receipt
+projection keeps the latest event and all distinct books at that
+event within each second. Identical copies retain the earliest local
+receipt. An event exactly on a boundary first qualifies at the next
+second.
+
+The archive-only audit is scheduled for 11:05 a.m. Eastern, after
+the existing historical quote retrieval. It requires the original
+verified quote capture. A later historical comparison becomes visible
+per ETF when its terminal page arrives. Each ETF retains a separate
+coverage report. The December 4 market-opening archive was classified
+as `quotes_not_subscribed`. The scheduled December 7 capture remains
+pending. The full-window fixture verified all 1,800 boundaries and
+the earlier one-minute receipts reproduced byte for byte.
+
+```sh
+uv run --no-sync python scripts/audit_iex_queue_coverage.py \
+  --opening-session 2026-12-07 --retain
+```

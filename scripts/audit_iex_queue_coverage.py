@@ -1,4 +1,4 @@
-"""Check bid and ask size availability in a verified IEX quote minute."""
+"""Check bid and ask size availability at verified IEX receipt boundaries."""
 
 import argparse
 import json
@@ -21,8 +21,10 @@ from compare_iex_opening_quotes import (
     verified_quote_capture,
 )
 from opening_quote_clock import BOOK_FIELDS, LatestBook, boundary_state, later_book
+from probe_alpaca_stream import MODEL_MINUTES, opening_bounds
 from probe_sector_quote_clock import checked_path
 from reconcile_c3_late_quotes import historical_archive
+from verify_alpaca_stream import opening_capture
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
@@ -31,13 +33,18 @@ ARCHIVE = Path("data/quarantine/iex-queue-coverage-v1")
 SECOND = pd.Timedelta(seconds=1)
 
 
-def boundary_books(records, start, cutoff):
-    slots = [None] * ((cutoff - start) // SECOND)
-    count = 0
-    for event, row, received in sorted(
-        records, key=lambda record: record[0] if record[2] is None else record[2]
-    ):
-        if not start <= event < cutoff:
+class ReceiptGrid:
+    def __init__(self, start, cutoff):
+        duration = cutoff - start
+        if duration <= pd.Timedelta(0) or duration % SECOND:
+            raise ValueError("Displayed-size coverage requires a whole-second window")
+        self.start = start
+        self.cutoff = cutoff
+        self.slots = [None] * (duration // SECOND)
+        self.count = 0
+
+    def add(self, event, row, received):
+        if not self.start <= event < self.cutoff:
             raise ValueError("Unexpected IEX quote event clock")
         known_ns = event.value + 1
         if received is not None:
@@ -45,10 +52,15 @@ def boundary_books(records, start, cutoff):
             if event > received:
                 raise ValueError("IEX quote event follows its receipt")
             known_ns = max(known_ns, received.value)
-        if known_ns > cutoff.value:
-            continue
-        count += 1
-        index = (known_ns - start.value - 1) // SECOND.value
+        if known_ns > self.cutoff.value:
+            return
+        self.count += 1
+        index = (known_ns - self.start.value - 1) // SECOND.value
+        latest = self.slots[index]
+        if latest is None or event.value > latest.event_ns:
+            latest = self.slots[index] = LatestBook(event.value, {})
+        if event.value < latest.event_ns:
+            return
         levels_present = (
             (row.get("bx"), row.get("ax")) == ("V", "V")
             and usable_quote(row)
@@ -57,22 +69,42 @@ def boundary_books(records, start, cutoff):
             and row["bp"] < row["ap"]
         )
         key = tuple(row.get(field) for field in BOOK_FIELDS)
-        incoming = LatestBook(event.value, {key: (received, levels_present)})
-        slots[index] = later_book(slots[index], incoming)
+        earlier = latest.books.get(key)
+        if earlier is None or (
+            received is not None and earlier[0] is not None and received < earlier[0]
+        ):
+            latest.books[key] = (received, levels_present)
 
-    latest = None
-    boundaries = []
-    for index, incoming in enumerate(slots, start=1):
-        if incoming is not None:
-            latest = later_book(latest, incoming)
-        state = boundary_state(latest, start + index * SECOND)
-        keys = frozenset(latest.books) if latest is not None else frozenset()
-        boundaries.append((state, keys))
-    return count, boundaries
+    def boundaries(self):
+        latest = None
+        boundaries = []
+        for index, incoming in enumerate(self.slots, start=1):
+            if incoming is not None:
+                latest = later_book(latest, LatestBook(incoming.event_ns, incoming.books.copy()))
+            state = boundary_state(latest, self.start + index * SECOND)
+            keys = frozenset(latest.books) if latest is not None else frozenset()
+            boundaries.append((state, keys))
+        return boundaries
+
+
+def receipt_grid(records, start, cutoff):
+    grid = ReceiptGrid(start, cutoff)
+    for event, row, received in records:
+        grid.add(event, row, received)
+    return grid
+
+
+def boundary_books(records, start, cutoff):
+    grid = receipt_grid(records, start, cutoff)
+    return grid.count, grid.boundaries()
 
 
 def queue_coverage(records, start, cutoff):
     receipts_by_cutoff, boundaries = boundary_books(records, start, cutoff)
+    return summarize_coverage(receipts_by_cutoff, boundaries)
+
+
+def summarize_coverage(receipts_by_cutoff, boundaries):
     states = Counter()
     largest_age = None
     for state, _ in boundaries:
@@ -82,17 +114,20 @@ def queue_coverage(records, start, cutoff):
             largest_age = age if largest_age is None else max(largest_age, age)
             status = "current_second" if age <= SECOND.value else "earlier_second"
         states[status] += 1
+    count_field = (
+        "quote_receipts_by_minute_cutoff"
+        if len(boundaries) <= 60
+        else "quote_receipts_by_window_cutoff"
+    )
     return {
         "second_boundaries": len(boundaries),
-        "quote_receipts_by_minute_cutoff": receipts_by_cutoff,
+        count_field: receipts_by_cutoff,
         "boundary_status_counts": dict(states),
         "largest_usable_event_age_ns": largest_age,
     }
 
 
-def compare_boundaries(records, history, start, cutoff):
-    _, live_grid = boundary_books(records, start, cutoff)
-    _, history_grid = boundary_books(((event, row, None) for event, row in history), start, cutoff)
+def compare_boundaries(live_grid, history_grid, start):
     outcomes = Counter()
     differences = []
     for index, (live, historical) in enumerate(zip(live_grid, history_grid, strict=True), start=1):
@@ -125,19 +160,48 @@ def compare_boundaries(records, history, start, cutoff):
     return {"boundary_comparison_counts": dict(outcomes), "differences": differences}
 
 
-def compare_history(path, symbol, records, start, cutoff, finished, as_of):
+def compare_history(path, symbol, live_grid, start, cutoff, finished, as_of):
     if not path.exists():
         return {"status": "pending"}
     result = history_rows(path, symbol, start, cutoff, finished, None, available_by=as_of)
     if result is None:
         return {"status": "pending"}
     history, provenance = result
+    _, history_grid = boundary_books(((event, row, None) for event, row in history), start, cutoff)
     return {
         "status": "verified",
         "original_historical_quote_receipt_times": "unobserved",
         "evidence_as_of_utc": as_of.isoformat(),
         "archive": provenance,
-        **compare_boundaries(records, history, start, cutoff),
+        **compare_boundaries(live_grid, history_grid, start),
+    }
+
+
+def audit_capture(archive, session, start, cutoff, deadline, minutes, as_of, *, preflight):
+    frames, verification, finished, verification_hash = verified_quote_capture(
+        archive, session, start.to_pydatetime(), deadline, minutes, preflight=preflight
+    )
+    if as_of is not None and as_of < finished:
+        return {"status": "pending"}
+
+    grids = {symbol: ReceiptGrid(start, cutoff) for symbol in SYMBOLS}
+    for symbol, event, row, received in stream_rows(frames, start, cutoff):
+        grids[symbol].add(event, row, received)
+    symbols = {}
+    for symbol, grid in grids.items():
+        boundaries = grid.boundaries()
+        symbols[symbol] = summarize_coverage(grid.count, boundaries)
+        if as_of is not None:
+            path = checked_path(archive / "same-feed-history" / f"{symbol}.json")
+            symbols[symbol]["history_comparison"] = compare_history(
+                path, symbol, boundaries, start, cutoff, finished, as_of
+            )
+    return {
+        "status": "verified",
+        "archive_available_at_utc": finished.isoformat(),
+        "frames_sha256": verification["quote_observations"]["frames_sha256"],
+        "stream_verification_sha256": verification_hash,
+        "symbols": symbols,
     }
 
 
@@ -154,36 +218,48 @@ def audit_preflight(root, *, history_as_of=None):
     }
     if history_as_of is not None and history_as_of < PREFLIGHT_DEADLINE:
         return report
-    archive = checked_path(root / PREFLIGHT)
-    frames, verification, finished, verification_hash = verified_quote_capture(
-        archive,
-        PREFLIGHT_SESSION,
-        start.to_pydatetime(),
-        PREFLIGHT_DEADLINE.to_pydatetime(),
-        1,
-        preflight=True,
-    )
-    if history_as_of is not None and history_as_of < finished:
-        return report
-
-    records = {symbol: [] for symbol in SYMBOLS}
-    for symbol, event, row, received in stream_rows(frames, start, cutoff):
-        records[symbol].append((event, row, received))
-    symbols = {}
-    for symbol, observations in records.items():
-        symbols[symbol] = queue_coverage(observations, start, cutoff)
-        if history_as_of is not None:
-            path = checked_path(archive / "same-feed-history" / f"{symbol}.json")
-            symbols[symbol]["history_comparison"] = compare_history(
-                path, symbol, observations, start, cutoff, finished, history_as_of
-            )
     return {
         **report,
-        "status": "verified",
-        "archive_available_at_utc": finished.isoformat(),
-        "frames_sha256": verification["quote_observations"]["frames_sha256"],
-        "stream_verification_sha256": verification_hash,
-        "symbols": symbols,
+        **audit_capture(
+            checked_path(root / PREFLIGHT),
+            PREFLIGHT_SESSION,
+            start,
+            cutoff,
+            PREFLIGHT_DEADLINE.to_pydatetime(),
+            1,
+            history_as_of,
+            preflight=True,
+        ),
+    }
+
+
+def audit_opening(root, session, *, history_as_of=None):
+    opening, deadline = opening_bounds(session, minutes=MODEL_MINUTES)
+    start = pd.Timestamp(opening)
+    cutoff = start + pd.Timedelta(minutes=MODEL_MINUTES)
+    checked_at = history_as_of if history_as_of is not None else pd.Timestamp.now(tz="UTC")
+    report = {
+        "scope": "iex_full_opening_displayed_size_coverage",
+        "session_date_et": str(session),
+        "start_utc": start.isoformat(),
+        "cutoff_utc": cutoff.isoformat(),
+        "feed": stream.FEED,
+        "status": "pending",
+    }
+    if checked_at < deadline:
+        return report
+    archive, manifest, reason = opening_capture(root, session, checked_at, MODEL_MINUTES)
+    if reason is not None:
+        return {**report, "status": reason}
+    if "quotes" not in json.loads(manifest)["subscription"]:
+        return {**report, "status": "quotes_not_subscribed"}
+    if not checked_path(archive / "verification.json").is_file():
+        return {**report, "status": "verification_not_observed"}
+    return {
+        **report,
+        **audit_capture(
+            archive, session, start, cutoff, deadline, MODEL_MINUTES, history_as_of, preflight=False
+        ),
     }
 
 
@@ -212,14 +288,15 @@ def audit(root, session, *, history_as_of=None):
         source["transport_status"] == "verified"
         and not source["in_window_event_after_receipt_conflicts"]
     ):
-        report.update(status="verified", **queue_coverage(records, start, cutoff))
+        count, boundaries = boundary_books(records, start, cutoff)
+        report.update(status="verified", **summarize_coverage(count, boundaries))
     if history_as_of is not None:
         report["history_comparison"] = {"status": "pending"}
         if report["status"] == "verified":
             report["history_comparison"] = compare_history(
                 historical_archive(root, session),
                 stream.SYMBOL,
-                records,
+                boundaries,
                 start,
                 cutoff,
                 cutoff,
@@ -234,6 +311,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--session", type=date.fromisoformat)
     mode.add_argument("--preflight", action="store_true")
+    mode.add_argument("--opening-session", type=date.fromisoformat)
     parser.add_argument("--compare-history-as-of", type=pd.Timestamp)
     parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
@@ -248,6 +326,9 @@ def main():
         if args.preflight:
             report = audit_preflight(root, history_as_of=at)
             name = f"{PREFLIGHT_SESSION}-regular-preflight"
+        elif args.opening_session is not None:
+            report = audit_opening(root, args.opening_session, history_as_of=at)
+            name = f"{args.opening_session}-full-opening"
         else:
             report = audit(root, args.session, history_as_of=at)
             name = str(args.session)

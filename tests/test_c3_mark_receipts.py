@@ -22,6 +22,7 @@ import check_c3_action_receipts as actions  # noqa: E402
 import observe_c3_late_iex_quotes as late_stream  # noqa: E402
 import observe_c3_opening_counts as opening_counts  # noqa: E402
 import reconcile_c3_late_quotes as reconciliation  # noqa: E402
+from probe_alpaca_stream import CAPTURE_START_FILE, opening_archive  # noqa: E402
 
 
 def test_queue_size_coverage_uses_only_quotes_visible_at_each_second_boundary():
@@ -52,6 +53,19 @@ def test_queue_size_coverage_uses_only_quotes_visible_at_each_second_boundary():
         "conflicting_quotes": 1,
     }
     assert result["largest_usable_event_age_ns"] == 1_500_000_000
+
+
+def test_displayed_size_grid_preserves_earliest_duplicate_receipt_for_unsorted_input():
+    start = pd.Timestamp("2026-12-04T20:29:00Z")
+    end = start + pd.Timedelta(seconds=2)
+    event = start + pd.Timedelta(milliseconds=50)
+    early = start + pd.Timedelta(milliseconds=100)
+    book = {"bp": 100, "bs": 20, "bx": "V", "ap": 101, "as": 15, "ax": "V"}
+    records = [(event, book, early + pd.Timedelta(milliseconds=10)), (event, book, early)]
+    count, grid = queues.boundary_books(iter(records), start, end)
+    assert count == 2
+    assert grid[0][0]["first_receipt_at_utc"] == early.isoformat()
+    assert queues.boundary_books(reversed(records), start, end) == (count, grid)
 
 
 def test_queue_history_comparison_waits_for_terminal_page(tmp_path, monkeypatch):
@@ -171,6 +185,71 @@ def test_displayed_size_preflight_keeps_symbols_and_historical_receipts_separate
     result = xlf["history_comparison"]
     assert result["status"] == "verified"
     assert result["boundary_comparison_counts"] == {"different_book_availability": 60}
+
+
+def test_full_opening_audit_waits_for_quote_capture_and_uses_all_boundaries(tmp_path, monkeypatch):
+    session = date(2026, 12, 4)
+    opening, deadline = queues.opening_bounds(session, minutes=queues.MODEL_MINUTES)
+    start = pd.Timestamp(opening)
+    finish = deadline + timedelta(seconds=1)
+    archive = opening_archive(tmp_path, session, queues.MODEL_MINUTES) / "iex-fixture"
+    archive.mkdir(parents=True)
+    began = opening - timedelta(seconds=10)
+    (archive / CAPTURE_START_FILE).write_text(
+        json.dumps(
+            {"session_date_et": str(session), "started_at": began.isoformat(), "feed": "iex"}
+        )
+    )
+    manifest = {"started_at": began.isoformat(), "finished_at": finish.isoformat()}
+    marker = archive / "manifest.json"
+    marker.write_text(json.dumps({**manifest, "subscription": ["bars"]}))
+    assert (
+        queues.audit_opening(tmp_path, session, history_as_of=pd.Timestamp(deadline))["status"]
+        == "capture_unfinished"
+    )
+    assert (
+        queues.audit_opening(tmp_path, session, history_as_of=pd.Timestamp(finish))["status"]
+        == "quotes_not_subscribed"
+    )
+    marker.write_text(json.dumps({**manifest, "subscription": ["quotes"]}))
+    assert (
+        queues.audit_opening(tmp_path, session, history_as_of=pd.Timestamp(finish))["status"]
+        == "verification_not_observed"
+    )
+    (archive / "verification.json").write_text("{}")
+    book = {"bp": 100, "bs": 20, "bx": "V", "ap": 101, "as": 15, "ax": "V"}
+
+    def verify(path, session_date, begin, stop, minutes, *, preflight):
+        assert (path, session_date, begin, stop, minutes) == (
+            archive,
+            session,
+            opening,
+            deadline,
+            30,
+        )
+        assert preflight is False
+        frames = json.dumps(
+            {
+                "received_at": (start + timedelta(seconds=1)).isoformat(),
+                "raw": json.dumps([{"T": "q", "S": "SPY", "t": start.isoformat(), **book}]),
+            }
+        ).encode()
+        return (
+            frames,
+            {"quote_observations": {"frames_sha256": "fixture"}},
+            pd.Timestamp(finish),
+            "fixture",
+        )
+
+    monkeypatch.setattr(queues, "verified_quote_capture", verify)
+    result = queues.audit_opening(tmp_path, session, history_as_of=pd.Timestamp(finish))
+    assert result["status"] == "verified"
+    spy, xlf = (result["symbols"][symbol] for symbol in ("SPY", "XLF"))
+    assert spy["second_boundaries"] == xlf["second_boundaries"] == 1800
+    assert spy["quote_receipts_by_window_cutoff"] == 1
+    assert spy["boundary_status_counts"] == {"current_second": 1, "earlier_second": 1799}
+    assert xlf["boundary_status_counts"] == {"no_visible_quote": 1800}
+    assert all(report["history_comparison"] == {"status": "pending"} for report in (spy, xlf))
 
 
 def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monkeypatch):

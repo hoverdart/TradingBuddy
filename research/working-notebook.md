@@ -2569,3 +2569,13 @@ Later history selected a newer usable book at both boundaries. The
 afternoon pilot also showed the reverse, when the later historical
 book conflicted and the stream had been usable.
 [Late-morning replication](reviews/2026-12-04-iex-displayed-size.md#december-4-late-morning-replication)
+
+### E188. The opening study fixes its boundaries before the next captures
+
+The December 7–10 opening study uses the existing IEX quotes for
+XLF and SPY. It checks every second from the opening through 10:00
+a.m. Eastern, using local receipt time for visibility. Each later
+historical comparison waits for that ETF's last page. The December 4
+opening capture had a bar subscription, so the audit recorded a missing
+quote subscription for that session.
+[Full opening receipt study](reviews/2026-12-04-iex-displayed-size.md#december-7-to-10-opening-observations)
