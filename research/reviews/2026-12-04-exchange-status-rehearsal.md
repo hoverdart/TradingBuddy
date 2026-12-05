@@ -289,6 +289,32 @@ The entry halt persisted through every check. Broker-side alerts and
 shutdown remain unverified.
 [Status command](../../scripts/check_synthetic_shutdown_status.py)
 
+## Inspecting a synthetic fill timeline
+
+The read-only command reconstructs the order and cash state from one
+committed journal snapshot. It includes the opening and any scheduled
+exit decision times through the requested cutoff, and the receipts that
+first become visible at each checkpoint. Receipts sharing a timestamp
+appear in their original journal order with one resulting state. The
+report carries the same cutoff evidence hash used by shutdown verification.
+[Timeline command](../../scripts/show_synthetic_order_timeline.py)
+
+```sh
+uv run --no-sync python scripts/show_synthetic_order_timeline.py \
+  --order-journal /path/to/orders.sqlite3 --run-id synthetic-restart \
+  --as-of 2027-02-01T14:32:03Z
+```
+
+A fresh process replayed a synthetic buy, cancellation, and sell. At the
+buy's event time, its receipt was still absent and the open order held
+$404 in reserve. The fill and cancellation became visible at the same
+receipt time. The fill carried its synthetic quote, and the cancellation
+released the remaining reserve. After the sale, the account had zero
+shares, $405 in settled cash, and a pending $100 credit. The quote data
+in the report comes from the saved fill receipt. The journal has no
+independent quote tape for that fixture.
+[Timeline and restart tests](../../tests/test_synthetic_order_journal.py)
+
 ## Scheduled shutdown on a shortened session
 
 The offline session control uses the NYSE calendar. Regular sessions

@@ -3046,3 +3046,12 @@ receipt pointed to the verified fit, whose fitter and coverage hashes
 still matched. These are provenance checks. The Huber forward outcome
 remains pending its observation window.
 [Registration audit](experiment-ledger.md#registration-and-receipt-audit)
+
+### E238. The order timeline shows when a fill changed the account
+
+A fresh process reconstructed a synthetic order journal. At the buy's
+event time the order still reserved $404. The fill and cancellation
+receipts became visible together, releasing the remaining reservation.
+The later sale left $100 pending and zero shares. The timeline ties
+these checkpoints to the same journal hash used for shutdown checks.
+[Synthetic fill timeline](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)

@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+from collections import defaultdict
 from collections.abc import Sequence
 from contextlib import closing, contextmanager
 from datetime import date, datetime
@@ -109,6 +110,14 @@ def receipt_key(event: Receipt) -> tuple[str, str]:
     if isinstance(event, Fill):
         return "fill", event.fill_id
     return "update", event.event_id
+
+
+def _evidence_hash(fixture: SyntheticLimitFixture, visible: Sequence[Receipt]) -> str:
+    payload = {
+        "fixture": fixture.model_dump(mode="json"),
+        "receipts": [receipt.model_dump(mode="json") for receipt in visible],
+    }
+    return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")))
 
 
 class SyntheticOrderJournal:
@@ -227,11 +236,14 @@ class SyntheticOrderJournal:
             )
         return True
 
-    def replay_at(self, *cutoffs: datetime):
-        """Project every cutoff from the same committed journal snapshot."""
+    def _snapshot(self) -> tuple[SyntheticLimitFixture, tuple[Receipt, ...]]:
         with closing(self._connect("ro")) as connection, connection:
             connection.execute("BEGIN")
-            fixture, receipts = self._load(connection)
+            return self._load(connection)
+
+    def replay_at(self, *cutoffs: datetime):
+        """Project every cutoff from the same committed journal snapshot."""
+        fixture, receipts = self._snapshot()
         return tuple(fixture.replay(receipts, cutoff) for cutoff in cutoffs)
 
     def replay(self, as_of: datetime):
@@ -241,18 +253,52 @@ class SyntheticOrderJournal:
     def evidence_digest(self, as_of: datetime) -> str:
         """Bind a verification to the opening fixture and receipts visible at its cutoff."""
         cutoff = utc(as_of)
-        with closing(self._connect("ro")) as connection, connection:
-            connection.execute("BEGIN")
-            fixture, receipts = self._load(connection)
-        payload = {
-            "fixture": fixture.model_dump(mode="json"),
-            "receipts": [
-                receipt.model_dump(mode="json")
-                for receipt in receipts
-                if receipt.available_at <= cutoff
-            ],
+        fixture, receipts = self._snapshot()
+        return _evidence_hash(
+            fixture, [receipt for receipt in receipts if receipt.available_at <= cutoff]
+        )
+
+    def timeline(self, as_of: datetime) -> dict:
+        """Show the states and newly visible receipts at each cutoff in one journal snapshot."""
+        cutoff = utc(as_of)
+        fixture, receipts = self._snapshot()
+        opening = fixture.intent.available_at
+        if cutoff < opening:
+            raise ValueError("The synthetic opening decision is after the timeline cutoff")
+        visible = tuple(receipt for receipt in receipts if receipt.available_at <= cutoff)
+        by_cutoff = defaultdict(list)
+        for receipt in visible:
+            by_cutoff[receipt.available_at].append(receipt.model_dump(mode="json"))
+
+        checkpoints = {opening, cutoff, *by_cutoff}
+        if fixture.exit_intent is not None and fixture.exit_intent.available_at <= cutoff:
+            checkpoints.add(fixture.exit_intent.available_at)
+        states = []
+        for at in sorted(checkpoints):
+            wallet, orders, _ = fixture.replay(visible, at)
+            states.append(
+                {
+                    "as_of_utc": at.isoformat(),
+                    "cash": wallet.cash.model_dump(mode="json"),
+                    "orders": [
+                        {
+                            "intent": order.intent.model_dump(mode="json"),
+                            "status": order.status,
+                            "remaining": str(order.remaining),
+                            "reserved_cash": str(order.reserved_cash),
+                        }
+                        for order in orders
+                    ],
+                    "receipts": by_cutoff.get(at, []),
+                }
+            )
+        return {
+            "scope": "synthetic_order_journal_timeline",
+            "run_id": self.run_id,
+            "as_of_utc": cutoff.isoformat(),
+            "order_journal_sha256": _evidence_hash(fixture, visible),
+            "checkpoints": states,
         }
-        return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")))
 
     @contextmanager
     def hold_receipts(self):

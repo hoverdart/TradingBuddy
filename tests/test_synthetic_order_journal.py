@@ -845,6 +845,84 @@ def closing_fixture(opening):
     return opening.model_copy(update={"exit_intent": exit_intent})
 
 
+def test_order_timeline_reconstructs_receipt_time_state_from_a_new_process(
+    tmp_path, closing_fixture, partial_fill
+):
+    path = tmp_path / "timeline.sqlite3"
+    journal = SyntheticOrderJournal.initialize(path, RUN, closing_fixture)
+    assert journal.append(update("activate", 100, 100))
+    quote = Quote(timestamp=partial_fill.event_time, bid=99, ask=100, bid_size=1, ask_size=1)
+    quoted_fill = partial_fill.model_copy(update={"quote_at_fill": quote})
+    assert journal.append(quoted_fill)
+    cancellation_at_fill_receipt = update("cancel", 350, 400)
+    assert journal.append(cancellation_at_fill_receipt)
+    assert not journal.append(cancellation_at_fill_receipt)
+
+    exit_intent = closing_fixture.exit_intent
+    exit_opened = exit_intent.available_at + timedelta(milliseconds=100)
+    assert journal.append(
+        OrderUpdate(
+            event_id="exit-activation",
+            client_order_id=exit_intent.client_order_id,
+            action="activate",
+            event_time=exit_opened,
+            available_at=exit_opened,
+            session_date=DECISION.date(),
+        )
+    )
+    sale = partial_fill.model_copy(
+        update={
+            "fill_id": "exit-fill",
+            "broker_order_id": exit_intent.client_order_id,
+            "remaining_quantity": Decimal(0),
+            "event_time": exit_opened + timedelta(milliseconds=100),
+            "available_at": exit_opened + timedelta(milliseconds=200),
+        }
+    )
+    assert journal.append(sale)
+
+    before = journal.timeline(quoted_fill.event_time)
+    assert before["checkpoints"][-1]["cash"]["position"] is None
+    assert before["checkpoints"][-1]["orders"][0]["reserved_cash"] == "404"
+    assert before["checkpoints"][-1]["receipts"] == []
+    assert exit_intent.client_order_id not in json.dumps(before)
+
+    command = Path(__file__).resolve().parents[1] / "scripts/show_synthetic_order_timeline.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(command),
+            "--order-journal",
+            str(path),
+            "--run-id",
+            RUN,
+            "--as-of",
+            sale.available_at.isoformat(),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    report = json.loads(result.stdout)
+    assert report["order_journal_sha256"] == journal.evidence_digest(sale.available_at)
+    by_cutoff = {row["as_of_utc"]: row for row in report["checkpoints"]}
+    during = by_cutoff[quoted_fill.available_at.isoformat()]
+    purchase, cancellation = during["receipts"]
+    assert purchase["fill_id"] == quoted_fill.fill_id
+    assert purchase["quote_at_fill"]["ask"] == "100"
+    assert cancellation["action"] == "cancel"
+    assert during["orders"][0]["status"] == "cancelled"
+    assert during["orders"][0]["reserved_cash"] == "0"
+    assert during["cash"]["position"]["shares"] == 1
+    assert by_cutoff[exit_intent.available_at.isoformat()]["orders"][1]["status"] == "planned"
+    closed = by_cutoff[sale.available_at.isoformat()]
+    assert closed["cash"]["position"] is None
+    assert closed["cash"]["settled_cash"] == "405"
+    assert closed["cash"]["pending"] == [
+        {"amount": "100", "settles_on": closing_fixture.settles_on.isoformat()}
+    ]
+
+
 def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
     tmp_path, closing_fixture, partial_fill
 ):
