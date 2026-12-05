@@ -163,3 +163,41 @@ uv run --no-sync python scripts/audit_iex_quote_path_coverage.py --retain
 
 The retained coverage report has SHA-256
 `df80c7dffd0d37c0aea27bf9488c5f27fcd06528c49b589b567a97575f888abd`.
+
+## Competing sizes between unchanged quotes
+
+At unchanged bid and ask prices, the event contribution defined by
+Cont, Kukanov and Stoikov reduces to the change in bid size minus the
+change in ask size. Across a run of identical prices on both sides,
+intermediate sizes cancel when summed. The future C14 calculation
+could use this property for a conflict between visible books with
+those same prices and venues. It would still require an unambiguous carry-in
+and final book, and all competing updates would have to be usable.
+[The Price Impact of Order Book Events, section 2.1](https://arxiv.org/pdf/1011.6402#page=4)
+
+For example, start with a bid of 10 shares at $100, observe competing
+sizes of 20 and 30 at that price, and end with 50 at $100. With the
+ask fixed, both orders give the same 40-share change. If the final
+50 shares instead arrive at $101, the two orders give 70 or 60
+shares under the equation. The latter case remains unresolved under
+this check, as does a tied final book with no visible successor.
+
+| Eastern window | Symbol | Seconds with an unambiguous path | Seconds after also accepting bracketed fixed-price ties |
+| --- | --- | ---: | ---: |
+| 11:10–11:11 a.m. | SPY | 4 | 9 |
+| 11:10–11:11 a.m. | XLF | 29 | 54 |
+| 3:29–3:30 p.m. | SPY | 0 | 0 |
+
+These are counts under a sufficient condition for the visible sum to
+be independent of tied rows' order. The audit evaluates quote fields
+and receipt times. The size-change calculation above uses synthetic
+data. The result leaves exchange sequence and completeness open, and
+the C14 registration remains unchanged.
+
+```sh
+uv run --no-sync python scripts/audit_iex_quote_path_coverage.py \
+  --count-fixed-price-ties --retain
+```
+
+The retained report including the fixed-price counts has SHA-256
+`c3a98da2dd2a3e61ce84d4223e635aa1b5acb7b3677d02697b9ccd60da11dc71`.

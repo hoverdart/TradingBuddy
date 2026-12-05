@@ -2782,3 +2782,12 @@ carry-in and every visible update reduced those counts to 4 and 29.
 Afternoon SPY supplied 59 latest books and zero unambiguous paths.
 Each cutoff uses only the frames received by that time.
 [Receipt-visible quote path coverage](reviews/2026-12-04-iex-quote-order.md#one-second-quote-paths-at-their-receipt-cutoffs)
+
+### E212. Some tied size changes cancel when bid and ask prices stay fixed
+
+For the proposed flow sum, intermediate sizes cancel when each tied
+book and its visible neighbors have the same prices. With unambiguous
+window endpoints, applying that sufficient condition covered 9 of
+60 morning SPY seconds and 54 of 60 morning XLF seconds. No afternoon
+SPY second qualified. Native exchange completeness remains open.
+[Fixed-price tie coverage](reviews/2026-12-04-iex-quote-order.md#competing-sizes-between-unchanged-quotes)

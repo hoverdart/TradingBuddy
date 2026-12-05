@@ -59,3 +59,25 @@ def test_path_coverage_counts_unusable_books_and_rejects_future_event_clocks():
     assert result["seconds_with_unambiguous_path"] == 0
     with pytest.raises(ValueError, match="receipt clock"):
         path_coverage([quote(1000, 900)], START, end)
+
+
+@pytest.mark.parametrize(
+    ("following_bid", "following_received", "accepted_seconds"),
+    [(100, 1600, 1), (101, 1600, 0), (100, 2001, 0)],
+)
+def test_fixed_price_tie_requires_visible_unchanged_prices_on_both_sides(
+    following_bid, following_received, accepted_seconds
+):
+    records = [
+        quote(900, 900, bs=10, ap=102),
+        quote(1100, 1150, bs=20, ap=102),
+        quote(1100, 1175, bs=30, ap=102),
+        quote(1500, following_received, bp=following_bid, bs=50, ap=102),
+    ]
+
+    result = path_coverage(
+        records, START, START + pd.Timedelta(seconds=2), count_fixed_price_ties=True
+    )
+
+    assert result["seconds_with_unambiguous_path"] == 0
+    assert result["seconds_with_path_or_bracketed_fixed_price_ties"] == accepted_seconds

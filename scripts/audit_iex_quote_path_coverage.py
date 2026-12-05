@@ -28,7 +28,23 @@ ARCHIVE = Path("data/quarantine/iex-quote-path-coverage-v1")
 SECOND = pd.Timedelta(seconds=1)
 
 
-def path_coverage(records, start, end):
+def has_fixed_prices(*groups):
+    return len({(bx, bp, ax, ap) for group in groups for bx, bp, _, ax, ap, _ in group}) == 1
+
+
+def fixed_price_ties(carry, current):
+    if len(carry.books) != 1 or not current:
+        return False
+    ordered = [carry, *(current[event] for event in sorted(current))]
+    if len(ordered[-1].books) != 1:
+        return False
+    return all(
+        len(book.books) == 1 or has_fixed_prices(previous.books, book.books, following.books)
+        for previous, book, following in zip(ordered, ordered[1:], ordered[2:], strict=False)
+    )
+
+
+def path_coverage(records, start, end, *, count_fixed_price_ties=False):
     if start >= end or (end - start) % SECOND:
         raise ValueError("Expected a positive whole-second quote window")
     incoming = iter(sorted(records, key=lambda record: record[2]))
@@ -74,15 +90,20 @@ def path_coverage(records, start, end):
             and len(latest.books) == 1
             and all(usable for _, usable in latest.books.values())
         )
-        counts["seconds_with_unambiguous_path"] += bool(current) and not (
-            missing_seed or seed_conflict or seed_unusable or has_conflict or has_unusable
+        usable_path = bool(current) and not (
+            missing_seed or seed_conflict or seed_unusable or has_unusable
         )
+        counts["seconds_with_unambiguous_path"] += usable_path and not has_conflict
+        if count_fixed_price_ties:
+            counts["seconds_with_path_or_bracketed_fixed_price_ties"] += usable_path and (
+                not has_conflict or fixed_price_ties(carry, current)
+            )
         carry = latest
         current = {} if at_edge is None else {cutoff: at_edge}
     return dict(sorted(counts.items()))
 
 
-def audit(root):
+def audit(root, *, count_fixed_price_ties=False):
     session = PREFLIGHT_SESSION
     start = PREFLIGHT_START
     end = start + pd.Timedelta(minutes=1)
@@ -104,7 +125,10 @@ def audit(root):
         "frames_sha256": proof["quote_observations"]["frames_sha256"],
         "stream_verification_sha256": digest,
         "symbols": {
-            symbol: path_coverage(records, start, end) for symbol, records in by_symbol.items()
+            symbol: path_coverage(
+                records, start, end, count_fixed_price_ties=count_fixed_price_ties
+            )
+            for symbol, records in by_symbol.items()
         },
     }
 
@@ -118,7 +142,11 @@ def audit(root):
         "cutoff_utc": end.isoformat(),
         "archive_available_at_utc": proof["finished_at_utc"],
         "frames_sha256": proof["frames_sha256"],
-        "symbols": {late.SYMBOL: path_coverage(records, start, end)},
+        "symbols": {
+            late.SYMBOL: path_coverage(
+                records, start, end, count_fixed_price_ties=count_fixed_price_ties
+            )
+        },
     }
     return {
         "scope": "iex_receipt_visible_one_second_quote_path_coverage",
@@ -131,15 +159,17 @@ def audit(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--count-fixed-price-ties", action="store_true")
     parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing private quote archive")
-        report = audit(root)
+        report = audit(root, count_fixed_price_ties=args.count_fixed_price_ties)
         if args.retain:
-            publish(checked_path(root / ARCHIVE / f"{PREFLIGHT_SESSION}.json"), report)
+            suffix = "-fixed-price-ties" if args.count_fixed_price_ties else ""
+            publish(checked_path(root / ARCHIVE / f"{PREFLIGHT_SESSION}{suffix}.json"), report)
         print(json.dumps(report, indent=2, sort_keys=True))
     except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))
