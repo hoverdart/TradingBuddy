@@ -3036,3 +3036,13 @@ prepared XLF and SPY bars linked back to their original SIP manifests.
 Their approved data matched on 161,730 minute and availability rows.
 The holdout session count came from the exchange calendar.
 [Phase 1 handoff audit](../reports/phase-1-next-steps.md#reproducing-the-phase-1-handoff)
+
+### E237. Archived receipts connect the IEX validation to its original fit
+
+The registry audit verified five registrations. It matched the initial
+and prior binding receipts for Huber and Monthly Trend and checked the
+deployed Huber files against the checkout. The archived IEX validation
+receipt pointed to the verified fit, whose fitter and coverage hashes
+still matched. These are provenance checks. The Huber forward outcome
+remains pending its observation window.
+[Registration audit](experiment-ledger.md#registration-and-receipt-audit)

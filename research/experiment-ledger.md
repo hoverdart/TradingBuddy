@@ -12,6 +12,32 @@ Prior scope audit found the historical XLF studies used SPY as context. The exis
 
 [Commands, tested cases, output hashes and decisions](../reports/weekend-research-2026-11-28.md)
 
+## Registration and receipt audit
+
+The archive audit checks the files named by each binding, follows the
+retained versions of revised bindings, and verifies the IEX fit and
+validation receipts against their declared inputs. It reads existing
+artifacts and hashes without rerunning the fit, benchmark, or account
+evaluation.
+
+| Registration | Verified evidence |
+| --- | --- |
+| Huber account | All 22 files matched in the checkout and private observer deployment. Both archived binding versions and the deployed fit matched. |
+| Monthly Trend | All 11 bound files and both archived binding versions matched. |
+| XLF attribution | All 17 bound files and 11 archived source references matched. |
+| IEX Huber fit | The protocol, fitter, four dependencies, and two coverage receipts matched the archived fit. |
+| IEX Huber validation | The protocol, evaluator, and coverage receipt matched. The validation receipt references the verified IEX fit. |
+
+The Huber check establishes which bytes are deployed. The registered
+forward outcome remains pending its observation window.
+
+```sh
+uv run --no-sync python scripts/audit_research_registry.py --retain
+```
+
+The private receipt under `research-registry-audit-v1/` has SHA-256
+`c8464d15ae87856757687be78807d739b629e6b7644bc053eb236873a7e7bd5b`.
+
 ## December 3, 2026 sector feasibility
 
 The first shared month for the eleven-fund ranking has all 77 SIP month-end
