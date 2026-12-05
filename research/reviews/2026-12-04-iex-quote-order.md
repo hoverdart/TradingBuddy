@@ -201,3 +201,16 @@ uv run --no-sync python scripts/audit_iex_quote_path_coverage.py \
 
 The retained report including the fixed-price counts has SHA-256
 `c3a98da2dd2a3e61ce84d4223e635aa1b5acb7b3677d02697b9ccd60da11dc71`.
+
+## Full-opening follow-up
+
+The same one-second coverage and fixed-price checks can read the
+existing verified 30-minute opening archive. They wait for the
+archive receipt before reporting any of its 1,800 cutoffs per symbol.
+The December 4 full-opening connection did not subscribe to quotes.
+The December 7 opening capture was pending at the December 4 check.
+
+```sh
+uv run --no-sync python scripts/audit_iex_quote_path_coverage.py \
+  --opening-session 2026-12-07 --count-fixed-price-ties --retain
+```

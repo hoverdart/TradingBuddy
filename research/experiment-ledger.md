@@ -530,3 +530,14 @@ blocks stale, ambiguous and one-sided newest quotes. The quote-based
 path still needs registration, full-window data and a receipt-time
 coverage check.
 [Quote-sampled comparison and rehearsal](reviews/2026-12-04-failed-breakout-path.md#quote-sampled-comparison)
+
+## December 4, 2026 IEX quote ordering and C14 coverage
+
+Alpaca's IEX stream and history agreed on raw sizes at all 26,852
+eligible same-time books. History reordered 677 equal-time conflicts.
+At one-second cutoffs, a usable latest book appeared much more often
+than an unambiguous update path. Accounting for tied sizes between
+unchanged bid and ask prices covered 9 of 60 morning SPY seconds and
+54 of 60 morning XLF seconds. No afternoon SPY second qualified.
+The December 7 opening capture is the next coverage observation.
+[Quote path coverage](reviews/2026-12-04-iex-quote-order.md#one-second-quote-paths-at-their-receipt-cutoffs)

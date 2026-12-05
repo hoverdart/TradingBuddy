@@ -1,10 +1,12 @@
 import sys
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_iex_quote_path_coverage as coverage  # noqa: E402
 from audit_iex_quote_path_coverage import path_coverage  # noqa: E402
 
 START = pd.Timestamp("2026-12-04T16:10:00Z")
@@ -81,3 +83,30 @@ def test_fixed_price_tie_requires_visible_unchanged_prices_on_both_sides(
 
     assert result["seconds_with_unambiguous_path"] == 0
     assert result["seconds_with_path_or_bracketed_fixed_price_ties"] == accepted_seconds
+
+
+def test_opening_audit_waits_for_a_verified_quote_capture(tmp_path, monkeypatch):
+    session = date(2026, 12, 7)
+    opening, deadline = coverage.opening_bounds(session, minutes=coverage.MODEL_MINUTES)
+    finished = pd.Timestamp(deadline) + pd.Timedelta(seconds=1)
+    assert coverage.audit_opening(tmp_path, session, as_of=opening)["status"] == "pending"
+
+    monkeypatch.setattr(coverage, "opening_quote_archive", lambda *args: (tmp_path, None))
+
+    def verify(path, day, start, end, minutes, *, preflight):
+        assert (path, day, start, end, minutes) == (tmp_path, session, opening, deadline, 30)
+        assert not preflight
+        proof = {"quote_observations": {"frames_sha256": "frame-hash"}}
+        return b"", proof, finished, "proof-hash"
+
+    monkeypatch.setattr(coverage, "verified_quote_capture", verify)
+    assert coverage.audit_opening(tmp_path, session, as_of=deadline)["status"] == "pending"
+    verified = coverage.audit_opening(tmp_path, session, as_of=finished)
+    assert verified["status"] == "verified"
+    (window,) = verified["windows"]
+    assert window["frames_sha256"] == "frame-hash"
+    assert window["archive_available_at_utc"] == finished.isoformat()
+    assert {symbol: item["seconds"] for symbol, item in window["symbols"].items()} == {
+        "SPY": 1800,
+        "XLF": 1800,
+    }
