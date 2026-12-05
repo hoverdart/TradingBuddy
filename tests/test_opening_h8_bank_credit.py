@@ -1,6 +1,9 @@
+import base64
+import json
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -9,6 +12,8 @@ from tradingbuddy.data.calendar import schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_opening_h8_bank_credit as audit  # noqa: E402
+import check_opening_h8_bank_credit as prospective  # noqa: E402
+import opening_context_receipts as context  # noqa: E402
 
 
 def release_html():
@@ -79,3 +84,92 @@ def test_openings_exclude_same_day_editions_and_revisions_use_the_prior_first_pr
     assert coverage["openings"]["2025-01-10"]["board_release_date_et"] == first.isoformat()
     assert coverage["openings"]["2025-01-13"]["board_release_date_et"] == next_release.isoformat()
     assert coverage["summary"]["same_day_releases_excluded_at_full_sessions"] == 1
+
+
+def save_receipt(root, available):
+    session = prospective.SESSIONS[0]
+    folder = root / prospective.PROSPECTIVE
+    folder.mkdir(parents=True)
+    requested = datetime(2026, 12, 5, 12, 35, tzinfo=UTC)
+    received = requested + timedelta(seconds=1)
+    body = (
+        release_html()
+        .replace("January 10, 2025", "December 4, 2026")
+        .replace("Dec 11", "Nov 04")
+        .replace("Dec 18", "Nov 11")
+        .replace("Dec 25", "Nov 18")
+        .replace("Jan 01", "Nov 25")
+        .encode()
+    )
+    response = {
+        "url": prospective.release_url(prospective.RELEASE),
+        "requested_at_utc": requested.isoformat(),
+        "received_at_utc": received.isoformat(),
+        "http_status": 200,
+        "error": None,
+        "body_sha256": sha256(body).hexdigest(),
+        "body": base64.b64encode(body).decode(),
+    }
+    transport = folder / f"board-{received:{prospective.STAMP}}.json"
+    payload = json.dumps(response).encode()
+    marker = folder / f"check-{available:{prospective.STAMP}}.json"
+    marker.write_text(
+        json.dumps(
+            {
+                "scope": "h8_weekly_loan_and_deposit_input_coverage",
+                "session_date_et": session.isoformat(),
+                "cutoff_utc": prospective.cutoff_for(session).isoformat(),
+                "board_release_date_et": prospective.RELEASE.isoformat(),
+                "download_received_at_utc": received.isoformat(),
+                "parsed_available_at_utc": available.isoformat(),
+                "reference_wednesday": "2026-11-25",
+                "previous_wednesday": "2026-11-18",
+                "verified_legs": ["commercial_and_industrial_loans", "deposits"],
+                "response_sha256": sha256(payload).hexdigest(),
+            }
+        )
+    )
+    return transport, payload
+
+
+def test_h8_receipt_becomes_visible_only_after_its_own_verification(tmp_path):
+    first, *_, last = prospective.SESSIONS
+    exact = prospective.cutoff_for(first)
+    transport, payload = save_receipt(tmp_path, exact)
+    earlier = exact - timedelta(microseconds=1)
+    original = context.opening_context_status(tmp_path, first, context.H8_SCHEDULE_START)
+    assert original["h8_bank_credit"]["status"] == "pending"
+    assert prospective.audit(tmp_path, first, earlier)["first_verified_receipt"] is None
+
+    transport.write_bytes(payload)
+    before_scope = context.H8_SCHEDULE_START - timedelta(microseconds=1)
+    assert "h8_bank_credit" not in context.opening_context_status(tmp_path, first, before_scope)
+    assert context.opening_context_status(tmp_path, first, context.H8_SCHEDULE_START) == original
+    first_view = context.opening_context_status(tmp_path, first, exact)["h8_bank_credit"]
+    last_view = context.opening_context_status(tmp_path, last, exact)["h8_bank_credit"]
+    assert first_view["status"] == last_view["status"] == "verified_by_cutoff"
+    assert first_view["pair_available_at_utc"] == exact.isoformat()
+    first_evidence, last_evidence = first_view["evidence"], last_view["evidence"]
+    assert first_evidence["opening_cutoff_utc"] != last_evidence["opening_cutoff_utc"]
+    assert first_evidence["first_verified_receipt"] == last_evidence["first_verified_receipt"]
+
+    transport.write_bytes(payload + b" ")
+    corrupted = context.opening_context_status(tmp_path, first, exact)["h8_bank_credit"]
+    assert corrupted["status"] == "unverified"
+
+
+def test_one_microsecond_late_is_excluded_from_only_the_elapsed_opening(tmp_path):
+    first, second, *_ = prospective.SESSIONS
+    cutoff = prospective.cutoff_for(first)
+    available = cutoff + timedelta(microseconds=1)
+    transport, payload = save_receipt(tmp_path, available)
+    transport.write_bytes(payload)
+
+    def status(session, checked_at):
+        return context.opening_context_status(tmp_path, session, checked_at)["h8_bank_credit"][
+            "status"
+        ]
+
+    assert status(first, cutoff) == "missing_at_cutoff"
+    assert status(first, available) == "observed_late"
+    assert status(second, available) == "verified_by_cutoff"

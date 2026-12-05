@@ -4725,3 +4725,15 @@ cutoff. It supplies both rows for November 25 and November 18. The private
 `prospective/2026-12-07/check-20261205T123531102232Z.json` receipt has
 SHA-256 `475753d92e757d5ffc67ac7578d45644fe0a52bdd48936ae9d5a677b7a7ae7c3`.
 [December 4 Board edition](https://www.federalreserve.gov/releases/h8/20261204/)
+
+### E325. The same verified H.8 edition covers all five opening reports
+
+The December 7–11 reports now replay the December 4 release from
+its saved Board response and recorded verification. Both documented
+weeks become visible together at the local verification time. The
+installed checks excluded the receipt one microsecond before that
+clock and verified it at the boundary. A delayed-verification fixture
+also showed how the same receipt can miss Monday's cutoff and qualify
+for Tuesday's. Five opening reports that share this fingerprint
+represent a single H.8 edition for research purposes.
+[Scheduled H.8 context and evidence](../reports/v1-forward-observer-operations.md#h8-loan-and-deposit-context-for-december-711)

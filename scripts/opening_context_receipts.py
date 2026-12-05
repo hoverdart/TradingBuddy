@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from functools import partial
 from hashlib import sha256
 
+import check_opening_h8_bank_credit as h8
 import observe_cboe_term_closes as cboe
 import observe_opening_funding_rates as funding
 import observe_opening_h41_liquidity as h41
@@ -14,9 +15,10 @@ from probe_sector_quote_clock import checked_path
 from public_http_receipt import stamp
 
 UNREADABLE = (OSError, KeyError, TypeError, ValueError, RuntimeError, OverflowError)
-# Earlier retained reports replay the funding scope that was scheduled at their check time.
+# Earlier retained reports replay the candidate scope active at their check time.
 JOINT_SCHEDULE_START = datetime(2026, 12, 5, 11, 35, tzinfo=UTC)
 H41_SCHEDULE_START = datetime(2026, 12, 5, 12, tzinfo=UTC)
+H8_SCHEDULE_START = datetime(2026, 12, 5, 12, 37, tzinfo=UTC)
 
 
 def availability_status(ready, clock, cutoff, checked_at):
@@ -141,6 +143,13 @@ def opening_context_status(root, session, checked_at):
         report["h41_liquidity"] = summarize(
             lambda: h41.audit(checked_path(root / h41.ARCHIVE), checked_at),
             ready_field="expected_pair_visible_by_cutoff",
+            timely_clock="first_verified_pair_at_utc",
+            late_clock="first_verified_pair_at_utc",
+        )
+    if session in h8.SESSIONS and checked_at >= H8_SCHEDULE_START:
+        report["h8_bank_credit"] = summarize(
+            lambda: h8.audit(root, session, checked_at),
+            ready_field="both_weeks_verified_by_cutoff",
             timely_clock="first_verified_pair_at_utc",
             late_clock="first_verified_pair_at_utc",
         )

@@ -1421,6 +1421,36 @@ The linked `history-publication-loaded-20261205T122937221763Z.json`
 receipt has SHA-256
 `a8b4e95f6860b8311f5b3be674af75dabb7060756514b8ba95c3484bc625d47b`.
 
+#### H.8 loan and deposit context for December 7–11
+
+The opening reports use the dated December 4 Fed H.8 edition for
+all five mornings. The next edition is scheduled for 4:15 p.m.
+Eastern on December 11, after that day's 10:00 a.m. context cutoff.
+Each report identifies its own session and cutoff and references
+the same archived Table 2 verification. The reader checks the
+Board response hash, release date, two Wednesday columns and local
+verification clock. The H.8 row is a candidate observation kept
+outside the joint funding and financial conditions check.
+[Federal Reserve release calendar](https://www.federalreserve.gov/newsevents/2026-december.htm)
+
+The installed reader withheld the actual receipt one microsecond
+before `12:35:31.102232 UTC` on December 5 and verified it at that
+instant. A new combined preflight reproduced all five sessions,
+and the two deployed readers reproduced four earlier reports with
+the candidate scope active at their original check times. Both jobs
+kept their five calendar triggers. Opening market observations are
+still pending.
+
+```sh
+uv run --no-sync python scripts/check_opening_h8_bank_credit.py --session 2026-12-11
+```
+
+The private `h8-opening-context-20261205T124042097960Z.json`
+deployment receipt has SHA-256
+`7190682727e4a9a091a6da908223debda11e2c244760aad95fef00340f1106b2`.
+The combined preflight `20261205T124054531647Z.json` has SHA-256
+`b12c2b3cb634e4bf1dd7a05825933e144e89e3098b2e8223bedcb0f319a3face`.
+
 #### IEX quote agreement checks
 
 The quote agreement check replays the same receipt window with
