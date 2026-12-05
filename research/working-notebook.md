@@ -4935,3 +4935,45 @@ The original snapshot restored the historical one-share result.
 Later synthetic exit receipts left that cutoff reproducible. A
 separate post-exit snapshot was needed to confirm zero exposure.
 [Shutdown rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)
+
+### E334. Same-morning standing repo use and XLF openings
+
+A later study could compare the same XLF opening-range setup on
+days with and without a positive Treasury-collateral award in the
+New York Fed's 8:30 a.m. Eastern standing repo result. The award
+measures use of the Fed's operation by eligible counterparties.
+The daily morning schedule began June 26, 2025. Full allotment
+replaced the earlier aggregate cap on December 11, 2025, so
+compare the regimes separately.
+[Morning operation announcement](https://www.newyorkfed.org/markets/opolicy/operating_policy_250528) · [Full allotment announcement](https://www.newyorkfed.org/markets/opolicy/operating_policy_251210)
+
+| Source coverage | Exploration | Validation |
+| --- | ---: | ---: |
+| Approved openings | 334 | 83 |
+| Openings before daily morning operations | 184 | 0 |
+| Morning results recorded | 148 of 150 | 83 of 83 |
+| Recorded under the aggregate cap | 115 | 0 |
+| Recorded under full allotment | 33 | 83 |
+| Published zero Treasury awards | 104 | 61 |
+
+October 13 and November 11, 2025, had an XLF session and no morning
+repo result in the export. Both were SIFMA-recommended bond market
+closures. The July 9 operation opened at 8:14 a.m. and closed at the
+usual 8:30 a.m. Morning exercises before the
+daily schedule and afternoon operations were excluded from this audit.
+[SIFMA holiday archive](https://www.sifma.org/resources/guides-playbooks/us-holiday-archive)
+
+Interpreted as Eastern, the archived `lastUpdated` field was within
+15 seconds to 10 minutes of the close for all 231 results and before
+the 10:00 a.m. XLF cutoff. The historical first-publication and local
+receipt times remain unknown. The December 4 result was actually
+verified on December 5 and classified as late. The December 7
+collector will measure the receipt on its own session.
+[Repo operations source](https://www.newyorkfed.org/markets/desk-operations/repo) · [Prospective checks](../reports/v1-forward-observer-operations.md#december-7-morning-standing-repo)
+
+```sh
+uv run --no-sync python scripts/audit_opening_standing_repo.py
+```
+
+The private `opening-standing-repo-v1/coverage.json` has SHA-256
+`27c1e7cfcbcaaed787d4a0517e7d0fc39855aa521534bbec245693b87738bb4c`.

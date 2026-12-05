@@ -1551,6 +1551,31 @@ The private `opening-dealer-fails-v1/prospective/deployment-20261205T13202628523
 receipt has SHA-256
 `1d80944cbee2ead63a113cbffeab647dab1d759a6ea0649318b34ea1355a1afc`.
 
+#### December 7 morning standing repo
+
+The standalone observer queries the New York Fed's dated repo results
+for the December 7 morning operation. Launchd loaded checks for 8:28,
+8:33, 8:42, 9:55 and 10:05 a.m. Eastern. The first check starts before
+the 8:30 a.m. operation close. The later checks retain separate
+responses for the same date, with the 10:05 check after the opening
+cutoff. Each result becomes visible at the local publication of its
+hash-bound receipt. An empty response and a published zero award
+have different statuses.
+[Standing repo schedule](https://www.newyorkfed.org/markets/repo-agreement-ops-faq)
+
+The December 4 morning result was verified retrospectively on
+December 5 at `13:33:24.272822 UTC`. The deployed reader withheld it
+one microsecond earlier and classified it as late for the December 4
+opening. The December 7 operation result is pending.
+
+```sh
+uv run --no-sync python scripts/observe_opening_standing_repo.py status
+```
+
+The private `opening-standing-repo-v1/prospective/deployment-20261205T133325493335Z.json`
+receipt has SHA-256
+`736e2cc2ce78c9917d962bd17bef23ba63785fdddbf0220553b2efbb9df0be4d`.
+
 #### IEX quote agreement checks
 
 The quote agreement check replays the same receipt window with
