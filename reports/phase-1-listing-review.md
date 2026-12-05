@@ -117,5 +117,7 @@ The proposed dates are still the collection's coverage-based 4:1:1 split.
 | Validation | 2026-01-30 to 2026-05-29 | 83 |
 | Holdout | 2026-06-01 to 2026-09-29 | 84 |
 
-Collection and selection approval, reviewed dataset preparation, and the
-separate Phase 2 decision are pending. The experiment configuration is unfrozen.
+The user subsequently approved the collection, XLF and the proposed
+dates. The dataset preparation and frozen replay approvals are recorded
+in the handoff. [Phase 1 handoff](phase-1-next-steps.md#reproducing-the-phase-1-handoff) ·
+[Frozen replay approval](../configs/replay_approval_v1.yaml)

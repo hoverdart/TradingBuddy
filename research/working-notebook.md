@@ -3027,3 +3027,12 @@ first check. The comparison still counted the same stream frames at
 each original cutoff, including the late frame that was visible only
 at the capture deadline. A provider refusal ended the wait.
 [Overnight reconciliation](reviews/2026-12-04-overnight-quote-rollout.md#comparison-against-the-later-sip-pages)
+
+### E236. The archived screen reproduces the frozen input selection
+
+The screen rerun recovered XLF from the archived quote and listing
+inputs. The calendar reproduced the approved date splits, and the
+prepared XLF and SPY bars linked back to their original SIP manifests.
+Their approved data matched on 161,730 minute and availability rows.
+The holdout session count came from the exchange calendar.
+[Phase 1 handoff audit](../reports/phase-1-next-steps.md#reproducing-the-phase-1-handoff)

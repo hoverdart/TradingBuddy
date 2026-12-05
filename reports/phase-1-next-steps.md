@@ -1,7 +1,7 @@
 # Phase 1 review and handoff
 
-Prepared November 5, 2026. Updated December 4 after the replay context
-check. The [issuer evidence review](phase-1-listing-review.md#november-26-2026-public-record-review)
+Prepared November 5, 2026. Updated December 4 after the screen and
+dataset handoff audit. The [issuer evidence review](phase-1-listing-review.md#november-26-2026-public-record-review)
 records the candidate screen and date proposal.
 
 ## Current status
@@ -113,6 +113,41 @@ uses coverage only for that partition. No strategy was evaluated.
 The per-snapshot checksums and provenance are recorded in
 `data/approved/dataset-preparation-v1.json`. The archived quote review is
 spread evidence. Only raw SIP bars were promoted for replay.
+
+## Reproducing the Phase 1 handoff
+
+The handoff audit starts with the local dataset-preparation receipt,
+finds the screen proposal by its hash, and verifies the linked collection
+and quote-review receipts. It then reruns the mechanical screen from the
+retained inputs and the recorded listings decision. The original
+collection calendar matched all 501 sessions in the installed NYSE
+schedule. Rebuilding the coverage-based split reproduced the bounds
+in the frozen configuration.
+
+| Phase 1 evidence | Verified result |
+| --- | --- |
+| Instrument screen | XLF, XLV, XLK and XLE passed in that order. XLF matched the frozen universe, and its full-precision spread matched the replay approval. |
+| Date splits | 334 exploration sessions, 83 validation sessions and 84 holdout sessions. The holdout count comes from the calendar. |
+| Prepared replay bars | All four prepared XLF and SPY manifests and their normalized pages verified. Each retained the link to its original raw SIP collection manifest. The two symbols matched on all 129,360 exploration minutes and 32,370 validation minutes. |
+| Replay and holdout gates | The replay-clock audit verified 324,294 clock cutoffs and 8,340 feature-boundary checks across both symbols. The holdout guard fixtures reject prohibited paths before opening them. Original historical delivery times remain unknown. |
+
+The archive audit reads collection metadata, the exchange calendar and
+approved bars. The frozen approval covers XLF exploration and validation.
+SPY is a locally prepared context series. The page-lineage audit rebuilt
+318,579 approved bars directly from 57 original pages. The remaining
+4,881 bars link to their page receipts and are covered by the independent
+SIP recheck of the approved date range.
+[Original page lineage](phase-1-approved-replay-clock.md#original-source-page-lineage) ·
+[Replay clock checks](phase-1-approved-replay-clock.md) ·
+[Holdout guard fixtures](../tests/test_holdout_guard.py)
+
+```sh
+uv run --no-sync python scripts/audit_phase1_handoff.py
+uv run --no-sync python scripts/audit_approved_replay_clock.py both --include-spy-context
+```
+
+The private `phase1-handoff-v1/evidence.json` receipt has SHA-256
+`faf685c2f25625c1ac79392f408e1eef94f40262819d2c1d91230987c2516e13`.
 
 ## Cash distributions on approved dates
 

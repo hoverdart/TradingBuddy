@@ -11,6 +11,7 @@ import pytest
 
 from buddycore.contracts import Bar, MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
+from tradingbuddy.config import read_config
 from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.approved_replay import check_historical_bar_clock
 from tradingbuddy.data.calendar import expected_minutes, schedule
@@ -23,6 +24,65 @@ import audit_approved_bar_lineage as lineage  # noqa: E402
 import audit_approved_replay_clock as audit  # noqa: E402
 import audit_approved_sip_adjustments as adjustments  # noqa: E402
 import audit_approved_sip_recheck as recheck  # noqa: E402
+import audit_phase1_handoff as handoff  # noqa: E402
+
+
+def test_phase1_screen_handoff_rejects_a_changed_receipt_or_replay_spread(tmp_path):
+    repo = Path(__file__).resolve().parents[1]
+    config = read_config(repo / "configs/instrument_screen_v0.yaml")
+    config_hash = sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+    rows = [
+        {
+            "symbol": symbol,
+            "latest_price": 100 if symbol == "XLF" else 400,
+            "median_spread_bps": 1.5,
+            "median_daily_dollar_volume": 100_000,
+            "research_coverage_fraction": 1.0,
+            "quality_pass": True,
+            "quote_sample_complete": True,
+        }
+        for symbol in config["candidates"]
+    ]
+
+    def save(name, payload):
+        raw = json.dumps(payload).encode()
+        (tmp_path / name).write_bytes(raw)
+        return sha256(raw).hexdigest()
+
+    source_hash = save(
+        "collection_report.json",
+        {
+            "scope": "collection_only",
+            "status": "collected_proposals_require_review",
+            "screen_config": config,
+            "screen_config_hash": config_hash,
+        },
+    )
+    quotes = {
+        "screen": {"rows": rows},
+        "source_report_sha256": source_hash,
+        "screen_config_hash": config_hash,
+    }
+    proposal = {
+        "screen": handoff.rebuild_screen(rows, ["XLF"], config),
+        "listing_review": {"approved_symbols": ["XLF"]},
+        "source_collection_sha256": source_hash,
+        "quote_review_sha256": save("quote-observation-v1-review.json", quotes),
+        "screen_config_hash": config_hash,
+    }
+    experiment = {"universe": ["XLF"]}
+    approval = {"exploration_spread_bps": "1.5"}
+    _, evidence = handoff.verify_screen(tmp_path, proposal, experiment, approval, config)
+    assert evidence["selected_symbol"] == "XLF"
+
+    with pytest.raises(ValueError, match="Winning spread differs"):
+        handoff.verify_screen(
+            tmp_path, proposal, experiment, {"exploration_spread_bps": "1.6"}, config
+        )
+    rows[0]["latest_price"] = 101
+    save("quote-observation-v1-review.json", quotes)
+    with pytest.raises(ValueError, match="source receipts disagree"):
+        handoff.verify_screen(tmp_path, proposal, experiment, approval, config)
 
 
 def test_normalized_fields_preserve_assumed_availability_and_new_york_session():
