@@ -28,6 +28,10 @@ def close_coverage(report, calendar, as_of):
     for day, funds in report["versions"].items():
         received = [(closes.parse_time(row["available_at_utc"]), row) for row in funds["SPY"]]
         history[day] = [(at, row) for at, row in received if at <= as_of]
+    close_receipts = sorted(
+        (closes.parse_time(at), row)
+        for at, row in report.get("successful_receipts", {}).get("SPY", {}).items()
+    )
     sessions = list(calendar.itertuples())
     daily = {}
     for completed, following in pairwise(sessions):
@@ -36,11 +40,27 @@ def close_coverage(report, calendar, as_of):
         versions = history.get(day, ())
         first_at, first = versions[0] if versions else (None, None)
         selected = latest_close(versions, cutoff)
+        last_response = next(
+            (
+                row
+                for at, row in reversed(close_receipts)
+                if completed.close <= at <= min(as_of, cutoff)
+            ),
+            None,
+        )
         daily[day] = {
             "cutoff_utc": cutoff.isoformat(),
             "first_receipt_utc": first_at.isoformat() if first_at is not None else None,
             "first_receipt_source_sha256": first["source_sha256"] if first is not None else None,
             "selected_close_by_cutoff": selected,
+            "latest_successful_post_close_response_by_cutoff": last_response,
+            "latest_post_close_response_status": (
+                "no_successful_response"
+                if last_response is None
+                else "target_close_listed"
+                if last_response["session_date_et"] == day
+                else "other_session_listed"
+            ),
             "status": (
                 "observed_by_cutoff"
                 if selected is not None

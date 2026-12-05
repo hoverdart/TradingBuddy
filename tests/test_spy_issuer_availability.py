@@ -53,6 +53,43 @@ def test_close_available_for_monthly_formation_can_miss_daily_cutoff():
     assert earlier_report["daily_next_open"]["2027-01-29"]["first_receipt_utc"] is None
 
 
+def test_daily_close_retains_stale_post_close_response_and_excludes_a_late_close():
+    calendar = schedule(spy.FIRST_CLOSE, spy.closes.SPY_END)
+    stale_at = "2026-12-07T14:32:00Z"
+    late_at = "2026-12-07T14:32:00.000001Z"
+    stale = {
+        "available_at_utc": stale_at,
+        "session_date_et": "2026-12-03",
+        "source_receipt_sha256": "stale-receipt",
+    }
+    late = {
+        "available_at_utc": late_at,
+        "session_date_et": "2026-12-04",
+        "source_sha256": "late-close",
+    }
+    report = {
+        "versions": {"2026-12-04": {"SPY": [late]}},
+        "successful_receipts": {
+            "SPY": {
+                "2026-12-04T20:59:59Z": {**stale, "available_at_utc": "2026-12-04T20:59:59Z"},
+                stale_at: stale,
+                late_at: late,
+            }
+        },
+    }
+    daily = spy.close_coverage(report, calendar, spy.closes.parse_time(late_at))["daily_next_open"]
+    target = daily["2026-12-04"]
+    assert target["status"] == "unobserved_at_cutoff"
+    assert target["latest_post_close_response_status"] == "other_session_listed"
+    assert target["latest_successful_post_close_response_by_cutoff"] == stale
+    assert target["selected_close_by_cutoff"] is None
+    before_sample = spy.close_coverage(
+        report, calendar, spy.closes.parse_time("2026-12-05T00:00:00Z")
+    )["daily_next_open"]["2026-12-04"]
+    assert before_sample["status"] == "cutoff_pending"
+    assert before_sample["latest_post_close_response_status"] == "no_successful_response"
+
+
 def test_combined_inputs_compare_at_the_same_cutoffs_and_keep_formation_pending(tmp_path):
     calendar = schedule(spy.FIRST_CLOSE, spy.closes.SPY_END)
     as_of = spy.closes.parse_time("2026-12-07T14:32:00Z")

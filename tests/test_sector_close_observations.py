@@ -131,6 +131,14 @@ def test_audit_keeps_the_first_receipt_and_preserves_a_later_correction(tmp_path
         hashlib.sha256((archive / "2026-12-04" / str(index) / "XLC.json").read_bytes()).hexdigest()
         for index in (0, 2)
     ]
+    assert bound["successful_receipts"]["XLC"]["2026-12-04T14:00:00+00:00"] == {
+        **bound["versions"]["2026-12-03"]["XLC"][0],
+        "available_at_utc": "2026-12-04T14:00:00+00:00",
+        "session_date_et": "2026-12-03",
+        "source_receipt_sha256": hashlib.sha256(
+            (archive / "2026-12-04" / "1" / "XLC.json").read_bytes()
+        ).hexdigest(),
+    }
 
 
 def test_scheduled_windows_respect_early_closes_holidays_and_late_starts():

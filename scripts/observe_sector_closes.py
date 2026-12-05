@@ -231,24 +231,31 @@ def audit(archive, as_of, *, symbols=SECTORS, include_receipt_hashes=False):
         receipt_hash = hashlib.sha256(raw).hexdigest() if include_receipt_hashes else None
         observations.append((seen, day, path.stem, price, record["sha256"], receipt_hash))
 
-    prices = {}
+    prices, receipts = {}, {}
     for seen, day, symbol, price, digest, receipt_hash in sorted(observations):
+        version = {"available_at_utc": seen.isoformat(), "price": price, "source_sha256": digest}
+        if include_receipt_hashes:
+            version["source_receipt_sha256"] = receipt_hash
+            by_time = receipts.setdefault(symbol, {})
+            summary = {**version, "session_date_et": day}
+            if by_time.setdefault(seen.isoformat(), summary) != summary:
+                raise ValueError("Conflicting issuer responses share an indistinguishable time")
         versions = prices.setdefault(day, {}).setdefault(symbol, [])
         if versions and price == versions[-1]["price"]:
             continue
         if versions and seen == parse_time(versions[-1]["available_at_utc"]):
             raise ValueError("Conflicting closes share an indistinguishable receipt time")
-        version = {"available_at_utc": seen.isoformat(), "price": price, "source_sha256": digest}
-        if include_receipt_hashes:
-            version["source_receipt_sha256"] = receipt_hash
         versions.append(version)
-    return {
+    report = {
         "as_of_utc": cutoff.isoformat(),
         "successful_observations": len(observations),
         "failed_observations": dict(failed),
         "funds_seen_by_session_et": {day: len(funds) for day, funds in sorted(prices.items())},
         "versions": prices,
     }
+    if include_receipt_hashes:
+        report["successful_receipts"] = receipts
+    return report
 
 
 def main():

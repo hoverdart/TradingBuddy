@@ -137,3 +137,27 @@ no selected close. At the opening cutoff and in the later audit, both
 hashes still matched the original archived response. The February 1
 formation cutoff remains pending. The research still needs a close
 definition and calibration rules before registration.
+
+### Successful responses that still show an earlier close
+
+The daily audit now reports the latest successful response received
+between the target session's close and the next opening cutoff. The
+report records the session date shown by that response and both hashes,
+even if the price and date repeat a previously archived observation.
+The response status distinguishes a missing successful response from a
+successful response showing another session. The selected close still
+requires an exact session match and a receipt by the cutoff.
+
+The December 4 after-close run recorded a connection error. A manual
+retry at `2026-12-05T06:26:26.859947Z` received HTTP 200 from State
+Street, with the December 3 close still on the page. A replay one
+microsecond before the retry retained the earlier `03:59:02.058973Z`
+response, which also showed December 3. At the exact retry time the
+audit selected the newer receipt. The December 4 close was still
+unresolved ahead of the December 7 opening at `14:32:00Z`.
+[State Street SPY fund page](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy)
+
+The December 5 response body SHA-256 is
+`538f31623f49330149ca6eebc4c39c7703a6902bae57d19dcb5d15bc253c5831`.
+The archived receipt SHA-256 is
+`f32e70516b0e8c0a605972f898d28dd6553a428ae35f99bd8d34002559a35866`.
