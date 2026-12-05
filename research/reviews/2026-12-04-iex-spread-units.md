@@ -60,10 +60,11 @@ by that increment makes a one-cent width one tick under a penny assignment
 and two ticks under a half-cent assignment. The thresholds and observation
 schedule for that comparison remain unresolved.
 
-The dated CTA Symbol File for December 7 reported a one-cent increment
-for both XLF and SPY. TradingBuddy first received that edition on
-December 4 at 8:17 p.m. Eastern. The December 4 pilot above remains a
-measurement of observed cent widths. [Dated CTA symbol assignments](2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
+Both dated CTA Symbol File editions for December 7 reported a one-cent
+increment for XLF and SPY. TradingBuddy received the first edition on
+December 4 at 8:17 p.m. Eastern and the revised edition at 8:42 p.m.
+Eastern. The December 4 pilot reports observed cent widths.
+[Dated CTA symbol assignments](2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
 
 ## December 7 to 10 opening study
 
@@ -77,6 +78,16 @@ the matched comparison. The archived stream must pass the original
 capture verification before the audit can retain a receipt.
 [Existing opening captures](2026-12-04-iex-displayed-size.md#december-7-to-10-opening-observations)
 
+The tick comparison uses the previous trading day's CTA file for the
+opening session. It selects the latest edition listed by the opening bell
+and requires its body to have arrived by that same clock. It withholds
+tick widths when that edition or a symbol's increment is unresolved. It
+also withholds prices below one dollar and rejects prices off the assigned
+grid for the tick comparison. The paired ranking uses midpoint basis
+points at the same boundaries as the tick ranking. The cents and
+basis-point summaries retain their original coverage.
+[CTA next-session file and increment fields](https://www.ctaplan.com/publicdocs/ctaplan/CTA_Symbol_File_Specification_ETH.pdf#page=3)
+
 ```sh
 uv run --no-sync python scripts/audit_iex_spread_units.py \
   --opening-session 2026-12-07 --retain
@@ -85,6 +96,9 @@ uv run --no-sync python scripts/audit_iex_spread_units.py \
 All four sessions were pending at the December 4 check. The December 4
 opening was labeled `quotes_not_subscribed`. A synthetic opening replay
 checked all 1,800 boundaries and exercised an ETF with no usable quote.
+A separate fixture verified that an edition arriving after the opening
+bell leaves the tick result unresolved. The deployed December 7 preflight
+verified the revised CTA receipt and reported the quote capture as pending.
 
 The archive-only LaunchAgent `org.tradingbuddy.iex-spread-opening-dec07-10`
 is loaded for 11:10 a.m. Eastern on the four dates. It reads the existing
@@ -93,3 +107,6 @@ opening captures and writes verified audits under
 manual launch outside the sample window exited 0. The deployed auditor
 reproduced and retained the December 4 pilot with SHA-256
 `b10c8543175156a34140e4180d156afc1ad0e14a1ad7ff1733c531ecd315ead0`.
+The CTA capture job is loaded for 8:42 p.m. Eastern on December 7, 8
+and 9, covering the December 8, 9 and 10 opening reference files. Its
+manual launch outside those dates exited 0 at the date guard.

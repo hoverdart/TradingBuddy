@@ -1,12 +1,15 @@
 import base64
 import sys
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_iex_spread_units as spreads  # noqa: E402
 import observe_cta_symbol_file as cta  # noqa: E402
 
 HEADER = (
@@ -77,6 +80,40 @@ def test_cta_next_session_reference_waits_for_latest_listed_file_body(tmp_path):
     assert revised["selected_filename"] == latest
     assert revised["symbols"] == early["symbols"]
     assert revised["file_receipt_sha256"] != early["file_receipt_sha256"]
+
+    next_session = date(2026, 12, 7)
+    reference, increments = spreads.opening_tick_reference(
+        tmp_path, next_session, pd.Timestamp("2026-12-05T01:35:03.999999Z")
+    )
+    assert reference["status"] == "latest_file_unobserved"
+    assert increments == {}
+    reference, increments = spreads.opening_tick_reference(
+        tmp_path, next_session, pd.Timestamp("2026-12-07T14:30:00Z")
+    )
+    assert reference["status"] == "verified"
+    assert reference["cta_reference"]["file_receipt_sha256"] == revised["file_receipt_sha256"]
+    assert increments == {"SPY": Decimal("0.01"), "XLF": Decimal("0.01")}
+
+
+def test_spread_study_withholds_a_cta_file_received_after_open(tmp_path):
+    next_session = date(2026, 12, 7)
+    name = "CTA.Symbol.File.20261204.203441.csv"
+    attempt = tmp_path / cta.ARCHIVE / "2026-12-04" / "late"
+    cta.publish(
+        attempt / "listing.json",
+        receipt(cta.DIRECTORY, "2026-12-07T14:29:58Z", "2026-12-07T14:29:59Z", listing(name)),
+    )
+    cta.publish(
+        attempt / f"{name}.http.json",
+        receipt(
+            cta.DIRECTORY + name, "2026-12-07T14:30:00Z", "2026-12-07T14:30:00.000001Z", SYMBOLS
+        ),
+    )
+    reference, increments = spreads.opening_tick_reference(
+        tmp_path, next_session, pd.Timestamp("2026-12-07T14:30:00Z")
+    )
+    assert reference["status"] == "latest_file_unobserved"
+    assert increments == {}
 
 
 def test_cta_reference_requires_unique_real_symbols_and_known_lot_sizes():

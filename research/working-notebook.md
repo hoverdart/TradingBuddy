@@ -2727,3 +2727,12 @@ The recovery checker now detects both by comparing the archive to its
 original response and applying the standard bar quality rules. The
 deployed job verified all 3,900 archived XLF and SPY minute bars.
 [Forward minute-bar integrity](../reports/v1-forward-observer-operations.md#forward-minute-bars-checked-against-original-responses)
+
+### E206. Effective tick widths use the CTA edition received by the open
+
+The opening spread audit now joins each IEX sample to the latest CTA
+edition listed and received by the opening bell. A preflight verified
+the December 7 reference at one cent per tick for SPY and XLF. The
+December 7 quote capture is pending. The next three CTA captures
+are scheduled for the December 8–10 openings.
+[Opening spread study](reviews/2026-12-04-iex-spread-units.md#december-7-to-10-opening-study)

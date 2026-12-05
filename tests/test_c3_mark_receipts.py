@@ -135,6 +135,45 @@ def test_spread_comparison_uses_matched_seconds_and_distinguishes_ties():
     }
 
 
+def test_effective_tick_spreads_use_the_same_eligible_boundaries_for_both_ranks():
+    start = pd.Timestamp("2026-12-07T14:30:00Z")
+    cutoff = start + pd.Timedelta(seconds=3)
+    book = {"bs": 20, "bx": "V", "as": 15, "ax": "V"}
+
+    def grid(levels):
+        records = []
+        for second, (bid, ask) in enumerate(levels):
+            event = start + pd.Timedelta(seconds=second, milliseconds=10)
+            row = {**book, "bp": Decimal(bid), "ap": Decimal(ask)}
+            records.append((event, row, event + pd.Timedelta(milliseconds=10)))
+        return queues.receipt_grid(records, start, cutoff)
+
+    result = spreads.compare_grids(
+        {
+            "XLF": grid([("50", "50.01"), ("50", "50.01"), ("0.995", "1.005")]),
+            "SPY": grid([("500", "500.01"), ("500.005", "500.015"), ("500", "500.01")]),
+        },
+        increments={"XLF": Decimal("0.005"), "SPY": Decimal("0.01")},
+    )
+    symbols = result["symbols"]
+    assert symbols["XLF"]["effective_tick_spreads"] == {
+        "tick_statuses_for_usable_quotes": {"measured": 2, "price_below_one_dollar": 1},
+        "spread_width_counts_by_effective_ticks": {"2": 2},
+    }
+    assert symbols["SPY"]["effective_tick_spreads"] == {
+        "tick_statuses_for_usable_quotes": {"measured": 2, "price_off_assigned_grid": 1},
+        "spread_width_counts_by_effective_ticks": {"1": 2},
+    }
+    assert result["paired_spreads"]["narrower_spread_by_cents"] == {"tie": 3}
+    assert result["paired_effective_tick_spreads"] == {
+        "paired_usable_boundaries": 1,
+        "paired_boundaries_with_both_events_in_current_second": 1,
+        "narrower_spread_by_effective_ticks": {"SPY": 1},
+        "narrower_spread_by_midpoint_bps": {"SPY": 1},
+        "strictly_opposite_rankings": 0,
+    }
+
+
 def test_queue_history_comparison_waits_for_terminal_page(tmp_path, monkeypatch):
     session = date(2026, 12, 3)
     start, cutoff = (pd.Timestamp(stamp) for stamp in late_stream.bounds(session))
@@ -329,6 +368,11 @@ def test_full_opening_audit_waits_for_quote_capture_and_uses_all_boundaries(tmp_
     assert spread_report["symbols"]["SPY"]["boundary_statuses"] == {"two_sided_quote": 1800}
     assert spread_report["symbols"]["XLF"]["boundary_statuses"] == {"no_visible_quote": 1800}
     assert spread_report["paired_spreads"]["paired_usable_boundaries"] == 0
+    assert spread_report["effective_tick_reference"]["status"] == "listing_unobserved"
+    assert spread_report["symbols"]["SPY"]["effective_tick_spreads"][
+        "tick_statuses_for_usable_quotes"
+    ] == {"assignment_unavailable": 1800}
+    assert spread_report["paired_effective_tick_spreads"]["paired_usable_boundaries"] == 0
 
 
 def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monkeypatch):
