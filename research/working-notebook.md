@@ -2791,3 +2791,12 @@ window endpoints, applying that sufficient condition covered 9 of
 60 morning SPY seconds and 54 of 60 morning XLF seconds. No afternoon
 SPY second qualified. Native exchange completeness remains open.
 [Fixed-price tie coverage](reviews/2026-12-04-iex-quote-order.md#competing-sizes-between-unchanged-quotes)
+
+### E213. Forward quote integrity and retrieval clocks have separate evidence
+
+The health check verified all four due XLF active tapes. The collection
+archive had no matching original HTTP receipt clocks for those tapes.
+A separate December 4 request reproduced the archived bytes and
+verified eight later HTTP receipts. Original market reception remains
+unknown in both checks.
+[Active-interval receipt coverage](../reports/v1-forward-observer-operations.md#active-interval-page-receipt-records)

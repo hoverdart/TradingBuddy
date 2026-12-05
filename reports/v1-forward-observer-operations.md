@@ -329,6 +329,20 @@ uv run --no-sync python scripts/collect_huber_active_receipts.py --audit 2026-12
 
 [Active-interval receipt recorder](../scripts/collect_huber_active_receipts.py) · [Interrupted-collection tests](../tests/test_huber_active_receipts.py)
 
+The recovery health report now shows HTTP receipt coverage alongside
+active-tape integrity. It distinguishes matches from requests that began
+before tape publication, matches from later requests, unknown receipts,
+unmatched attempts, invalid metadata, and sessions without a tape.
+An unavailable or invalid receipt is diagnostic and does not trigger a
+re-fetch of an otherwise verified tape. The receipt check also verifies
+the recorded transport and its version fields.
+
+The December 4 health check verified all four due active tapes and
+reported unknown HTTP receipts for all four in the collection archive.
+The separate December 4 drill still verifies eight later page receipts
+against the same tape bytes. Both checks leave original market reception
+unknown.
+
 Read the recovery logs in the private deployment:
 
 ```sh

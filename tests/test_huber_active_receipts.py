@@ -9,6 +9,7 @@ from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.calendar import schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import check_forward_health as health  # noqa: E402
 import collect_huber_active as active  # noqa: E402
 import collect_huber_active_receipts as receipts  # noqa: E402
 
@@ -108,3 +109,45 @@ def test_byte_cap_retains_received_page_metadata_without_claiming_a_tape(
     assert report["status"] == "exceeds_limit"
     assert list((tmp_path / receipts.ARCHIVE / str(SESSION)).glob("*/page-000000.json"))
     assert not (tmp_path / active.ARCHIVE / str(SESSION) / "pages.gz").exists()
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        ("none", "1 unknown"),
+        ("initial", "1 with a match from before publication"),
+        ("later", "1 matched later only"),
+        ("conflict", "1 unmatched"),
+        ("invalid", "1 invalid"),
+        ("invalid_transport", "1 invalid"),
+    ],
+)
+def test_health_distinguishes_fetch_provenance_from_tape_integrity(
+    tmp_path, due, capsys, evidence, expected
+):
+    if evidence == "initial":
+        receipts.collect(tmp_path, due, History)
+    else:
+        active.collect(tmp_path, due, History)
+    if evidence in {"later", "conflict", "invalid", "invalid_transport"}:
+        manifest = tmp_path / active.ARCHIVE / str(SESSION) / "manifest.json"
+        params = json.loads(manifest.read_bytes())["params"]
+        client = receipts.ReceiptClient(tmp_path, History())
+        list(client.pages("quotes", params))
+        (path,) = (tmp_path / receipts.ARCHIVE / str(SESSION)).glob("*/page-000000.json")
+        if evidence == "conflict":
+            record = json.loads(path.read_bytes())
+            path.write_text(json.dumps({**record, "body_sha256": "different"}))
+        elif evidence == "invalid":
+            path.write_text("invalid json")
+        elif evidence == "invalid_transport":
+            request = path.parent / "request.json"
+            record = json.loads(request.read_bytes())
+            request.write_text(json.dumps({**record, "transport": "unknown"}))
+
+    status = health.archive_status(tmp_path, due)
+    output = capsys.readouterr().out
+    assert status["huber-account-active"] is True
+    assert "Active intervals (optional): 1/1 verified" in output
+    assert expected in output
+    assert "Original market reception remains unknown." in output

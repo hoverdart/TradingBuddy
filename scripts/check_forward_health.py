@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import zlib
+from collections import Counter
 from contextlib import nullcontext, redirect_stdout
 from datetime import UTC, datetime, timedelta
 from io import BytesIO, StringIO
@@ -17,6 +18,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import collect_huber_active as active
+import collect_huber_active_receipts as active_receipts
 import pandas as pd
 from check_forward_coverage import ARCHIVE as BAR_ARCHIVE
 from check_forward_coverage import DEFAULT_ROOT, check
@@ -425,6 +427,38 @@ def check_active(archive, due):
     return int(verified + capped + empty != len(due))
 
 
+def report_active_receipt_coverage(root, due):
+    if due.empty:
+        return
+    counts = Counter()
+    for session in due.index:
+        day = session.date()
+        try:
+            report = active_receipts.audit(root, day)
+        except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
+            print(f"{day} active interval HTTP receipts invalid: {error}")
+            counts["invalid"] += 1
+            continue
+        status = report["status"]
+        if status == "verified":
+            if any(not attempt["tape_present_at_start"] for attempt in report["matching_attempts"]):
+                status = "before_tape_publication"
+            else:
+                status = "later_only"
+        elif status == "no_matching_attempt":
+            print(f"{day} active interval HTTP receipt attempts did not match the archived bytes")
+        counts[status] += 1
+    no_tape = counts["archive_pending"] + counts["exceeds_limit"]
+    print(
+        f"Active interval historical HTTP receipts ({len(due)} due): "
+        f"{counts['before_tape_publication']} with a match from before publication, "
+        f"{counts['later_only']} matched later only, "
+        f"{counts['retrieval_receipts_unknown']} unknown, "
+        f"{counts['no_matching_attempt']} unmatched, {counts['invalid']} invalid, "
+        f"{no_tape} without archived tape. Original market reception remains unknown."
+    )
+
+
 def due_sessions(now):
     calendar = schedule("2026-11-30", "2027-06-01")
     if len(calendar) != FORWARD_SESSION_COUNT:
@@ -458,6 +492,7 @@ def archive_status(root, now):
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             print(f"{relative.name} coverage check failed: {error}")
             status[job] = False
+    report_active_receipt_coverage(root, active_due)
     return status
 
 

@@ -1,7 +1,6 @@
 """Preserve historical HTTP receipt clocks alongside the registered active tape."""
 
 import argparse
-import fcntl
 import gzip
 import json
 import zlib
@@ -21,6 +20,7 @@ from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/huber-active-retrieval-receipts-v1")
 EASTERN = ZoneInfo("America/New_York")
+TRANSPORT = "requests_original_response_bytes"
 
 
 def checked(path):
@@ -58,7 +58,7 @@ class ReceiptClient:
                 "request_parameters": parameters,
                 "request_started_at_utc": started.isoformat(),
                 "tape_present_at_start": tape.is_file(),
-                "transport": "requests_original_response_bytes",
+                "transport": TRANSPORT,
                 "transport_version": version("requests"),
                 "sdk_version": version("alpaca-py"),
             },
@@ -128,6 +128,11 @@ def matched_attempt(attempt, session, params, tape, now):
         meta["session_date_et"] != str(session)
         or meta["request_parameters"] != params
         or type(meta["tape_present_at_start"]) is not bool
+        or meta.get("transport") != TRANSPORT
+        or not all(
+            isinstance(meta.get(key), str) and meta[key].strip()
+            for key in ("transport_version", "sdk_version")
+        )
     ):
         raise ValueError("Active-interval attempt provenance disagrees")
     pages = sorted(attempt.glob("page-*.json"))
@@ -188,6 +193,8 @@ def audit(root, session):
 
 
 def collect(root, now, client_factory):
+    import fcntl
+
     client = None
 
     def instrumented_client():
