@@ -11,7 +11,7 @@ from audit_expiration_close_auctions import HISTORICAL_DAYS, read_pages
 from audit_expiration_close_quotes import SYMBOLS, checked, session_windows
 from audit_expiration_option_series import OBSERVATIONS, PREFLIGHT, study_bounds
 from check_forward_coverage import DEFAULT_ROOT
-from observe_expiration_close_quotes import SESSIONS
+from observe_expiration_close_quotes import DEFAULT_PAIR, PAIRS, SESSIONS
 from public_http_receipt import now_utc, stamp
 
 from tradingbuddy.data.access import _check
@@ -172,7 +172,7 @@ def prospective_symbol(path, symbol, expiry, prior, start, cutoff, client):
 def prospective(folder, observation, client):
     start, cutoff = study_bounds(observation)
     prior = preceding_session(observation)
-    expiries = SESSIONS if observation == PREFLIGHT else (observation,)
+    expiries = PAIRS[DEFAULT_PAIR] if observation == PREFLIGHT else (observation,)
     return {
         "observation_session_et": str(observation),
         "preceding_exchange_session": str(prior),

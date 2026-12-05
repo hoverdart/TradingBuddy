@@ -229,8 +229,16 @@ def test_closing_quote_comparison_keeps_feed_and_empty_minutes_separate(tmp_path
     assert expiration.spread_changes(windows) == {"SPY": 98.517314}
 
 
-def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_closes(tmp_path):
-    session = date(2026, 12, 18)
+@pytest.mark.parametrize(
+    ("pair", "session"),
+    [
+        ("2026-12", date(2026, 12, 18)),
+        ("2027-02", date(2027, 2, 19)),
+    ],
+)
+def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_closes(
+    tmp_path, pair, session
+):
     window = "final_regular_minute"
     start, end = live.bounds(session, window)
     began = start - 2 * expiration.MINUTE
@@ -282,7 +290,7 @@ def test_expiration_stream_exposes_only_the_scheduled_minute_after_the_archive_c
     assert report["symbols"]["XLF"]["spread_sampling"]["sampled_seconds"] == 0
     manifest["window_end_at"] = (end + tick).isoformat()
     path.write_text(json.dumps(manifest))
-    audited = live.audit(tmp_path, finished)["sessions"][str(session)][window]
+    audited = live.audit(tmp_path, finished, pair=pair)["sessions"][str(session)][window]
     assert audited["status"] == "unverifiable"
 
 
@@ -310,3 +318,72 @@ def test_expiration_pair_produces_differences_only_with_four_eligible_minute_med
     assert paired["expiration_minus_comparison_spread_change_bps"] == {"SPY": 1}
     sessions["2026-12-18"]["final_regular_minute"] = {"status": "pending"}
     assert live.compare(sessions)["expiration_minus_comparison_spread_change_bps"] == {}
+
+    sessions.update(
+        {
+            "2027-02-12": {
+                "preceding_reference": verified(1, 2),
+                "final_regular_minute": verified(3, 6),
+            },
+            "2027-02-19": {
+                "preceding_reference": verified(3, 4),
+                "final_regular_minute": verified(4, 6),
+            },
+        }
+    )
+    february = live.compare(sessions, "2027-02")
+    assert list(february["final_minus_reference_spread_bps_by_session"]) == [
+        "2027-02-12",
+        "2027-02-19",
+    ]
+    assert february["expiration_minus_comparison_spread_change_bps"] == {"SPY": -1, "XLF": -2}
+    assert live.compare(sessions)["expiration_minus_comparison_spread_change_bps"] == {}
+
+
+def test_future_expiration_pair_keeps_its_calendar_and_report_separate(
+    tmp_path, monkeypatch, capsys
+):
+    prior, expiry = date(2027, 2, 12), date(2027, 2, 19)
+    assert open_interest.preceding_session(prior) == date(2027, 2, 11)
+    assert open_interest.preceding_session(expiry) == date(2027, 2, 18)
+    assert option_series.study_expiries(option_series.PREFLIGHT) == tuple(
+        live.PAIRS[live.DEFAULT_PAIR]
+    )
+    assert option_series.study_expiries(prior) == (prior, expiry)
+    assert option_series.study_expiries(expiry) == (expiry,)
+    assert (
+        live.plan(prior, "preceding_reference")["scheduled_launch_utc"]
+        == "2027-02-12T20:47:00+00:00"
+    )
+    assert (
+        live.plan(expiry, "final_regular_minute")["scheduled_launch_utc"]
+        == "2027-02-19T20:57:00+00:00"
+    )
+    assert auctions.request_bounds(expiry)[0].isoformat() == "2027-02-19T21:00:00+00:00"
+
+    now = pd.Timestamp("2026-12-05T15:00:00Z").to_pydatetime()
+    monkeypatch.setattr(live, "now_utc", lambda: now)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "observe_expiration_close_quotes.py",
+            "audit",
+            "--root",
+            str(tmp_path),
+            "--pair",
+            "2027-02",
+            "--retain",
+        ],
+    )
+    assert live.main() == 0
+    report = json.loads(capsys.readouterr().out)
+    assert set(report["sessions"]) == {str(prior), str(expiry)}
+    expected = tmp_path / live.ARCHIVE / "reports" / "2027-02" / "20261205T150000000000Z.json"
+    assert json.loads(expected.read_bytes()) == report
+    assert all(
+        row["status"] == "pending"
+        for windows in report["sessions"].values()
+        for row in windows.values()
+    )
+    assert not (expected.parent.parent / expected.name).exists()

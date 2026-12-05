@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 
 from audit_expiration_close_quotes import SYMBOLS, checked, session_windows
 from check_forward_coverage import DEFAULT_ROOT
-from observe_expiration_close_quotes import SESSIONS
+from observe_expiration_close_quotes import DEFAULT_PAIR, PAIRS, SESSIONS
 from public_http_receipt import now_utc, request, stamp, verify_response
 
 from tradingbuddy.data.access import _check
@@ -36,6 +36,13 @@ def study_bounds(observation):
         else reference - timedelta(minutes=9)
     )
     return earliest.to_pydatetime(), reference.to_pydatetime()
+
+
+def study_expiries(observation):
+    if observation == PREFLIGHT:
+        return tuple(PAIRS[DEFAULT_PAIR])
+    (sessions,) = (pair for pair in PAIRS.values() if observation in pair)
+    return tuple(day for day in sessions if day >= observation)
 
 
 def series_counts(body, symbol, expirations):
@@ -116,7 +123,7 @@ def read_symbol(folder, symbol, observation, *, fetch):
         "status": "observed",
         "available_at_utc": received.isoformat(),
         "body_sha256": record["body_sha256"],
-        "expirations": series_counts(body, symbol, [day for day in SESSIONS if day >= observation]),
+        "expirations": series_counts(body, symbol, study_expiries(observation)),
         "open_interest_source_date": None,
     }
 

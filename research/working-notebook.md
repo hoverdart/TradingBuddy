@@ -5684,3 +5684,15 @@ unrecorded at the Friday and next-day audit cutoffs. The independent
 December 4 drill matched one tape and had its own eight later HTTP page
 receipts.
 [Active tape cutoff audit](../reports/v1-forward-observer-operations.md#active-tape-availability-in-the-cutoff-audit)
+
+### E363. Add a non-quarterly Friday pair for expiration quote research
+
+C10 now reserves February 12 and 19, 2027, as a separate prospective
+pair. The OCC calendar puts standard monthly expiration on February
+19. The comparison uses the full Friday one week earlier. The February
+15 market holiday shortens the expiration week, and the two Fridays
+have different BLS releases. The existing quote, option inventory and
+auction clocks are loaded for both dates. The local preflight verified
+12 triggers and reproduced the December report. Market receipts remain
+pending.
+[February comparison and schedule](reviews/2026-12-04-expiration-close-quotes.md#february-non-quarterly-comparison)

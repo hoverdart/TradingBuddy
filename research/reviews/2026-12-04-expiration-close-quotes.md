@@ -277,3 +277,50 @@ job was loaded. Both scheduled retrievals are pending.
 uv run --no-sync python scripts/audit_expiration_close_auctions.py --session 2026-12-11
 uv run --no-sync python scripts/audit_expiration_close_auctions.py --session 2026-12-18
 ```
+
+## February non-quarterly comparison
+
+The next pair is fixed at February 12 and February 19, 2027. OCC marks
+February 19 as a standard monthly expiration. February 12 follows
+the existing rule of using the full Friday one week earlier. February
+is the first subsequent month outside the quarterly Select Sector
+reweighting cycle and January's annual equity LEAPS expiration. The
+actual listed series on both Fridays will be checked at collection.
+[OCC expiration calendar](https://www.optionseducation.org/getcontentasset/210094f5-fac1-48e2-a148-74c52d8ea628/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/2027-expiration-calendar.pdf) · [S&P Select Sector rebalance schedule](https://www.spglobal.com/spdji/en/education/article/faq-sp-dow-jones-indices-june-2024-quarterly-rebalance-of-the-technology-select-sector-index/)
+
+The February 19 session follows a four-session equity week due to the
+February 15 holiday. The BLS calendar lists the Producer Price Index
+at 8:30 a.m. on February 12 and Major Work Stoppages at 10:00 a.m. on
+February 19, both Eastern. The pair measures quote and auction
+conditions in the respective sessions, with those calendar differences
+retained for interpretation. [NYSE holiday calendar](https://www.nyse.com/trade/hours-calendars) · [BLS February calendar](https://www.bls.gov/schedule/2027/02_sched.htm)
+
+Both dates use the two December IEX windows and the same historical
+SIP auction check. The OCC and Alpaca options receipts document listed
+roots and dated open interest before the reference minute.
+
+| Job | Scheduled time Eastern |
+| --- | --- |
+| OCC series inventory | 3:42 p.m. |
+| Alpaca options catalog | 3:44 p.m. |
+| IEX reference capture | 3:47 p.m. |
+| IEX final-minute capture | 3:57 p.m. |
+| IEX receipt readout | 4:04 p.m. |
+| Historical SIP auction check | 4:25 p.m. |
+
+The February readout compares only the February sessions and retains
+its reports in `reports/2027-02` inside the existing private IEX archive.
+The fixture reproduced the receipt boundary at the February close.
+The live February evidence is pending.
+
+```sh
+uv run --no-sync python scripts/observe_expiration_close_quotes.py audit --pair 2027-02
+```
+
+The December 5 Mac preflight verified all 12 February triggers and
+replayed the December pre-window report exactly. The public OCC and
+NYSE responses were retained. The scheduled BLS entries were checked
+on the public calendar, and the private HTTP probe returned 403. The
+private `expiration-february-setup-v1/20261205T164036636613Z/preflight.json`
+receipt has SHA-256
+`1f0173f1b34b741adbeb7bb1413815f9b320a58c9aceb4a0caf254a75fdeb40b`.

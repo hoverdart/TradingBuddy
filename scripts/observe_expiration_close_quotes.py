@@ -1,4 +1,4 @@
-"""Collect and compare original SPY and XLF IEX receipts on two December Fridays."""
+"""Collect and compare original SPY and XLF IEX receipts on fixed Friday pairs."""
 
 import argparse
 import asyncio
@@ -18,16 +18,24 @@ from tradingbuddy.data.alpaca import Credentials
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/expiration-close-iex-receipts-v1")
-SESSIONS = {
-    date(2026, 12, 11): "comparison_friday",
-    date(2026, 12, 18): "standard_monthly_expiration_with_coincident_events",
+DEFAULT_PAIR = "2026-12"
+PAIRS = {
+    DEFAULT_PAIR: {
+        date(2026, 12, 11): "comparison_friday",
+        date(2026, 12, 18): "standard_monthly_expiration_with_coincident_events",
+    },
+    "2027-02": {
+        date(2027, 2, 12): "comparison_friday",
+        date(2027, 2, 19): "standard_monthly_expiration",
+    },
 }
+SESSIONS = {day: role for pair in PAIRS.values() for day, role in pair.items()}
 READ_ERRORS = (OSError, KeyError, RuntimeError, TypeError, ValueError)
 
 
 def bounds(session, window):
     if session not in SESSIONS:
-        raise ValueError("Use one of the two fixed December sessions")
+        raise ValueError("Use a registered Friday observation")
     start, end = session_windows(session)[window]
     return start.to_pydatetime(), end.to_pydatetime()
 
@@ -113,9 +121,11 @@ def read_window(root, session, window, as_of):
     }
 
 
-def compare(sessions):
+def compare(sessions, pair=DEFAULT_PAIR):
     changes = {}
-    for session, windows in sessions.items():
+    for day in PAIRS[pair]:
+        session = day.isoformat()
+        windows = sessions[session]
         earlier, final = (windows[name] for name in WINDOWS)
         if earlier["status"] != "verified" or final["status"] != "verified":
             continue
@@ -128,7 +138,7 @@ def compare(sessions):
             if before is not None and after is not None:
                 change_by_symbol[symbol] = round(after - before, 6)
         changes[session] = change_by_symbol
-    earlier, later = (changes.get(session.isoformat(), {}) for session in SESSIONS)
+    earlier, later = (changes.get(session.isoformat(), {}) for session in PAIRS[pair])
     return {
         "final_minus_reference_spread_bps_by_session": changes,
         "expiration_minus_comparison_spread_change_bps": {
@@ -139,9 +149,9 @@ def compare(sessions):
     }
 
 
-def audit(root, at):
+def audit(root, at, *, pair=DEFAULT_PAIR):
     sessions = {}
-    for day in SESSIONS:
+    for day in PAIRS[pair]:
         sessions[day.isoformat()] = windows = {}
         for window in WINDOWS:
             try:
@@ -156,8 +166,9 @@ def audit(root, at):
         "scope": "expiration_close_original_iex_quote_receipts",
         "as_of_utc": at.isoformat(),
         "feed": "iex",
+        **({"pair": pair} if pair != DEFAULT_PAIR else {}),
         "sessions": sessions,
-        **compare(sessions),
+        **compare(sessions, pair),
     }
 
 
@@ -166,6 +177,7 @@ def main():
     parser.add_argument("mode", choices=("plan", "capture", "audit"))
     parser.add_argument("--session", type=date.fromisoformat, choices=SESSIONS)
     parser.add_argument("--window", choices=WINDOWS)
+    parser.add_argument("--pair", choices=PAIRS, default=DEFAULT_PAIR)
     parser.add_argument("--expected-at", type=stamp)
     parser.add_argument("--as-of", type=stamp)
     parser.add_argument("--retain", action="store_true")
@@ -175,8 +187,10 @@ def main():
         parser.error("The window and session are required for planning and capture")
     if (args.mode == "capture") != (args.expected_at is not None):
         parser.error("Capture requires the expected measured minute start")
-    if args.mode != "audit" and (args.as_of is not None or args.retain):
-        parser.error("Only the audit accepts a receipt cutoff and retains a report")
+    if args.mode != "audit" and (
+        args.as_of is not None or args.retain or args.pair != DEFAULT_PAIR
+    ):
+        parser.error("Only the audit accepts a pair, a receipt cutoff or a retained report")
     if args.mode == "audit" and (args.session is not None or args.window is not None):
         parser.error("Audit uses the fixed Friday pair and both windows")
     try:
@@ -193,10 +207,12 @@ def main():
             result = read_window(root, args.session, args.window, now_utc())
         else:
             at = args.as_of or now
-            result = audit(root, at)
+            result = audit(root, at, pair=args.pair)
             if args.retain:
-                path = root / ARCHIVE / "reports" / f"{at:%Y%m%dT%H%M%S%fZ}.json"
-                publish(checked(path), result)
+                folder = root / ARCHIVE / "reports"
+                if args.pair != DEFAULT_PAIR:
+                    folder /= args.pair
+                publish(checked(folder / f"{at:%Y%m%dT%H%M%S%fZ}.json"), result)
     except READ_ERRORS as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))
