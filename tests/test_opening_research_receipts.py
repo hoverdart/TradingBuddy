@@ -400,15 +400,21 @@ def test_delayed_reference_replays_latest_visible_audit_and_reports_coverage(tmp
 
 
 def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monkeypatch):
-    session = receipts.SESSIONS[0]
-    opened, deadline = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
-    due = opened + timedelta(minutes=59)
-    last_page = due + timedelta(seconds=1)
+    session = receipts.EXTENDED_SESSION
+    minutes = receipts.RESEARCH_MINUTES
+    opened, deadline = receipts.opening_bounds(session, minutes=minutes)
+    combined_check = opened + timedelta(minutes=83)
+    last_page = combined_check + timedelta(seconds=1)
     available = last_page + timedelta(microseconds=1)
     attempt = tmp_path / "iex-test"
     attempt.mkdir()
     monkeypatch.setattr(receipts, "opening_capture", lambda *_: (attempt, b"manifest", None))
-    original = {"status": "verified", "verification_sha256": "verified-digest"}
+    original = {
+        "status": "verified",
+        "verification_sha256": "verified-digest",
+        "verification_available_at_utc": (opened + timedelta(minutes=48)).isoformat(),
+    }
+    monkeypatch.setattr(receipts, "iex_opening", lambda *_: original)
     report = {
         "stream_verification_sha256": original["verification_sha256"],
         "historical_receipts": {
@@ -424,16 +430,28 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         ],
     }
     retained = attempt / "quote-history-reconciliation.json"
+    scheduled = receipts.session_status(tmp_path, session, combined_check)
+    saved = tmp_path / "scheduled.json"
+    saved.write_text(
+        json.dumps(
+            {
+                "scope": "scheduled_opening_research_input_receipts",
+                "checked_at_utc": combined_check.isoformat(),
+                "available_at_utc": (combined_check + timedelta(microseconds=1)).isoformat(),
+                "sessions": [scheduled],
+            }
+        )
+    )
     monkeypatch.setattr(publication, "now_utc", lambda: available)
     publication.publish_timed_report(retained, report)
 
     def replay(*args, preflight):
-        assert args == (attempt, session, opened, deadline, receipts.MODEL_MINUTES, None)
+        assert args == (attempt, session, opened, deadline, minutes, None)
         assert not preflight
         return report
 
     def check(cutoff):
-        return receipts.iex_history(tmp_path, session, cutoff, opened, deadline, original)
+        return receipts.iex_history(tmp_path, session, cutoff, opened, deadline, original, minutes)
 
     monkeypatch.setattr(
         receipts.quote_history, "compare", lambda *_a, **_k: pytest.fail("Future history was read")
@@ -444,6 +462,40 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         "same_event_and_book": 1,
         "historical_newer_received_after_boundary": 1,
     }
+    assert scheduled["c2_iex_historical_quotes"]["status"] == "not_observed"
+    assert receipts.verify_saved_report(saved, tmp_path, available)["verified_sections"]
+
+    original["verification_available_at_utc"] = (available + timedelta(microseconds=1)).isoformat()
+    with pytest.raises(ValueError, match="precedes.*verification"):
+        check(available + timedelta(microseconds=1))
+
+
+def test_scheduled_history_requires_a_visible_verification_before_reading_history(
+    tmp_path, monkeypatch
+):
+    session = receipts.EXTENDED_SESSION
+    minutes = receipts.RESEARCH_MINUTES
+    opened, deadline = receipts.opening_bounds(session, minutes=minutes)
+    checked = opened + timedelta(minutes=76)
+    verification = tmp_path / "verification.json"
+    verification.write_text("{}")
+    compare = receipts.quote_history
+    monkeypatch.setattr(
+        compare,
+        "verified_quote_capture",
+        lambda *_a, **_k: pytest.fail("Unpublished input was read"),
+    )
+    with pytest.raises(ValueError, match="verification publication is unavailable"):
+        compare.compare(
+            tmp_path,
+            session,
+            opened,
+            deadline,
+            minutes,
+            None,
+            preflight=False,
+            verification_as_of=checked,
+        )
 
 
 def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):

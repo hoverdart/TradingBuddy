@@ -4659,3 +4659,19 @@ remains 9:46:50 a.m. A simulated 9:45 a.m. launch waited until the
 request target. Both deployed collectors reproduced the same
 December 4 evidence, and all five revised triggers are loaded.
 [Auction schedule and receipt fingerprint](../reports/v1-forward-observer-operations.md#loaded-opening-schedule-for-december-711)
+
+### E323. A late IEX history comparison retains its own publication time
+
+Scheduled historical quote comparisons now wait for the opening
+stream verification's recorded publication. The combined report
+rejects a history receipt published before the stream verification
+or before its last historical page arrived. This preserves the order
+of the evidence when an interrupted verifier publishes on retry.
+
+In the installed 45-minute rehearsal, the scheduled report time and
+the last microsecond before publication both excluded the comparison.
+At publication the reader reproduced all 45 boundaries. A retry
+preserved the comparison's publication receipt, and the reader
+reproduced four earlier preflight reports. The December 7–11
+market receipts remain pending.
+[Publication and replay procedure](../reports/v1-forward-observer-operations.md#historical-quote-verification-and-late-receipts)

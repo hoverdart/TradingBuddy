@@ -1385,6 +1385,42 @@ December 11 receipts as pending and makes no market requests.
 uv run --no-sync python scripts/check_opening_research_receipts.py --session 2026-12-11
 ```
 
+#### Historical quote verification and late receipts
+
+The two scheduled IEX history jobs require the stream verification's
+publication receipt before reading or fetching quote history. If the
+verification process was interrupted before it recorded publication,
+rerunning the verifier on the saved capture records the recovered
+verification at its actual publication time. The combined reader
+requires the history comparison to have been published at or after
+both the stream verification and the last historical page receipt.
+
+A late comparison appears in a new read-only report. The scheduled
+report remains reproducible at its original check time. To retain a
+Friday recheck after publication, use the same session and add
+`--retain`. The recheck reads the saved evidence without requesting
+market data.
+
+```sh
+uv run --no-sync python scripts/check_opening_research_receipts.py \
+  --session 2026-12-11 --retain
+```
+
+The deployed 45-minute rehearsal reproduced the comparison from
+saved frames and historical pages. The original report time and
+one microsecond before publication both showed the comparison as
+unobserved. At publication all 45 boundaries verified, and a retry
+preserved the same publication receipt. The four updated jobs matched
+their ten loaded calendar triggers. Their readers reproduced four
+retained preflights. Market runs remain pending.
+
+The private `history-publication-controlled-20261205T122903148223Z.json`
+receipt has SHA-256
+`1594d7944e8a7d3d32370043a36aa1bdba2fb92d94a7c82c29dbf6c79ebac6f6`.
+The linked `history-publication-loaded-20261205T122937221763Z.json`
+receipt has SHA-256
+`a8b4e95f6860b8311f5b3be674af75dabb7060756514b8ba95c3484bc625d47b`.
+
 #### IEX quote agreement checks
 
 The quote agreement check replays the same receipt window with

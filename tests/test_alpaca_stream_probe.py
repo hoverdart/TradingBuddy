@@ -615,7 +615,14 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
 
     monkeypatch.setattr(quote_reconciliation, "history_rows", history)
     comparison = quote_reconciliation.compare(
-        archive, session, opening, deadline, minutes, None, preflight=False
+        archive,
+        session,
+        opening,
+        deadline,
+        minutes,
+        None,
+        preflight=False,
+        verification_as_of=Clock.now(UTC),
     )
     assert comparison["opening_range_minutes"] == 30
     assert len(comparison["cutoffs"]) == 45

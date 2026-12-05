@@ -19,7 +19,7 @@ from check_sector_data_pilot import (
     usable_quote,
 )
 from opening_quote_clock import BOOK_FIELDS, MINUTE_NS, LatestBook, boundary_state, later_book
-from opening_receipt_publication import publish_timed_report
+from opening_receipt_publication import now_utc, publish_timed_report, read_timed_report
 from probe_alpaca_stream import (
     MINUTE,
     MODEL_MINUTES,
@@ -236,10 +236,21 @@ def verified_quote_capture(archive, session, opening, deadline, minutes, *, pref
     return frames, checked, finished, sha256(verification_bytes).hexdigest()
 
 
-def compare(archive, session, opening, deadline, minutes, client, *, preflight):
+def compare(
+    archive, session, opening, deadline, minutes, client, *, preflight, verification_as_of=None
+):
+    publication = None
+    if verification_as_of is not None:
+        publication = read_timed_report(archive / "verification.json", verification_as_of)
+        if publication is None:
+            raise ValueError("IEX opening verification publication is unavailable")
     frames, checked, finished, verification_sha256 = verified_quote_capture(
         archive, session, opening, deadline, minutes, preflight=preflight
     )
+    if publication is not None:
+        raw, available = publication
+        if sha256(raw).hexdigest() != verification_sha256 or available < finished:
+            raise ValueError("IEX opening verification publication disagrees with capture replay")
     opening = pd.Timestamp(opening)
     end = opening + minutes * MINUTE
     evidence = {}
@@ -277,10 +288,17 @@ def main():
     mode.add_argument("--session", type=date.fromisoformat)
     parser.add_argument("--minutes", type=int, choices=(MODEL_MINUTES, RESEARCH_MINUTES))
     parser.add_argument("--fetch", action="store_true", help="Collect absent same-feed history")
+    parser.add_argument(
+        "--require-published-verification",
+        action="store_true",
+        help="Require a visible verification publication before a session comparison",
+    )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
     if args.preflight and args.minutes is not None:
         parser.error("--minutes requires --session")
+    if args.preflight and args.require_published_verification:
+        parser.error("--require-published-verification requires --session")
     try:
         root = _check(args.root, collection=True)
         if args.preflight:
@@ -302,7 +320,14 @@ def main():
             raise ValueError("Opening capture path contains a symlink")
         client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
         report = compare(
-            archive, session, opening, deadline, minutes, client, preflight=args.preflight
+            archive,
+            session,
+            opening,
+            deadline,
+            minutes,
+            client,
+            preflight=args.preflight,
+            verification_as_of=now_utc() if args.require_published_verification else None,
         )
         destination = archive / "quote-history-reconciliation.json"
         publish_timed_report(destination, report)

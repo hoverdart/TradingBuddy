@@ -169,6 +169,8 @@ def iex_history(root, session, checked_at, opening, deadline, stream, minutes=MO
     )
     if available < latest_page:
         raise ValueError("IEX historical comparison publication precedes its historical pages")
+    if available < opening_stream.parse_utc(stream["verification_available_at_utc"]):
+        raise ValueError("IEX historical comparison publication precedes stream verification")
     if retained["stream_verification_sha256"] != stream["verification_sha256"]:
         raise ValueError("IEX quote verification changed during the receipt check")
     replay = quote_history.compare(
