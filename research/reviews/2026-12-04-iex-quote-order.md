@@ -244,7 +244,7 @@ The retained report has SHA-256
 
 ## Full-opening follow-up
 
-The same one-second coverage and fixed-price checks can read the
+The same one-second coverage and both size-tie checks can read the
 existing verified 30-minute opening archive. They wait for the
 archive receipt before reporting any of its 1,800 cutoffs per symbol.
 The December 4 full-opening connection did not subscribe to quotes.
@@ -253,12 +253,12 @@ The December 7 opening capture was pending at the December 4 check.
 The local LaunchAgent `org.tradingbuddy.iex-quote-path-opening-dec07-10`
 is loaded for 11:15 a.m. Eastern on December 7–10. It reads the
 existing capture and retains the coverage report when verification is
-available. The deployed command reproduced the December 4 fixed-price
-report byte for byte and returned `pending` for December 7. A launchd
-check exercised the off-date guard and exited 0. The first scheduled
-opening report remains pending.
+available. The updated deployment reproduced the December 4 report
+containing both tie counts byte for byte and returned `pending` for
+December 7. A launchd check exercised the off-date guard and exited 0.
+The first scheduled opening report remains pending.
 
 ```sh
 uv run --no-sync python scripts/audit_iex_quote_path_coverage.py \
-  --opening-session 2026-12-07 --count-fixed-price-ties --retain
+  --opening-session 2026-12-07 --count-size-only-ties --retain
 ```
