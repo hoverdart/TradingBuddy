@@ -2874,3 +2874,15 @@ failed. Later successful requests still showed December 3. The deployed
 collector now retries transient failures once and keeps the receipt for
 each attempt. A recovery therefore carries the time it actually arrived.
 [Issuer collector recovery](reviews/2026-12-03-sector-official-close-source.md#december-4-late-launch-and-recovery)
+
+### E221. Historical SIP broadened XLF basket quote coverage at 10 a.m.
+
+The two historical feeds covered different XLF constituents in the
+same five-second window. At the December 4 cutoff, SIP covered 74 of
+77 equities and 99.005113 published fund-weight points. IEX covered
+49 and 75.528252 points. Two constituents qualified only on IEX and
+one on neither feed. The live IEX receipt covered 44 equities. Later
+IEX history recovered the same 44 at that receipt's event-time limit.
+The paired comparison became available at 10:16:48 a.m. Eastern.
+Original delivery times for the historical events remain unknown.
+[Paired XLF basket quote evidence](reviews/2026-12-04-xlf-basket-source.md#comparing-constituent-coverage-at-the-two-clocks)

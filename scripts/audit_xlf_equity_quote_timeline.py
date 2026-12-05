@@ -3,8 +3,8 @@
 import argparse
 import base64
 import json
-from collections import Counter
-from datetime import date, datetime
+from collections import Counter, defaultdict
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
@@ -15,6 +15,7 @@ from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp, usable_quote
 
+from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
 
@@ -64,12 +65,72 @@ def equity_weight_points(positions, snapshot_states):
     return {state: format(weight, "f") for state, weight in weights.items()}
 
 
-def audit(root, session):
+def event_coverage(rows, received, cutoff):
+    start = cutoff - history.LOOKBACK
+    recent = [(stamp, row) for stamp, row in rows if start <= stamp <= cutoff]
+    early = [(stamp, row) for stamp, row in recent if stamp <= received]
+    return {
+        "by_snapshot_receipt": history.latest_status(early, start, received)["status"],
+        "by_cutoff": history.latest_status(recent, start, cutoff)["status"],
+    }
+
+
+def compare_feed_coverage(positions, snapshot_states, iex_rows, sip_rows, received, cutoff):
+    states = {"live_iex_by_cutoff": snapshot_states}
+    for feed, rows in (("iex", iex_rows), ("sip", sip_rows)):
+        by_symbol = {
+            symbol: event_coverage(rows[symbol], received, cutoff) for symbol in snapshot_states
+        }
+        for label in ("by_snapshot_receipt", "by_cutoff"):
+            states[f"historical_{feed}_{label}"] = {
+                symbol: result[label] for symbol, result in by_symbol.items()
+            }
+
+    groups = defaultdict(list)
+    equity_symbols, _ = history.equity_tickers(positions)
+    if set(snapshot_states) != {*equity_symbols, "XLF"}:
+        raise ValueError("Quote coverage does not match the pinned equity cohort")
+    weights = {row["B"]: Decimal(row["E"]) for row in positions if row["B"] in equity_symbols}
+    for symbol in equity_symbols:
+        qualified_views = tuple(
+            view for view, results in states.items() if results[symbol] == "two_sided"
+        )
+        groups[qualified_views].append(symbol)
+    return {
+        "fresh_event_at_or_after_utc": (cutoff - history.LOOKBACK).isoformat(),
+        "views": {
+            view: {
+                "equity_status_counts": dict(Counter(results[symbol] for symbol in equity_symbols)),
+                "published_equity_weight_points_by_status": equity_weight_points(
+                    positions, results
+                ),
+                "xlf_quote_status": results["XLF"],
+            }
+            for view, results in states.items()
+        },
+        "qualification_patterns": [
+            {
+                "two_sided_views": list(views),
+                "symbols": symbols,
+                "published_equity_weight_points": format(
+                    sum(weights[symbol] for symbol in symbols), "f"
+                ),
+            }
+            for views, symbols in sorted(groups.items())
+        ],
+    }
+
+
+def audit(root, session, *, compare_feeds=False, as_of=None):
+    available_by = utc(as_of or datetime.now(UTC)) if compare_feeds else None
     day = session.isoformat()
     issuer_root = safe_path(root / history.ISSUER_ARCHIVE / day)
     path = safe_path(root / live.ARCHIVE / day / "capture.json")
     cutoff = live.cutoff_for(session)
-    cohort, observation = live.replay_capture(path, issuer_root, session, cutoff)
+    archived = live.replay_capture(path, issuer_root, session, cutoff, available_by=available_by)
+    if archived is None:
+        raise ValueError("The live basket quote response was not yet received")
+    cohort, observation = archived
     requested = datetime.fromisoformat(observation["request_started_at_utc"])
     received = datetime.fromisoformat(observation["response_received_at_utc"])
     if (
@@ -98,6 +159,7 @@ def audit(root, session):
         live.FEED,
         None,
         lookback=history.MINUTE,
+        available_by=available_by,
     )
     start = cutoff - history.MINUTE
     snapshot_states = observation["coverage"]["symbols"]
@@ -133,6 +195,26 @@ def audit(root, session):
         ),
         "symbols": results,
     }
+    if compare_feeds:
+        sip_rows, sip_coverage = history.quote_history(
+            safe_path(directory / "sip.json"),
+            cohort.symbols,
+            cutoff,
+            "sip",
+            None,
+            lookback=history.MINUTE,
+            available_by=available_by,
+        )
+        report["feed_coverage"] = {
+            "available_at_utc": max(
+                coverage["retrieved_at_utc"][-1], sip_coverage["retrieved_at_utc"][-1]
+            ).isoformat(),
+            "historical_sip_receipt_sha256": sip_coverage["receipt_sha256"],
+            "historical_sip_page_receipts_utc": [
+                t.isoformat() for t in sip_coverage["retrieved_at_utc"]
+            ],
+            **compare_feed_coverage(positions, snapshot_states, rows, sip_rows, received, cutoff),
+        }
     return report, directory
 
 
@@ -141,11 +223,27 @@ def main():
     parser.add_argument("--session", type=date.fromisoformat, required=True)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
+    parser.add_argument("--compare-feed-coverage", action="store_true")
+    parser.add_argument("--as-of", type=datetime.fromisoformat)
     args = parser.parse_args()
+    if args.as_of is not None and not args.compare_feed_coverage:
+        parser.error("--as-of requires --compare-feed-coverage")
     try:
-        report, directory = audit(_check(args.root, collection=True), args.session)
+        if args.as_of is not None and utc(args.as_of) > datetime.now(UTC):
+            raise ValueError("The comparison requires a current or earlier assessment clock")
+        report, directory = audit(
+            _check(args.root, collection=True),
+            args.session,
+            compare_feeds=args.compare_feed_coverage,
+            as_of=args.as_of,
+        )
         if args.retain:
-            publish(safe_path(directory / "snapshot-comparison.json"), report)
+            name = (
+                "feed-coverage-comparison.json"
+                if args.compare_feed_coverage
+                else "snapshot-comparison.json"
+            )
+            publish(safe_path(directory / name), report)
     except INCOMPLETE as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))

@@ -12,7 +12,12 @@ from pathlib import Path
 from audit_xlf_basket_sources import ARCHIVE as ISSUER_ARCHIVE
 from audit_xlf_basket_sources import INCOMPLETE, holdings_table, read_source, safe_path
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import archived_pages, market_rows, usable_quote
+from check_sector_data_pilot import (
+    archived_response_bytes,
+    decode_archived_pages,
+    market_rows,
+    usable_quote,
+)
 
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
@@ -72,7 +77,7 @@ def latest_status(rows, start, cutoff):
     }
 
 
-def quote_history(path, symbols, cutoff, feed, client, *, lookback=LOOKBACK):
+def quote_history(path, symbols, cutoff, feed, client, *, lookback=LOOKBACK, available_by=None):
     start = cutoff - lookback
     parameters = {
         "symbols": ",".join(symbols),
@@ -83,13 +88,17 @@ def quote_history(path, symbols, cutoff, feed, client, *, lookback=LOOKBACK):
         "sort": "asc",
         "asof": "-",
     }
-    payloads = list(archived_pages(path, "quotes", parameters, client, parse_float=Decimal))
-    rows = market_rows(payloads, "quotes", symbols=symbols)
-    evidence = path.read_bytes()
-    metadata = json.loads(evidence)["pages"]
-    receipts = [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in metadata]
-    if receipts != sorted(receipts) or receipts[0] <= cutoff:
+    evidence = archived_response_bytes(path, "quotes", parameters, client)
+    capture = json.loads(evidence)
+    receipts = [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in capture["pages"]]
+    if not receipts or receipts != sorted(receipts) or receipts[0] <= cutoff:
         raise ValueError("Historical quote receipts must follow the cutoff in page order")
+    if available_by is not None and receipts[-1] > utc(available_by):
+        raise ValueError(f"Historical {feed.upper()} quote archive not yet received")
+    payloads = list(
+        decode_archived_pages(capture, path.name, "quotes", parameters, parse_float=Decimal)
+    )
+    rows = market_rows(payloads, "quotes", symbols=symbols)
     for page in payloads:
         batch = page["quotes"] or {}
         if "next_page_token" not in page or sum(map(len, batch.values())) > parameters["limit"]:

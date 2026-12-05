@@ -415,6 +415,46 @@ SHA-256
 The Alpaca comparison therefore uses the vendor's own records
 throughout. [IEX TOPS specification](https://storage.googleapis.com/assets-bucket/exchange/assets/IEX%20TOPS%20Specification%20v1.66.pdf#page=16) · [IEX HIST download](https://iextrading.com/trading/market-data/index.html)
 
+### Comparing constituent coverage at the two clocks
+
+The paired audit uses the same 77 constituent equities and the
+published weights in the holdings receipt pinned by the live request.
+All views use the same five-second freshness floor at `14:59:55 UTC`.
+For each historical feed, the audit stops at the live snapshot receipt
+and again at the `15:00:00 UTC` cutoff, using vendor event timestamps.
+XLF itself qualified in every view and is outside the constituent counts
+and weights.
+
+| Quote evidence | Latest allowed event (UTC) | Qualifying constituents | Published fund-weight points covered |
+| --- | --- | ---: | ---: |
+| Live IEX snapshot | 14:59:58.496798 | 44 / 77 | 72.890008 |
+| Historical IEX at snapshot receipt | 14:59:58.496798 | 44 / 77 | 72.890008 |
+| Historical SIP at snapshot receipt | 14:59:58.496798 | 49 / 77 | 85.312139 |
+| Historical IEX at cutoff | 15:00:00 | 49 / 77 | 75.528252 |
+| Historical SIP at cutoff | 15:00:00 | 74 / 77 | 99.005113 |
+
+The two IEX views at the snapshot receipt agreed on the exact set of
+qualifying equities. By the cutoff, SIP had a qualifying event for
+32 of the 33 stale live IEX constituents. Across the two historical
+feeds at 10:00 a.m. Eastern, 47 constituents qualified on both,
+27 only on SIP, two only on IEX, and one on neither. The three missing
+in SIP accounted for 0.809607 published fund-weight points. The
+five-second SIP history covered more of the basket on this date, with
+incomplete constituent coverage and unknown original availability.
+
+The paired comparison became available at `15:16:48.077501 UTC`,
+when the final IEX page arrived. Replay 1 µs before that clock withheld
+the comparison. The audit binds each feed's digest and page timestamps
+to the bytes it decodes. The new `feed-coverage-comparison.json` receipt
+has SHA-256
+`1a68352cce0cea614357024a513f833867163b11f2f0c9a2f713ac8c4c9c5edc`.
+The original snapshot comparison reproduced with its existing digest.
+
+```sh
+uv run --no-sync python scripts/audit_xlf_equity_quote_timeline.py \
+  --session 2026-12-04 --compare-feed-coverage --retain
+```
+
 ## Pre-cutoff holdings refresh and the money-market filing clock
 
 The scheduled 9:25 a.m. Eastern refresh received holdings at

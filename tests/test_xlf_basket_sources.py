@@ -145,13 +145,15 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
 
     class QuoteHistoryClient:
         def pages(self, kind, parameters):
-            assert kind == "quotes" and parameters["feed"] == "iex"
-            payload = {"quotes": {"A": [row], "XLF": [row]}, "next_page_token": None}
+            assert kind == "quotes" and parameters["feed"] in ("iex", "sip")
+            iex = parameters["feed"] == "iex"
+            quotes = {"A": [row], "XLF": [row]} if iex else {"XLF": [row]}
+            payload = {"quotes": quotes, "next_page_token": None}
             yield Page(
                 json.dumps(payload).encode(),
                 payload,
                 parameters,
-                (CUTOFF + timedelta(days=1)).isoformat(),
+                (CUTOFF + timedelta(days=1 if iex else 2)).isoformat(),
             )
 
     history = tmp_path / quote_audit.ARCHIVE / day / chosen.name / "minute-context" / "iex.json"
@@ -166,6 +168,35 @@ def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(
     assert compared["published_equity_weight_points_by_snapshot_cutoff_status"] == {
         "two_sided": "100"
     }
+    sip_history = history.with_name("sip.json")
+    quote_audit.quote_history(
+        sip_history, ("A", "XLF"), CUTOFF, "sip", QuoteHistoryClient(), lookback=quote_audit.MINUTE
+    )
+    terminal = CUTOFF + timedelta(days=2)
+    with pytest.raises(ValueError, match="SIP quote archive not yet received"):
+        quote_timeline.audit(
+            tmp_path, SESSION, compare_feeds=True, as_of=terminal - timedelta(microseconds=1)
+        )
+    paired, _ = quote_timeline.audit(tmp_path, SESSION, compare_feeds=True, as_of=terminal)
+    coverage = paired["feed_coverage"]
+    assert coverage["available_at_utc"] == terminal.isoformat()
+    assert coverage["historical_sip_receipt_sha256"] == sha256(sip_history.read_bytes()).hexdigest()
+    assert coverage["views"]["historical_sip_by_cutoff"] == {
+        "equity_status_counts": {"no_update": 1},
+        "published_equity_weight_points_by_status": {"no_update": "100"},
+        "xlf_quote_status": "two_sided",
+    }
+    assert coverage["qualification_patterns"] == [
+        {
+            "two_sided_views": [
+                "live_iex_by_cutoff",
+                "historical_iex_by_snapshot_receipt",
+                "historical_iex_by_cutoff",
+            ],
+            "symbols": ["A"],
+            "published_equity_weight_points": "100",
+        }
+    ]
 
     fx_root = tmp_path / cutoff_audit.fx.ARCHIVE / day
     fx_root.mkdir(parents=True)
@@ -433,6 +464,26 @@ def test_basket_quote_coverage_rejects_bad_clock_or_unresolved_security():
     records[0]["C"] = "different contract"
     with pytest.raises(ValueError, match="Unresolved equity identity"):
         quote_audit.equity_tickers(records)
+
+
+def test_basket_freshness_uses_the_cutoff_floor_for_both_event_limits():
+    start = CUTOFF - quote_audit.LOOKBACK
+    received = CUTOFF - timedelta(seconds=2)
+    valid = {"bp": 10, "ap": 11, "bs": 1, "as": 1}
+    older = [(start - timedelta(microseconds=1), valid)]
+    assert quote_timeline.event_coverage(older, received, CUTOFF) == {
+        "by_snapshot_receipt": "no_update",
+        "by_cutoff": "no_update",
+    }
+    assert quote_timeline.event_coverage([(start, valid)], received, CUTOFF) == {
+        "by_snapshot_receipt": "two_sided",
+        "by_cutoff": "two_sided",
+    }
+    tied = [(received, valid), (CUTOFF, valid), (CUTOFF, {**valid, "ap": 12})]
+    assert quote_timeline.event_coverage(tied, received, CUTOFF) == {
+        "by_snapshot_receipt": "two_sided",
+        "by_cutoff": "ambiguous",
+    }
 
 
 def test_live_basket_book_matches_only_the_exact_historical_event():
