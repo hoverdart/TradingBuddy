@@ -318,54 +318,68 @@ def check_calendar_quotes(archive, due):
     return int(verified != expected)
 
 
-def count_active_quotes(path, page_count, total_bytes, start, end, limit):
+def active_quote_pages(stream, page_count, total_bytes, start, end, limit, *, parse_float=None):
     remaining = total_bytes
-    count = 0
     previous = start
     seen = set()
+    for index in range(page_count):
+        prefix = stream.read(4)
+        size = int.from_bytes(prefix, "big")
+        if len(prefix) != 4 or not 0 < size <= remaining - 4:
+            raise ValueError("invalid active quote page size")
+        raw = stream.read(size)
+        if len(raw) != size:
+            raise ValueError("truncated active quote page")
+        remaining -= size + 4
+        payload = json.loads(raw, parse_float=parse_float)
+        quotes = payload["quotes"]
+        if quotes is None:
+            quotes = {}
+        if not isinstance(quotes, dict) or set(quotes) - {"XLF"}:
+            raise ValueError("unexpected active quote symbols")
+        rows = quotes.get("XLF", [])
+        if not isinstance(rows, list) or len(rows) > limit:
+            raise ValueError("invalid active quote list")
+        raw_times = [row.get("t") if isinstance(row, dict) else None for row in rows]
+        if not all(isinstance(stamp, str) and QUOTE_TIMEZONE.search(stamp) for stamp in raw_times):
+            raise ValueError("active quote timestamp missing or without a timezone")
+        stamps = pd.to_datetime(raw_times, format="ISO8601", utc=True)
+        if rows and not (
+            stamps.is_monotonic_increasing and previous <= stamps[0] <= stamps[-1] <= end
+        ):
+            raise ValueError("active quote page timestamps out of request order or range")
+        if rows:
+            previous = stamps[-1]
+        token = payload["next_page_token"]
+        terminal = token in (None, "")
+        if terminal != (index == page_count - 1) or (
+            not terminal and (not isinstance(token, str) or token in seen)
+        ):
+            raise ValueError("incomplete or repeated active quote pagination")
+        if not terminal:
+            seen.add(token)
+        yield stamps, rows
+    if remaining != 0 or stream.read(1):
+        raise ValueError("active quote page lengths disagree with the manifest")
+
+
+def count_active_quotes(path, page_count, total_bytes, start, end, limit):
     with gzip.open(path, "rb") as stream:
-        for index in range(page_count):
-            prefix = stream.read(4)
-            size = int.from_bytes(prefix, "big")
-            if len(prefix) != 4 or not 0 < size <= remaining - 4:
-                raise ValueError("invalid active quote page size")
-            raw = stream.read(size)
-            if len(raw) != size:
-                raise ValueError("truncated active quote page")
-            remaining -= size + 4
-            payload = json.loads(raw)
-            quotes = payload["quotes"]
-            if quotes is None:
-                quotes = {}
-            if not isinstance(quotes, dict) or set(quotes) - {"XLF"}:
-                raise ValueError("unexpected active quote symbols")
-            rows = quotes.get("XLF", [])
-            if not isinstance(rows, list) or len(rows) > limit:
-                raise ValueError("invalid active quote list")
-            if rows:
-                raw_times = [row.get("t") if isinstance(row, dict) else None for row in rows]
-                if not all(
-                    isinstance(stamp, str) and QUOTE_TIMEZONE.search(stamp) for stamp in raw_times
-                ):
-                    raise ValueError("active quote timestamp missing or without a timezone")
-                stamps = pd.to_datetime(raw_times, format="ISO8601", utc=True)
-                if not (
-                    stamps.is_monotonic_increasing and previous <= stamps[0] <= stamps[-1] <= end
-                ):
-                    raise ValueError("active quote page timestamps out of request order or range")
-                previous = stamps[-1]
-                count += len(rows)
-            token = payload["next_page_token"]
-            terminal = token in (None, "")
-            if terminal != (index == page_count - 1) or (
-                not terminal and (not isinstance(token, str) or token in seen)
-            ):
-                raise ValueError("incomplete or repeated active quote pagination")
-            if not terminal:
-                seen.add(token)
-        if remaining != 0 or stream.read(1):
-            raise ValueError("active quote page lengths disagree with the manifest")
-    return count
+        return sum(
+            len(rows)
+            for _, rows in active_quote_pages(stream, page_count, total_bytes, start, end, limit)
+        )
+
+
+def active_request(timing):
+    return {
+        "symbols": "XLF",
+        "feed": "sip",
+        "sort": "asc",
+        "limit": 10000,
+        "start": (timing.open + timedelta(minutes=31)).isoformat(),
+        "end": (timing.open + timedelta(minutes=60)).isoformat(),
+    }
 
 
 def check_active(archive, due):
@@ -380,14 +394,7 @@ def check_active(archive, due):
             continue
         try:
             record = json.loads(marker.read_bytes())
-            expected = {
-                "symbols": "XLF",
-                "feed": "sip",
-                "sort": "asc",
-                "limit": 10000,
-                "start": (timing.open + timedelta(minutes=31)).isoformat(),
-                "end": (timing.open + timedelta(minutes=60)).isoformat(),
-            }
+            expected = active_request(timing)
             if record["params"] != expected:
                 raise ValueError("request provenance mismatch")
             if record.get("status") == "exceeds_limit":

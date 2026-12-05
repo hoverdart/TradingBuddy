@@ -14,6 +14,7 @@ from tradingbuddy.data.collect import bar_parameters
 from tradingbuddy.data.snapshots import fetch_snapshot, sha256, verify_snapshot, write_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_huber_active_quote_clock as active_clock  # noqa: E402
 import check_forward_health as health  # noqa: E402
 import collect_forward_quotes as quotes  # noqa: E402
 import collect_huber_active as active  # noqa: E402
@@ -464,6 +465,61 @@ def test_active_quote_coverage_checks_interior_timestamps(
     else:
         assert "2026-12-01 active interval invalid:" in output
         assert diagnostic in output
+
+
+def test_active_clock_keeps_tied_updates_across_pages_and_leaves_empty_minutes(tmp_path, sessions):
+    stamp, timing = next(sessions.iloc[1:2].iterrows())
+    now = timing.close + timedelta(minutes=20)
+
+    class Client:
+        def pages(self, kind, params):
+            row = {
+                "t": "2026-12-01T15:01:59.999999999Z",
+                "bx": "P",
+                "ax": "P",
+                "bp": 101.10,
+                "ap": 101.20,
+                "bs": 200,
+                "as": 300,
+            }
+            pages = [
+                ([row], "next"),
+                (
+                    [
+                        {**row, "as": 500},
+                        {**row, "t": "2026-12-01T15:03:00Z"},
+                        {**row, "t": params["end"]},
+                    ],
+                    None,
+                ),
+            ]
+            for batch, token in pages:
+                payload = {kind: {"XLF": batch}, "next_page_token": token}
+                yield Page(json.dumps(payload).encode(), payload, params, now.isoformat())
+
+    active.collect(tmp_path, now, Client)
+    folder = tmp_path / active.ARCHIVE / stamp.date().isoformat()
+    report = active_clock.audit_session(folder, timing)
+    assert report["active_records"] == 3
+    assert report["records_at_exclusive_expiry"] == 1
+    assert report["latest_full_book_status_counts"] == {
+        "conflicting_quotes": 1,
+        "no_visible_quote": 27,
+        "two_sided_quote": 1,
+    }
+    assert report["latest_price_status_counts"] == {
+        "two_sided_quote": 2,
+        "no_visible_quote": 27,
+    }
+    first, second, third = report["minutes"][:3]
+    assert first["latest_event"]["event_age_ns"] == 1
+    assert second["records"] == 0
+    assert third["latest_event"]["event_age_ns"] == 60_000_000_000
+    assert report["minutes"][-1]["records"] == 0
+    with (folder / "pages.gz").open("ab") as output:
+        output.write(b"tampered")
+    with pytest.raises(ValueError, match="Changed archived active SIP tape"):
+        active_clock.audit_session(folder, timing)
 
 
 def test_archive_refuses_holdout_alias(tmp_path, sessions, capsys):

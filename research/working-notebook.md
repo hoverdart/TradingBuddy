@@ -3385,3 +3385,13 @@ validation requests. The output binds each set of minutes to both
 response hashes and retrieval clocks. The original boundary response
 bodies and holdout paths were blocked during the rerun.
 [Independent boundary evidence](../reports/phase-1-approved-replay-clock.md#independent-response-evidence-for-the-boundary-bars)
+
+### E273. Active-interval SIP quotes cover the latest event in all 116 minutes
+
+The four December 1–4 tapes contain 273,588 active quote records.
+Each minute's latest archived timestamp carries a single two-sided
+book. There are 8,237 conflicting timestamps elsewhere in those
+minutes and 24 seconds without an unambiguous two-sided update.
+This measures event coverage. Live quote receipt and resting order
+execution remain unverified.
+[Active-interval quote coverage](../reports/v1-forward-observer-operations.md#active-interval-sip-quote-coverage-by-event-time)

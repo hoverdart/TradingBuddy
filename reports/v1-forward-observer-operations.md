@@ -349,6 +349,38 @@ initial pass. It verified 10 bar snapshots, 15 quote windows and four
 active tapes. The retained receipt has SHA-256
 `b2cd3834c1982331dd167402bfae4e4063d6f26be7a8a936a63e986323ef483a`.
 
+#### Active-interval SIP quote coverage by event time
+
+The coverage audit verified the registration bindings and rebuilt the
+10:01–10:30 a.m. Eastern quote window for each due session from December
+1 through December 4. It checks the tape checksum, page framing, token
+chain and timestamp order. A quote stamped exactly at 10:30 is reported
+separately from the active interval. Equal-time books are compared
+across page splits.
+[Active quote clock audit](../scripts/audit_huber_active_quote_clock.py)
+
+| Session | Pages | Active quote records | Minutes with one two-sided book at the latest timestamp | Seconds with an unambiguous two-sided update |
+| --- | ---: | ---: | ---: | ---: |
+| December 1 | 7 | 67,995 | 29 / 29 | 1,736 / 1,740 |
+| December 2 | 7 | 65,245 | 29 / 29 | 1,732 / 1,740 |
+| December 3 | 7 | 65,433 | 29 / 29 | 1,733 / 1,740 |
+| December 4 | 8 | 74,915 | 29 / 29 | 1,735 / 1,740 |
+
+Across those windows, 8,237 timestamps carried conflicting books
+when comparing prices, displayed sizes and venues. None was the latest
+timestamp of its minute. The largest within-minute gap between
+unambiguous two-sided updates, counting minute edges, was 2.074 seconds.
+The audit measures archived exchange events. Original receipt clocks,
+continuous market availability and execution remain unverified.
+
+```sh
+uv run --no-sync python scripts/audit_huber_active_quote_clock.py --through 2026-12-04
+```
+
+The report under the private `huber-active-quote-clock-v1/2026-12-04`
+directory has SHA-256
+`078c1f008c931e813148efd6b27c817c04ec2f0f4f7b9fb42d7944ae56eeecd5`.
+
 Read the recovery logs in the private deployment:
 
 ```sh
