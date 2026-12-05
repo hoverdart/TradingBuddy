@@ -3822,3 +3822,54 @@ uv run --no-sync python scripts/observe_opening_treasury_curve.py status
 
 The private `opening-treasury-curve-observations-v1/2026-12-07/manual.committed.json`
 has SHA-256 `b7d3e613158e942b893b466a693c8624470286505d3650f81b802132acf45666`.
+
+### E289. ALFRED rarely shows the prior-session curve a day before the opening
+
+The audit checked ALFRED's H.15 series `DGS2` and `DGS10` for the
+same prior-equity-session dates as E287. For each opening it
+compared the prior calendar day's vintage with the opening-date
+vintage. The 86 archived CSV batches covered 512 vintage dates
+per maturity. Separate single-vintage requests reproduced the
+batch values and missing entries at both ends of the study grid.
+[ALFRED vintage definitions](https://alfred.stlouisfed.org/help/downloaddata) · [2-year series](https://alfred.stlouisfed.org/series/downloaddata?seid=DGS2) · [10-year series](https://alfred.stlouisfed.org/series/downloaddata?seid=DGS10)
+
+| Approved split | Opening sessions | Both maturities in latest Treasury XML | Both in prior calendar-day ALFRED vintage | Both in opening-date ALFRED vintage |
+| --- | ---: | ---: | ---: | ---: |
+| Exploration | 334 | 330 | 1 | 323 |
+| Validation | 83 | 83 | 1 | 83 |
+
+All 406 pairs visible in the opening-date vintages agreed with the
+latest Treasury XML. Only the April 21, 2025 and April 6, 2026
+openings had the required pair in the prior calendar day's vintage.
+Separate Good Friday requests show why. The Federal Reserve
+scheduled H.15 on both Fridays when the equities market was closed,
+and the April 18, 2025 and April 3, 2026 ALFRED vintages already
+contain both previous Thursday yields for the following Monday.
+[April 2025 calendar](https://www.federalreserve.gov/newsevents/2025-april.htm) · [April 2026 calendar](https://www.federalreserve.gov/newsevents/2026-04.htm)
+
+Seven openings had both yields in the latest Treasury XML and
+neither in the opening-date ALFRED vintage. The four Columbus Day
+and Veterans Day pairs appeared in the next day's checked vintage.
+The pairs needed on December 24, 2024 and on December 24 and 26,
+2025 appeared in the December 26, 2024 and December 29, 2025
+vintages, respectively. Those dates align with the Board's
+published holiday release deferrals.
+[December 2024 calendar](https://www.federalreserve.gov/newsevents/2024-december.htm) · [December 2025 calendar](https://www.federalreserve.gov/newsevents/2025-december.htm)
+
+ALFRED resolves these records to a calendar date. For the 404
+pairs found only in the opening-date vintage, availability at
+10:00 a.m. Eastern remains unresolved. H.15 lists a 4:15 p.m.
+posting on scheduled business days. Treasury's direct release and
+the observer's local receipt remain separate clocks.
+[H.15 release schedule](https://www.federalreserve.gov/releases/h15/)
+
+```sh
+uv run --no-sync python scripts/audit_opening_treasury_vintages.py
+```
+
+The private `opening-treasury-alfred-vintages-v1/coverage.json` has
+SHA-256 `e0ad654063167cde7f425688efe8399f179a2ec1499f06b8cbdcdf1610bd05a1`.
+The same folder's `single-vintage-check/reconciliation.json` has
+SHA-256 `ef5dbf3d54e8592ce44d2334c593f673544d29dab5da049769c1b5aeeba29303`.
+The Good Friday receipt summary has SHA-256
+`8c13714484c83f48fa473cde50d398427815390c043d9f1e00af566d8d0d0a20`.

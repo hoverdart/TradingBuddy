@@ -78,16 +78,9 @@ def coverage(days, previous, rows):
     }
 
 
-def audit(root, repo, *, fetch=False):
-    calendar, config_hash = approved_calendar(repo)
-    split_ranges = read_config(checked_path(repo / "configs/experiment_v0.yaml"))["date_splits"]
-    first, last = calendar.index[[0, -1]].date
-    lead_in = first - OBSERVATION_LOOKBACK
-    end = last - timedelta(days=1)
-    equity_dates = schedule(lead_in.isoformat(), last.isoformat()).index.date
-    previous = {day: prior for prior, day in pairwise(equity_dates)}
+def treasury_history(root, start, end, *, fetch=False):
     rows, receipts = {}, {}
-    for month in month_starts(lead_in, end):
+    for month in month_starts(start, end):
         label = month.strftime("%Y-%m")
         path = checked_path(root / ARCHIVE / f"treasury-{label}.json")
         body, digest = archived_response(
@@ -102,8 +95,20 @@ def audit(root, repo, *, fetch=False):
             raise ValueError(f"Treasury returned no curve rows for historical month {label}")
         receipts[label] = {"receipt_sha256": digest, "monthly_source_rows": len(dated_rows)}
         rows.update(
-            {day: maturities for day, maturities in dated_rows.items() if lead_in <= day <= end}
+            {day: maturities for day, maturities in dated_rows.items() if start <= day <= end}
         )
+    return rows, receipts
+
+
+def audit(root, repo, *, fetch=False):
+    calendar, config_hash = approved_calendar(repo)
+    split_ranges = read_config(checked_path(repo / "configs/experiment_v0.yaml"))["date_splits"]
+    first, last = calendar.index[[0, -1]].date
+    lead_in = first - OBSERVATION_LOOKBACK
+    end = last - timedelta(days=1)
+    equity_dates = schedule(lead_in.isoformat(), last.isoformat()).index.date
+    previous = {day: prior for prior, day in pairwise(equity_dates)}
+    rows, receipts = treasury_history(root, lead_in, end, fetch=fetch)
 
     return {
         "scope": "historical_treasury_par_curve_date_coverage_only",
