@@ -80,6 +80,9 @@ def plan(root, session, checkpoint, as_of, *, comparison=False):
         "planned_launch_utc": (mark - 2 * stream.WINDOW).isoformat(),
         "window_start_utc": (mark - stream.WINDOW).isoformat(),
         "scheduled_mark_utc": mark.isoformat(),
+        "reference_economic_projections_planned": report["sources"]["annual"][
+            "economic_projections_planned"
+        ],
         "window_end_utc": (mark + stream.WINDOW).isoformat(),
     }
 

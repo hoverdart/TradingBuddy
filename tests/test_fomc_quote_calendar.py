@@ -285,6 +285,9 @@ def test_quote_window_replays_calendar_binding_and_two_receipt_views(tmp_path, c
     assert xlf["after"]["median_two_sided_quote_age_at_receipt_ms"] == 0.002
     assert pair["spread_comparison"]["status"] == "awaiting_verified_windows"
     assert readout["checkpoints"]["statement"][role]["status"] == "no_completed_receipt"
+    companions = readout["checkpoints"]["statement"]["companion_publications"]
+    assert set(companions) == {"implementation_note", "economic_projections"}
+    assert {row["status"] for row in companions.values()} == {"no_scheduled_receipts"}
     source.write_text(json.dumps({**manifest, "finished_at": (receipt_time + tick).isoformat()}))
     assert (
         live.quote_window(tmp_path, plan, SESSION, receipt_time, comparison=comparison)["status"]
@@ -440,3 +443,65 @@ def test_public_page_poll_skips_missed_slots_without_bursting(tmp_path, monkeypa
     publication.poll(tmp_path, tmp_path, SESSION, "press_conference", mark)
     assert requests[:3] == [start, start + timedelta(seconds=24), start + timedelta(seconds=30)]
     assert requests[-1] == mark + publication.AFTER
+
+
+@pytest.mark.parametrize("checkpoint", publication.COMPANIONS)
+def test_fomc_companion_requires_the_dated_body_by_its_receipt_clock(tmp_path, checkpoint):
+    mark = datetime(2026, 12, 9, 19, tzinfo=UTC)
+    tick = timedelta(microseconds=1)
+    received = mark + 4 * tick
+    if checkpoint == "implementation_note":
+        html = (
+            '<p class="article__time">December 9, 2026</p>'
+            "<h3>Implementation Note issued December 9, 2026</h3>"
+            "<p><strong>Decisions Regarding Monetary Policy Implementation</strong></p>"
+        )
+        invalid = html.replace("Decisions Regarding Monetary Policy Implementation", "Coming soon")
+        printed = None
+    else:
+        html = (
+            "<h3>December 9, 2026: FOMC Projections materials, accessible version</h3>"
+            "<p>For release at 2:00 p.m., EST, December 9, 2026</p>"
+            '<h4 id="xt1">Table 1. Economic projections, December 2026</h4>'
+            "<table><tr><th>Federal funds rate</th><td>1.0</td></tr></table>"
+        )
+        invalid = html.replace("projections, December 2026", "projections, September 2026")
+        printed = mark.isoformat()
+    folder = tmp_path / publication.ARCHIVE / str(SESSION) / checkpoint
+    folder.mkdir(parents=True)
+    url = publication.endpoint(SESSION, checkpoint)
+    assert url.endswith("monetary20261209a1.htm" if printed is None else "fomcprojtabl20261209.htm")
+    for at, code, body in (
+        (mark - tick, 404, "<title>Page not found</title>"),
+        (mark + tick, 200, invalid),
+        (received, 200, html),
+    ):
+        request_at = at - timedelta(seconds=1)
+        record = archived_page(url, body)
+        record.update(
+            http_status=code,
+            requested_at_utc=request_at.isoformat(),
+            received_at_utc=at.isoformat(),
+        )
+        (folder / f"{request_at:{publication.FILE_STAMP}}.json").write_text(json.dumps(record))
+    early = live.publication_window(tmp_path, SESSION, checkpoint, mark, received - tick)
+    assert early["status"] == "pending" and len(early["invalid_attempts"]) == 1
+    actual = live.publication_window(tmp_path, SESSION, checkpoint, mark, received)
+    assert actual["first_target_page_receipt"]["received_at_utc"] == received.isoformat()
+    assert actual["first_target_page_receipt"]["printed_release_at_utc"] == printed
+    assert actual["last_non_target_page_receipt_before_first"]["http_status"] == 404
+
+
+def test_projects_poll_requires_a_verified_projection_meeting(tmp_path, monkeypatch):
+    mark = datetime(2026, 12, 9, 19, tzinfo=UTC)
+
+    def plan(root, session, slot, as_of):
+        assert slot == "statement"
+        return {
+            "scheduled_mark_utc": mark.isoformat(),
+            "reference_economic_projections_planned": False,
+        }
+
+    monkeypatch.setattr(observer, "plan", plan)
+    with pytest.raises(ValueError, match="does not schedule economic projections"):
+        publication.poll(tmp_path, tmp_path, SESSION, "economic_projections", mark)

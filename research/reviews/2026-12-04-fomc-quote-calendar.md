@@ -90,6 +90,32 @@ alongside the quote observations. A target-date broadcast page
 would establish the page's local availability. The start of the
 conference still requires separate evidence. [Fed broadcast page](https://www.federalreserve.gov/live-broadcast.htm) · [Publication observer](../../scripts/observe_fomc_publication.py)
 
+### Implementation note and economic projections
+
+The December 9 statement window also tracks the dated implementation
+note and the accessible Summary of Economic Projections tables. The
+annual Fed calendar marks this as a projections meeting. The September
+meeting page lists the statement, the note and projections at the same
+published clock. Each December document has its own original HTTP
+receipt and body validation. The release clock printed on the page,
+when present, remains separate from its first local receipt.
+[Fed annual calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) · [September meeting materials](https://www.federalreserve.gov/monetarypolicy/fomcpresconf20260916.htm)
+
+The Mac preflight verified the June and September projections tables
+and the October implementation note. Both December 9 candidate URLs
+returned 404 on December 5. Two independent jobs are loaded for
+1:58 p.m. Eastern on December 9, with ten-second polls from 1:59 to
+2:02 p.m. Each first valid receipt bounds when that document was seen
+locally. The 2:35 p.m. readout records the two components alongside
+the statement. The quote study still treats the 2:00 p.m. observations
+as a joint scheduled-policy window.
+[June projections tables](https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20260617.htm) · [October implementation note](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a1.htm)
+
+The private preflight `fomc-companion-publications-preflight-v1/20261205T173640958103Z/summary.json`
+records the original responses, the loaded jobs, and the native runtime
+rehearsal of 19 poll slots per document. Its SHA-256 is
+`d3d48cf87c5d260340b4dfc0a2d0f7138c3d4ab02b660ba2911b3e70068bb5d7`.
+
 ## Historical quote context for the two clocks
 
 The sample uses the three most recent scheduled FOMC meetings

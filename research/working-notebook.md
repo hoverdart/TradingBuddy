@@ -5866,3 +5866,16 @@ fall inside the planned window, including the December 14 IWM holdings
 request and the December 18 expiration observers. The handoff and
 market receipts are awaiting their scheduled clocks.
 [December assertion handoff](../reports/v1-forward-observer-operations.md#december-11-to-18-ac-assertion-handoff)
+
+### E372. Keep the FOMC policy documents on separate receipt clocks
+
+The December 9 study records the implementation note and accessible
+projection tables alongside the statement. A valid receipt needs the
+dated document body. The table month and policy-rate row guard against
+stale or incomplete projections. The June and September projection
+pages and the October note passed the Mac preflight. Both December
+candidate URLs returned 404 on December 5. Their polling jobs are
+loaded for the 2:00 p.m. Eastern statement window, and the combined
+readout has separate receipt fields. The market-window observations are
+pending.
+[FOMC statement-window companion documents](reviews/2026-12-04-fomc-quote-calendar.md#implementation-note-and-economic-projections)

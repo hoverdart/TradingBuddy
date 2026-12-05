@@ -1,4 +1,4 @@
-"""Archive local receipts of a dated FOMC statement or broadcast page."""
+"""Archive local receipts of dated FOMC public documents and broadcast pages."""
 
 import argparse
 import json
@@ -21,16 +21,53 @@ from tradingbuddy.research.registration import publish
 ARCHIVE = Path("data/quarantine/fomc-publication-receipts-v1")
 FILE_STAMP = "%Y%m%dT%H%M%S%fZ"
 RECEIPT_FILE = re.compile(r"[0-9]{8}T[0-9]{12}Z\.json")
-RELEASE_CLOCK = re.compile(r"For release at (\d{1,2}:\d{2}) (a\.m\.|p\.m\.) (EST|EDT)")
+RELEASE_CLOCK = re.compile(
+    r"For release at (\d{1,2}:\d{2}) (a\.m\.|p\.m\.)(?:,)? (EST|EDT)(?:, (.+))?"
+)
 POLL_INTERVAL = timedelta(seconds=10)
 BEFORE = timedelta(minutes=1)
 AFTER = timedelta(minutes=2)
+COMPANIONS = ("implementation_note", "economic_projections")
+PROJECTION_TITLE = ": FOMC Projections materials, accessible version"
 
 
 def endpoint(session, checkpoint):
-    if checkpoint == "statement":
-        return f"{fed.FED_URL}/newsevents/pressreleases/monetary{session:%Y%m%d}a.htm"
-    return fed.urls(session)["broadcast"]
+    if checkpoint == "press_conference":
+        return fed.urls(session)["broadcast"]
+    if checkpoint == "economic_projections":
+        return f"{fed.FED_URL}/monetarypolicy/fomcprojtabl{session:%Y%m%d}.htm"
+    release = {"statement": "a", "implementation_note": "a1"}[checkpoint]
+    return f"{fed.FED_URL}/newsevents/pressreleases/monetary{session:%Y%m%d}{release}.htm"
+
+
+def page_date(value):
+    return datetime.strptime(value, "%B %d, %Y").date()
+
+
+def printed_release(label, session):
+    clock = RELEASE_CLOCK.fullmatch(label)
+    if clock is None:
+        return None
+    if clock[4] is not None and page_date(clock[4]) != session:
+        raise ValueError("The printed Fed release date disagrees with the page date")
+    local = datetime.strptime(f"{clock[1]} {clock[2].replace('.', '')}", "%I:%M %p")
+    at = datetime.combine(session, local.time(), fed.EASTERN)
+    return at.astimezone(UTC).isoformat() if at.tzname() == clock[3] else None
+
+
+def press_release_day(heading):
+    issue = heading.find_previous_sibling("p", class_="article__time")
+    if issue is None:
+        raise ValueError("The Fed document has no publication date")
+    return page_date(issue.get_text(" ", strip=True))
+
+
+def press_release_clock(heading, day):
+    release = heading.find_next_sibling("p", class_="releaseTime")
+    if release is None:
+        return None
+    label = " ".join(" ".join(release.find_all(string=True, recursive=False)).split())
+    return printed_release(label, day)
 
 
 def statement_issue(body):
@@ -43,21 +80,70 @@ def statement_issue(body):
     if len(headings) != 1:
         raise ValueError("Expected one official FOMC statement headline")
     heading = headings[0]
-    issue = heading.find_previous_sibling("p", class_="article__time")
-    if issue is None:
-        raise ValueError("The statement has no publication date")
-    day = datetime.strptime(issue.get_text(" ", strip=True), "%B %d, %Y").date()
-    release = heading.find_next_sibling("p", class_="releaseTime")
-    printed_release_at = None
-    if release is not None:
-        label = " ".join(" ".join(release.find_all(string=True, recursive=False)).split())
-        clock = RELEASE_CLOCK.fullmatch(label)
-        if clock:
-            local = datetime.strptime(f"{clock[1]} {clock[2].replace('.', '')}", "%I:%M %p")
-            printed = datetime.combine(day, local.time(), fed.EASTERN)
-            if printed.tzname() == clock[3]:
-                printed_release_at = printed.astimezone(UTC).isoformat()
-    return {"page_session_et": day.isoformat(), "printed_release_at_utc": printed_release_at}
+    day = press_release_day(heading)
+    return {
+        "page_session_et": day.isoformat(),
+        "printed_release_at_utc": press_release_clock(heading, day),
+    }
+
+
+def implementation_issue(body):
+    page = BeautifulSoup(body, "html.parser")
+    prefix = "Implementation Note issued "
+    headings = [
+        tag for tag in page.find_all("h3") if tag.get_text(" ", strip=True).startswith(prefix)
+    ]
+    if len(headings) != 1:
+        raise ValueError("Expected one official FOMC implementation note headline")
+    heading = headings[0]
+    day = press_release_day(heading)
+    if page_date(heading.get_text(" ", strip=True).removeprefix(prefix)) != day:
+        raise ValueError("Implementation headline date disagrees with its publication date")
+    if not any(
+        tag.get_text(" ", strip=True) == "Decisions Regarding Monetary Policy Implementation"
+        for tag in page.find_all("p")
+    ):
+        raise ValueError("Implementation note body is missing")
+    return {
+        "page_session_et": day.isoformat(),
+        "printed_release_at_utc": press_release_clock(heading, day),
+    }
+
+
+def projections_issue(body):
+    page = BeautifulSoup(body, "html.parser")
+    headings = [
+        tag
+        for tag in page.find_all("h3")
+        if tag.get_text(" ", strip=True).endswith(PROJECTION_TITLE)
+    ]
+    if len(headings) != 1:
+        raise ValueError("Expected one dated accessible FOMC projections headline")
+    heading = headings[0]
+    day = page_date(heading.get_text(" ", strip=True).removesuffix(PROJECTION_TITLE))
+    table_heading = page.find("h4", id="xt1")
+    if table_heading is None or not table_heading.get_text(" ", strip=True).endswith(
+        day.strftime("%B %Y")
+    ):
+        raise ValueError("FOMC projections table month disagrees with the page date")
+    table = table_heading.find_next("table")
+    if table is None or not any(
+        row.get_text(" ", strip=True).startswith("Federal funds rate ")
+        and any(re.search(r"\d", value.get_text(strip=True)) for value in row.find_all("td"))
+        for row in table.find_all("tr")
+    ):
+        raise ValueError("The FOMC projections table lacks its policy rate row")
+    labels = [
+        tag.get_text(" ", strip=True)
+        for tag in heading.find_next_siblings("p")
+        if tag.get_text(" ", strip=True).startswith("For release at ")
+    ]
+    if len(labels) > 1:
+        raise ValueError("The FOMC projections page has competing release labels")
+    return {
+        "page_session_et": day.isoformat(),
+        "printed_release_at_utc": printed_release(labels[0], day) if labels else None,
+    }
 
 
 def capture(folder, session, checkpoint):
@@ -83,12 +169,23 @@ def read_receipt(path, session, checkpoint, as_of):
         "receipt_sha256": sha256(raw).hexdigest(),
         "http_status": record["http_status"],
     }
-    if record["http_status"] == 404 and checkpoint == "statement" and record["error"] is None:
+    if (
+        record["http_status"] == 404
+        and checkpoint != "press_conference"
+        and record["error"] is None
+    ):
         return {**evidence, "status": "candidate_url_not_found"}
     if record["http_status"] != 200 or record["error"] is not None:
         return {**evidence, "status": "response_unavailable", "error": record["error"]}
+    parsers = {
+        "statement": statement_issue,
+        "implementation_note": implementation_issue,
+        "economic_projections": projections_issue,
+    }
     issue = (
-        statement_issue(body) if checkpoint == "statement" else fed.broadcast_issue(body, session)
+        fed.broadcast_issue(body, session)
+        if checkpoint == "press_conference"
+        else parsers[checkpoint](body)
     )
     status = (
         "target_observed" if issue["page_session_et"] == session.isoformat() else "other_session"
@@ -136,7 +233,10 @@ def audit(folder, session, checkpoint, as_of):
 
 def poll(root, folder, session, checkpoint, expected):
     checked_at = now_utc()
-    plan = quotes.plan(root, session, checkpoint, checked_at)
+    slot = "statement" if checkpoint in COMPANIONS else checkpoint
+    plan = quotes.plan(root, session, slot, checked_at)
+    if checkpoint == "economic_projections" and not plan["reference_economic_projections_planned"]:
+        raise ValueError("The verified Fed calendar does not schedule economic projections")
     if stamp(plan["scheduled_mark_utc"]) != expected:
         raise ValueError("The public observation slot disagrees with the verified Fed calendar")
     start, end = expected - BEFORE, expected + AFTER
@@ -156,7 +256,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("probe", "poll", "audit"))
     parser.add_argument("--session", required=True, type=date.fromisoformat)
-    parser.add_argument("--checkpoint", required=True, choices=quotes.SLOTS)
+    parser.add_argument("--checkpoint", required=True, choices=(*quotes.SLOTS, *COMPANIONS))
     parser.add_argument("--expected-at", type=stamp)
     parser.add_argument("--as-of", type=stamp)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)

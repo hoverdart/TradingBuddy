@@ -143,6 +143,16 @@ def audit(root, session, as_of):
             ),
             "spread_comparison": compare_windows(meeting, comparison),
         }
+        if checkpoint == "statement":
+            mark = stamp(meeting_plan["scheduled_mark_utc"])
+            companions = (
+                publication.COMPANIONS
+                if meeting_plan["reference_economic_projections_planned"]
+                else ("implementation_note",)
+            )
+            checkpoints[checkpoint]["companion_publications"] = {
+                name: publication_window(root, session, name, mark, as_of) for name in companions
+            }
     return {
         "scope": "descriptive_fomc_iex_quote_and_public_page_receipts",
         "as_of_utc": as_of.isoformat(),
