@@ -515,3 +515,28 @@ entries:
   - Calling a routine seasonal withdrawal a forecast surprise.
   - Treating the ETF as physical gas exposure or a midpoint observation as a fill.
   forward_evidence_shown: false
+- source_url: https://www.census.gov/retail/marts/historic_releases.html
+  date: '2026-12-05'
+  creator: U.S. Census Bureau. C22 comparison proposed by TradingBuddy.
+  claim: 'C22 asks whether positive, accelerating monthly retail and food
+    services sales excluding motor vehicles and parts add information to a
+    fixed XLY opening recovery setup. The comparator uses the same setup on
+    the same eligible release days without the sales condition.'
+  entry_pseudocode: 'Candidate only. Require the expected employer-only Census
+    advance edition and a verified local receipt by the opening cutoff. Use
+    the Table 2 monthly ex-auto change. The proposed condition requires a
+    positive change above the preliminary prior-month change in the same
+    edition. Define the XLY opening recovery and quote cutoff in registration.'
+  exit_pseudocode: 'Use the same entry, sizing, exit, costs, and failed-fill treatment
+    in both arms. These remain unresolved.'
+  conditions:
+  - Preserve each edition, reference month, official release clock and local receipt.
+  - Treat each monthly release as one event. Use SPY as a separate market series.
+  - Keep any same-morning competing releases attached to the affected date.
+  - Keep the nominal employer-only sales series and index exposure definitions explicit.
+  expected_failure_modes:
+  - Replacing the currently available edition with a later revised series.
+  - Comparing the new change with the previous edition's stale estimate.
+  - Confusing monthly and year-over-year columns or headline and ex-auto rows.
+  - Calling growth a surprise without a timestamped expectation or a direct measure of XLY demand.
+  forward_evidence_shown: false

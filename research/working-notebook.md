@@ -7051,3 +7051,15 @@ December 10 release cutoff was excluded from pre-release context.
 The private preflight verified the November 27 control and launchd
 loaded both future triggers.
 [Schedule and verification](reviews/2026-12-05-eia-natural-gas-storage.md#capture-the-seasonal-context-before-the-december-10-release)
+
+### E428. Verify advance retail-sales vintages for an XLY candidate
+
+C22 asks whether positive, accelerating ex-auto sales add information
+to a fixed XLY opening recovery. The source audit verified nine dated
+2026 Census editions and a saved October rolling edition against the
+scheduled release clock and Table 2 headers. Four adjacent editions
+revised the prior month's ex-auto change. September moved from +0.9%
+in the advance edition to +1.1% in the October edition. The later
+annual and monthly revisions make edition boundaries material. The
+original receipt clocks and prospective XLY inputs remain unverified.
+[Candidate and edition audit](reviews/2026-12-05-census-retail-sales.md)
