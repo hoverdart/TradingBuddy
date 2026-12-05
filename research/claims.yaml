@@ -332,3 +332,28 @@ entries:
   - Displayed quote changes are attributed to specific trades or cancellations
   - A contemporaneous relationship is interpreted as evidence for a later decision
   forward_evidence_shown: false
+- source_url: https://business.purdue.edu/faculty/mcconnell/publications/Equity-Returns-at-the-Turn-of-the-Month.pdf
+  date: '2026-12-05'
+  creator: John J. McConnell and Wei Xu; SPY candidate adapted by TradingBuddy
+  claim: 'C15 asks whether a calendar-only SPY window covering the last trading day
+    of one month and the first three of the next differs from a later window with
+    the same number of trading sessions. The source supplies the four-day definition.
+    The SPY instrument and fixed comparison are separate research choices.'
+  entry_pseudocode: 'Candidate only. Use the scheduled close of the penultimate exchange
+    session of the month as the entry reference. The comparison uses the close five
+    exchange sessions after that entry. Keep both windows in one admissible split.'
+  exit_pseudocode: 'Use the third exchange close of the next month for the candidate
+    and the close four sessions after the comparison entry. Broker eligibility, order
+    cutoff, permitted close evidence, and fill assumptions remain unresolved.'
+  conditions:
+  - Separate from the intraday v0 and existing registrations
+  - Keep the fixed calendar and control lag independent of market outcomes
+  - Preserve regular-session early closes, gaps in close evidence, and actual elapsed time
+  - Keep the pre-T+1 diagnostic separate from the modern calendar
+  - Freeze execution, costs, settlement and distributions before evaluation
+  expected_failure_modes:
+  - An official price is treated as a closing-auction transaction
+  - A shortened session or missing price shifts an endpoint into another interval
+  - A pair is formed by joining two data splits
+  - A historical settlement-era mechanism is assumed stable after T+1
+  forward_evidence_shown: false

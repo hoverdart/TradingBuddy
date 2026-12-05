@@ -5135,3 +5135,59 @@ entry and appeared in the later entry once it was available. The saved
 report verifier reproduced each stop and purchase cap and rejected a
 rehashed observation whose availability was after the decision.
 [Entry evidence and verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E344. SPY close coverage for the turn-of-month candidate
+
+McConnell and Xu define the window as the last trading day of one
+month and the first three of the next. In close-to-close terms, the
+candidate starts at the preceding close and ends at the third close
+of the next month. The proposed SPY control starts five exchange
+sessions after the candidate entry and holds for four close-to-close
+intervals. This is the earliest later entry that shares no close mark
+with the candidate. Both windows must fit in one data split. The audit
+records their actual elapsed time and shortened sessions separately.
+[McConnell and Xu, *Equity Returns at the Turn of the Month*](https://business.purdue.edu/faculty/mcconnell/publications/Equity-Returns-at-the-Turn-of-the-Month.pdf)
+
+Etula and coauthors use institutional month-end cash needs and
+settlement conventions to explain timing differences in market
+pressure. The U.S. moved to standard T+1 settlement on May 28, 2024.
+The earlier archive serves as a source check in its own settlement
+regime. The modern window needs its own prospective test.
+[Etula et al., *Dash for Cash*](https://wp.lancs.ac.uk/fofi2018/files/2018/03/FoFI-2018-0169-Kalle-Rinne.pdf) · [SEC T+1 final rule](https://www.sec.gov/files/rules/final/2023/34-96930.pdf)
+
+| SPY archive | Complete calendar pairs | Both arms have final minutes | Both arms have Arca closing trades | Both arms have Arca official-close events | Different elapsed time |
+|---|---:|---:|---:|---:|---:|
+| Earlier close archive | 11 | Unchecked | 11 | 0 | 5 |
+| Exploration | 15 | 15 | 14 | 15 | 8 |
+| Validation | 3 | 3 | 3 | 3 | 2 |
+
+Each evidence count requires all four endpoints of the pair. Three
+modern pairs crossed a frozen split boundary and were excluded.
+The September 5, 2025 control entry was the only modern endpoint
+without an Arca closing-trade print in the auction archive. That
+endpoint had an Arca official-close event. The separate one-minute
+historical SIP trades request retained 1,454 records and found one
+Arca official-close record and zero Arca closing trades. The official
+prices agreed across the two historical SIP endpoints. Original receipt
+times remain unknown.
+
+NYSE Arca distinguishes its published close and its closing auction.
+Its published regular-hours auction schedule has a closing freeze
+before the auction. A separately registered protocol still needs a
+broker order window, an early-close rule, a permitted fill source,
+cash and distribution handling, and a prospective sample. The three
+validation pairs provide a limited calendar sample. This pass checked
+coverage.
+[NYSE Arca auction schedule](https://www.nyse.com/trade/auctions) · [NYSE Arca official-close definition](https://www.nyse.com/publicdocs/nyse/regulation/nyse-arca/NYSE_Arca_Rule_1.1.pdf)
+
+```sh
+uv run --no-sync python scripts/audit_spy_month_turn_coverage.py
+```
+
+The retained `spy-month-turn-coverage-v1/coverage.json` has SHA-256
+`a6e2e2bc8bb3d84e19b861c3f46ebae6e4fc4bd1a583dbc7b8b8e7df0203e7e4`.
+The single-page `approved-auctions.json` has SHA-256
+`59c77fedfa56fcac6902bfe5a4e976203763b4f66fc6eadacf586169f4e4df42`.
+The separate `control-gap-2025-09-05.json` has SHA-256
+`6d570b2201f7b7aac7db22a86e7760b1f0e9c070813b3e6fd57af95e8047babf`.
+[Calendar and close-coverage audit](../scripts/audit_spy_month_turn_coverage.py)
