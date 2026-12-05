@@ -127,6 +127,25 @@ def test_later_designated_minute_fills_and_exit_precedence():
     assert (
         simulator.fill(order, minute(33), as_of=execution.available_at + MINUTE, **kwargs) is None
     )
+    for corrupt in (
+        {"event_time": expected - MINUTE},
+        {"exchange_timestamp": expected - MINUTE},
+        {"availability_basis": "observed_receipt", "received_time": expected},
+    ):
+        result = simulator.evaluate(
+            order, execution.model_copy(update=corrupt), as_of=execution.available_at, **kwargs
+        )
+        assert result.status == "invalid_execution_bar" and result.fill is None
+    reported_after_cutoff = execution.model_copy(
+        update={
+            "availability_basis": "observed_receipt",
+            "received_time": execution.available_at + timedelta(microseconds=1),
+        }
+    )
+    result = simulator.evaluate(
+        order, reported_after_cutoff, as_of=execution.available_at, **kwargs
+    )
+    assert result.status == "execution_bar_unavailable" and result.observation is None
     fill = simulator.fill(order, execution, as_of=execution.available_at, **kwargs)
     assert fill is not None
     assert fill.price == Decimal("101.0606")
@@ -202,6 +221,7 @@ def test_synthetic_runner_settles_complete_exit_and_halts_on_missing_exit():
 
     bars = [minute(i, low="99.80", high="100") for i in range(390)]
     bars[30] = minute(30, low="99.75", high="101", close="101")
+    bars[32] = bars[32].model_copy(update={"vendor_response_hash": "fixture-open-fill-page"})
     bars[40] = minute(40, low="99")
     bars[60] = minute(60, high="101", close="101")
     kwargs = {
@@ -217,6 +237,13 @@ def test_synthetic_runner_settles_complete_exit_and_halts_on_missing_exit():
     }
     normal = run_synthetic_session(bars, **kwargs)
     assert [p.intent.side for p in normal.postings] == ["buy", "sell", "buy", "sell"]
+    attempt = normal.execution_attempts[0]
+    assert attempt.status == "filled"
+    assert attempt.fill_id == normal.postings[0].fill.fill_id
+    assert attempt.intent == normal.postings[0].intent
+    assert attempt.execution_start == bars[32].bar.start
+    assert attempt.checked_at == bars[32].available_at
+    assert attempt.observation.vendor_response_hash == "fixture-open-fill-page"
     assert normal.account.position is None and len(normal.account.pending) == 2
     assert not normal.halted
     assert normal == run_synthetic_session(reversed(bars), **kwargs)
@@ -228,10 +255,29 @@ def test_synthetic_runner_settles_complete_exit_and_halts_on_missing_exit():
         "exit_unfilled",
         "unresolved_position",
     ]
+    assert missing_exit.execution_attempts[-1].status == "execution_bar_unavailable"
+    assert missing_exit.execution_attempts[-1].intent.side == "sell"
     missing_entry = run_synthetic_session([bar for i, bar in enumerate(bars) if i != 32], **kwargs)
     assert missing_entry.events[0].reason == "entry_expired"
     assert not missing_entry.halted
     assert len(missing_entry.postings) == 2
+    absent = missing_entry.execution_attempts[0]
+    late_bar = bars[32].model_copy(
+        update={"available_at": bars[32].available_at + timedelta(microseconds=1)}
+    )
+    late = run_synthetic_session([*bars[:32], late_bar, *bars[33:]], **kwargs)
+    assert late.execution_attempts[0] == absent
+    assert absent.status == "execution_bar_unavailable" and absent.observation is None
+    assert absent.fill_id is None
+
+    for variant, status in (
+        (minute(32, volume=0), "zero_volume"),
+        (minute(32, high="101"), "price_constraint"),
+    ):
+        declined = run_synthetic_session([*bars[:32], variant, *bars[33:]], **kwargs)
+        attempt = declined.execution_attempts[0]
+        assert attempt.status == status
+        assert attempt.observation == variant and attempt.fill_id is None
     future = bars[30].model_copy(update={"available_at": bars[30].event_time})
     with pytest.raises(ValueError, match="available before completion"):
         run_synthetic_session([*bars[:30], future, *bars[31:]], **kwargs)

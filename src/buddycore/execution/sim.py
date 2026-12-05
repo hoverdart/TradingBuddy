@@ -1,8 +1,10 @@
-"""Conservative market fills using a later, visible, observed quote."""
+"""Conservative market fills using later, visible quote or minute evidence."""
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
+from typing import Literal
 
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, utc
 
@@ -63,6 +65,23 @@ class SubsequentQuoteSimulator:
         )
 
 
+MinuteExecutionStatus = Literal[
+    "filled",
+    "execution_bar_unavailable",
+    "invalid_execution_bar",
+    "zero_volume",
+    "outside_intent_window",
+    "price_constraint",
+]
+
+
+@dataclass(frozen=True)
+class MinuteExecution:
+    status: MinuteExecutionStatus
+    observation: MarketObservation | None
+    fill: Fill | None = None
+
+
 class SubsequentMinuteSimulator:
     """Fill at the adverse bound of one designated, completed minute."""
 
@@ -82,6 +101,19 @@ class SubsequentMinuteSimulator:
         fees: Decimal,
         execution_start: datetime,
     ) -> Fill | None:
+        return self.evaluate(
+            intent, observation, as_of=as_of, fees=fees, execution_start=execution_start
+        ).fill
+
+    def evaluate(
+        self,
+        intent: OrderIntent,
+        observation: MarketObservation | None,
+        *,
+        as_of: datetime,
+        fees: Decimal,
+        execution_start: datetime,
+    ) -> MinuteExecution:
         cutoff = utc(as_of)
         expected = utc(execution_start)
         quantity = intent.quantity
@@ -91,6 +123,12 @@ class SubsequentMinuteSimulator:
             raise ValueError("an explicit whole-share quantity is required")
         if not fees.is_finite() or fees < 0:
             raise ValueError("finite nonnegative fees are required")
+        if (
+            observation is None
+            or observation.available_at > cutoff
+            or (observation.received_time is not None and observation.received_time > cutoff)
+        ):
+            return MinuteExecution("execution_bar_unavailable", None)
         bar = observation.bar
         if (
             bar is None
@@ -98,23 +136,38 @@ class SubsequentMinuteSimulator:
             or observation.session_date is None
             or observation.session_date != intent.session_date
             or observation.adjustment != "raw"
-            or bar.volume == 0
             or bar.end - bar.start != timedelta(minutes=1)
             or bar.start != expected
-            or not intent.available_at < expected
-            or not bar.end <= observation.available_at <= cutoff
-            or not observation.available_at < intent.submission_deadline
+            or expected.second
+            or expected.microsecond
+            or getattr(expected, "nanosecond", 0)
+            or observation.event_time != expected
+            or observation.exchange_timestamp != expected
+            or observation.available_at < bar.end
+            or (
+                observation.availability_basis == "observed_receipt"
+                and (
+                    observation.received_time is None
+                    or not bar.end <= observation.received_time <= observation.available_at
+                )
+            )
         ):
-            return None
+            return MinuteExecution("invalid_execution_bar", observation)
+        if not (
+            intent.available_at < expected and observation.available_at < intent.submission_deadline
+        ):
+            return MinuteExecution("outside_intent_window", observation)
+        if bar.volume == 0:
+            return MinuteExecution("zero_volume", observation)
         if intent.side == "buy":
             price = bar.high * (1 + self._cost_fraction)
             if intent.price_constraint is None or price > intent.price_constraint:
-                return None
+                return MinuteExecution("price_constraint", observation)
         else:
             price = bar.low * (1 - self._cost_fraction)
             if intent.price_constraint is not None and price < intent.price_constraint:
-                return None
-        return Fill(
+                return MinuteExecution("price_constraint", observation)
+        fill = Fill(
             fill_id=sha256(intent.client_order_id.encode()).hexdigest(),
             broker_order_id=intent.client_order_id,
             symbol=intent.symbol,
@@ -130,3 +183,4 @@ class SubsequentMinuteSimulator:
             available_at=observation.available_at,
             session_date=observation.session_date,
         )
+        return MinuteExecution("filled", observation, fill)

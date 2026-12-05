@@ -5080,3 +5080,14 @@ alone. Its later stop breach produced a sell intent at 10:07 a.m.
 Eastern, with a fill visible at 10:09 a.m. When the designated
 execution bar was removed, the replay halted with exposure unresolved.
 [Offline rule and fill clock](../reports/phase-2-replay-protocol-draft.md#clock-and-fills)
+
+### E339. Retain the source evidence for each minute execution attempt
+
+The offline session result links fills to the designated bar and
+its provider-response hash through the fill ID. It also retains
+attempts that had no available observation, zero volume, inconsistent
+timestamps, or a simulated price outside the intent's constraint.
+The fixture with a bar arriving one microsecond late retained the
+same attempt evidence as a missing bar. A failed exit still halted
+the session with exposure unresolved.
+[Execution attempt contract](../reports/phase-2-replay-protocol-draft.md#clock-and-fills)

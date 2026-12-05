@@ -9,7 +9,7 @@ from typing import Literal
 
 from buddycore.accounting import CashAccount
 from buddycore.contracts import Bar, Fill, MarketObservation, OrderIntent, utc
-from buddycore.execution.sim import SubsequentMinuteSimulator
+from buddycore.execution.sim import MinuteExecutionStatus, SubsequentMinuteSimulator
 from buddycore.ledger import FillLedger, Posting
 from buddycore.risk import EntryLimits, EntryRequest, size_entry
 from tradingbuddy.data.calendar import schedule
@@ -40,12 +40,23 @@ class ReplayEvent:
 
 
 @dataclass(frozen=True)
+class ExecutionAttempt:
+    intent: OrderIntent
+    execution_start: datetime
+    checked_at: datetime
+    status: MinuteExecutionStatus | Literal["session_ended_before_execution"]
+    observation: MarketObservation | None
+    fill_id: str | None
+
+
+@dataclass(frozen=True)
 class ReplayResult:
     account: CashAccount
     postings: tuple[Posting, ...]
     events: tuple[ReplayEvent, ...]
     halted: bool
     risk_carry: RiskCarry | None = None
+    execution_attempts: tuple[ExecutionAttempt, ...] = ()
 
 
 def _run_session(
@@ -107,6 +118,7 @@ def _run_session(
     risk = SessionRisk.start(account.session_date, equity, carry, profit_stop)
     ledger = FillLedger(account)
     events = []
+    attempts = []
     entry: Fill | None = None
     pending: OrderIntent | None = None
     expected: datetime | None = None
@@ -127,16 +139,23 @@ def _run_session(
                     late_observations.append(released)
         observation = by_close.get(cutoff)
         if pending is not None and expected is not None and cutoff == expected + MINUTE:
-            fill = (
-                simulator.fill(
+            execution = simulator.evaluate(
+                pending,
+                observation,
+                as_of=cutoff,
+                fees=fee_per_fill or Decimal(0),
+                execution_start=expected,
+            )
+            fill = execution.fill
+            attempts.append(
+                ExecutionAttempt(
                     pending,
-                    observation,
-                    as_of=cutoff,
-                    fees=fee_per_fill or Decimal(0),
-                    execution_start=expected,
+                    expected,
+                    cutoff,
+                    execution.status,
+                    execution.observation,
+                    fill.fill_id if fill is not None else None,
                 )
-                if observation is not None
-                else None
             )
             if fill is not None:
                 if use_mandate and pending.side == "sell":
@@ -252,11 +271,22 @@ def _run_session(
                     submission_deadline=expected + 2 * MINUTE,
                 )
         cutoff += MINUTE
+    if pending is not None and expected is not None and expected + MINUTE > closing:
+        attempts.append(
+            ExecutionAttempt(
+                pending, expected, closing, "session_ended_before_execution", None, None
+            )
+        )
     if account.position is not None:
         events.append(ReplayEvent(cutoff if halted else closing, "unresolved_position"))
         halted = True
     return ReplayResult(
-        account, ledger.postings, tuple(events), halted, risk.carry if use_mandate else None
+        account,
+        ledger.postings,
+        tuple(events),
+        halted,
+        risk.carry if use_mandate else None,
+        execution_attempts=tuple(attempts),
     )
 
 

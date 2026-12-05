@@ -27,6 +27,15 @@ below are proposed design choices made before strategy evaluation.
   freeze new entries. Treat a failure to flatten as unresolved. Zero-volume
   bars are unusable for execution. Never infer a fill from a touched price.
 
+The offline session result retains each execution attempt with its
+intent, designated minute, check time, outcome, and the observation
+visible at that time. A filled attempt also carries the fill ID from
+the ledger. The simulator verifies that the bar start, event timestamp,
+and exchange timestamp agree with the designated minute. An observed
+bar receipt must be at or after minute completion. When a bar arrives after
+the execution check, the attempt records no available observation.
+[Execution evidence tests](../tests/test_minute_replay_protocol.py)
+
 ## Signals and exits
 
 | Rule | Proposed primary specification |
