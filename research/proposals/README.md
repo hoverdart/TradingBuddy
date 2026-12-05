@@ -44,3 +44,22 @@ review output. Changed proposal or evidence bytes fail verification.
 The resulting receipt records authorship verification and source
 feasibility. Experiment registration and approval follow the existing
 phase gates.
+
+## Collect a future FDIC release
+
+The Q4 2026 observer writes private, versioned HTTP receipts under
+`data/quarantine/opening-fdic-margins-v1/prospective/`. The scheduled
+window runs from February 1 through April 7, 2027. Inspect the
+observations at a point in time with the status command.
+
+```sh
+uv run python scripts/observe_opening_fdic_margins.py status
+```
+
+The local publication marker binds the archived attempt and defines
+when it became usable. `--as-of` applies that inclusive cutoff. If the
+press release and briefing arrive on separate polls, the reader can
+combine compatible receipts for the linked edition. It withholds an
+opening when the dated sources disagree at the opening. The `preflight`
+command writes to a separate archive branch and checks both the prior
+edition and the target URL.

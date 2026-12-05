@@ -6647,3 +6647,33 @@ returned byte-identical output. Its receipt is retained in the private
 forward archive as
 `e47eb429ff5c5332fd4bbe1167fd6f581691117bc83203f944d72efa00c19782.json`.
 [C19 proposal](proposals/c19-fdic-margin-opening-v1.json) · [Review workflow](proposals/README.md)
+
+### E408. Start collecting local receipt clocks for the next FDIC edition
+
+The Q4 2026 observer is scheduled for 8:45 a.m. and 5:30 p.m. Eastern
+from February 1 through April 7, 2027. These are polling times. The
+FDIC describes publication as roughly 55 days after quarter-end.
+[FDIC Quarterly Banking Profile](https://www.fdic.gov/quarterly-banking-profile)
+
+Each attempt retains the overview and linked press and briefing
+responses, including unsuccessful HTTP responses. A checksum-bound
+marker records when the archive became readable. The reader can
+combine dated documents from different polls and reconstruct the
+state at the first NYSE opening after the publisher date. A conflict
+visible before that opening withholds the candidate. Later revisions
+remain visible in the audit without changing the opening snapshot.
+An interrupted archive write can be recovered at its later publication
+time.
+
+The live preflight reconciled the Q3 2026 overview, press release and
+briefing for November 24. The Q4 URL returned HTTP 404. The separate
+scheduled archive has zero observations. Launchd verified six calendar
+triggers and exited cleanly on a manual run outside the capture window.
+The historical audit reproduced eight editions and 24 receipts, and
+the prior signed proposal review matched its retained report.
+
+The deployment receipt has SHA-256
+`57d530b62e134467ab35318c4e905ba922eb0fa8f8f3ad2cfe7dec6ad94885bf`.
+The live preflight receipt has SHA-256
+`452d067b96d69b0c955dda1c88468e00076f2005d4482b371f8e8184e442f8e3`.
+[Observer command](proposals/README.md#collect-a-future-fdic-release)

@@ -8,7 +8,8 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 
-from audit_opening_fdic_margins import (
+from check_forward_coverage import DEFAULT_ROOT
+from fdic_margin_source import (
     ARCHIVE,
     PROFILE,
     linked_document,
@@ -16,7 +17,6 @@ from audit_opening_fdic_margins import (
     source_document,
     verify_edition,
 )
-from check_forward_coverage import DEFAULT_ROOT
 from opening_receipt_publication import checked
 from public_http_receipt import now_utc, stamp
 from pydantic import Field, StringConstraints, model_validator
