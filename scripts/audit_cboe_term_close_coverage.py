@@ -22,7 +22,7 @@ from audit_cboe_vix_tick_source import (
 from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_spy_cash_rate_coverage import OBSERVATION_LOOKBACK, archived_response
 from probe_sector_quote_clock import checked_path
-from vix_source import CBOE, cboe_closes
+from vix_source import CBOE, CBOE_VIX9D, cboe_closes
 
 from tradingbuddy.config import read_config
 from tradingbuddy.data.access import _check
@@ -31,7 +31,7 @@ from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/cboe-term-close-coverage-v1")
 HISTORIES = {
-    "VIX9D": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX9D_History.csv",
+    "VIX9D": CBOE_VIX9D,
     "VIX": CBOE,
 }
 

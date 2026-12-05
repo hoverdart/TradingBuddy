@@ -6,6 +6,7 @@ from decimal import Decimal
 from io import StringIO
 
 CBOE = "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+CBOE_VIX9D = "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX9D_History.csv"
 
 
 def cboe_closes(body, start, end):

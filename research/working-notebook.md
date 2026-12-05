@@ -3564,3 +3564,38 @@ The private `cboe-term-close-coverage-v1/coverage.json` has SHA-256
 `c5a4e5bbb0f9d25bb0100313586d3d2d9f8424417c5c62f0cccc877be8d3d3a4`.
 The paired timing receipt `prospective-2026-12-07.json` has SHA-256
 `dd8a7aa92f4686bc85f3e5ee751ceb61255dd14f212e39eb24545de5796365d1`.
+
+### E281. Auditing when the two closes were locally available
+
+The capture command keeps both public HTTP responses and their
+receipt clocks. Once it has saved the original bytes, it records
+the local commit time and checksum. The audit requires the exact
+previous exchange date for both indices. It uses the commit time
+to decide what was available at 10:00 a.m. Eastern and records
+later evidence separately. A response that omits the required
+date clears that input. A failed download is reported separately
+from a successful response that omits the date.
+[Capture and cutoff audit](../scripts/observe_cboe_term_closes.py)
+
+The pilot opens the capture window at 4:16 p.m. Eastern on the
+previous session, including on shortened days. This is the
+regular VIX dissemination bound reported by Cboe DataShop. The
+audit leaves the first publication time of each daily export
+unknown.
+[Cboe DataShop dissemination notice](https://datashop.cboe.com/faqs)
+
+The repeatable command observed the December 4 pair committed
+locally at 08:25:16.552667 UTC on December 5. The offline audit
+found both closes at that exact instant and zero usable attempts
+one microsecond earlier. This corroborates the earlier one-off
+receipt for the same December 7 opening. A fixture also confirmed
+that a response received before 10:00 and saved after 10:00 is
+classified as late.
+
+```sh
+uv run --no-sync python scripts/observe_cboe_term_closes.py audit \
+  --session 2026-12-07 --as-of 2026-12-05T08:25:16.552667Z
+```
+
+The private `cboe-term-close-observations-v1/2026-12-07/coverage-at-first-commit.json`
+has SHA-256 `3d725ef7294fe3604989480979492b63a4db81ad9bfd37afb4d94ebcc9201348`.
