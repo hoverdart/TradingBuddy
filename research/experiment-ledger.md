@@ -219,11 +219,12 @@ venue's closing trade. The full NYSE report archive remains unverified.
 [NYSE report sample comparison](reviews/2026-12-03-spy-volatility-inputs.md#public-nyse-eod-report-samples)
 
 The public CTA file index lists closing summaries for all 251 fixed SPY
-sessions. The retained August incident summary and October sample summaries
-all agreed with the Arca closing trades. The August summary agreed with the
-late official-close message. Under Arca's historical round-lot auction rule,
-all 251 archived auction records carry price evidence. Original cutoff
-availability remains open.
+sessions. Both CTA fields matched the Arca auction in all 998 iterations
+across the full grid and differed from the raw Alpaca bar on 229 sessions.
+The first paired transmission preceded each next-open cutoff, including
+every close needed for the twelve monthly openings. The August summary
+agreed with the late official-close message. Original local receipt at
+the decision cutoff remains open.
 [CTA summary and auction rule](reviews/2026-12-03-spy-volatility-inputs.md#cta-closing-summaries-and-the-round-lot-auction-rule)
 
 The two SPY daily bars and the XLV daily bar that differed from the

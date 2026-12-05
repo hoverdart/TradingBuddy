@@ -82,9 +82,9 @@ when an account earns a distribution before it receives spendable cash.
 [Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars) · [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1) · [State Street SPY fund and distributions](https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy)
 
 The daily bar timestamps are session labels. The audit establishes coverage of
-Alpaca vendor closes, while verification of the primary exchange's official
-closing price for SPY remains open. The original issuer and Alpaca distribution
-snapshots carry no contemporaneous publication clock.
+Alpaca vendor closes. The exchange and CTA comparisons below establish a
+separate record of the Arca auction prices. The original issuer and Alpaca
+distribution snapshots carry no contemporaneous publication clock.
 Historical quotes expose event times. The original local receipt times are
 unknown, and a quote after the mark becomes eligible only after its own
 availability time. The minute bar and quote attest to coverage of different
@@ -143,9 +143,9 @@ two Arca `6` records, both at the price in the corresponding auction
 archive. None contained an Arca `M`. An additional request for the
 minute containing the late August 12 `M` event returned two Arca `6`
 records and no `M`. The two historical endpoints both use SIP. Their
-comparison leaves the historical official-close series and original
-delivery times unverified. It also leaves the close definition for the
-proposed strategy open.
+comparison leaves original delivery times unverified. The CTA summary
+comparison below checks the auction prices against an additional
+archive. The proposed strategy's close definition remains open.
 [Historical coverage audit](../../scripts/audit_spy_official_close_coverage.py)
 
 ```sh
@@ -217,9 +217,9 @@ identifies those reports with condition `6`. All 251 sessions contain a
 qualifying Arca `6` record. August 12 is the only session whose Arca closing
 trade timestamp falls at least one minute after the scheduled close. This
 supports the auction price as a candidate for the official-close definition
-under the exchange rule. Direct CTA comparisons cover three sessions, and
-the other archived summaries and the original decision-time delivery remain
-unverified. The eventual strategy close definition stays open.
+under the exchange rule. The initial CTA comparison covers three sessions.
+The full-grid comparison below covers the remaining dates. Original
+decision-time delivery remains unverified.
 [SEC approval and rule text](https://www.federalregister.gov/documents/2018/03/26/2018-06014/self-regulatory-organizations-nyse-arca-inc-order-approving-a-proposed-rule-change-to-amend-nyse) · [NYSE Arca condition reporting](https://public-inspection.federalregister.gov/2016-32036.pdf?1483623938=#page=2)
 
 ```bash
@@ -263,6 +263,29 @@ verified 87 sessions and 344 iterations. Both CTA fields still agreed with
 the Arca closing trade in every verified iteration. The checkpoint is
 `checkpoints/coverage-87.json` with SHA-256
 `17d7886208d3c421226e6223f5fce08ef8c76e9ef439f113619002da6582c31c`.
+
+#### Completed CTA grid
+
+The offline audit verified all **251** files, covering **54,212,620**
+archive rows and **998** SPY summary iterations. Both CTA fields agreed
+with the Arca closing-auction price in every iteration. Each field
+disagreed with Alpaca's raw daily close on **229** sessions, covering
+911 iterations. Neither CTA field changed its SPY close price between
+retained iterations on any date.
+
+The first paired summary transmission was before the next session's
+9:32 a.m. Eastern cutoff on all 251 dates. The check used the later of
+the first consolidated and Arca participant transmission times. The
+shortest lead was 12 hours, 26 minutes, and 3.479 seconds, following the
+August 12 SIP incident. Every close needed for each of the twelve monthly
+formation windows passed the same transmission-time check at its opening
+cutoff. The output timestamps establish the source clock. Original local
+receipt and the strategy's final price-source rule remain open.
+[Formation windows and decision clocks](../../scripts/audit_spy_volatility_inputs.py)
+
+The offline result reproduced byte for byte. The private `coverage-full.json`
+report has SHA-256
+`ae318fcc18fafc38f91f2ae3848bc89f87189f353852122cd0616275350e2aea`.
 
 ### SIP trade records behind the sample differences
 

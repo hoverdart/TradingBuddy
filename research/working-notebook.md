@@ -3219,3 +3219,13 @@ months. The public CTA file inventory supplies five calendar years of files
 before the 2019 coverage grid, while the paper uses ten years to initialize
 its target. The calibration period and high-state cutoff remain open.
 [Conditional-volatility candidate](reviews/2026-12-03-spy-volatility-inputs.md#a-high-volatility-only-candidate)
+
+### E256. CTA corroborates the Arca SPY auction price across the full grid
+
+All 251 archived sessions passed the audit. The consolidated and Arca
+participant CTA fields agreed with the auction price in all 998 summary
+iterations. Each field differed from the raw Alpaca daily bar on 229
+sessions. The first paired transmission preceded the opening cutoff for
+every close needed in the twelve formation windows. Original local
+receipt remains unverified.
+[Completed CTA grid](reviews/2026-12-03-spy-volatility-inputs.md#completed-cta-grid)
