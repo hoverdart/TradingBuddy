@@ -302,6 +302,7 @@ async def capture(
             },
         )
     subscriptions, interruptions, arrivals, revisions = [], [], [], []
+    status_interruptions = []
     checkpoint = CutoffPrefix(opening + minutes * MINUTE) if minutes == MODEL_MINUTES else None
     checkpoint_path = archive / LIVE_CUTOFF_FILE
     publication = None
@@ -422,9 +423,13 @@ async def capture(
                             }
                 break
             except StreamError as error:
+                if include_status:
+                    status_interruptions.append(datetime.now(UTC).isoformat())
                 interruptions.append(str(error))
                 break
             except (OSError, TimeoutError, WebSocketException) as error:
+                if include_status:
+                    status_interruptions.append(datetime.now(UTC).isoformat())
                 interruptions.append(type(error).__name__)
         if quotes is not None:
             quotes.flush()
@@ -475,6 +480,7 @@ async def capture(
             "websockets_version": version("websockets"),
             "subscriptions_at": subscription_times,
             "interruptions": interruptions,
+            **({"status_interruptions_at": status_interruptions} if status_interruptions else {}),
             "record_count": len(arrivals),
             "missing": missing,
             "duplicates": duplicates,

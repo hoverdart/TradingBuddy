@@ -5708,3 +5708,15 @@ capture frames were read. The reloaded agent matched all five calendar
 intervals, and the earlier receipt still replayed with its saved source
 bundle.
 [Opening decision runtime verification](../reports/v1-forward-observer-operations.md#opening-decision-replay-runtime)
+
+### E365. Expire exchange status at an observed disconnect
+
+The December 4 opening capture received zero exchange-status messages
+on its confirmed IEX subscription. The collector now timestamps
+observed interruptions. The receipt-time and committed-prefix views
+clear prior status at that clock, and a reconnect needs a fresh status
+message. Legacy interruptions without a clock leave continuity
+unverified. The synthetic test exercised the transition and the Mac
+replay preserved all four December 4 abstention checkpoints. The three
+opening jobs use the updated bundle with their original schedules.
+[Observed connection interruptions](../reports/v1-forward-observer-operations.md#observed-connection-interruptions)

@@ -1112,8 +1112,36 @@ These reports describe exchange-status receipt coverage. Each also
 records whether the subscription remained continuous. The five scheduled
 opening captures on December 4, 7, 8, 9 and 10 now request all three
 channels at their existing start time. Both deployed verifiers reproduced
-the December 2 receipt. The actual market-session status messages are
-pending.
+the December 2 receipt. The December 4 market capture confirmed the
+status subscription and received zero exchange-status messages. Both
+symbols had unverified exchange status at 10:00 a.m. Eastern.
+
+#### Observed connection interruptions
+
+The capture manifest now timestamps each interruption seen by the
+collector on a status-enabled run. At the observed UTC time, both
+receipt-time and committed-prefix views clear any exchange status
+from that connection. A later subscription acknowledgement starts a
+new interval. Its exchange status remains unverified until a new
+message is received within that interval. Earlier manifests that list
+an interruption without a time can establish neither its relation to
+the cutoff nor subscription continuity. The timestamp represents when
+the collector caught the interruption.
+
+The Mac preflight replayed the December 4 market capture and reproduced
+four abstention checkpoints with CPython 3.14.6. A synthetic transport
+failure tested the boundary one microsecond before the interruption,
+at the interruption, at the subsequent acknowledgement, and at the
+first fresh resumption. The capture, verification and status agents now
+use one saved bundle with five original triggers each. The previous
+bundle still verifies its original published report. A market-session
+interruption on the new collector is pending observation.
+
+The renewed status receipt SHA-256 is
+`5b74d79bcdd14682fb353e5f1c2c61400f721666e3dd6602268ef4dad9edee31`.
+The private deployment preflight SHA-256 is
+`212d69a4e7695e391cf21f340866b2e5028bd01fec7179fa6a7257c5f939458f`.
+[Opening receipt tests](../tests/test_alpaca_stream_probe.py)
 
 ### IEX quote receipts at opening minute boundaries
 

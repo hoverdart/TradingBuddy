@@ -99,10 +99,19 @@ def opening_capture(root, session, checked_at, minutes=MODEL_MINUTES):
     return attempt, manifest, "capture_unfinished" if manifest is None else None
 
 
-def opening_status_snapshot(rows, subscriptions, session, cutoff):
+def opening_status_snapshot(rows, subscriptions, session, cutoff, *, status_interruptions=()):
     subscription = max((stamp for stamp in subscriptions if stamp <= cutoff), default=None)
+    interruption = max(
+        (stamp for stamp in status_interruptions or () if stamp <= cutoff), default=None
+    )
     states = {}
     for symbol in SYMBOLS:
+        if status_interruptions is None:
+            states[symbol] = {"state": "subscription_continuity_unverified"}
+            continue
+        if interruption is not None and (subscription is None or interruption >= subscription):
+            states[symbol] = {"state": "subscription_interrupted"}
+            continue
         if subscription is None:
             states[symbol] = {"state": "subscription_unverified"}
             continue
@@ -124,6 +133,7 @@ def opening_status_snapshot(rows, subscriptions, session, cutoff):
     return {
         "as_of_utc": cutoff.isoformat(),
         "subscription_at_utc": subscription.isoformat() if subscription else None,
+        **({"last_interruption_at_utc": interruption.isoformat()} if interruption else {}),
         "symbols": states,
     }
 
@@ -140,6 +150,7 @@ def verify_live_cutoff(
     include_status=False,
     include_quotes=False,
     subscriptions=(),
+    status_interruptions=(),
 ):
     path = archive / LIVE_CUTOFF_FILE
     try:
@@ -207,7 +218,11 @@ def verify_live_cutoff(
     result = {**receipt, "status": "verified", "receipt_sha256": expected_digest}
     if include_status:
         result["trading_status_at_cutoff"] = opening_status_snapshot(
-            status_receipts, subscriptions, session, cutoff
+            status_receipts,
+            subscriptions,
+            session,
+            cutoff,
+            status_interruptions=status_interruptions,
         )
     return result
 
@@ -493,6 +508,21 @@ def read_opening_versions(
         started <= stamp <= finished for stamp in subscriptions
     ):
         raise ValueError("Invalid subscription timestamps")
+    # A legacy interruption can fall on either side of any replay cutoff.
+    status_interruptions = None if manifest["interruptions"] else ()
+    if "status_interruptions_at" in manifest:
+        stamps = manifest["status_interruptions_at"]
+        if (
+            not include_status
+            or not isinstance(stamps, list)
+            or len(stamps) != len(manifest["interruptions"])
+        ):
+            raise ValueError("Invalid status interruption timestamps")
+        status_interruptions = [parse_utc(stamp) for stamp in stamps]
+        if status_interruptions != sorted(status_interruptions) or not all(
+            started <= stamp <= finished for stamp in status_interruptions
+        ):
+            raise ValueError("Invalid status interruption timestamps")
     if include_updates or include_status or include_quotes:
         confirmations = manifest["subscription_frames"]
         if [parse_utc(frame["received_at"]) for frame in confirmations] != subscriptions:
@@ -629,6 +659,7 @@ def read_opening_versions(
                 include_status=include_status,
                 include_quotes=include_quotes,
                 subscriptions=subscriptions,
+                status_interruptions=status_interruptions,
             )
         if "first_complete_grid_commit" in manifest:
             result["first_complete_grid_commit"] = verify_complete_grid_commit(
@@ -659,7 +690,13 @@ def read_opening_versions(
             and not manifest["interruptions"]
             and finished >= deadline,
             "cutoffs": [
-                opening_status_snapshot(status_receipts, subscriptions, session, cutoff)
+                opening_status_snapshot(
+                    status_receipts,
+                    subscriptions,
+                    session,
+                    cutoff,
+                    status_interruptions=status_interruptions,
+                )
                 for cutoff in (opening + minutes * MINUTE, deadline)
             ],
         }

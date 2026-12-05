@@ -84,7 +84,7 @@ def test_capture_archives_frames_and_requires_coverage_through_deadline(
         [
             (opening - probe.MINUTE, [{"T": "success", "msg": "connected"}]),
             (opening - probe.MINUTE, [{"T": "success", "msg": "authenticated"}]),
-            (subscription, [{"T": "subscription", "bars": list(reversed(probe.SYMBOLS))}]),
+            (subscription, [{"T": "subscription", **probe.requested_channels(False, True)}]),
             (received, bars),
         ]
     )
@@ -123,7 +123,14 @@ def test_capture_archives_frames_and_requires_coverage_through_deadline(
     monkeypatch.setattr(probe, "websocket", Stream)
     monkeypatch.setattr(probe, "datetime", Clock)
     result = asyncio.run(
-        probe.capture(tmp_path, opening.date(), opening, deadline, Credentials("key", "secret"))
+        probe.capture(
+            tmp_path,
+            opening.date(),
+            opening,
+            deadline,
+            Credentials("key", "secret"),
+            include_status=True,
+        )
     )
     assert actions == ["auth", "subscribe"]
     assert len(connections) == connection_count
@@ -134,6 +141,11 @@ def test_capture_archives_frames_and_requires_coverage_through_deadline(
     assert receipt["feed"] == "iex"
     assert receipt["missing"] == [] and receipt["duplicates"] == []
     assert receipt["interruptions"] == interruptions
+    expected_times = {
+        "disconnect": [(opening - probe.MINUTE).isoformat()],
+        "transport_timeout": [received.isoformat(), received.isoformat()],
+    }
+    assert receipt.get("status_interruptions_at", []) == expected_times.get(failure, [])
     assert receipt["record_count"] == 4 and receipt["frames_sha256"] == sha256(transcript)
     assert json.loads(json.loads(transcript.read_bytes())["raw"]) == bars
 
@@ -1105,20 +1117,38 @@ def test_first_complete_grid_commit_keeps_the_separate_fsync_boundary():
     }
 
 
-def test_opening_status_does_not_carry_through_a_new_subscription():
+def test_opening_status_disconnect_blocks_until_a_new_subscription_and_message():
     session = date(2026, 12, 1)
     opening, _ = probe.opening_bounds(session)
     restarted = opening + probe.MINUTE
-    before = restarted - timedelta(microseconds=1)
+    interrupted = restarted - timedelta(seconds=1)
+    before = interrupted - timedelta(microseconds=1)
+    fresh = restarted + timedelta(microseconds=1)
     receipts = [
         StatusReceipt(
             "iex", before, {"T": "s", "S": "XLF", "z": "B", "sc": "3", "t": opening.isoformat()}
-        )
+        ),
+        StatusReceipt(
+            "iex", fresh, {"T": "s", "S": "XLF", "z": "B", "sc": "3", "t": fresh.isoformat()}
+        ),
     ]
-    earlier = verify.opening_status_snapshot(receipts, (opening, restarted), session, before)
-    after = verify.opening_status_snapshot(receipts, (opening, restarted), session, restarted)
+
+    def snapshot(cutoff):
+        return verify.opening_status_snapshot(
+            receipts, (opening, restarted), session, cutoff, status_interruptions=(interrupted,)
+        )
+
+    earlier = snapshot(before)
     assert earlier["symbols"]["XLF"]["state"] == "resumed"
+    assert "last_interruption_at_utc" not in earlier
+    down = snapshot(interrupted)
+    assert down["last_interruption_at_utc"] == interrupted.isoformat()
+    assert down["symbols"] == {
+        symbol: {"state": "subscription_interrupted"} for symbol in probe.SYMBOLS
+    }
+    after = snapshot(restarted)
     assert after["symbols"]["XLF"]["state"] == "exchange_status_unverified"
+    assert snapshot(fresh)["symbols"]["XLF"]["received_at_utc"] == fresh.isoformat()
 
 
 def test_opening_status_received_by_the_cutoff_can_miss_the_committed_prefix(tmp_path):
@@ -1168,6 +1198,30 @@ def test_opening_status_received_by_the_cutoff_can_miss_the_committed_prefix(tmp
     committed = result["live_cutoff_observation"]["trading_status_at_cutoff"]
     assert received["symbols"]["XLF"]["state"] == "resumed"
     assert committed["symbols"]["XLF"]["state"] == "exchange_status_unverified"
+
+    manifest.update(status="incomplete", interruptions=["OSError"])
+    manifest_path.write_text(json.dumps(manifest))
+    legacy = verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
+    assert legacy["trading_status_observations"]["cutoffs"][0]["symbols"]["XLF"] == {
+        "state": "subscription_continuity_unverified"
+    }
+
+    manifest["status_interruptions_at"] = [cutoff.isoformat()]
+    manifest_path.write_text(json.dumps(manifest))
+    result = verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
+    assert result["status"] == "incomplete"
+    assert not result["trading_status_observations"]["continuous_subscription"]
+    received = result["trading_status_observations"]["cutoffs"][0]
+    committed = result["live_cutoff_observation"]["trading_status_at_cutoff"]
+    assert received == committed
+    assert received["last_interruption_at_utc"] == cutoff.isoformat()
+    assert received["symbols"]["XLF"] == {"state": "subscription_interrupted"}
+
+    for invalid in ([], [(deadline + timedelta(seconds=2)).isoformat()]):
+        manifest["status_interruptions_at"] = invalid
+        manifest_path.write_text(json.dumps(manifest))
+        with pytest.raises(ValueError, match="Invalid status interruption timestamps"):
+            verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
 
 
 def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240):
