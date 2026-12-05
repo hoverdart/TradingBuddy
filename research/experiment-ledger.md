@@ -168,6 +168,12 @@ audit the 39 opening cutoffs through February 1 alongside the issuer
 price observations.
 [Timestamped EFFR observations](reviews/2026-12-03-spy-cash-rate-coverage.md#timestamped-new-york-fed-observations)
 
+The combined December 4 check found both the December 3 official SPY
+close and the December 3 EFFR observation by 9:32 a.m. Eastern. The
+February 1 check applies the same clock to the full set of twenty
+required closes and the EFFR observation.
+[Common-cutoff coverage](reviews/2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)
+
 ## December 4, 2026 SPY accounting feasibility
 
 A synthetic ex-date sale preserved the distribution entitlement. At the

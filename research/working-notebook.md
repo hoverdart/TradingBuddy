@@ -3082,3 +3082,12 @@ hashes and the matched receipts. Revising an unmatched book's source
 identifier changed only the tape hash. The tape grew from five to six
 visible receipts when the cutoff reached the late fill quote.
 [Quote tape fingerprint](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)
+
+### E242. The issuer close and cash benchmark have different receipt clocks
+
+The December 3 SPY close was in the archive overnight. The December 3
+EFFR observation arrived at 9:27:04 a.m. Eastern on December 4. Both
+were visible at the 9:32 opening check. One microsecond before the later
+receipt, December 2 was still the newest effective EFFR date in the
+archive. The February 1 formation check remains pending.
+[SPY and EFFR cutoff audit](reviews/2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)

@@ -59,3 +59,28 @@ repeated the pre-open close and distribution observations. The after-close
 agent reported that its window had yet to open. January formation coverage
 and historical official-close provenance remain open.
 [Historical SPY SIP coverage](2026-12-03-spy-volatility-inputs.md)
+
+## Official close and EFFR at the same cutoff
+
+The combined check joins the issuer and EFFR archives on the same
+9:32 a.m. Eastern cutoffs. Its daily view requires the previous trading
+session's official close. The February 1 view requires all twenty
+closes for January formation, including December 31. Both views report
+the newest effective EFFR date received by the cutoff, its age, and the
+number of same-day responses. A future cutoff stays pending. The
+diagnostic records source availability. Rate freshness for an eventual
+rule and the account's actual cash terms remain unresolved.
+[Combined coverage check](../../scripts/check_spy_monthly_inputs.py) · [EFFR receipt audit](2026-12-03-spy-cash-rate-coverage.md#timestamped-new-york-fed-observations)
+
+On December 4, the cutoff was `14:32:00Z`. The archive had the December 3
+SPY close at `07:26:20.433107Z` and the December 3 EFFR observation at
+`14:27:04.411232Z`. One microsecond before the newer EFFR receipt, the
+same command showed December 2 as the newest effective date. Four
+successful EFFR responses were visible at the opening cutoff. The
+December 7 opening and February 1 formation checks were pending as of
+the audit below.
+
+```sh
+uv run --no-sync python scripts/check_spy_monthly_inputs.py \
+  --as-of 2026-12-05T04:46:00Z
+```

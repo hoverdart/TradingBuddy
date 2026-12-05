@@ -20,9 +20,10 @@ EX_DATES = ("2026-12-18", "2026-12-31")
 
 
 def close_coverage(report, calendar, as_of):
+    first_version = {day: funds["SPY"][0] for day, funds in report["versions"].items()}
     first_receipt = {
-        day: closes.parse_time(funds["SPY"][0]["available_at_utc"])
-        for day, funds in report["versions"].items()
+        day: closes.parse_time(version["available_at_utc"])
+        for day, version in first_version.items()
     }
     sessions = list(calendar.itertuples())
     daily = {}
@@ -33,6 +34,7 @@ def close_coverage(report, calendar, as_of):
         daily[day] = {
             "cutoff_utc": cutoff.isoformat(),
             "first_receipt_utc": receipt.isoformat() if receipt is not None else None,
+            "first_receipt_source_sha256": first_version[day]["source_sha256"] if receipt else None,
             "status": (
                 "observed_by_cutoff"
                 if receipt is not None and receipt <= cutoff
@@ -81,23 +83,27 @@ def distribution_coverage(report, calendar, as_of):
     return result
 
 
-def audit(root, as_of):
+def audit(root, as_of, *, include_distributions=True):
     root = _check(root, collection=True)
     calendar = schedule(FIRST_CLOSE, closes.SPY_END)
     cohort = distributions.SPY_SYMBOLS
     close_report = closes.audit(checked_path(root / closes.SPY_ARCHIVE), as_of, symbols=cohort)
-    payment_report = distributions.audit(
-        checked_path(root / distributions.SPY_ARCHIVE), as_of, symbols=cohort
-    )
-    return {
+    report = {
         "as_of_utc": close_report["as_of_utc"],
         "successful_close_responses": close_report["successful_observations"],
         "failed_close_responses": close_report["failed_observations"].get("SPY", 0),
-        "successful_distribution_responses": payment_report["successful_observations"]["SPY"],
-        "failed_distribution_responses": payment_report["failed_observations"].get("SPY", 0),
         **close_coverage(close_report, calendar, as_of),
-        "december_distribution_ex_dates": distribution_coverage(payment_report, calendar, as_of),
     }
+    if include_distributions:
+        payment_report = distributions.audit(
+            checked_path(root / distributions.SPY_ARCHIVE), as_of, symbols=cohort
+        )
+        report.update(
+            successful_distribution_responses=payment_report["successful_observations"]["SPY"],
+            failed_distribution_responses=payment_report["failed_observations"].get("SPY", 0),
+            december_distribution_ex_dates=distribution_coverage(payment_report, calendar, as_of),
+        )
+    return report
 
 
 def main():
