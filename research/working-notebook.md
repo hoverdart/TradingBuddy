@@ -6861,3 +6861,26 @@ fields and dates. It leaves actual release-time availability open and
 uses no market data. Offline verification reproduced the coverage
 receipt byte for byte.
 [Candidate and source audit](reviews/2026-12-05-eia-crude-inventory.md)
+
+### E416. Collect local receipts for the EIA format transition
+
+The C20 observer pairs the EIA's new national inventory JSON with its
+dated CSV series. It verifies that both files cover the expected week
+and agree on the current and prior U.S. stock levels. The JSON supplies
+the published change. The live preflight for the December 2 edition
+matched 422,194 and 418,906 thousand barrels and recorded the
+published increase of 3,287 thousand barrels.
+
+The local archive marker determines when an attempt becomes visible.
+The live preflight was hidden one microsecond before publication and
+visible at the marker. The synthetic check kept a stale edition out,
+retained a later revision and recovered an interrupted archive at
+its later observation time.
+
+The Mac loaded twelve triggers across six releases from December 9
+through January 13. Each plans attempts at 10:31 and 10:36 a.m.
+Eastern. A manual launch outside the window exited normally. The
+scheduled archive was empty at deployment, so release-window evidence
+remains pending. The pilot collects source files and leaves the
+trading protocol open.
+[Observer and deployment details](reviews/2026-12-05-eia-crude-inventory.md#december-and-january-receipt-pilot)

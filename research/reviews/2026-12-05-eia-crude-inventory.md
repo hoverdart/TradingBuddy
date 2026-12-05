@@ -64,6 +64,11 @@ Reading the saved inputs offline reproduced the coverage JSON byte for
 byte. Its SHA-256 is
 `b02ed30aa93d4a9300fe1b103bc539919a272fab3437aa55ce8890e07fb7ee8b`.
 
+```sh
+uv run python scripts/audit_eia_crude_inventory.py --archive /path/to/private/eia-archive --fetch
+uv run python scripts/audit_eia_crude_inventory.py --archive /path/to/private/eia-archive
+```
+
 ## Prospective requirements
 
 Before a market-data evaluation, require a matching newly released
@@ -76,7 +81,55 @@ minimum number of independent weekly releases during registration.
 The source audit consumes no market prices or quotes.
 [Publication formats and transition](https://www.eia.gov/petroleum/supply/weekly/) · [EIA information release service](https://ir.eia.gov/)
 
+## December and January receipt pilot
+
+The observer polls the six Wednesday releases from December 9, 2026
+through January 13, 2027. The Mac starts attempts at 10:31 and
+10:36 a.m. Eastern. These are observation times. The collector allows
+starts within ten minutes of the planned 10:30 release to account for
+launch delays. The source calendar checked at deployment showed the
+standard time for all six planned dates. A changed release date or a
+stale payload leaves the affected attempt unverified.
+[Official release schedule](https://www.eia.gov/petroleum/supply/weekly/schedule.php)
+
+The modernized national JSON table supplies the published weekly
+change in thousands of barrels. The companion `psw00.csv` must
+identify the scheduled release date and agree with the JSON on both
+weeks' U.S. stock levels. One HTTP attempt contains both source
+responses and their UTC clocks. The checksum-bound publication marker
+determines when the completed attempt becomes visible. The collector
+retains failed requests and stale editions. A later verified change
+stays in the timeline alongside the first verified result. An
+interrupted archive can receive a new publication marker at recovery.
+[EIA description of the new files](https://irtest.eia.gov/wpsr/description.pdf)
+
+The December 2 control is collected separately from scheduled data.
+It verifies the endpoints and schema on an edition whose release date
+has already passed. Status at a cutoff shows only attempts published
+by that time.
+
 ```sh
-uv run python scripts/audit_eia_crude_inventory.py --archive /path/to/private/eia-archive --fetch
-uv run python scripts/audit_eia_crude_inventory.py --archive /path/to/private/eia-archive
+uv run python scripts/observe_eia_crude_inventory.py preflight
+uv run python scripts/observe_eia_crude_inventory.py status --release-date 2026-12-09
+uv run python scripts/observe_eia_crude_inventory.py status --release-date 2026-12-09 \
+  --as-of 2026-12-09T15:35:00Z
 ```
+
+The observer stores receipts under
+`data/quarantine/eia-crude-release-observer-v1/` in the private forward
+archive. Pass `--root` to inspect an archive copy. The observer remains
+a research data collector. Candidate decision times and market-data
+evaluation remain open.
+
+The December 2 control returned 422,194 thousand barrels, 418,906
+the prior week and a published increase of 3,287. Both HTTP responses
+matched the expected release. The read-only check withheld the live
+preflight attempt one microsecond before its local publication marker
+and included it at the marker. Fixtures covered a stale release, a
+later revision and a reopened archive after an interrupted write.
+
+The deployed LaunchAgent loaded all twelve calendar triggers. A
+manual launch outside the pilot window exited cleanly. The first
+scheduled observation is December 9, and there were zero scheduled
+attempts at verification. The private deployment receipt has SHA-256
+`2a76d115832464c245c20281590451f7188f4e5a7c8f570069442c4c2b32e26b`.

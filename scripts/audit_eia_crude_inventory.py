@@ -65,7 +65,7 @@ def long_date(value):
     return datetime.strptime(value, "%B %d, %Y").date()
 
 
-def scheduled_releases(body):
+def scheduled_releases(body, *, start=START, end=END):
     page = BeautifulSoup(body, "html.parser")
     if not re.search(r"10:30\s*a\.m\. eastern time on Wednesday", page.get_text(" ", strip=True)):
         raise ValueError("EIA standard release schedule changed")
@@ -81,11 +81,11 @@ def scheduled_releases(body):
         exceptions[week_end] = datetime.combine(release_day, release_time, EASTERN)
 
     releases = {}
-    week_end = START - timedelta(days=(START.weekday() - 4) % 7)
-    while week_end <= END:
+    week_end = start - timedelta(days=(start.weekday() - 4) % 7)
+    while week_end <= end:
         standard = datetime.combine(week_end + timedelta(days=5), time(10, 30), EASTERN)
         scheduled = exceptions.get(week_end, standard)
-        if START <= scheduled.date() <= END:
+        if start <= scheduled.date() <= end:
             if scheduled.date() in releases:
                 raise ValueError(f"Multiple EIA editions scheduled on {scheduled.date()}")
             releases[scheduled.date()] = (week_end, scheduled)
