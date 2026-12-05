@@ -3376,3 +3376,12 @@ daily-summary file matches Cboe's historical close for the sample date.
 Original dissemination on the three 2019 dates and local receipt at the
 opening cutoff still need dated evidence.
 [Contemporary quotes and exchange clock](reviews/2026-12-03-spy-volatility-inputs.md#contemporary-quotes-and-the-exchange-dissemination-clock)
+
+### E272. The boundary bars match two independently retrieved SIP pages
+
+The 2,178 XLF and 2,703 SPY approved minutes on their original boundary
+pages exactly match the corresponding raw sections of the independent
+validation requests. The output binds each set of minutes to both
+response hashes and retrieval clocks. The original boundary response
+bodies and holdout paths were blocked during the rerun.
+[Independent boundary evidence](../reports/phase-1-approved-replay-clock.md#independent-response-evidence-for-the-boundary-bars)

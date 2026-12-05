@@ -309,6 +309,28 @@ def test_original_page_lineage_leaves_the_last_approved_response_unopened(tmp_pa
     assert report["approved_bars_rebuilt_from_original_pages"] == 1
     assert report["boundary_page_approved_bars"] == 1
 
+    boundary = groups[max(groups)]
+    rechecked = snapshot.copy()
+    rechecked["vendor_response_hash"] = "independent-response"
+    rechecked["retrieval_time"] = (
+        pd.to_datetime(rechecked.retrieval_time, utc=True) + pd.Timedelta(seconds=1)
+    ).map(pd.Timestamp.isoformat)
+    crosswalk = lineage.verify_boundary_rows(boundary, rechecked)
+    assert crosswalk["verified_approved_minutes"] == 1
+    (link,) = crosswalk["response_links"]
+    assert link["original_response_sha256"] == boundary.vendor_response_hash.iloc[0]
+    assert link["recheck_response_sha256"] == "independent-response"
+    assert link["first_approved_minute_utc"] == boundary_event.isoformat()
+    assert link["last_approved_minute_utc"] == boundary_event.isoformat()
+    with pytest.raises(ValueError, match="missing or ambiguous"):
+        lineage.verify_boundary_rows(boundary, rechecked.iloc[:1])
+    with pytest.raises(ValueError, match="must follow"):
+        lineage.verify_boundary_rows(boundary, snapshot)
+    wrong_tick = rechecked.copy()
+    wrong_tick.loc[1, "close"] += 1
+    with pytest.raises(ValueError, match="differ from the independent SIP retrieval"):
+        lineage.verify_boundary_rows(boundary, wrong_tick)
+
     invalid_clock = snapshot.copy()
     invalid_clock.loc[1, "retrieval_time"] = start.isoformat()
     with pytest.raises(ValueError, match="original page receipt clock"):

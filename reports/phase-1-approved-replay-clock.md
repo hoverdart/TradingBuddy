@@ -549,3 +549,29 @@ The report is retained as
 `data/quarantine/approved-bar-lineage-v1/original-page-receipts.json`
 under the forward runtime. Its SHA-256 is
 `e3c3af122cfaadac7118ef9a14cb0626d93e16ca6538c65d997a27398c2776b5`.
+
+### Independent response evidence for the boundary bars
+
+The cross-check pairs the 4,881 approved minutes on the original
+boundary pages with the date-bounded SIP recheck by UTC minute. It
+requires exact OHLCV, session date and bar-clock fields. The original
+collection's response hash and recorded retrieval time remain separate
+from the later recheck's response hash and receipt time.
+[Boundary audit](../scripts/audit_approved_bar_lineage.py)
+
+| Symbol | Validation minutes paired | First UTC minute | Last UTC minute | Recheck pages used |
+| --- | ---: | --- | --- | ---: |
+| XLF | 2,178 | May 21, 2026 16:12 | May 29, 2026 19:59 | 1 |
+| SPY | 2,703 | May 20, 2026 13:57 | May 29, 2026 19:59 | 1 |
+
+The audit reproduced with both original boundary response files and
+holdout paths blocked. The 4,881 bars have independent raw response
+evidence and original manifest links. Their original boundary response
+bodies and the original market receipt times remain unverified.
+
+```sh
+uv run --no-sync python scripts/audit_approved_bar_lineage.py --recheck-boundary
+```
+
+The private `approved-bar-lineage-v1/boundary-recheck.json` report has
+SHA-256 `75d6648820c3a56855e6c57ca0810caeb946c04eec9032150bdd623730d70411`.

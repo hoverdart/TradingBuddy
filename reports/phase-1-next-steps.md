@@ -135,8 +135,10 @@ The archive audit reads collection metadata, the exchange calendar and
 approved bars. The frozen approval covers XLF exploration and validation.
 SPY is a locally prepared context series. The page-lineage audit rebuilt
 318,579 approved bars directly from 57 original pages. The remaining
-4,881 bars link to their page receipts and are covered by the independent
-SIP recheck of the approved date range.
+4,881 bars link to their original page receipts and match independent
+SIP response bytes on the exact approved validation minutes. The audit
+verified that mapping with the original boundary pages and holdout
+paths blocked.
 [Original page lineage](phase-1-approved-replay-clock.md#original-source-page-lineage) ·
 [Replay clock checks](phase-1-approved-replay-clock.md) ·
 [Holdout guard fixtures](../tests/test_holdout_guard.py)
