@@ -77,10 +77,7 @@ def opening_coverage(calendar, bounds, releases, evidence):
     }
 
 
-def audit(root, repo, *, fetch=False):
-    calendar, config_hash = approved_calendar(repo)
-    bounds = read_config(checked_path(repo / "configs/experiment_v0.yaml"))["date_splits"]
-    first, last = calendar.index[[0, -1]].date
+def board_editions(root, first, last, *, fetch=False):
     root = checked_path(root / ARCHIVE)
 
     def response(name, url):
@@ -97,6 +94,14 @@ def audit(root, repo, *, fetch=False):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         documents = dict(zip(releases, pool.map(release, releases), strict=True))
+    return documents, index_hash
+
+
+def audit(root, repo, *, fetch=False):
+    calendar, config_hash = approved_calendar(repo)
+    bounds = read_config(checked_path(repo / "configs/experiment_v0.yaml"))["date_splits"]
+    first, last = calendar.index[[0, -1]].date
+    documents, index_hash = board_editions(root, first, last, fetch=fetch)
     evidence = release_evidence(documents)
     return {
         "scope": "xlf_opening_h8_dated_archive_coverage_and_revisions",
@@ -105,7 +110,8 @@ def audit(root, repo, *, fetch=False):
         "original_local_availability_at_openings": "unverified",
         "releases": {day.isoformat(): row for day, row in evidence.items()},
         "splits": {
-            split: opening_coverage(calendar, bounds[split], releases, evidence) for split in SPLITS
+            split: opening_coverage(calendar, bounds[split], tuple(documents), evidence)
+            for split in SPLITS
         },
     }
 

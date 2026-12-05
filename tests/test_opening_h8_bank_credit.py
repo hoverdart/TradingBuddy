@@ -11,6 +11,7 @@ import pytest
 from tradingbuddy.data.calendar import schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_opening_h8_alfred as alfred  # noqa: E402
 import audit_opening_h8_bank_credit as audit  # noqa: E402
 import check_opening_h8_bank_credit as prospective  # noqa: E402
 import opening_context_receipts as context  # noqa: E402
@@ -173,3 +174,31 @@ def test_one_microsecond_late_is_excluded_from_only_the_elapsed_opening(tmp_path
     assert status(first, cutoff) == "missing_at_cutoff"
     assert status(first, available) == "observed_late"
     assert status(second, available) == "verified_by_cutoff"
+
+
+def test_alfred_vintage_requires_all_four_levels_at_board_precision():
+    vintage = date(2025, 1, 10)
+    weeks = audit.board_weeks(release_html(), vintage)
+    latest, previous = date(2025, 1, 1), date(2024, 12, 25)
+    histories = {
+        "TOTCI": {vintage: {latest: Decimal("2793350"), previous: Decimal("2792331")}},
+        "DPSACBW027SBOG": {
+            vintage: {latest: Decimal("17793.4001"), previous: Decimal("17792.2853")},
+        },
+    }
+    units = {
+        "TOTCI": [(vintage, vintage, "Millions of U.S. Dollars")],
+        "DPSACBW027SBOG": [(vintage, vintage, "Billions of U.S. Dollars")],
+    }
+    assert alfred.compare_vintage(weeks, vintage, histories, units)["status"] == "matches"
+
+    del histories["TOTCI"][vintage][previous]
+    assert alfred.compare_vintage(weeks, vintage, histories, units)["status"] == "missing"
+
+    histories["DPSACBW027SBOG"][vintage][previous] = Decimal("17792.34999")
+    assert alfred.compare_vintage(weeks, vintage, histories, units)["status"] == "missing"
+    histories["DPSACBW027SBOG"][vintage][previous] = Decimal("17792.3500")
+    difference = alfred.compare_vintage(weeks, vintage, histories, units)
+    assert difference["status"] == "differs"
+    assert difference["levels"]["commercial_and_industrial_loans"]["previous"] == "missing"
+    assert difference["levels"]["deposits"]["previous"] == "differs"

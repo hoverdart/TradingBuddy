@@ -4737,3 +4737,43 @@ also showed how the same receipt can miss Monday's cutoff and qualify
 for Tuesday's. Five opening reports that share this fingerprint
 represent a single H.8 edition for research purposes.
 [Scheduled H.8 context and evidence](../reports/v1-forward-observer-operations.md#h8-loan-and-deposit-context-for-december-711)
+
+### E326. ALFRED and the dated H.8 release disagree at one opening
+
+The audit compared all four Table 2 levels in each selected edition
+with ALFRED's weekly loan and deposit series. It used the series' dated
+units and rounded levels to the Board table's $0.1 billion precision.
+The archive contains 86 response batches for 506 distinct vintage dates.
+All 90 editions matched on their displayed release date. Using only the
+prior calendar day's vintage, 333 of 334 exploration openings and all
+83 validation openings matched. Among full sessions, the counts were
+328 of 329 and 83 of 83.
+[ALFRED loan series](https://alfred.stlouisfed.org/series?seid=TOTCI) · [ALFRED deposit series](https://alfred.stlouisfed.org/series?seid=DPSACBW027SBOG)
+
+The exception was the December 29, 2025 opening. The latest earlier
+Board edition is dated December 19 and ends with the December 10
+Wednesday. The December 28 ALFRED vintage already contains the next
+Wednesday and differs on all four levels from the December 19 edition.
+A daily check showed that December 26 is the first ALFRED vintage
+matching all four levels from the Board page dated December 29. The
+replay continues to select the Board edition dated before the opening.
+The two archive dates leave the original local availability unresolved.
+[December 26 ALFRED vintage](https://alfred.stlouisfed.org/release?rd=2025-12-26&rid=22) · [December 29 Board edition](https://www.federalreserve.gov/releases/h8/20251229/)
+
+For the December 7, 2026 opening, the separately retained December 4
+ALFRED vintage matches all four levels in the saved Board edition.
+The December 3 vintage is missing both November 25 observations and
+has different November 18 levels. The December 5 cross-check retained
+both vintage responses before the December 7 cutoff.
+
+```sh
+uv run --no-sync python scripts/audit_opening_h8_alfred.py
+```
+
+The private `alfred-vintage-coverage.json` has SHA-256
+`12df90a1f91d8bbabec659d5ddedeb6810e310b63a6ea2698f50c6259a58c31f`.
+The holiday investigation `alfred-vintages/december-2025-holiday/reconciliation.json`
+has SHA-256 `24faa809ed5e5e817523d3d38e8cf7909dc3e5fb05a56ec709bd7c6988efb2b3`.
+The prospective `comparison-20261205T124437178228Z.json` receipt has SHA-256
+`8e65f5ffff443821b55aecd8ad632931883fb177fb44de8027b36ba6568ee621`.
+[H.8 vintage audit](../scripts/audit_opening_h8_alfred.py)
