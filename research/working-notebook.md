@@ -3316,3 +3316,13 @@ session's eventual close. The January 1, 2019 vintage covers the same
 the current archive. Exact historical receipt times and strategy settings
 remain open.
 [VIX input audit](reviews/2026-12-03-spy-volatility-inputs.md#a-separate-vix-based-risk-candidate)
+
+### E266. The first VIX receipt covers the next opening's required close
+
+The public Cboe response received December 5 carried the December 4
+VIX close. A scheduled-agent trial received the same bytes and the
+audit preserved the manual receipt as the first observed version.
+Replaying at the earlier December 4 opening still showed no eligible
+receipt. Future captures are configured for the December 7 check and
+the January and February monthly cutoffs.
+[Prospective VIX receipts](reviews/2026-12-03-spy-volatility-inputs.md#prospective-vix-close-receipts)

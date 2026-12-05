@@ -3,7 +3,7 @@
 import argparse
 import csv
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from io import StringIO
 from itertools import pairwise
@@ -12,31 +12,16 @@ from pathlib import Path
 from audit_sector_monthly_coverage import monthly_clocks
 from audit_spy_cash_rate_coverage import ALFRED, OBSERVATION_LOOKBACK, archived_response
 from probe_sector_quote_clock import checked_path
+from vix_source import CBOE, cboe_closes
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/spy-vix-input-coverage-v1")
-CBOE = "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 HISTORY_START, HISTORY_END = date(2009, 1, 1), date(2018, 12, 31)
 HISTORY_VINTAGE = date(2019, 1, 1)
 SERIES = "VIXCLS"
-
-
-def cboe_closes(body, start, end):
-    reader = csv.DictReader(StringIO(body.decode("utf-8-sig")))
-    if reader.fieldnames != ["DATE", "OPEN", "HIGH", "LOW", "CLOSE"]:
-        raise ValueError("Unexpected Cboe VIX history schema")
-    closes = {}
-    for row in reader:
-        day = datetime.strptime(row["DATE"], "%m/%d/%Y").date()
-        if start <= day <= end:
-            value = Decimal(row["CLOSE"])
-            if day in closes or not value.is_finite() or value <= 0:
-                raise ValueError(f"Duplicate or invalid Cboe VIX close on {day}")
-            closes[day] = value
-    return closes
 
 
 def alfred_closes(body, *, day, start, end):

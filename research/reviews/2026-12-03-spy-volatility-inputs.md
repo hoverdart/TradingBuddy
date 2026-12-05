@@ -175,6 +175,50 @@ shasum -a 256 data/quarantine/spy-vix-input-coverage-v1/coverage.json
 The report binds 26 archived responses and reproduces byte for byte.
 Its SHA-256 is `74e69fd6f0cb0478093a72d3eaada017fe9c9ac9989ddf706ba4b9ba0d831fb9`.
 
+#### Prospective VIX close receipts
+
+The observer archives the public Cboe CSV and its request and receipt
+times. The audit requires the exact preceding New York exchange session
+and records the latest successful response available by 9:32 a.m.
+Eastern. It uses 4:15 p.m. Eastern as the earliest eligible request on
+the preceding session, including on shortened days. That is the end
+of the regular dissemination window in Cboe's methodology. It is a
+conservative check on request timing. The receipt time establishes
+when this observer could use the response.
+[Cboe calculation and dissemination hours](https://cdn.cboe.com/resources/indices/governance/Volatility_Index_Methodology_Cboe_Volatility_Index.pdf#page=8)
+
+An unchanged response preserves the first locally observed version.
+A verified later response that omits the exact close withdraws it while
+the cutoff is still open. Receipts after the cutoff stay outside the
+opening snapshot. The audit also retains the latest eligible response
+hash so an absent close can be traced to its source or to a missing
+successful request.
+[Receipt-boundary tests](../../tests/test_observe_spy_vix.py)
+
+The first manual receipt at `2026-12-05T07:00:48.803899Z` contained the
+December 4 close required for the December 7 opening. The local
+LaunchAgent trial repeated the same response body at
+`2026-12-05T07:03:46.549406Z`. It exited successfully and the timestamped
+audit kept the first receipt as the selected version. A replay one
+microsecond earlier had no selected value. The December 4 opening
+cutoff had already passed by both receipts and stayed unobserved.
+The December 7 cutoff remains pending.
+
+The private LaunchAgent `org.tradingbuddy.spy-vix-observer-202612` is
+loaded for 9:27 a.m. Eastern on December 7, January 4 and February 1.
+It also attempts a 7 p.m. Eastern capture on December 31 and January 29
+for the two monthly formation cutoffs. The archive is separate from the
+historical vintages. The capture schedule is a coverage diagnostic.
+Actual future captures and publisher release times remain open.
+
+```sh
+uv run --no-sync python scripts/observe_spy_vix.py audit
+uv run --no-sync python scripts/observe_spy_vix.py audit --as-of 2026-12-05T07:03:46.549406Z
+```
+
+The private `spy-vix-observation-audits-v1/2026-12-05-initial-receipts.json`
+report has SHA-256 `c048ae29ab026b8bc8b660fd9afb3ecb4d1c91c2fa18fbb2472035581f2de2ce`.
+
 ## Historical coverage
 
 The calendar grid reuses the twelve first trading sessions of 2019 from the
