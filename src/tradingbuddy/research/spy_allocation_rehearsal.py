@@ -10,6 +10,7 @@ from typing import Annotated
 from pydantic import Field
 
 from buddycore.accounting import CashAccount, Position
+from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, Record, utc
 from buddycore.execution.sim import SubsequentQuoteSimulator
 from tradingbuddy.data.calendar import schedule
@@ -47,7 +48,7 @@ class DistributionEvidence:
 
 @dataclass(frozen=True)
 class AllocationAccount:
-    cash: CashAccount
+    cash: ConfirmationRequiredCashAccount | CashAccount
     credits: tuple[MatchedCredit, ...] = ()
 
     @property

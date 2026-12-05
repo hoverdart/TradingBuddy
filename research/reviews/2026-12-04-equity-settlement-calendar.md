@@ -148,6 +148,16 @@ each due-date balance as a single group. A partial release within a group
 requires more detailed settlement evidence.
 [Snapshot reconciliation](../../src/tradingbuddy/research/synthetic_order_reconciliation.py)
 
+The account returned by restart reconciliation now carries its
+confirmation requirement through date advances, fill postings and
+serialization. A same-date advance previously promoted a pending
+$100 credit and allowed a one-share entry. The restart drill now keeps
+the entry at zero shares after a date advance. A carried credit can
+still clear on that same date when a complete snapshot confirms the
+release. The sizing check approved one share at the receipt time.
+Legacy account records use the existing calendar-based replay policy.
+[Cash account implementation](../../src/buddycore/confirmed_cash.py) · [Restart drill](../../tests/test_synthetic_order_journal.py)
+
 ## Settlement on the 2019 monthly SPY grid
 
 The regular-way standard in 2019 was T+2. The SEC's T+1 change took effect

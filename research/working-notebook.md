@@ -4279,3 +4279,14 @@ showed the December 3 official close. The audit switched to the newly
 archived response at its exact receipt time and kept the December 4
 close unresolved ahead of the December 7 opening cutoff.
 [Issuer receipt check](reviews/2026-12-03-spy-issuer-availability.md#successful-responses-that-still-show-an-earlier-close)
+
+### E305. Advancing the account date preserves pending cash after restart
+
+The synthetic restart gate showed $100 pending and zero settled.
+Advancing that returned account to its existing session date used to
+release the credit and size a one-share entry. The recovered account
+now requires settlement confirmation through date advances, fills and
+serialization. The drill kept sizing at zero while the credit was pending
+and sized one share when a complete snapshot confirmed the release.
+The same-day account update used the snapshot's actual receipt time.
+[Cash confirmation after restart](reviews/2026-12-04-equity-settlement-calendar.md#cash-confirmation-after-restart)

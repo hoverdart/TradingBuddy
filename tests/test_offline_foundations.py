@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 
 from buddycore.accounting import CashAccount
+from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import MarketObservation, OrderIntent, Quote
 from buddycore.execution.sim import SubsequentQuoteSimulator
 from buddycore.ledger import FillLedger
@@ -133,3 +134,34 @@ def test_synthetic_fill_ledger_is_idempotent_and_settles_next_exchange_session()
     settled = closed.advance(date(2024, 5, 28))
     assert not settled.pending
     assert settled.settled_cash == closed.settled_cash + closed.pending[0].amount
+
+
+def test_confirmed_cash_policy_survives_fill_ledger_postings_and_serialization():
+    opening = ConfirmationRequiredCashAccount(
+        session_date=SESSION, settled_cash="300", settlement_requires_confirmation=True
+    )
+    ledger = FillLedger(opening)
+    simulator = SubsequentQuoteSimulator()
+    buy = intent("buy", START)
+    buy_quote = observation(START + timedelta(seconds=2))
+    entry = simulator.fill(buy, buy_quote, as_of=buy_quote.available_at, fees=Decimal(0))
+    assert entry is not None
+    assert ledger.apply(buy, entry).account.settlement_requires_confirmation
+
+    sell = intent("sell", START + timedelta(seconds=4))
+    sell_quote = observation(sell.event_time + timedelta(seconds=2))
+    exit_fill = simulator.fill(sell, sell_quote, as_of=sell_quote.available_at, fees=Decimal(0))
+    assert exit_fill is not None
+    closed = ledger.apply(sell, exit_fill).account
+    restored = ConfirmationRequiredCashAccount.model_validate_json(closed.model_dump_json())
+    due = restored.pending[0].settles_on
+    for day in (due, due + timedelta(days=1)):
+        advanced = restored.advance(day)
+        assert advanced.settled_cash == 0
+        assert advanced.pending == restored.pending
+        with pytest.raises(ValueError, match="settled cash"):
+            advanced.buy("TEST", 1, Decimal(100), Decimal(0))
+
+    legacy = CashAccount(session_date=SESSION, settled_cash=300)
+    assert "settlement_requires_confirmation" not in legacy.model_dump(mode="json")
+    assert CashAccount.model_validate_json(legacy.model_dump_json()) == legacy

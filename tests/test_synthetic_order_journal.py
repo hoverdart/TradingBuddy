@@ -18,8 +18,10 @@ import pandas as pd
 import pytest
 
 from buddycore.accounting import CashAccount, CashCredit, Position
+from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import Fill, MarketObservation, Quote
 from buddycore.halt import HaltJournal, HealthSample
+from buddycore.risk import EntryLimits, EntryRequest, size_entry
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.research import settlement_calendar
 from tradingbuddy.research.alpaca_trading_status import StatusReceipt
@@ -776,6 +778,9 @@ def test_settlement_date_alone_does_not_release_recovered_sale_cash(
     assert pending.decision_cash is not None
     assert pending.decision_cash.settled_cash == 0
     assert pending.decision_cash.pending == (scheduled,)
+    assert pending.decision_cash.advance(fixture.settles_on) == pending.decision_cash
+    later = pending.decision_cash.advance(fixture.settles_on + timedelta(days=1))
+    assert later.settled_cash == 0 and later.pending == (scheduled,)
 
     afternoon = morning.replace(hour=20, minute=0)
     receipt = independent_snapshot(afternoon, held=3, cash=100, reserved=0, orders=()).model_copy(
@@ -789,6 +794,7 @@ def test_settlement_date_alone_does_not_release_recovered_sale_cash(
     assert cleared.decision_cash is not None
     assert cleared.decision_cash.settled_cash == 100
     assert cleared.decision_cash.pending == ()
+    assert cleared.decision_cash.advance(fixture.settles_on) == cleared.decision_cash
     assert check_snapshot(recovered, receipt, receipt.available_at) == cleared
 
     inconsistent = receipt.model_copy(update={"settled_cash": Decimal(99)})
@@ -812,6 +818,74 @@ def test_settlement_date_alone_does_not_release_recovered_sale_cash(
     early = check_snapshot(recovered, premature, premature.available_at)
     assert "pending_sale_credits_mismatch" in early.reasons
     assert early.decision_cash is None
+
+
+def test_carried_sale_cash_funds_an_entry_only_after_an_observed_release(tmp_path, opening):
+    day = DECISION.date()
+    credit = CashCredit(settles_on=day, amount=100)
+    wallet = AllocationAccount(
+        ConfirmationRequiredCashAccount(
+            session_date=day,
+            settled_cash=0,
+            pending=(credit,),
+            settlement_requires_confirmation=True,
+        )
+    )
+    path = tmp_path / "carried-cash.sqlite3"
+    writer = SyntheticOrderJournal.initialize(
+        path, RUN, opening.model_copy(update={"opening": wallet})
+    )
+    assert writer.append(update("activate", 100, 100))
+    recovered = SyntheticOrderJournal(path, RUN)
+    recovered_wallet, (order,), _ = recovered.replay(DECISION + timedelta(milliseconds=100))
+    assert order.status == "cash_denied"
+    assert recovered_wallet.cash == wallet.cash
+    assert recovered_wallet.cash.advance(day).pending == (credit,)
+    halt = HaltJournal.initialize(tmp_path / "halts.sqlite3", RUN)
+    statuses = [exchange_status("2", 20, 30), exchange_status("3", 40, 50)]
+
+    before = independent_snapshot(
+        DECISION + timedelta(milliseconds=200), held=0, cash=0, reserved=0, orders=()
+    ).model_copy(update={"pending_sale_credits": (credit,)})
+    pending = resume_check(
+        recovered, halt, "cash-pending", at=before.available_at, statuses=statuses, snapshot=before
+    )
+    assert pending.allowed and pending.decision_cash is not None
+    request = EntryRequest(
+        shares=1,
+        entry_price=100,
+        stop_price=99,
+        estimated_entry_fees=0,
+        estimated_round_trip_fees=0,
+    )
+    limits = EntryLimits(
+        session_open_equity=1000, notional_fraction="0.3", planned_loss_fraction="0.002"
+    )
+    assert size_entry(pending.decision_cash.advance(day), request, limits).shares == 0
+
+    receipt = independent_snapshot(
+        DECISION + timedelta(milliseconds=300), held=0, cash=100, reserved=0, orders=()
+    )
+    early = resume_check(
+        recovered,
+        halt,
+        "before-release",
+        at=receipt.event_time,
+        statuses=statuses,
+        snapshot=receipt,
+    )
+    assert early.reasons == ("snapshot_unavailable",) and early.decision_cash is None
+    cleared = resume_check(
+        recovered,
+        halt,
+        "cash-released",
+        at=receipt.available_at,
+        statuses=statuses,
+        snapshot=receipt,
+    )
+    assert cleared.allowed and cleared.decision_cash is not None
+    assert cleared.decision_cash.pending == ()
+    assert size_entry(cleared.decision_cash, request, limits).shares == 1
 
 
 def exchange_status(code, event_ms, receipt_ms):

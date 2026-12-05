@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from buddycore.accounting import CashAccount, CashCredit, WholeShares
+from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import NonnegativeDecimal, PositiveDecimal, Record, utc
 from tradingbuddy.research.distribution_rehearsal import EASTERN
 from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
@@ -53,17 +54,18 @@ def amounts_by_settlement(credits):
 def settlement_confirmed_cash(
     cash: CashAccount, day: date, reported_credits: tuple[CashCredit, ...]
 ) -> CashAccount:
-    if day <= cash.session_date:
+    if day < cash.session_date:
         return cash
     reported_dates = {credit.settles_on for credit in reported_credits}
     released = {credit.settles_on for credit in cash.pending if credit.settles_on <= day}
     released.difference_update(reported_dates)
-    return CashAccount(
+    return ConfirmationRequiredCashAccount(
         session_date=day,
         settled_cash=cash.settled_cash
         + sum(credit.amount for credit in cash.pending if credit.settles_on in released),
         pending=tuple(credit for credit in cash.pending if credit.settles_on not in released),
         position=cash.position,
+        settlement_requires_confirmation=True,
     )
 
 
