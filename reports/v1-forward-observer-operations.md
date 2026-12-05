@@ -267,6 +267,25 @@ The stricter checker passed all 15 retained quote windows, and all
 22 Huber registration hashes matched in the checkout and private
 deployment. [Calendar quote verifier](../scripts/check_forward_health.py) · [Receipt-clock tests](../tests/test_forward_health.py)
 
+#### Calendar quote fields checked against the original response
+
+The calendar quote checker now hashes the original response and Parquet
+bytes it reads, then regenerates the normalized page from the original
+response. The comparison checks bid and offer prices, displayed sizes,
+venues, conditions, and the other normalized fields without numerical
+tolerance. Fixtures with valid file hashes but a changed price or condition
+failed the comparison. A complete window with an empty final page passed.
+
+The deployed recovery job ran on December 4 at 8:47 p.m. Eastern and
+verified all 13,055 rows across the 15 due XLF quote windows. It also
+verified 10 bar snapshots and four active intervals. The first archive
+check passed, so the job made no collection retry. The launch run
+exited 0 and wrote a receipt with SHA-256
+`4f96bd9011bdc951f71e4d52cb4ae8c83aa048654146e2d08846842c1ca3839c`.
+The historical rows still carry the archive retrieval time and leave
+original market receipt and replay availability empty.
+[Calendar quote verifier](../scripts/check_forward_health.py) · [Archive integrity tests](../tests/test_forward_health.py)
+
 #### Active-interval page receipt records
 
 The active-interval job records each historical HTTP page's local

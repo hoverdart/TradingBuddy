@@ -12,7 +12,7 @@ import time
 import zlib
 from contextlib import nullcontext, redirect_stdout
 from datetime import UTC, datetime, timedelta
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from uuid import uuid4
 
@@ -24,8 +24,9 @@ from collect_forward_quotes import ARCHIVE as QUOTE_ARCHIVE
 from collect_forward_quotes import WINDOWS
 
 from tradingbuddy.data.access import _check
+from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.data.snapshots import sha256, verify_snapshot, write_json
+from tradingbuddy.data.snapshots import normalize, sha256, verify_snapshot, write_json
 
 COLLECTORS = (
     "opening-structure-observer",
@@ -63,6 +64,7 @@ def verify_calendar_quote_snapshot(path, params, day):
         or manifest["kind"] != "quotes"
         or manifest["symbol"] != symbol
         or manifest["feed"] != feed
+        or manifest["adjustment"] != "not_applicable"
     ):
         raise ValueError("quote snapshot request provenance disagrees")
 
@@ -88,8 +90,14 @@ def verify_calendar_quote_snapshot(path, params, day):
         if not previous_receipt <= receipt <= checked_at:
             raise ValueError("calendar quote page receipts out of collection order or range")
         previous_receipt = receipt
-        with gzip.open(path / raw_name, "rb") as stream:
-            raw = stream.read()
+        raw_file = (path / raw_name).read_bytes()
+        normalized_file = (path / normalized_name).read_bytes()
+        if (
+            hashlib.sha256(raw_file).hexdigest() != checksums[raw_name]
+            or hashlib.sha256(normalized_file).hexdigest() != checksums[normalized_name]
+        ):
+            raise ValueError("quote page bytes disagree with the verified manifest")
+        raw = gzip.decompress(raw_file)
         payload = json.loads(raw)
         quotes = payload["quotes"]
         if not isinstance(quotes, dict) or set(quotes) - {symbol}:
@@ -108,20 +116,7 @@ def verify_calendar_quote_snapshot(path, params, day):
                 raise ValueError("calendar quote timestamps out of request order or range")
             previous = stamps[-1]
 
-        frame = pd.read_parquet(
-            path / normalized_name,
-            columns=[
-                "event_time",
-                "symbol",
-                "feed",
-                "session_date",
-                "vendor_response_hash",
-                "available_at",
-                "availability_basis",
-                "received_time",
-                "retrieval_time",
-            ],
-        )
+        frame = pd.read_parquet(BytesIO(normalized_file))
         if len(frame) != len(stamps) or page["record_count"] != len(stamps):
             raise ValueError("calendar quote page counts disagree")
         if len(stamps) and not pd.DatetimeIndex(frame.event_time).equals(stamps):
@@ -142,6 +137,28 @@ def verify_calendar_quote_snapshot(path, params, day):
             raise ValueError("normalized historical quotes cannot establish replay availability")
         if not frame.retrieval_time.eq(page["retrieval_time_utc"]).fillna(False).all():
             raise ValueError("normalized quote retrieval clock disagrees with the page receipt")
+        source = normalize(
+            Page(raw, payload, request, page["retrieval_time_utc"]),
+            "quotes",
+            symbol,
+            feed,
+            "not_applicable",
+        )
+        try:
+            # Parquet decodes list-valued conditions as arrays.
+            pd.testing.assert_frame_equal(
+                frame,
+                source,
+                check_exact=False,
+                check_like=True,
+                check_dtype=not frame.empty,
+                rtol=0,
+                atol=0,
+            )
+        except AssertionError as error:
+            raise ValueError(
+                "normalized quote fields disagree with the provider response"
+            ) from error
         count += len(stamps)
 
         token = payload["next_page_token"]

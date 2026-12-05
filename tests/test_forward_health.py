@@ -189,6 +189,8 @@ def test_quote_collector_recovers_interrupt_and_empty_window(
         ("truncated", "incomplete quote pagination"),
         ("wrong_token", "quote page provenance disagrees"),
         ("normalized_drift", "normalized quote timestamps disagree"),
+        ("normalized_price", "normalized quote fields disagree with the provider response"),
+        ("normalized_conditions", "normalized quote fields disagree with the provider response"),
         ("backward_receipt", "page receipts out of collection order or range"),
         ("missing_timezone", "archive timestamp must be UTC"),
         ("replay_timestamp", "cannot establish replay availability"),
@@ -208,7 +210,16 @@ def test_calendar_quote_health_verifies_archived_pages(
             selected = params["start"].endswith("14:59:00+00:00")
             start = pd.Timestamp(params["start"])
             end = pd.Timestamp(params["end"])
-            quote = {"bp": 49, "ap": 50, "bs": 1, "as": 1}
+            quote = {
+                "bp": 49,
+                "ap": 50,
+                "bs": 1,
+                "as": 1,
+                "bx": "P",
+                "ax": "V",
+                "c": ["R"],
+                "z": "B",
+            }
             at = start - timedelta(seconds=1) if selected and problem == "outside" else start
             raw = {"quotes": {"XLF": [{"t": at.isoformat(), **quote}]}, "next_page_token": "page2"}
             first_receipt = datetime.now(UTC)
@@ -219,8 +230,13 @@ def test_calendar_quote_health_verifies_archived_pages(
             if selected and problem == "empty_terminal":
                 raw["quotes"] = {"XLF": None}
             normalized_source = raw
-            if selected and problem == "normalized_drift":
-                normalized_source = {"quotes": {"XLF": [{"t": start.isoformat(), **quote}]}}
+            changes = {
+                "normalized_drift": {"t": start.isoformat()},
+                "normalized_price": {"ap": 50.00000001},
+                "normalized_conditions": {"c": ["A"]},
+            }.get(problem)
+            if selected and changes is not None:
+                normalized_source = {"quotes": {"XLF": [{**raw["quotes"]["XLF"][0], **changes}]}}
             token = "wrong" if selected and problem == "wrong_token" else "page2"
             second_receipt = datetime.now(UTC)
             if selected and problem == "backward_receipt":

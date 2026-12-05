@@ -2709,3 +2709,12 @@ at 8:42:05.716616 p.m. Eastern. Its 7,732-row body matched the 8:13:25
 p.m. edition byte for byte. Both list a 40-share round lot for SPY, a
 100-share lot for XLF, and a one-cent price increment for each.
 [Dated CTA symbol reference](reviews/2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
+
+### E204. Calendar quote fields can be bound to the archived response
+
+The forward verifier now regenerates normalized quotes from the preserved
+provider response. A fixture with matching file hashes and a changed ask
+failed, as did one with a changed quote condition. The deployed recovery
+job verified 13,055 XLF rows across all 15 due windows. Those rows retain
+their historical retrieval clocks and leave replay availability empty.
+[Forward calendar quote integrity](../reports/v1-forward-observer-operations.md#calendar-quote-fields-checked-against-the-original-response)
