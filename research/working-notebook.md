@@ -7099,3 +7099,15 @@ original HTTP receipt and archive publication clocks. Launchd confirmed
 all 40 triggers across the two weeks and a clean start outside the
 scheduled window.
 [Forward observer deployment evidence](../reports/v1-forward-observer-operations.md#snapshot-availability-checks-for-december-1418)
+
+### E432. Reconstruct when the C22 opening inputs became available
+
+The December 16 readout is scheduled for 10:22 a.m. Eastern. It checks
+which Census copies were available at the open, flags conflicting ex-auto
+values when both copies are visible, and reconstructs receipt-visible IEX
+coverage at each of 45 minute closes. A synthetic replay preserved the
+distinction between a quote received exactly at a boundary and a bar
+received one microsecond later. The two scheduled 10:00 releases remain
+visible as context. The Mac trigger is loaded, and the actual readout is
+pending.
+[Input availability readout and rehearsal](reviews/2026-12-05-census-retail-sales.md#reconstruct-input-availability-after-the-opening-capture)

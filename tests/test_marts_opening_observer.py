@@ -1,3 +1,4 @@
+import base64
 import importlib
 import json
 from datetime import timedelta
@@ -24,21 +25,31 @@ def test_census_opening_plan_uses_existing_research_window(observer, tmp_path):
     assert not attempt.exists()
 
 
-def test_census_opening_coverage_checks_archive_and_counts_xly_minutes(
-    observer, tmp_path, monkeypatch
-):
-    slot = observer.plan()
-    attempt = tmp_path.resolve()
+def write_opening_capture(observer, attempt, slot, *, delayed_bar=False):
+    attempt.mkdir(parents=True, exist_ok=True)
     launch, start, finish = (
         observer.stamp(slot[key]) for key in ("launch_utc", "start_utc", "capture_deadline_utc")
     )
     channels = ("quotes", "bars", "updatedBars")
     bar = {"T": "b", "S": "XLY", "t": start.isoformat(), "o": 50, "h": 51, "l": 49, "c": 50, "v": 5}
+    first_close = start + timedelta(minutes=1)
+    quote = {
+        "T": "q",
+        "S": "XLY",
+        "t": (first_close - timedelta(microseconds=1)).isoformat(),
+        "bx": "V",
+        "ax": "V",
+        "bp": 50,
+        "ap": 50.01,
+        "bs": 100,
+        "as": 100,
+    }
     messages = [
         (launch, {"T": "success", "msg": "connected"}),
         (launch, {"T": "success", "msg": "authenticated"}),
         (launch, {"T": "subscription", **dict.fromkeys(channels, slot["symbols"])}),
-        (start + timedelta(minutes=1), bar),
+        (first_close, quote),
+        (first_close + timedelta(microseconds=int(delayed_bar)), bar),
     ]
     frames = "".join(
         json.dumps({"received_at": clock.isoformat(), "raw": json.dumps([msg])}) + "\n"
@@ -68,9 +79,18 @@ def test_census_opening_coverage_checks_archive_and_counts_xly_minutes(
             }
         )
     )
+    return finish
+
+
+def test_census_opening_coverage_checks_archive_and_counts_xly_minutes(
+    observer, tmp_path, monkeypatch
+):
+    slot = observer.plan()
+    attempt = tmp_path.resolve()
+    finish = write_opening_capture(observer, attempt, slot)
     report = observer.coverage(attempt, slot)
     assert report["status"] == "observed"
-    assert report["capture_channels"] == list(channels)
+    assert report["capture_channels"] == ["quotes", "bars", "updatedBars"]
     assert report["bar_coverage"] == {
         "XLY": {
             "expected_minutes": 45,
@@ -89,6 +109,95 @@ def test_census_opening_coverage_checks_archive_and_counts_xly_minutes(
     observer.publish_timed_report(attempt / "coverage.json", report)
     assert observer.status(attempt, slot, finish)["status"] == "pending"
     assert observer.status(attempt, slot, available)["status"] == "observed"
-    frame_path.write_bytes(frames + b"\n")
+    frame_path = attempt / "frames.jsonl"
+    frame_path.write_bytes(frame_path.read_bytes() + b"\n")
     with pytest.raises(ValueError, match="archive provenance disagrees"):
         observer.status(attempt, slot, available)
+
+
+def test_census_joint_audit_keeps_exact_source_and_market_boundaries(
+    observer, tmp_path, monkeypatch
+):
+    readout = importlib.import_module("audit_marts_opening_inputs")
+    published = importlib.import_module("opening_receipt_publication")
+    census = readout.publisher
+    root = tmp_path.resolve()
+    archive = root / census.ARCHIVE
+    day = observer.SESSION.isoformat()
+    slot = observer.plan()
+    opening = observer.stamp(slot["start_utc"])
+    first_close = opening + timedelta(minutes=1)
+    tick = timedelta(microseconds=1)
+    clock = opening
+    monkeypatch.setattr(published, "now_utc", lambda: clock)
+
+    def edition(page, pdf, month, release):
+        assert page == pdf and month == census.MONTH and release == census.RELEASE
+        return {
+            "release_number": "synthetic-edition",
+            "ex_auto_current_monthly_change_percent": page.decode(),
+            "ex_auto_prior_monthly_change_percent": "0.1",
+        }
+
+    monkeypatch.setattr(census, "parse_rolling_release", edition)
+    for name, body, publication_at in (
+        ("plus-1m", b"0.2", opening),
+        ("plus-6m", b"0.3", first_close + tick),
+    ):
+        folder = archive / "scheduled" / day / name
+        start = census.SLOTS[name]
+        census.publish(folder / "started.json", {"started_at_utc": start.isoformat()})
+        for source, url in census.SOURCES.items():
+            census.publish(
+                census.receipt_path(folder, source),
+                {
+                    "url": url,
+                    "requested_at_utc": start.isoformat(),
+                    "received_at_utc": start.isoformat(),
+                    "http_status": 200,
+                    "error": None,
+                    "body_sha256": sha256(body).hexdigest(),
+                    "body": base64.b64encode(body).decode(),
+                },
+            )
+        clock = publication_at
+        census.complete(folder, start, clock)
+
+    attempt = archive / "opening-iex" / "scheduled" / day
+    finish = write_opening_capture(observer, attempt, slot, delayed_bar=True)
+    clock = finish + tick
+    observer.publish_timed_report(attempt / "coverage.json", observer.coverage(attempt, slot))
+    before_open = readout.audit(root, opening - tick)
+    assert before_open["census_at_open"] is None
+    assert before_open["census"]["attempts"]["plus-1m"]["status"] == "capture_unpublished"
+    before_publication = readout.audit(root, finish)
+    assert before_publication["minute_boundary_reconstruction"] == []
+    assert before_publication["census_at_open"]["verified_attempts"] == ["plus-1m"]
+
+    result = readout.audit(root, clock)
+    assert result["market"]["status"] == "observed"
+    assert len(result["census"]["attempts"]["plus-1m"]["observation_sha256"]) == 64
+    timeline = result["minute_boundary_reconstruction"]
+    assert len(timeline) == 45
+    first, second = timeline[:2]
+    assert first["cutoff_utc"] == first_close.isoformat()
+    assert first["quote_coverage"]["XLY"]["first_receipt_at_utc"] == first_close.isoformat()
+    assert first["completed_bar_coverage"]["XLY"]["available_minutes"] == 0
+    assert second["completed_bar_coverage"]["XLY"]["available_minutes"] == 1
+    assert first["census_at_cutoff"] == {
+        "verified_attempts": ["plus-1m"],
+        "ex_auto_values_disagree": False,
+    }
+    assert second["census_at_cutoff"] == {
+        "verified_attempts": ["plus-1m", "plus-6m"],
+        "ex_auto_values_disagree": True,
+    }
+    assert timeline[28]["overlapping_release_time_reached"] is False
+    assert timeline[29]["overlapping_release_time_reached"] is True
+
+    frame_path = attempt / "frames.jsonl"
+    frame_path.write_bytes(frame_path.read_bytes() + b"\n")
+    tampered = readout.audit(root, clock)
+    assert tampered["minute_boundary_reconstruction"] == []
+    assert tampered["market"]["status"] == "invalid_archive"
+    assert tampered["census_at_open"] == result["census_at_open"]

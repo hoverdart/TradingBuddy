@@ -42,8 +42,8 @@ def plan():
     }
 
 
-def coverage(attempt, slot, *, preflight=False, captured_by=None):
-    report, _ = market.verify(
+def read_coverage(attempt, slot, *, preflight=False, captured_by=None):
+    report, evidence = market.verify(
         attempt,
         slot,
         preflight=preflight,
@@ -67,6 +67,11 @@ def coverage(attempt, slot, *, preflight=False, captured_by=None):
             }
             for symbol, row in bars.items()
         }
+    return report, evidence
+
+
+def coverage(attempt, slot, *, preflight=False):
+    report, _ = read_coverage(attempt, slot, preflight=preflight)
     return report
 
 
@@ -98,17 +103,26 @@ def run_due(attempt, slot, clock):
         return {"status": "attempt_already_started"}
 
 
-def status(attempt, slot, cutoff):
+def read_observation(attempt, slot, cutoff):
     published = read_timed_report(attempt / "coverage.json", cutoff)
     if published is None:
         state = "pending" if cutoff <= stamp(slot["capture_deadline_utc"]) else "unverified"
-        return {**slot, "status": state, "as_of_utc": cutoff.isoformat()}
+        return {**slot, "status": state, "as_of_utc": cutoff.isoformat()}, None
     raw, available = published
     result = json.loads(raw)
-    expected = coverage(attempt, slot, captured_by=available)
+    expected, evidence = read_coverage(attempt, slot, captured_by=available)
     if result != expected:
         raise ValueError("Census opening report disagrees with the recorded market window")
-    return {**result, "available_at_utc": available.isoformat(), "as_of_utc": cutoff.isoformat()}
+    return {
+        **result,
+        "available_at_utc": available.isoformat(),
+        "as_of_utc": cutoff.isoformat(),
+    }, evidence
+
+
+def status(attempt, slot, cutoff):
+    report, _ = read_observation(attempt, slot, cutoff)
+    return report
 
 
 def main():

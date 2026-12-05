@@ -146,6 +146,7 @@ def replay(folder, cutoff):
             raise ValueError("Census publication clock precedes its source receipts")
         attempts[name] = {
             **report,
+            "observation_sha256": sha256(raw).hexdigest(),
             "available_at_utc": available.isoformat(),
             "published_by_deadline": available <= deadline,
         }

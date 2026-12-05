@@ -127,3 +127,38 @@ its capture window. Opening coverage on December 16 remains pending.
 ```sh
 uv run python scripts/observe_marts_opening.py status
 ```
+
+## Reconstruct input availability after the opening capture
+
+A read-only job is scheduled for December 16 at 10:22 a.m. Eastern
+(15:22 UTC), after the IEX capture and its receipt allowance. It joins
+the two saved archives and checks their hashes. The Census section lists
+which verified observations were available at the NYSE open. It carries
+later observations into a minute boundary only after their recorded
+local publication. If two available copies disagree on the current or
+preliminary prior ex-auto change, the report exposes the disagreement
+and retains both copies.
+
+After the IEX coverage report becomes available, the reader reconstructs
+what had arrived at each of the 45 completed minute boundaries. Each row
+shows two-sided quote availability, observed spreads where available,
+and completed-bar gaps for XLY and SPY. The report attaches the two
+10:00 a.m. scheduled releases to that boundary and the minutes that
+follow. The calendar marks describe scheduled times. The C22 decision
+cutoff remains unresolved.
+[Census release calendar](https://www.census.gov/economic-indicators/calendar-listview-2026.html) · [BLS December release calendar](https://www.bls.gov/schedule/2026/12_sched_list.htm)
+
+The synthetic check withheld the market reconstruction until its
+publication marker, admitted a quote received exactly at the first
+minute boundary, and kept a bar received one microsecond later out of
+that boundary. Conflicting Census copies became visible at different
+times, and corrupting the IEX tape withheld the minute report while the
+verified Census opening evidence remained readable. All nine targeted
+tests passed in the Mac runtime. Launchd loaded the future trigger and
+exited cleanly outside its window. The scheduled readout remains pending.
+The private deployment receipt has SHA-256
+`b57c82e80941aec0d3544bab21c64d84a3c4e0184570d638b155bc8396110689`.
+
+```sh
+uv run python scripts/audit_marts_opening_inputs.py status
+```
