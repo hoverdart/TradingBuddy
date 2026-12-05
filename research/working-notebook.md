@@ -6240,3 +6240,41 @@ verified all 15 due quote windows and four active intervals. These results
 establish current archive integrity. The observation window and its
 strategy verdicts are still pending.
 [Forward publication and archive verification](../reports/v1-forward-observer-operations.md#verify-the-snapshots-used-by-the-final-report)
+
+### E393. Verify loan demand beside lending standards in C18
+
+Question 4.A asks domestic banks about changes in demand for C&I loans
+to large and middle-market firms. Its instructions focus on funds
+actually disbursed. The audit subtracts banks reporting weaker demand
+from banks reporting stronger demand and divides by that question's
+respondent count. The Fed's chart and ALFRED series `DRSDCILM` matched
+the reconstructed demand figure for all eight approved-calendar editions.
+[Fed response table](https://www.federalreserve.gov/data/sloos/sloos-202601-table-1.htm) · [Fed chart](https://www.federalreserve.gov/data/sloos/sloos-202601-chart-data.htm) · [ALFRED demand vintages](https://alfred.stlouisfed.org/series?seid=DRSDCILM)
+
+Demand and standards shared the same date-level coverage. Seven
+matching demand rows appeared on the Board page date. The January
+2026 edition first matched in ALFRED on February 3. The Board's cover
+and release calendar list February 2 at 2:00 p.m. Eastern. The strict
+prior-date rule verified both measures for 334 of 334 exploration
+openings and 82 of 83 validation openings. The two measures share the
+same editions, so validation still supplies only two editions outside
+the exploration span. The historical local receipt clock remains unknown.
+[Fed release cover](https://www.federalreserve.gov/data/documents/sloos-202601.pdf#page=1) · [Fed release calendar](https://www.federalreserve.gov/newsevents/2026-february.htm)
+
+Five editions had different respondent counts across the two questions.
+In January 2026, the net share reporting stronger demand was 16.1%
+across 56 respondents, while net tightening was 5.3% across 57. The two
+questions describe different changes within the same survey. Keep demand
+as context outside the entry rule. The published aggregates establish
+question-level counts and dates. Bank-level overlap remains unknown.
+
+```sh
+uv run --no-sync python scripts/audit_opening_sloos.py --measure demand --fetch
+uv run --no-sync python scripts/audit_opening_sloos.py --measure demand
+```
+
+The retained `opening-sloos-v1/demand-coverage-with-alfred-lag.json`
+report reproduced at SHA-256
+`43d98783a6ea2b31ad6be89d49384488ee9d100569bd79660404fa9b411930a3`.
+The standards report also reproduced byte for byte.
+[Coverage audit](../scripts/audit_opening_sloos.py) · [Candidate ledger](claims.yaml)

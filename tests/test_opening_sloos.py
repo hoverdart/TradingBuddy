@@ -15,7 +15,7 @@ def test_response_count_table_requires_matching_denominator():
     def table(counts):
         rows = "".join(
             f"<tr><th>{answer}</th><td>{count}</td></tr>"
-            for answer, count in zip(sloos.ANSWERS, counts, strict=True)
+            for answer, count in zip(sloos.STANDARDS.answers, counts, strict=True)
         )
         return BeautifulSoup(
             "<h4 id='q1-1'>A. Standards for large and middle-market firms</h4>"
@@ -27,6 +27,45 @@ def test_response_count_table_requires_matching_denominator():
     assert sloos.response_counts(table([1, 5, 52, 1, 1, 60])) == (60, 6, 2)
     with pytest.raises(ValueError, match="disagree with their total"):
         sloos.response_counts(table([1, 5, 52, 1, 1, 61]))
+
+
+def test_demand_uses_question_four_and_the_large_firm_column_of_panel_three():
+    answers = "".join(
+        f"<tr><th>{answer}</th><td>{count}</td></tr>"
+        for answer, count in zip(sloos.DEMAND.answers, (0, 7, 47, 6, 0, 60), strict=True)
+    )
+    question = (
+        "<h5>(Status of Policy as of January 2026)</h5>"
+        "<h4 id='q4-1'>A. Demand for C&amp;I loans from large and middle-market firms</h4>"
+        "<table aria-labelledby='q4 q4-1'><tr><th></th><th>All Respondents</th></tr>"
+        f"<tr><th>Banks</th><th>Percent</th></tr>{answers}</table>"
+    )
+    chart = (
+        '<table title="Figure 1: Measures of Supply and Demand for C&amp;I Loans">'
+        f"<tr><th>Period</th><th>Panel 1: {sloos.STANDARDS.panel_title}</th>"
+        f"<th>Panel 2: Loan spreads</th><th>Panel 3: {sloos.DEMAND.panel_title}</th></tr>"
+        f"<tr>{'<th>Large and medium</th><th>Small</th>' * 3}</tr>"
+        "<tr><td>2026:1</td><td>5.3</td><td>8.9</td><td>7.0</td><td>0</td>"
+        "<td>1.7</td><td>4.0</td></tr></table>"
+    )
+
+    def response(name, url, params):
+        if url == sloos.ALFRED:
+            assert params["id"] == "DRSDCILM,DRSDCILM,DRSDCILM"
+            assert name == "alfred-demand-survey-2026-01-01-with-following-date"
+            return (
+                b"observation_date,DRSDCILM_20260201,DRSDCILM_20260202,DRSDCILM_20260203\n"
+                b"1991-10-01,-33.3,,\n2026-01-01,,1.7,1.7\n",
+                "c" * 64,
+            )
+        html = question if name.endswith("table-1") else chart
+        return (html + '<p id="lastUpdate">Last Update: February 2, 2026</p>').encode(), "a" * 64
+
+    edition = sloos.read_edition(response, "202601", sloos.DEMAND)
+    assert (edition["respondents"], edition["stronger"], edition["weaker"]) == (60, 7, 6)
+    assert edition["board_chart_percent"] == edition["response_count_percent_rounded"] == "1.7"
+    sloos.check_vintages(response, [edition], sloos.DEMAND)
+    assert edition["crosschecked_date_et"] == "2026-02-02"
 
 
 def test_vintage_agreement_requires_a_new_row_on_the_board_date():

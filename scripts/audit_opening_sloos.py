@@ -4,6 +4,7 @@ import argparse
 import json
 from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
@@ -23,17 +24,62 @@ from tradingbuddy.research.registration import publish
 ARCHIVE = Path("data/quarantine/opening-sloos-v1")
 BOARD = "https://www.federalreserve.gov/data/sloos/"
 EDITION_MONTHS = ("202407", "202410", "202501", "202504", "202507", "202510", "202601", "202604")
-SERIES = "DRTSCILM"
-SERIES_START = date(1990, 4, 1)
 DAY = timedelta(days=1)
-ANSWERS = (
-    "Tightened considerably",
-    "Tightened somewhat",
-    "Remained basically unchanged",
-    "Eased somewhat",
-    "Eased considerably",
-    "Total",
+
+
+@dataclass(frozen=True)
+class SurveyMeasure:
+    series: str
+    series_start: date
+    question: int
+    heading: str
+    answers: tuple[str, ...]
+    panel: int
+    panel_title: str
+    count_keys: tuple[str, str]
+    vintage_prefix: str
+    report_name: str
+
+
+STANDARDS = SurveyMeasure(
+    series="DRTSCILM",
+    series_start=date(1990, 4, 1),
+    question=1,
+    heading="A. Standards for large and middle-market firms",
+    answers=(
+        "Tightened considerably",
+        "Tightened somewhat",
+        "Remained basically unchanged",
+        "Eased somewhat",
+        "Eased considerably",
+        "Total",
+    ),
+    panel=1,
+    panel_title="Net Percentage of Domestic Respondents Tightening Standards for C&I Loans",
+    count_keys=("tightened", "eased"),
+    vintage_prefix="alfred-survey",
+    report_name="coverage-with-alfred-lag.json",
 )
+DEMAND = SurveyMeasure(
+    series="DRSDCILM",
+    series_start=date(1991, 10, 1),
+    question=4,
+    heading="A. Demand for C&I loans from large and middle-market firms",
+    answers=(
+        "Substantially stronger",
+        "Moderately stronger",
+        "About the same",
+        "Moderately weaker",
+        "Substantially weaker",
+        "Total",
+    ),
+    panel=3,
+    panel_title="Net Percentage of Domestic Respondents Reporting Stronger Demand for C&I Loans",
+    count_keys=("stronger", "weaker"),
+    vintage_prefix="alfred-demand-survey",
+    report_name="demand-coverage-with-alfred-lag.json",
+)
+MEASURES = {"standards": STANDARDS, "demand": DEMAND}
 
 
 def board_page(body, survey):
@@ -49,26 +95,25 @@ def board_page(body, survey):
 
 def table_cells(table):
     if table is None:
-        raise ValueError("Expected the SLOOS standards table")
+        raise ValueError("Expected the SLOOS survey table")
     return [
         [cell.get_text(" ", strip=True) for cell in row.find_all(["th", "td"], recursive=False)]
         for row in table.find_all("tr")
     ]
 
 
-def response_counts(page):
-    heading = page.select_one("#q1-1")
-    rows = table_cells(page.select_one('table[aria-labelledby="q1 q1-1"]'))
+def response_counts(page, measure=STANDARDS):
+    question_id = f"q{measure.question}"
+    heading = page.select_one(f"#{question_id}-1")
+    rows = table_cells(page.select_one(f'table[aria-labelledby="{question_id} {question_id}-1"]'))
     if (
         heading is None
-        or not heading.get_text(" ", strip=True).startswith(
-            "A. Standards for large and middle-market firms"
-        )
+        or not heading.get_text(" ", strip=True).startswith(measure.heading)
         or rows[0][1] != "All Respondents"
         or rows[1][:2] != ["Banks", "Percent"]
-        or tuple(row[0] for row in rows[2:]) != ANSWERS
+        or tuple(row[0] for row in rows[2:]) != measure.answers
     ):
-        raise ValueError("Unexpected SLOOS question 1.A response table")
+        raise ValueError(f"Unexpected SLOOS question {measure.question}.A response table")
     categories = [int(row[1]) for row in rows[2:]]
     total = categories[-1]
     if any(count < 0 for count in categories) or total == 0 or sum(categories[:-1]) != total:
@@ -76,27 +121,27 @@ def response_counts(page):
     return total, sum(categories[:2]), sum(categories[3:5])
 
 
-def chart_value(page, survey):
+def chart_value(page, survey, measure=STANDARDS):
     rows = table_cells(
         page.select_one('table[title="Figure 1: Measures of Supply and Demand for C&I Loans"]')
     )
     quarter = (survey.month - 1) // 3 + 1
     matching = [row for row in rows[2:] if row[0] == f"{survey.year}:{quarter}"]
+    size_column = 2 * (measure.panel - 1)
     if (
-        rows[0][1]
-        != "Panel 1: Net Percentage of Domestic Respondents Tightening Standards for C&I Loans"
-        or rows[1][:2] != ["Large and medium", "Small"]
+        rows[0][measure.panel] != f"Panel {measure.panel}: {measure.panel_title}"
+        or rows[1][size_column : size_column + 2] != ["Large and medium", "Small"]
         or len(matching) != 1
         or matching[0] != rows[-1]
     ):
         raise ValueError("Unexpected SLOOS chart panel or quarterly label")
-    value = Decimal(matching[0][1])
+    value = Decimal(matching[0][size_column + 1])
     if not value.is_finite() or not -100 <= value <= 100:
         raise ValueError("Invalid SLOOS net percentage")
     return value
 
 
-def read_edition(response, edition):
+def read_edition(response, edition, measure=STANDARDS):
     survey = date(int(edition[:4]), int(edition[4:]), 1)
     pages, dates, receipts = {}, {}, {}
     for name in ("table-1", "chart-data"):
@@ -107,9 +152,9 @@ def read_edition(response, edition):
     table_months = {heading.get_text(" ", strip=True) for heading in pages["table-1"].select("h5")}
     if f"(Status of Policy as of {survey:%B %Y})" not in table_months:
         raise ValueError(f"Wrong SLOOS response table edition for {edition}")
-    total, tightened, eased = response_counts(pages["table-1"])
-    chart = chart_value(pages["chart-data"], survey)
-    reconstructed = (Decimal(100 * (tightened - eased)) / total).quantize(
+    total, increased, decreased = response_counts(pages["table-1"], measure)
+    chart = chart_value(pages["chart-data"], survey, measure)
+    reconstructed = (Decimal(100 * (increased - decreased)) / total).quantize(
         Decimal("0.1"), rounding=ROUND_HALF_UP
     )
     return {
@@ -117,15 +162,15 @@ def read_edition(response, edition):
         "board_table_update_date_et": dates["table-1"].isoformat(),
         "board_chart_update_date_et": dates["chart-data"].isoformat(),
         "respondents": total,
-        "tightened": tightened,
-        "eased": eased,
+        measure.count_keys[0]: increased,
+        measure.count_keys[1]: decreased,
         "board_chart_percent": str(chart),
         "response_count_percent_rounded": str(reconstructed),
         "board_receipts_sha256": receipts,
     }
 
 
-def check_vintages(response, editions):
+def check_vintages(response, editions, measure=STANDARDS):
     dates = [date.fromisoformat(row["board_table_update_date_et"]) for row in editions]
     if dates != sorted(set(dates)):
         raise ValueError("SLOOS edition dates disagree with survey order")
@@ -135,10 +180,14 @@ def check_vintages(response, editions):
         released, row = edition
         survey = date.fromisoformat(row["survey_label_month"])
         vintages = (released - DAY, released, released + DAY)
-        params = vintage_request(SERIES, vintages, survey, survey)
-        body, digest = response(f"alfred-survey-{survey}-with-following-date", ALFRED, params)
+        params = vintage_request(measure.series, vintages, survey, survey)
+        body, digest = response(
+            f"{measure.vintage_prefix}-{survey}-with-following-date", ALFRED, params
+        )
         # ALFRED can include earlier rows in the first column despite a requested start.
-        histories = vintage_observations(body, SERIES, vintages, SERIES_START, survey)
+        histories = vintage_observations(
+            body, measure.series, vintages, measure.series_start, survey
+        )
         before, on_date, following = (histories[day].get(survey) for day in vintages)
         chart = Decimal(row["board_chart_percent"])
         sources_agree = (
@@ -199,7 +248,7 @@ def opening_coverage(calendar, bounds, editions, dates):
     }
 
 
-def audit(root, repo, *, fetch=False):
+def audit(root, repo, *, fetch=False, measure=STANDARDS):
     calendar, config_hash = approved_calendar(repo)
     bounds = read_config(checked_path(repo / "configs/experiment_v0.yaml"))["date_splits"]
     folder = checked_path(root / ARCHIVE)
@@ -210,8 +259,8 @@ def audit(root, repo, *, fetch=False):
         )
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        editions = list(pool.map(lambda era: read_edition(response, era), EDITION_MONTHS))
-    dates, receipts = check_vintages(response, editions)
+        editions = list(pool.map(lambda era: read_edition(response, era, measure), EDITION_MONTHS))
+    dates, receipts = check_vintages(response, editions, measure)
     if not dates[0] < calendar.index[0].date() < dates[1] <= dates[-1] <= calendar.index[-1].date():
         raise ValueError("SLOOS source grid differs from the approved date scope")
     splits = {split: opening_coverage(calendar, bounds[split], editions, dates) for split in SPLITS}
@@ -221,7 +270,7 @@ def audit(root, repo, *, fetch=False):
     return {
         "scope": "sloos_dated_archive_coverage_only",
         "experiment_config_sha256": config_hash,
-        "series": SERIES,
+        "series": measure.series,
         "original_local_availability_at_openings": "unknown",
         "editions": editions,
         "alfred_receipts_sha256": receipts,
@@ -234,11 +283,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--fetch", action="store_true")
+    parser.add_argument("--measure", choices=MEASURES, default="standards")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
-        report = audit(root, Path(__file__).resolve().parents[1], fetch=args.fetch)
-        path = checked_path(root / ARCHIVE / "coverage-with-alfred-lag.json")
+        measure = MEASURES[args.measure]
+        report = audit(root, Path(__file__).resolve().parents[1], fetch=args.fetch, measure=measure)
+        path = checked_path(root / ARCHIVE / measure.report_name)
         publish(path, report)
     except (
         IndexError,
@@ -252,6 +303,7 @@ def main():
     print(
         json.dumps(
             {
+                "series": report["series"],
                 "editions_matching_on_board_date": sum(
                     row["date_level_agreement"] for row in report["editions"]
                 ),

@@ -435,6 +435,7 @@ entries:
   - Treat each survey edition as a shared input across its associated sessions
   - Require source time for prospective use and reserve entire editions for confirmation
   - Keep the survey label, reference period, release date and local receipt clocks distinct
+  - Record Question 4.A net loan demand with its own denominator as context outside the entry rule
   - Keep the comparison separate from H.8 loan and deposit balance context and from intraday v0
   expected_failure_modes:
   - Treating all associated opening dates as independent survey observations
