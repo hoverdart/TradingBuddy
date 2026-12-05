@@ -4423,3 +4423,48 @@ uv run --no-sync python scripts/audit_opening_cboe_vix_vintages.py
 
 The private `opening-cboe-vix-vintages-v1/coverage.json` has SHA-256
 `eca4e8d8ba5bc5a050639c5dd2e218d282629d297720bbd63e4624a10cc6eb7f`.
+
+### E312. Joint date evidence on the common XLF opening calendar
+
+The joint audit rebuilt the cohort, Cboe VIX, Treasury and funding
+reports from their archived sources and checked the approved dates
+and UTC cutoffs before joining them. The 406 common regular openings
+divide into 324 exploration and 82 validation openings. None had
+the exact preceding-equity-session Treasury pair or the expected
+funding pair in the preceding calendar day's vintage. The dated
+Cboe evidence covers VIX. VIX9D still has only later export coverage.
+
+By opening date, 319 exploration and 82 validation dates had aligned
+evidence for the dated legs. This uses the expected funding and
+Treasury pairs in the opening-date vintage, the required VIX close
+in either vintage, and the NFCI reference already documented before
+the opening date. March 14 and December 2, 2025 relied on an opening-date
+VIX vintage that already contained the close from that same session.
+The original local receipt by 10:00 a.m. Eastern remains unverified.
+
+The preceding-calendar-day diagnostic required a VIX close matching
+Cboe, an earlier NFCI vintage, and a funding pair whose latest SOFR
+and EFFR effective dates matched each other and whose values matched
+the later New York Fed export. The funding observations were two to
+five calendar days old. April 22, 2025 and April 7, 2026 had different
+latest funding dates. Treasury rows had to match the later direct
+export on the exact equity-session date for each lag from E299.
+
+| Exact Treasury lag | Treasury evidence, exploration / 324 | Treasury evidence, validation / 82 | Joint evidence, exploration / 324 | Joint evidence, validation / 82 |
+| --- | ---: | ---: | ---: | ---: |
+| One session | 0 | 0 | 0 | 0 |
+| Two sessions | 317 | 82 | 291 | 81 |
+| Three sessions | 319 | 82 | 293 | 81 |
+
+The two longer lags shared 369 dates. Three exploration dates had
+joint evidence at two sessions only, and five at three sessions
+only. This coverage diagnostic keeps the existing candidates and
+lags as recorded. It gives no timestamp for VIX9D or evidence of
+original local receipt for the other inputs.
+
+```sh
+uv run --no-sync python scripts/audit_opening_candidate_vintage_overlap.py
+```
+
+The private `opening-candidate-vintage-overlap-v1/coverage.json` has
+SHA-256 `674ed801e021c70dc1c5bfd7c3aa2264d1a4241249059e0455a00aaed5c5e910`.

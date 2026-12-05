@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_opening_candidate_calendar as audit  # noqa: E402
 import audit_opening_candidate_cohort as cohort  # noqa: E402
+import audit_opening_candidate_vintage_overlap as overlap  # noqa: E402
 
 
 def compare(day, prior, *, rate_dates=None, prior_vintage=False):
@@ -97,6 +98,61 @@ def test_archive_fingerprint_requires_reproduced_evidence(tmp_path):
     path.write_text(json.dumps({"ready": False}))
     with pytest.raises(ValueError, match="disagrees with its source receipts"):
         audit.verified_source(tmp_path, tmp_path, source)
+
+
+def test_joint_prior_day_overlap_requires_matching_latest_funding_and_dated_vix():
+    day = "2026-04-08"
+    base = {
+        "opening_cutoff_utc": "2026-04-08T14:00:00+00:00",
+        "nfci_reference_friday": "2026-03-27",
+        "nfci_first_vintage_date": "2026-04-01",
+    }
+    vix = {
+        "prior_vintage_close_matches_cboe": True,
+        "opening_vintage_vix_matches_cboe": True,
+        "decision_date_vintage_includes_session_close": True,
+    }
+    rates = {
+        "prior_session_pair_in_opening_date_alfred_vintage": True,
+        "exact_equity_session_lags": {
+            lag: {"prior_vintage_matches_latest_treasury_pair": lag != "1"} for lag in overlap.LAGS
+        },
+    }
+    prior_funding = {
+        "latest_effective_dates": {"SOFR": "2026-04-06", "EFFR": "2026-04-06"},
+        "latest_effective_dates_match": True,
+        "latest_pair_matches_ny_fed_export_dates": False,
+        "different_values_from_ny_fed_export_at_latest_date": [],
+    }
+    funding = {
+        "prior_calendar_date": prior_funding,
+        "opening_calendar_date": {"latest_pair_matches_ny_fed_export_dates": True},
+    }
+
+    row = overlap.date_evidence(day, base, vix, rates, funding)
+    assert row["prior_day_overlap_for_earlier_inputs_by_treasury_lag"] == {
+        "1": False,
+        "2": True,
+        "3": True,
+    }
+    assert row["prior_day_matched_funding_age_calendar_days"] == 2
+    assert not row["required_funding_pair_in_prior_day_vintage"]
+
+    prior_funding["latest_effective_dates"]["SOFR"] = "2026-04-02"
+    prior_funding["latest_effective_dates_match"] = False
+    row = overlap.date_evidence(day, base, vix, rates, funding)
+    assert not any(row["prior_day_overlap_for_earlier_inputs_by_treasury_lag"].values())
+    assert row["prior_day_matched_funding_age_calendar_days"] is None
+
+    prior_funding["latest_effective_dates"]["SOFR"] = "2026-04-06"
+    prior_funding["latest_effective_dates_match"] = True
+    vix["prior_vintage_close_matches_cboe"] = None
+    row = overlap.date_evidence(day, base, vix, rates, funding)
+    assert not any(row["prior_day_overlap_for_earlier_inputs_by_treasury_lag"].values())
+    summary = overlap.summarize({day: row})
+    assert summary["vix_in_prior_day_vintage_and_agrees_with_cboe"] == 0
+    assert summary["overlap_by_opening_date_for_dated_legs"] == 1
+    assert summary["overlap_with_opening_vix_vintage_containing_own_close"] == 1
 
 
 def test_comparison_cohort_keeps_feeds_and_earlier_vintages_separate():
