@@ -3,7 +3,7 @@
 import json
 import sqlite3
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from typing import Literal
@@ -35,6 +35,8 @@ from tradingbuddy.research.synthetic_session_control import (
     verify_synthetic_session_sources,
 )
 
+SUBSCRIPTION_INTERRUPTED = "subscription_interrupted"
+
 
 @dataclass(frozen=True)
 class SyntheticResumeReadiness:
@@ -60,6 +62,9 @@ class SyntheticResumeEvidence(BaseModel):
     subscribed_at_utc: str | None
     session_date_et: date
     exchange_receipts: tuple[RetainedExchangeStatus, ...]
+    status_interruptions_at_utc: tuple[str | None, ...] = Field(
+        default=(), exclude_if=lambda interruptions: not interruptions
+    )
     snapshot: SyntheticAccountSnapshot | None
     max_snapshot_age: timedelta = Field(gt=timedelta(0))
     order_journal_sha256: str | None = None
@@ -120,6 +125,16 @@ def _visible_exchange_receipts(receipts, subscribed_at, cutoff):
 
 
 def _exchange_status(evidence: SyntheticResumeEvidence, cutoff: datetime) -> TradingStatus:
+    subscription = pd.Timestamp(evidence.subscribed_at_utc)
+    interruptions = evidence.status_interruptions_at_utc
+    if any(
+        stamp is not None
+        and (pd.isna(subscription) or subscription > cutoff or pd.Timestamp(stamp) >= subscription)
+        for stamp in interruptions
+    ):
+        return TradingStatus(SUBSCRIPTION_INTERRUPTED)
+    if None in interruptions:
+        return TradingStatus("invalid_exchange_status_evidence")
     return exchange_status_for_readiness(
         (
             StatusReceipt(row.feed, pd.Timestamp(row.available_at_utc), row.message)
@@ -128,7 +143,7 @@ def _exchange_status(evidence: SyntheticResumeEvidence, cutoff: datetime) -> Tra
         feed=evidence.feed,
         symbol="SPY",
         session=evidence.session_date_et,
-        subscribed_at=pd.Timestamp(evidence.subscribed_at_utc),
+        subscribed_at=subscription,
         as_of=pd.Timestamp(cutoff),
     )
 
@@ -184,6 +199,10 @@ def verify_synthetic_resume_sources(
             row.available_at_utc is not None and pd.Timestamp(row.available_at_utc) > cutoff
             for row in evidence.exchange_receipts
         )
+        or any(
+            stamp is not None and (_clock_text(stamp) != stamp or pd.Timestamp(stamp) > cutoff)
+            for stamp in evidence.status_interruptions_at_utc
+        )
     ):
         raise ValueError("Readiness source evidence scope disagrees")
     if evidence.calendar is not None:
@@ -203,6 +222,7 @@ def verify_synthetic_resume_sources(
     blockers, cash = _account_readiness(orders, evidence, cutoff, status)
     if (
         exchange_blocker != inputs.exchange_blocker
+        or (status.state == SUBSCRIPTION_INTERRUPTED and inputs.connected)
         or blockers != inputs.account_blockers
         or _cash_digest(cash) != evidence.reconciled_cash_sha256
     ):
@@ -225,8 +245,9 @@ def check_synthetic_resume(
     max_snapshot_age: timedelta,
     operator_halt: bool = False,
     session_date: date | None = None,
+    status_interruptions: Iterable[datetime] = (),
 ) -> SyntheticResumeReadiness:
-    """Check restart reconciliation and apply the entry clock when a session date is supplied."""
+    """Check restart readiness using local interruption receipts for the selected status feed."""
     try:
         cutoff = utc(sample.at)
     except ValueError:
@@ -253,17 +274,25 @@ def check_synthetic_resume(
         subscribed_at_utc=subscription,
         session_date_et=cutoff.astimezone(EASTERN).date(),
         exchange_receipts=_visible_exchange_receipts(exchange_receipts, subscription, cutoff),
+        status_interruptions_at_utc=tuple(
+            stamp
+            for observed_at in status_interruptions
+            if (stamp := _clock_text(observed_at)) is None or pd.Timestamp(stamp) <= cutoff
+        ),
         snapshot=snapshot if snapshot is not None and snapshot.available_at <= cutoff else None,
         max_snapshot_age=max_snapshot_age,
         calendar=session.evidence if session is not None else None,
     )
     status = _exchange_status(evidence, cutoff)
     exchange_blocker = None if status.state == "resumed" else status.state
+    effective_sample = (
+        replace(sample, connected=False) if status.state == SUBSCRIPTION_INTERRUPTED else sample
+    )
 
     def journal_check(source, account_blockers, decision_cash=None):
         result = halt_journal.check(
             decision_id,
-            sample,
+            effective_sample,
             max_data_age=max_data_age,
             max_heartbeat_age=max_heartbeat_age,
             operator_halt=operator_halt,

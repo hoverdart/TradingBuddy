@@ -899,7 +899,18 @@ def exchange_status(code, event_ms, receipt_ms):
     )
 
 
-def resume_check(orders, halts, decision, *, at, statuses, snapshot, session_date=None):
+def resume_check(
+    orders,
+    halts,
+    decision,
+    *,
+    at,
+    statuses,
+    snapshot,
+    session_date=None,
+    subscribed_at=DECISION,
+    status_interruptions=(),
+):
     sample = HealthSample(at, True, at, at, at)
     return check_synthetic_resume(
         orders,
@@ -909,12 +920,129 @@ def resume_check(orders, halts, decision, *, at, statuses, snapshot, session_dat
         statuses,
         snapshot,
         feed="sip",
-        subscribed_at=pd.Timestamp(DECISION),
+        subscribed_at=pd.Timestamp(subscribed_at),
         max_data_age=timedelta(seconds=2),
         max_heartbeat_age=timedelta(seconds=2),
         max_snapshot_age=timedelta(seconds=2),
         session_date=session_date,
+        status_interruptions=status_interruptions,
     )
+
+
+def test_status_disconnect_latches_across_restart_and_only_enters_evidence_at_its_cutoff(
+    tmp_path, opening, partial_fill
+):
+    orders_path = tmp_path / "orders.sqlite3"
+    halt_path = tmp_path / "readiness.sqlite3"
+    orders = SyntheticOrderJournal.initialize(orders_path, RUN, opening)
+    halts = HaltJournal.initialize(halt_path, RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    assert orders.append(update("cancel", 500, 600))
+    disconnect = DECISION + timedelta(milliseconds=1000)
+    snapshot = independent_snapshot(DECISION + timedelta(milliseconds=800), reserved=0, orders=())
+    inputs = dict(statuses=[exchange_status("3", 600, 700)], snapshot=snapshot)
+
+    before = resume_check(
+        orders,
+        halts,
+        "before-disconnect",
+        at=disconnect - timedelta(microseconds=1),
+        status_interruptions=[disconnect],
+        **inputs,
+    )
+    assert before.allowed and before.decision_cash is not None
+    (before_attempt,) = halts.audit("before-disconnect")
+    assert "status_interruptions_at_utc" not in before_attempt.source_evidence
+
+    blocked = resume_check(
+        orders, halts, "at-disconnect", at=disconnect, status_interruptions=[disconnect], **inputs
+    )
+    assert blocked.reasons == ("disconnected",) and blocked.decision_cash is None
+    reopened = HaltJournal(halt_path, RUN)
+    (attempt,) = reopened.audit("at-disconnect")
+    assert attempt.outcome == "halted" and not attempt.inputs.connected
+    assert attempt.inputs.exchange_blocker == "subscription_interrupted"
+    assert attempt.source_evidence["status_interruptions_at_utc"] == [disconnect.isoformat()]
+    assert verify_synthetic_resume_sources(attempt, orders)
+    changed = replace(attempt, inputs=attempt.inputs.model_copy(update={"connected": True}))
+    with pytest.raises(ValueError, match="does not reproduce"):
+        verify_synthetic_resume_sources(changed, orders)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).resolve().parents[1] / "scripts/audit_synthetic_readiness.py"),
+            "--halt-journal",
+            str(halt_path),
+            "--order-journal",
+            str(orders_path),
+            "--run-id",
+            RUN,
+            "--decision-id",
+            "at-disconnect",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    report = json.loads(result.stdout)
+    assert report["status"] == report["source_status"] == "verified"
+
+    after = resume_check(
+        orders,
+        reopened,
+        "after-reconnect",
+        at=disconnect + timedelta(milliseconds=500),
+        statuses=[exchange_status("3", 1200, 1300)],
+        snapshot=independent_snapshot(
+            DECISION + timedelta(milliseconds=1400), reserved=0, orders=()
+        ),
+        subscribed_at=disconnect + timedelta(milliseconds=100),
+    )
+    assert after.reasons == ("halt_latched",) and after.decision_cash is None
+
+
+@pytest.mark.parametrize(
+    "ack_ms, interruption_ms, status_ms, allowed, expected",
+    [
+        (1100, 1000, 900, False, "exchange_status_unverified"),
+        (1100, 1000, 1200, True, None),
+        (1100, 1100, 1200, False, "disconnected"),
+        (1500, 1000, 1200, False, "disconnected"),
+        (1100, None, 1200, False, "invalid_exchange_status_evidence"),
+    ],
+)
+def test_status_scope_after_interruption_requires_new_ack_and_new_receipt(
+    tmp_path, opening, partial_fill, ack_ms, interruption_ms, status_ms, allowed, expected
+):
+    orders = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, opening)
+    halts = HaltJournal.initialize(tmp_path / "readiness.sqlite3", RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    assert orders.append(update("cancel", 500, 600))
+    interruption = (
+        DECISION.replace(tzinfo=None)
+        if interruption_ms is None
+        else DECISION + timedelta(milliseconds=interruption_ms)
+    )
+    check = resume_check(
+        orders,
+        halts,
+        "reconnect",
+        at=DECISION + timedelta(milliseconds=1450),
+        statuses=[exchange_status("3", status_ms, status_ms)],
+        snapshot=independent_snapshot(
+            DECISION + timedelta(milliseconds=1350), reserved=0, orders=()
+        ),
+        subscribed_at=DECISION + timedelta(milliseconds=ack_ms),
+        status_interruptions=[interruption],
+    )
+    assert check.allowed is allowed
+    assert check.reasons == ((expected,) if expected else ())
+    (attempt,) = halts.audit("reconnect")
+    assert verify_synthetic_resume_sources(attempt, orders)
 
 
 def test_exchange_resume_and_account_recovery_must_both_clear_before_cash_is_exposed(

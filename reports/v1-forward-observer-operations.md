@@ -1943,6 +1943,17 @@ transaction as the outcome. The audit command replays the decision
 against the preceding journal events, including duplicate IDs and a
 latched shutdown. It reports every attempt for the requested ID.
 
+The synthetic restart gate also accepts locally observed interruptions
+for the selected exchange-status stream. An interruption becomes
+visible at its receipt time. It invalidates the status scope until a
+strictly later subscription acknowledgement. If a check sees that
+interruption before a new acknowledgement, it commits a disconnect
+halt even while its market-data heartbeat is fresh. A healthy sample,
+new exchange status and a reconciled account leave that halt in force
+when the journal reopens. An unlatched rehearsal with a later
+acknowledgement still needs a status receipt from the new subscription
+and a current account snapshot.
+
 ```sh
 uv run python scripts/audit_synthetic_readiness.py \
   --halt-journal /path/to/halt.sqlite3 --run-id drill \

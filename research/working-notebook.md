@@ -5879,3 +5879,17 @@ loaded for the 2:00 p.m. Eastern statement window, and the combined
 readout has separate receipt fields. The market-window observations are
 pending.
 [FOMC statement-window companion documents](reviews/2026-12-04-fomc-quote-calendar.md#implementation-note-and-economic-projections)
+
+### E373. Carry a status-stream disconnect into the restart journal
+
+The offline restart gate admitted the synthetic decision one microsecond
+before the interruption receipt. At the receipt it recorded a disconnect
+halt even with a fresh heartbeat and reconciled account. The audit CLI
+reproduced the halt from the retained interruption clock. Reopening the
+journal with a new subscription, fresh resume and reconciled account
+still left the halt latched. An unlatched rehearsal required both a
+strictly later acknowledgement and a status receipt from the new
+subscription. The test also blocked an interruption with an invalid
+clock and an acknowledgement still in the future. The results cover
+the offline synthetic gate.
+[Offline halt rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
