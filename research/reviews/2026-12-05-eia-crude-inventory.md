@@ -321,3 +321,33 @@ report has SHA-256
 `d88b44b45d53cedb3a28f05fd8b5a895f7421faf3ceeded479e5dfde4d009b1b`.
 The deployment receipt has SHA-256
 `a9080c4f450798c75d7009401adb3ddd97d4953ad4848847de5eed651a26e454`.
+
+### Rehearse the draft setup from synthetic receipts
+
+The rehearsal generates EIA publisher receipts and XLE IEX frames in a
+temporary archive. It uses the existing publisher and market verifiers,
+then records the four XLE minute states visible at the draft cutoff. Each
+usable minute retains its selected frame hash, receipt time and bar version.
+Both arms share the same cutoff, bars and quote check. This rehearsal
+requires a two-sided XLE quote at the cutoff. Quote freshness and spread
+thresholds, sizing, costs and exits remain unresolved.
+
+| Synthetic case | Ungated | Draw-gated |
+| --- | --- | --- |
+| Inventory draw with a close above the reference high | Present | Present |
+| Inventory build with identical market frames | Present | Filtered by inventory |
+| Confirmation close equals the reference high | Absent | Absent |
+| Missing reference minute, late confirmation or late quote | Withheld | Withheld |
+| Revision lifts the close above the high at the cutoff | Present | Present |
+| Same revision arrives one microsecond after the cutoff | Absent | Absent |
+| Receipt just after the second poll, with the later market frames | Present | Present |
+| First publisher receipt arrives one microsecond after its window | Withheld | Withheld |
+
+```sh
+uv run python scripts/rehearse_eia_continuation.py
+```
+
+Two runs produced identical reports for all ten synthetic cases. The
+private `eia-continuation-rehearsal-20261205.enj9Pn/rehearsal.json` report
+has SHA-256
+`dfb2f718910657b3e5999aea33a88423c9da51ffbad459c5871dd1bc2617a39b`.

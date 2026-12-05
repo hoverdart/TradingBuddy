@@ -59,8 +59,8 @@
     .pager button:hover:not(:disabled) { background: var(--selected); border-color: #9dbfaf; }
     .pager button:disabled { background: var(--page); color: var(--muted); }
     .screen-reader { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .balances { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: .85rem; margin-top: 1.25rem; border-block: 1px solid var(--line); }
-    .balances div { padding-inline: .75rem; min-width: 0; }
+    .balances { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: .35rem; margin-top: 1.25rem; border-block: 1px solid var(--line); }
+    .balances div { padding: .5rem .75rem; min-width: 0; }
     .balances div + div { border-left: 1px solid var(--line); }
     .balances dd { font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
     .balances dd + dd { margin-top: .25rem; }
@@ -100,7 +100,7 @@
       .view { padding: 1rem; }
     }
     @media (max-width: 33rem) {
-      .balances { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .7rem; }
+      .balances { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .25rem; }
       .balances div:nth-child(3) { border-left: 0; }
       .orders, .quote-table { display: block; }
       :is(.orders, .quote-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

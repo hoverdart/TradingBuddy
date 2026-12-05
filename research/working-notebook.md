@@ -6960,3 +6960,18 @@ with the original projections intact. The worker acknowledged all
 channels in the live preflight, loaded its twelve triggers and has
 zero scheduled captures so far.
 [Timing proposal and coverage check](reviews/2026-12-05-eia-crude-inventory.md#draft-timing-for-a-same-release-continuation-comparison)
+
+### E421. Rehearse the C20 setup at the receipt cutoff
+
+Ten synthetic cases ran through the publisher and IEX archive verifiers.
+With identical XLE frames, a draw left the setup present in both arms
+and a build filtered the draw-gated arm. A revision at the cutoff could
+change the setup state. The same version one microsecond later left the
+initial bar in use. A missing reference minute, late confirmation or
+late quote withheld both arms. The second-poll case used the 10:42 a.m.
+Eastern cutoff in the supplemental window.
+
+The report records the selected frame hash and receipt time for each
+usable minute. Two runs reproduced the same report byte for byte.
+Quote limits and execution assumptions remain open.
+[Synthetic rehearsal and evidence](reviews/2026-12-05-eia-crude-inventory.md#rehearse-the-draft-setup-from-synthetic-receipts)
