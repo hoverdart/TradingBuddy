@@ -4,6 +4,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_spy_month_turn_cash_evidence as cash  # noqa: E402
 import audit_spy_month_turn_coverage as month_turn  # noqa: E402
 import audit_spy_month_turn_quote_clocks as quote_clocks  # noqa: E402
 
@@ -122,4 +123,51 @@ def test_pair_with_shortened_clock_can_have_quotes_and_an_unresolved_broker_cuto
         "two_sided_at_broker_reference": 1,
         "two_sided_at_venue_freeze": 1,
         "two_sided_at_published_venue_freeze": 1,
+    }
+
+
+def test_turn_cash_keeps_distribution_entitlement_separate_from_payable_dates():
+    pairs = month_turn.month_turn_pairs("2025-12-30", "2026-01-13")
+    distributions = {
+        "2025-12-19": "2026-01-05",
+        "2025-12-30": "2026-01-08",
+        "2026-01-06": "2026-02-02",
+    }
+    result = cash.cash_evidence(pairs, distributions, {"2026-01-06": "2026-01-07"})
+    row = result["month_end_sessions"]["2025-12-31"]
+    assert row["turn"]["distribution_ex_dates_held"] == ["2026-01-06"]
+    assert row["turn"]["distribution_payables_by_ex_date"] == {"2025-12-19": "2026-01-05"}
+    assert row["control"]["distribution_ex_dates_held"] == []
+    assert row["control"]["distribution_payables_by_ex_date"] == {"2025-12-30": "2026-01-08"}
+    assert row["cross_arm_cash_status"] == "same_date_cash_credit_time_unobserved"
+    assert row["turn"]["same_arm_cash_status"] == "no_next_entry_in_scope"
+    assert cash.settlement_status("2026-01-07", "2026-01-08") == "settles_before_entry_date"
+    assert cash.settlement_status("2026-01-07", "2026-01-06") == "settles_after_entry_date"
+    assert cash.settlement_status(None, "2026-01-06") == "settlement_date_unresolved"
+
+
+def test_issuer_schedule_uses_the_spy_group_and_keeps_excise_conditional():
+    text = """
+    Calendar Year 2026
+    Ex Date     Record Date    Payable Date
+    March       3/20/2026      3/20/2026      4/30/2026     S&P 500 ETF Trust (SPY)
+    December    12/18/2026     12/18/2026    1/29/2027
+    Potential Excise Distribution  12/31/2026  12/31/2026  1/29/2027
+    Ex Date     Record Date    Payable Date
+    December    12/21/2026     12/21/2026    12/23/2026    Other funds
+    Potential Excise Distribution  12/31/2026  12/31/2026  1/5/2027
+    """
+    regular, excise = cash.schedule_terms([text])
+    assert regular == {
+        "ex_date_et": "2026-12-18",
+        "page": 1,
+        "payable_date": "2027-01-29",
+        "record_date": "2026-12-18",
+        "status": "scheduled",
+    }
+    assert excise == {
+        **regular,
+        "ex_date_et": "2026-12-31",
+        "record_date": "2026-12-31",
+        "status": "potential_excise",
     }

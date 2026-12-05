@@ -352,6 +352,7 @@ entries:
   - Preserve regular-session early closes, gaps in close evidence, and actual elapsed time
   - Keep the published regular-session broker boundary separate from the venue freeze
   - Keep the pre-T+1 diagnostic separate from the modern calendar
+  - Require an observed issuer declaration before counting a scheduled potential distribution
   - Freeze execution, costs, settlement and distributions before evaluation
   expected_failure_modes:
   - An official price is treated as a closing-auction transaction

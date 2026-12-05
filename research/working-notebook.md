@@ -5233,3 +5233,59 @@ The retained `spy-month-turn-quote-clocks-v1/coverage.json` reproduced
 from the saved responses. SHA-256
 `166609575a4eb2083ba7139e0ad67d7b030a498c3ca71ceec8d3d7c4b10828bf`.
 [Historical quote-clock audit](../scripts/audit_spy_month_turn_quote_clocks.py)
+
+### E346. Distribution entitlement and sale settlement on the SPY month-turn grid
+
+For a close-to-close holding window, the ex-date belongs to the holder
+when it falls after the entry date and on or before the exit date. A
+fund payable date can fall inside a holding window even when the
+distribution belongs to a prior holder. The audit applies those
+boundaries to the retained SPY issuer and vendor terms and keeps the
+payable date separate from the broker's account-credit clock.
+[SEC investor bulletin on ex-dividend dates](https://www.investor.gov/introduction-investing/investing-basics/glossary/ex-dividend-dates-when-are-you-entitled-stock-and) · [State Street distribution history](https://www.ssga.com/us/en/individual/resources/documents/etf-dividend-distributions)
+
+| Calendar sample | Complete pairs | Windows holding through an ex-date | Windows overlapping a payable date | Same-arm sales settling before the next entry date | Turn sale settling on the control entry date | Turn sale settling after the control entry date |
+|---|---:|---:|---:|---:|---:|---:|
+| Earlier close archive | 11 | 0 | 4 | 20 | 0 | 11 |
+| Exploration | 15 | 0 | 4 | 28 | 15 | 0 |
+| Validation | 3 | 0 | 1 | 4 | 3 | 0 |
+
+Every same-arm sale with a later entry in its sample had an earlier
+settlement date. For the modern cross-arm handoff, the paper calendar
+endpoints both put settlement on the control entry date. The time
+proceeds become available in the account remains unobserved. The
+earlier sample's turn sales settled after the corresponding control
+entries. The cash audit preserves the two windows as independently
+funded arms.
+
+The proposed December turn holds from the December 30 close to the
+January 6 close. Its control holds from the January 7 close to the
+January 13 close. State Street's 2026 schedule places the regular SPY
+December ex-date on December 18, before either window. It also lists
+a potential excise distribution on December 31 with a January 29
+payable date. The December 31 ex-date falls in the turn window only.
+The potential distribution stays conditional until observed in a
+sponsor declaration.
+[State Street distribution schedule, page 3](https://www.ssga.com/library-content/products/fund-data/etfs/us/distribution/SPDR_Dividend_Distribution_Schedule.pdf#page=3)
+
+Two read-only issuer checks are loaded for December 30 at 3:45 and
+3:48 p.m. Eastern (`20:45` and `20:48 UTC`). They precede Alpaca's
+published 3:50 p.m. regular-session boundary. The new job shares the
+existing sponsor response archive. Its time gate skips launches outside
+the two designated UTC minutes, and the archive keeps the time each
+response arrived. The earlier installed collector's capture logic
+matched the checkout. The loaded checks and observed issuer versions
+are separate evidence. Both December 30 observations are pending.
+[Alpaca closing-order documentation](https://docs.alpaca.markets/us/docs/orders-at-alpaca)
+
+```sh
+uv run --no-sync python scripts/audit_spy_month_turn_cash_evidence.py
+```
+
+The retained `spy-month-turn-cash-evidence-v1/coverage.json` has SHA-256
+`b32035c66f7652129217687fa4b26eb2ce5cc8bfb1a73198a3f9c26b8081d270`.
+The issuer schedule receipt has SHA-256
+`3e8c4c97aa5da0111ca4a3cf3c74196f2b55382c10f3c0bd7ccee1ed441f15f5`.
+The `dec30-launch-preflight-20261205T145009361948Z.json` receipt has
+SHA-256 `916b247ab2afaf677d9ce803bba981c5417b420d576dbf194eced06b9b2d55af`.
+[Cash-date audit](../scripts/audit_spy_month_turn_cash_evidence.py)
