@@ -265,6 +265,11 @@ XLF cancellation. On December 4 it also contained one SPY correction.
 Both sources are required for each dated comparison. No delayed-SIP
 capture was available for either of those December 3–4 windows.
 
+The loaded 10:50 p.m. job now runs the comparison after retrieving the
+CTA file. The deployed audit reproduced the December 4 CTA counts and
+reported the December 7 receipts as pending. The job's off-date guard
+exited 0. The first scheduled comparison still awaits its sources.
+
 ```sh
 uv run --no-sync python scripts/audit_delayed_sip_revision_coverage.py \
   --session 2026-12-07 --retain

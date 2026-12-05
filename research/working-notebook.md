@@ -2840,3 +2840,12 @@ file. The live preflight acknowledged both trade symbols and omitted
 both revision channel fields. The capture will record the messages
 that actually arrive and match any earlier trade it received.
 [Prospective post-close revision observation](reviews/2026-12-04-opening-vwap-definition.md#prospective-delayed-sip-revision-observation-after-the-close)
+
+### E218. The post-close CTA window contained revisions on both reference days
+
+The 4:04–4:18 p.m. Eastern CTA window contained two SPY cancellations
+and one XLF cancellation on each of December 3 and 4. December 4 also
+contained a SPY correction. The delayed-SIP comparison now runs after
+the nightly CTA retrieval and requires receipt evidence from both
+sources before it records a dated comparison.
+[CTA and delayed-SIP coverage](reviews/2026-12-04-opening-vwap-definition.md#prospective-delayed-sip-revision-observation-after-the-close)
