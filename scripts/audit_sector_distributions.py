@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 import requests
 from check_sector_data_pilot import ARCHIVE, END, START, SYMBOLS, action_request, archived_pages
 
+from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.research.registration import publish
@@ -22,7 +23,7 @@ def issuer_request(symbol):
     return dict(country="us", language="en", role="intermediary", product="etfs", ticker=symbol)
 
 
-def issuer_payments(symbol, path, fetch, *, start=START, end=END):
+def issuer_history_receipt(symbol, path, fetch, *, available_by=None):
     request = issuer_request(symbol)
     if not path.exists():
         if not fetch:
@@ -40,7 +41,11 @@ def issuer_payments(symbol, path, fetch, *, start=START, end=END):
                 "body": base64.b64encode(body).decode("ascii"),
             },
         )
-    capture = json.loads(path.read_bytes())
+    raw = path.read_bytes()
+    capture = json.loads(raw)
+    received = utc(datetime.fromisoformat(capture["retrieved_at_utc"]))
+    if available_by is not None and received > available_by:
+        return None
     body = base64.b64decode(capture["body"], validate=True)
     if (
         capture["url"] != SOURCE
@@ -48,10 +53,15 @@ def issuer_payments(symbol, path, fetch, *, start=START, end=END):
         or hashlib.sha256(body).hexdigest() != capture["sha256"]
     ):
         raise ValueError(f"Changed issuer history for {symbol}")
+    return body, received, hashlib.sha256(raw).hexdigest()
+
+
+def issuer_payments(symbol, path, fetch, *, start=START, end=END):
+    body, _, _ = issuer_history_receipt(symbol, path, fetch)
     return parse_issuer_payments(body, symbol, start, end)
 
 
-def parse_issuer_payments(body, symbol, start, end):
+def parse_issuer_payments(body, symbol, start, end, *, include_record_date=False):
     rows = json.loads(body, parse_float=Decimal)
     if not isinstance(rows, list) or not rows:
         raise ValueError(f"Empty or invalid issuer history for {symbol}")
@@ -67,7 +77,12 @@ def parse_issuer_payments(body, symbol, start, end):
         total = sum(amounts, Decimal(0))
         if not total:
             raise ValueError(f"Missing issuer distribution amount for {symbol} on {ex}")
-        payments[ex] = (pay, total)
+        if include_record_date:
+            record = row.get("recordDate")
+            record = datetime.strptime(record, "%m/%d/%Y").date().isoformat() if record else None
+            payments[ex] = (pay, total, record)
+        else:
+            payments[ex] = (pay, total)
     return payments
 
 

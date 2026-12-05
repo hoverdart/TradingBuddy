@@ -108,6 +108,38 @@ The per-snapshot checksums and provenance are recorded in
 `data/approved/dataset-preparation-v1.json`. The archived quote review is
 spread evidence. Only raw SIP bars were promoted for replay.
 
+## Cash distributions on approved dates
+
+The December 5 UTC audit matched State Street's distribution history
+to Alpaca's cash-dividend records for XLF and SPY. It used the frozen
+exploration and validation dates, assigning each record to a split by
+its ex-date. The Alpaca request used the same overall date bounds for
+its processing-date query and retained incomplete records for review.
+State Street and Alpaca agreed on the record date, payable date and
+exact per-share amount for all twelve matched distributions. Each fund
+had five matches in exploration and one in validation. One additional
+SPY record was processed inside the query window, with a September 20,
+2024 ex-date before the exploration start.
+[State Street dividend history](https://www.ssga.com/us/en/individual/resources/documents/etf-dividend-distributions) · [Alpaca corporate actions](https://docs.alpaca.markets/us/reference/corporateactions-1)
+
+Alpaca's processing date equaled the payable date for every matched
+record. That was 2–3 calendar days after the ex-date for XLF and
+40–42 days afterward for SPY. The vendor and issuer histories confirm
+the payment terms. Original publication times and account credit times
+remain unobserved. A bounded processing-date query may omit records
+processed outside the requested dates.
+
+The report became available at the last archive receipt,
+`2026-12-05T03:26:07.781621Z`. The replay withheld it one microsecond
+earlier. The retained private `approved-distribution-reconciliation-v1`
+report has SHA-256
+`55d19fa13c9bdb51ed30ff131267cdfecf507731a33823dbd5faceaa88b11d03`.
+[Distribution reconciliation audit](../scripts/audit_approved_distributions.py)
+
+```sh
+uv run --no-sync python scripts/audit_approved_distributions.py --retain
+```
+
 ## November 21 candidate approval
 
 On November 21, 2026, the user approved SMH, SOXX, XLK, XLF, XLE, and XLV

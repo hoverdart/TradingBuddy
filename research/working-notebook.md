@@ -2907,3 +2907,13 @@ committed view when its sync finished one microsecond after the
 cutoff. The deployed verification and reconciliation scripts replayed
 the synthetic capture. The market observation is still pending.
 [December 11 bar coverage](../reports/v1-forward-observer-operations.md#post-range-h1-and-c5-bar-coverage-on-december-11)
+
+### E224. The distribution processing date followed the ex-date
+
+State Street and Alpaca agreed on the record date, payment date and
+per-share amount for all twelve XLF and SPY distributions in the
+approved periods. Alpaca's processing date equaled the payable date
+in each case. It fell 2–3 calendar days after the ex-date for XLF and
+40–42 days afterward for SPY. These histories establish the terms.
+Original publication and account credit times remain unobserved.
+[Approved-date distribution audit](../reports/phase-1-next-steps.md#cash-distributions-on-approved-dates)
