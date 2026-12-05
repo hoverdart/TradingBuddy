@@ -5477,3 +5477,20 @@ entry and released them on Monday. Earlier saved-report schemas still
 verify through the same entry point. The trace covers recorded candidates
 that reached sizing.
 [Saved replay verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E353. Match saved replay evidence to the approved source bars
+
+The saved-report verifier can now check the frozen approval and approved
+snapshot as well as the report itself. It matches the experiment, risk,
+snapshot and spread bindings, then checks the retained entry, stop and
+execution observations against the approved minute records. It also
+checks an execution marked unavailable against the bar at its original
+check time. Source checks preserve the historical bar-end clock assumption.
+
+In the bound synthetic fixture, the source check rejected a rewritten
+entry record even after its digest and all references were recomputed.
+It also rejected rewritten execution and stop observations, an omitted
+execution bar, and a session-end claim before the approved close. The
+holdout path guard rejected a redirected manifest. The source check ran
+without invoking the scenario matrix.
+[Saved replay source verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

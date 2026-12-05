@@ -278,7 +278,6 @@ def test_evaluator_rejects_unfrozen_config_before_loading_data(tmp_path, monkeyp
 
 
 def test_replay_approval_checks_the_configuration_bytes_that_were_parsed(tmp_path, monkeypatch):
-    from tradingbuddy.config import read_config
     from tradingbuddy.evaluation import load_approved_replay_inputs
 
     experiment = tmp_path / "experiment_v0.yaml"
@@ -289,7 +288,8 @@ def test_replay_approval_checks_the_configuration_bytes_that_were_parsed(tmp_pat
     )
     experiment.write_bytes(approved + b"unapproved_fixture_field: true\n")
     risk.write_text("mode: replay\nlive_enabled: false\nfrozen: true\n")
-    (tmp_path / "replay_approval_v1.yaml").write_text(
+    approval_path = tmp_path / "replay_approval_v1.yaml"
+    approval_path.write_text(
         json.dumps(
             {
                 "implementation": "minute-mandate-v1",
@@ -300,13 +300,16 @@ def test_replay_approval_checks_the_configuration_bytes_that_were_parsed(tmp_pat
         )
     )
 
-    def read_the_approval(path):
-        replacement = experiment.with_suffix(".replacement")
-        replacement.write_bytes(approved)
-        replacement.replace(experiment)
-        return read_config(path)
+    read_bytes = Path.read_bytes
 
-    monkeypatch.setattr("tradingbuddy.evaluation.read_config", read_the_approval)
+    def read_with_replacement(path):
+        if path == approval_path:
+            replacement = experiment.with_suffix(".replacement")
+            replacement.write_bytes(approved)
+            replacement.replace(experiment)
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_with_replacement)
     with pytest.raises(RuntimeError, match="historical approval does not match"):
         load_approved_replay_inputs("exploration", config_dir=tmp_path, data_dir=tmp_path)
 
@@ -576,12 +579,14 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     saved_execution_reports, tmp_path, monkeypatch, capsys
 ):
     from tradingbuddy import evaluation
+    from tradingbuddy.research import replay_evidence
 
     def unexpected(*args, **kwargs):
         pytest.fail("Saved evidence verification opened a dataset or ran the scenario matrix")
 
     monkeypatch.setattr(evaluation, "load_approved_replay_inputs", unexpected)
     monkeypatch.setattr(evaluation, "_scenario_matrix", unexpected)
+    monkeypatch.setattr(replay_evidence, "load_approved_replay_inputs", unexpected)
     basic_path, enriched_path, manifest_hash = saved_execution_reports
     command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
 
@@ -721,6 +726,137 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     entry["inputs_sha256"] = evaluation.entry_inputs_digest(entry["observation_ids"])
     tampered.write_text(json.dumps(modified))
     assert_rejected(tampered, "source observation is incompatible with the intent or cutoff")
+
+
+def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenance(
+    saved_execution_reports, tmp_path, monkeypatch, capsys
+):
+    from tradingbuddy import evaluation
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Source verification ran the scenario matrix")
+
+    monkeypatch.setattr(evaluation, "_scenario_matrix", unexpected)
+    _, enriched_path, _ = saved_execution_reports
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+
+    def verify(path, *flags):
+        monkeypatch.setattr(
+            sys, "argv", [str(command), "exploration", "--verify-evidence", str(path), *flags]
+        )
+        runpy.run_path(str(command), run_name="__main__")
+
+    raw = enriched_path.read_bytes()
+    report = json.loads(raw)
+    verify(enriched_path, "--verify-sources")
+    receipt = json.loads(capsys.readouterr().out)
+    sources = receipt["source_verification"]
+    starts = {pd.Timestamp(row["bar"]["start"]) for row in report["entry_observations"].values()}
+    for row in report["scenarios"]:
+        evidence = row["execution_evidence"]
+        starts.update(
+            pd.Timestamp(attempt["execution_start"])
+            for attempt in evidence["attempts"]
+            if attempt["status"] != "session_ended_before_execution"
+        )
+        starts.update(
+            pd.Timestamp(exit_["stop_observation"]["bar"]["start"])
+            for exit_ in evidence["exits"]
+            if exit_["stop_observation"] is not None
+        )
+    assert sources == {
+        "approval_sha256": sha256(Path("configs/replay_approval_v1.yaml").read_bytes()).hexdigest(),
+        "snapshot_checksum": report["snapshot_checksum"],
+        "availability_basis": "historical_bar_end_assumption",
+        "sessions_with_source_checks": 1,
+        "distinct_source_minutes_verified": len(starts),
+        "attempts_checked_against_snapshot": receipt["attempts_verified"],
+    }
+
+    changed_path = tmp_path / "rewritten.json"
+
+    def rejects_rewritten(modified, message):
+        changed_path.write_text(json.dumps(modified))
+        verify(changed_path)
+        assert "source_verification" not in json.loads(capsys.readouterr().out)
+        with pytest.raises(SystemExit) as failure:
+            verify(changed_path, "--verify-sources")
+        assert failure.value.code == 2
+        result = capsys.readouterr()
+        assert result.out == ""
+        assert message in result.err
+
+    for field in ("snapshot_checksum", "experiment_sha256", "risk_sha256"):
+        modified = json.loads(raw)
+        modified[field] = "0" * 64
+        rejects_rewritten(modified, "disagrees with the approved split")
+    modified = json.loads(raw)
+    modified["execution_evidence"]["snapshot_manifest_sha256"] = "0" * 64
+    rejects_rewritten(modified, "snapshot manifest disagrees with the approved split")
+
+    modified = json.loads(raw)
+    old, observation = modified["entry_observations"].popitem()
+    observation["vendor_response_hash"] = "rewritten entry source"
+    new = evaluation.observation_digest(observation)
+    modified["entry_observations"][new] = observation
+    for row in modified["scenarios"]:
+        evidence = row["execution_evidence"]
+        for check in (*evidence["entries"], *evidence["rejections"]):
+            identifiers = [new if digest == old else digest for digest in check["observation_ids"]]
+            check["observation_ids"] = identifiers
+            check["inputs_sha256"] = evaluation.entry_inputs_digest(identifiers)
+    rejects_rewritten(modified, "disagrees with the approved minute")
+
+    for change in ("rewrite", "omit", "pretend_closed"):
+        modified = json.loads(raw)
+        rejected = next(
+            attempt
+            for row in modified["scenarios"]
+            for attempt in row["execution_evidence"]["attempts"]
+            if attempt["status"] == "price_constraint" and attempt["intent"]["side"] == "buy"
+        )
+        if change == "omit":
+            rejected["status"] = "execution_bar_unavailable"
+            rejected["observation"] = None
+        elif change == "pretend_closed":
+            rejected["status"] = "session_ended_before_execution"
+            rejected["observation"] = None
+            rejected["checked_at"] = rejected["execution_start"]
+        else:
+            rejected["observation"]["vendor_response_hash"] = "rewritten execution source"
+        reason = (
+            "disagrees with the approved close"
+            if change == "pretend_closed"
+            else "saved execution source"
+        )
+        rejects_rewritten(modified, reason)
+
+    modified = json.loads(raw)
+    stop = next(
+        exit_["stop_observation"]
+        for row in modified["scenarios"]
+        for exit_ in row["execution_evidence"]["exits"]
+        if exit_["reason"] == "stop"
+    )
+    stop["vendor_response_hash"] = "rewritten stop source"
+    rejects_rewritten(modified, "disagrees with the approved minute")
+
+    approval = Path("configs/replay_approval_v1.yaml")
+    approved = approval.read_bytes()
+    alternate = approved.replace(b"exploration_spread_bps: '2'", b"exploration_spread_bps: '3'")
+    assert alternate != approved
+    approval.write_bytes(alternate)
+    rejects_rewritten(report, "exploration spread disagrees with the approved split")
+    approval.write_bytes(approved)
+
+    # Fall through the existing approved-path guard before following the manifest link.
+    manifest = Path("data/approved/exploration/XLF-sip-raw/manifest.json")
+    manifest.unlink()
+    manifest.symlink_to(tmp_path / "data" / "holdout" / "manifest.json")
+    with pytest.raises(SystemExit) as failure:
+        verify(enriched_path, "--verify-sources")
+    assert failure.value.code == 2
+    assert "Restricted dataset path" in capsys.readouterr().err
 
 
 def test_saved_sizing_releases_sale_credits_at_the_next_exchange_session():

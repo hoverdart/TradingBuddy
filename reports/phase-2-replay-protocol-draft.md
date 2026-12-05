@@ -205,8 +205,24 @@ recorded sizing outcome. Earlier reports still support their original
 verification. The receipt gives counts and the SHA-256 of the exact
 report bytes. The checks establish internal consistency for recorded
 events and checks. Minutes that never reached sizing are outside this
-trace. The report's input hash identifies the approved manifest for
-separate verification against a trusted copy.
+trace.
+
+Add `--verify-sources` to also check the saved report against the local
+frozen approval and the requested snapshot.
+
+```sh
+uv run python scripts/evaluate_replay.py exploration \
+  --verify-evidence /path/to/replay.json --verify-sources
+```
+
+This check matches the saved experiment, risk, manifest, snapshot and
+spread bindings. It verifies the recorded entry and stop observations
+against the approved minutes and checks the source at each attempted
+execution minute. An execution marked unavailable fails verification
+when the approved snapshot supplied its bar by the check time. The
+receipt includes the approval file hash. The check uses the approved
+historical bar-end assumption for availability and ends before the
+strategy evaluation.
 
 On December 1, the approved exploration and validation splits ran again in
 fresh output directories. All 32 scenarios in each split matched their

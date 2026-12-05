@@ -1,4 +1,4 @@
-"""Check a saved minute execution trace using only the bytes in the report."""
+"""Check a saved minute execution trace and optionally verify its approved sources."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -24,6 +24,7 @@ from buddycore.contracts import (
 from buddycore.execution.sim import MinuteExecutionStatus, SubsequentMinuteSimulator
 from buddycore.ledger import FillLedger
 from buddycore.risk import size_entry
+from tradingbuddy.data.approved_replay import HISTORICAL_BAR_AVAILABILITY
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.evaluation import (
     ARMS,
@@ -34,6 +35,7 @@ from tradingbuddy.evaluation import (
     SIZING_EVIDENCE_SCHEMA,
     TREND_ARMS,
     entry_inputs_digest,
+    load_approved_replay_inputs,
     observation_digest,
     replay_fill_row,
 )
@@ -412,7 +414,97 @@ def _verify_scenario(
         raise ValueError("report exit list does not match its evidence")
 
 
-def verify_execution_evidence(raw: bytes, *, split: str) -> dict:
+def _check_approved_sources(report: SavedReport) -> dict:
+    inputs = load_approved_replay_inputs(report.split)
+    bindings = (
+        (
+            "implementation",
+            report.execution_evidence.implementation,
+            inputs.approval["implementation"],
+        ),
+        (
+            "snapshot manifest",
+            report.execution_evidence.snapshot_manifest_sha256,
+            inputs.approval["snapshot_manifests"][report.split],
+        ),
+        ("snapshot checksum", report.snapshot_checksum, inputs.manifest["checksum"]),
+        ("experiment checksum", report.experiment_sha256, inputs.approval["experiment_sha256"]),
+        ("risk checksum", report.risk_sha256, inputs.approval["risk_sha256"]),
+        ("exploration spread", report.spread_bps, inputs.spread_bps),
+    )
+    for field, saved, approved in bindings:
+        if saved != approved:
+            raise ValueError(f"saved report {field} disagrees with the approved split")
+
+    embedded = list((report.entry_observations or {}).values())
+    attempts = []
+    for scenario in report.scenarios:
+        evidence = scenario.execution_evidence
+        attempts.extend(evidence.attempts)
+        embedded.extend(
+            exit_.stop_observation for exit_ in evidence.exits if exit_.stop_observation is not None
+        )
+
+    needed = defaultdict(set)
+    for observation in embedded:
+        if observation.session_date is None or observation.bar is None:
+            raise ValueError("saved source has no session date or minute bar")
+        needed[observation.session_date].add(observation.bar.start)
+    for attempt in attempts:
+        session = attempt.intent.session_date
+        if session is None:
+            raise ValueError("saved attempt has no session date")
+        opening, closing = _session_times(session)
+        if not opening <= attempt.intent.available_at <= closing:
+            raise ValueError("saved attempt was decided outside its approved session")
+        starts = needed[session]
+        if attempt.status == "session_ended_before_execution":
+            if attempt.checked_at != closing or attempt.execution_start + MINUTE <= closing:
+                raise ValueError("saved session-end attempt disagrees with the approved close")
+        else:
+            if attempt.checked_at > closing:
+                raise ValueError("saved execution check is after the approved close")
+            starts.add(attempt.execution_start)
+    if not needed.keys() <= set(inputs.days):
+        raise ValueError("saved evidence refers to a session outside the approved snapshot")
+
+    lookup = {}
+    for day, starts in sorted(needed.items()):
+        if starts:
+            for source in inputs.session_bars(day):
+                if source.bar is not None and source.bar.start in starts:
+                    lookup[source.bar.start] = source
+    if lookup.keys() != set().union(*needed.values()):
+        raise ValueError("saved source minute is missing from the approved snapshot")
+    for observation in embedded:
+        assert observation.bar is not None
+        if observation != lookup[observation.bar.start]:
+            raise ValueError(
+                f"saved source at {observation.bar.start.isoformat()} "
+                "disagrees with the approved minute"
+            )
+
+    for attempt in attempts:
+        if attempt.status == "session_ended_before_execution":
+            continue
+        source = lookup[attempt.execution_start]
+        visible = source if source.available_at <= attempt.checked_at else None
+        if attempt.observation != visible:
+            raise ValueError(
+                f"saved execution source at {attempt.execution_start.isoformat()} "
+                "disagrees with the approved minute"
+            )
+    return {
+        "approval_sha256": inputs.approval_sha256,
+        "snapshot_checksum": inputs.manifest["checksum"],
+        "availability_basis": HISTORICAL_BAR_AVAILABILITY,
+        "sessions_with_source_checks": len(needed),
+        "distinct_source_minutes_verified": len(lookup),
+        "attempts_checked_against_snapshot": len(attempts),
+    }
+
+
+def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = False) -> dict:
     """Verify the recorded attempts, fill links, and stop cutoffs without a strategy run."""
     try:
         report = SavedReport.model_validate_json(raw)
@@ -482,4 +574,6 @@ def verify_execution_evidence(raw: bytes, *, split: str) -> dict:
         if verify_sizing:
             receipt["entry_sizing_checks_verified"] = len(entries) + len(rejected)
             receipt["rejected_entries_verified"] = len(rejected)
+    if verify_sources:
+        receipt["source_verification"] = _check_approved_sources(report)
     return receipt

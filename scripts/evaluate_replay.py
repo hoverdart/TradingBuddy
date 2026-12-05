@@ -20,6 +20,11 @@ def main() -> None:
     mode.add_argument(
         "--verify-evidence", type=Path, help="verify execution evidence in replay.json"
     )
+    parser.add_argument(
+        "--verify-sources",
+        action="store_true",
+        help="also match saved evidence to the approved split",
+    )
     parser.add_argument("--trend-challenger", action="store_true")
     parser.add_argument(
         "--include-execution-evidence",
@@ -31,10 +36,14 @@ def main() -> None:
         parser.error("--trend-challenger requires --output")
     if args.output is None and args.include_execution_evidence:
         parser.error("--include-execution-evidence requires --output")
+    if args.verify_sources and args.verify_evidence is None:
+        parser.error("--verify-sources requires --verify-evidence")
     try:
         if args.verify_evidence is not None:
             saved = _check(args.verify_evidence, collection=True)
-            receipt = verify_execution_evidence(saved.read_bytes(), split=args.split)
+            receipt = verify_execution_evidence(
+                saved.read_bytes(), split=args.split, verify_sources=args.verify_sources
+            )
             print(json.dumps(receipt, indent=2))
             return
         if args.verify_inputs:

@@ -15,7 +15,7 @@ import pandas as pd
 
 from buddycore.contracts import Fill, MarketObservation, OrderIntent
 from buddycore.execution.sim import SubsequentMinuteSimulator
-from tradingbuddy.config import parse_config, read_config, unresolved_fields
+from tradingbuddy.config import parse_config, unresolved_fields
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.approved_replay import HISTORICAL_BAR_AVAILABILITY, load_approved_bars
 from tradingbuddy.data.calendar import schedule
@@ -53,13 +53,17 @@ class ApprovedReplayInputs:
     frame: pd.DataFrame
     manifest: dict
     approval: dict
+    approval_sha256: str
     start: date
     end: date
     days: tuple[date, ...]
 
+    def session_bars(self, day: date) -> list[MarketObservation]:
+        return _session_bars(self.frame, symbol="XLF", feed="sip", session_date=str(day))
+
     def sessions(self) -> Iterator[tuple[date, list[MarketObservation]]]:
         for day in self.days:
-            yield day, _session_bars(self.frame, symbol="XLF", feed="sip", session_date=str(day))
+            yield day, self.session_bars(day)
 
     @property
     def spread_bps(self) -> Decimal:
@@ -322,7 +326,8 @@ def load_approved_replay_inputs(
         )
     ):
         raise RuntimeError("historical evaluation requires the frozen offline protocol")
-    approval = read_config(approval_path)
+    approval_raw = approval_path.read_bytes()
+    approval = parse_config(approval_raw)
     if split not in approval.get("approved_splits", ()):
         raise RuntimeError(f"{split} evaluation is outside the approved scope")
     if (
@@ -352,7 +357,9 @@ def load_approved_replay_inputs(
         raise ValueError("Approved replay manifest count disagrees with the snapshot")
     if not validate_bars(frame, str(start), str(end))["decision_data_ready"]:
         raise ValueError("Approved replay split has missing or invalid decision data")
-    return ApprovedReplayInputs(frame, manifest, approval, start, end, days)
+    return ApprovedReplayInputs(
+        frame, manifest, approval, sha256(approval_raw).hexdigest(), start, end, days
+    )
 
 
 def verify_approved_inputs(split: Split) -> dict:
