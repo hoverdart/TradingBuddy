@@ -3277,3 +3277,21 @@ dates. A NAV-based candidate would require its own availability and
 distribution rules. The workbook leaves the earlier official-close
 history unresolved.
 [State Street NAV workbook audit](reviews/2026-12-03-spy-volatility-inputs.md#state-streets-historical-workbook-covers-nav)
+
+### E262. Both SPY sale paths can require the same settlement notice
+
+Both synthetic sale paths used the July 3 settlement date for a July 1,
+2019 instruction. Proceeds remained pending on July 2. If one arm
+proposes a sale and the notice is unavailable at the cutoff, the pair
+stays blocked on replay. A buy-only fixture can proceed using its own
+settled cash.
+[SPY allocation settlement rehearsal](reviews/2026-12-04-spy-allocation-rehearsal.md#published-sale-settlement-dates)
+
+### E263. WRDS lists the missing years of SPY trade history
+
+Berkeley lists TAQ in its WRDS subscriptions, and WRDS lists the
+2009–2013 millisecond datasets. The query and historical dictionaries
+required sign-in. The dated NYSE layouts support looking for Arca
+closing prints with their raw conditions and correction fields. Archive
+access and actual coverage of the earlier SPY closes remain open.
+[WRDS and dated tape layouts](reviews/2026-12-03-spy-volatility-inputs.md#wrds-access-and-the-historical-tape-format)

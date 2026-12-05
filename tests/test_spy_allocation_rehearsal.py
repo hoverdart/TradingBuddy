@@ -13,6 +13,7 @@ from tradingbuddy.research.distribution_rehearsal import (
     DistributionPayment,
 )
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
+from tradingbuddy.research.settlement_calendar import _PUBLISHED_DATES, PublishedSettlementDate
 from tradingbuddy.research.spy_allocation_rehearsal import (
     SYMBOL,
     AllocationAccount,
@@ -48,10 +49,19 @@ def observation(event, received, *, size=10, bid=99, ask=101):
     )
 
 
-def arm(shares, cash, weight, *, pending=(), distribution=None, decision_at=OPENING):
+def arm(
+    shares,
+    cash,
+    weight,
+    *,
+    pending=(),
+    distribution=None,
+    decision_at=OPENING,
+    prior_session=PRIOR_SESSION,
+):
     account = AllocationAccount(
         CashAccount(
-            session_date=PRIOR_SESSION,
+            session_date=prior_session,
             settled_cash=cash,
             pending=pending,
             position=Position(symbol=SYMBOL, shares=shares) if shares else None,
@@ -211,21 +221,21 @@ def test_late_target_and_unmatched_distribution_each_block_both_arms():
     assert all(row.account.cash.settled_cash == 400 for row in rejected.values())
 
 
-def order_update(name, action, event_ms, receipt_ms):
+def order_update(name, action, event_ms, receipt_ms, *, opening=OPENING):
     return OrderUpdate(
         event_id=f"{name}-{action}",
-        client_order_id=f"synthetic-spy:{OPENING.date()}:{name}",
+        client_order_id=f"synthetic-spy:{opening.date()}:{name}",
         action=action,
-        event_time=OPENING + timedelta(milliseconds=event_ms),
-        available_at=OPENING + timedelta(milliseconds=receipt_ms),
-        session_date=OPENING.date(),
+        event_time=opening + timedelta(milliseconds=event_ms),
+        available_at=opening + timedelta(milliseconds=receipt_ms),
+        session_date=opening.date(),
     )
 
 
-def explicit_fill(name, *, shares, remaining, event_ms=300, receipt_ms=400):
+def explicit_fill(name, *, shares, remaining, event_ms=300, receipt_ms=400, opening=OPENING):
     return Fill(
         fill_id=f"{name}-fill-{event_ms}",
-        broker_order_id=f"synthetic-spy:{OPENING.date()}:{name}",
+        broker_order_id=f"synthetic-spy:{opening.date()}:{name}",
         symbol=SYMBOL,
         quantity=shares,
         price=100,
@@ -235,9 +245,9 @@ def explicit_fill(name, *, shares, remaining, event_ms=300, receipt_ms=400):
         quote_at_fill=None,
         slippage=None,
         remaining_quantity=remaining,
-        event_time=OPENING + timedelta(milliseconds=event_ms),
-        available_at=OPENING + timedelta(milliseconds=receipt_ms),
-        session_date=OPENING.date(),
+        event_time=opening + timedelta(milliseconds=event_ms),
+        available_at=opening + timedelta(milliseconds=receipt_ms),
+        session_date=opening.date(),
     )
 
 
@@ -295,3 +305,89 @@ def test_partial_sale_preserves_pending_proceeds_and_rejects_inconsistent_receip
     )
     with pytest.raises(ValueError, match="Fill disagrees with the active instruction"):
         exercise(arms, size=3, as_of=EXPIRY, limit_evidence=evidence)
+
+
+@pytest.mark.parametrize("use_limit_receipts", [False, True])
+def test_both_spy_sale_paths_use_the_published_2019_settlement_date(use_limit_receipts):
+    opening = datetime(2019, 7, 1, 13, 32, tzinfo=UTC)
+    prior = date(2019, 6, 28)
+    expiry = opening + timedelta(seconds=5)
+    later = opening + timedelta(seconds=1)
+    arms = {
+        name: arm(5, 0, "0", prior_session=prior, decision_at=opening)
+        for name in ("variable", "fixed")
+    }
+    limit_evidence = (
+        {
+            name: (
+                order_update(name, "activate", 100, 100, opening=opening),
+                explicit_fill(name, shares=1, remaining=1, opening=opening),
+                order_update(name, "cancel", 1500, 2000, opening=opening),
+            )
+            for name in arms
+        }
+        if use_limit_receipts
+        else None
+    )
+    result = rehearse_spy_allocations(
+        arms,
+        decision_at=opening,
+        decision_quote=observation(opening, opening, size=2),
+        fill_quote=None if use_limit_receipts else observation(later, later, size=2),
+        as_of=expiry,
+        expires_at=expiry,
+        max_quote_age=timedelta(seconds=2),
+        limit_evidence=limit_evidence,
+        require_published_settlement=True,
+    )
+    for row in result.values():
+        assert row.status == ("cancelled" if use_limit_receipts else "filled")
+        assert row.account.shares == (4 if use_limit_receipts else 3)
+        amount = 100 if use_limit_receipts else 198
+        assert row.account.cash.pending == (CashCredit(amount=amount, settles_on=date(2019, 7, 3)),)
+        assert row.settlement_notice.settles_on == date(2019, 7, 3)
+        assert row.settlement_notice.available_at <= opening
+        assert row.settlement_notice.source_url.endswith("#page=2")
+        tomorrow = row.account.cash.advance(date(2019, 7, 2))
+        assert tomorrow.settled_cash == 0
+        assert tomorrow.pending == row.account.cash.pending
+        assert tomorrow.advance(date(2019, 7, 3)).settled_cash == amount
+
+
+def test_missing_or_late_sale_settlement_blocks_the_pair_and_preserves_buy_only_runs(monkeypatch):
+    sale = arm(5, 0, "0")
+    buy = arm(0, 505, "1")
+    later_quote = observation(AFTER_MARK, AFTER_MARK)
+
+    def run(arms, receipts=None):
+        return rehearse_spy_allocations(
+            arms,
+            decision_at=OPENING,
+            decision_quote=observation(OPENING, OPENING),
+            fill_quote=later_quote if receipts is None else None,
+            as_of=AFTER_MARK,
+            expires_at=EXPIRY,
+            max_quote_age=timedelta(seconds=2),
+            limit_evidence=receipts,
+            require_published_settlement=True,
+        )
+
+    arms = {"variable": sale, "fixed": buy}
+    missing = run(arms)
+    assert {row.status for row in missing.values()} == {"settlement_unresolved"}
+    assert missing["variable"].account.shares == 5
+    assert missing["fixed"].account.cash.settled_cash == 505
+    assert all(row.planned_delta == 0 and row.settlement_notice is None for row in missing.values())
+    notice = PublishedSettlementDate(SETTLEMENT, OPENING + timedelta(microseconds=1), "fixture")
+    monkeypatch.setitem(_PUBLISHED_DATES, OPENING.date(), notice)
+    assert run(arms) == missing
+    with pytest.raises(ValueError, match="requires an eligible SPY instruction"):
+        run(arms, {"variable": [order_update("variable", "activate", 100, 100)], "fixed": []})
+
+    buy_only = run({"variable": buy, "fixed": buy})
+    assert all(row.status == "filled" and row.account.shares == 5 for row in buy_only.values())
+    monkeypatch.setitem(_PUBLISHED_DATES, OPENING.date(), replace(notice, available_at=OPENING))
+    resolved = run(arms)
+    assert all(row.status == "filled" for row in resolved.values())
+    assert resolved["variable"].settlement_notice.available_at == OPENING
+    assert resolved["fixed"].settlement_notice is None

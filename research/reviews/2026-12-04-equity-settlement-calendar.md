@@ -146,10 +146,10 @@ requires more detailed settlement evidence.
 ## Settlement on the 2019 monthly SPY grid
 
 The regular-way standard in 2019 was T+2. The SEC's T+1 change took effect
-for covered trades on May 28, 2024. The existing synthetic allocation
-rehearsal uses next-session settlement, so that assumption would release
-cash too early on the twelve 2019 monthly SPY dates.
-[SEC T+2 rule](https://www.sec.gov/files/rules/final/2017/34-80295.pdf#page=1) · [SEC T+1 compliance guide](https://www.sec.gov/investment/settlement-cycle-small-entity-compliance-guide-15c6-1-15c6-2-204-2) · [Synthetic SPY allocation rehearsal](2026-12-04-spy-allocation-rehearsal.md)
+for covered trades on May 28, 2024. A next-session assumption would release
+cash too early on the twelve 2019 monthly SPY dates. The synthetic allocation
+rehearsal can require a notice available by the decision instead.
+[SEC T+2 rule](https://www.sec.gov/files/rules/final/2017/34-80295.pdf#page=1) · [SEC T+1 compliance guide](https://www.sec.gov/investment/settlement-cycle-small-entity-compliance-guide-15c6-1-15c6-2-204-2) · [Published settlement in the SPY rehearsal](2026-12-04-spy-allocation-rehearsal.md#published-sale-settlement-dates)
 
 Both Alpaca paper calendar endpoints returned all 252 NYSE core sessions
 in 2019, matched their trading hours, and agreed on all 252 settlement

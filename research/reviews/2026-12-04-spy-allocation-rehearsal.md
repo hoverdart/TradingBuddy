@@ -61,6 +61,25 @@ cancellation was reported as inconsistent evidence. The rehearsal uses
 explicit synthetic fill and cancellation receipts to verify accounting.
 [Sector partial-fill rehearsal](2026-12-03-sector-partial-fills.md)
 
+## Published sale settlement dates
+
+The synthetic comparison can require a published settlement date whenever
+either arm plans a sale. It looks up the notice at the shared decision
+cutoff and records that notice with any sale plan. An unavailable date
+blocks the pair even if one arm could buy. When neither arm plans a sale,
+the comparison can proceed using only the settled cash in each account.
+The original next-session fixtures still use their explicit synthetic
+assumption. [Historical settlement evidence](2026-12-04-equity-settlement-calendar.md#settlement-on-the-2019-monthly-spy-grid)
+
+For a synthetic July 1, 2019 sale, both the later-quote fill and the
+partial-fill receipt path assigned the proceeds to July 3. In either
+case the cash remained pending on July 2. A separate cutoff fixture
+admitted a notice available exactly at the decision and blocked one
+arriving a microsecond later. Replaying after the later notice arrived
+still left the original decision blocked. This is day-level accounting.
+Actual broker cash release times remain unverified.
+[Synthetic allocation tests](../../tests/test_spy_allocation_rehearsal.py)
+
 ## Local restart rehearsal
 
 The synthetic journal stores the planned instruction and opening account

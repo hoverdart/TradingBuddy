@@ -24,6 +24,10 @@ from tradingbuddy.research.distribution_rehearsal import (
     rehearse_distribution,
 )
 from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
+from tradingbuddy.research.settlement_calendar import (
+    PublishedSettlementDate,
+    published_settlement_date,
+)
 
 SYMBOL = "SYNTHETIC_SPY"
 ZERO = Decimal(0)
@@ -93,6 +97,7 @@ class AllocationResult:
     fill: Fill | None = None
     order: OrderState | None = None
     observed_fills: tuple[Fill, ...] = ()
+    settlement_notice: PublishedSettlementDate | None = None
 
     @property
     def reserved_cash(self) -> Decimal:
@@ -177,8 +182,9 @@ def rehearse_spy_allocations(
     expires_at: datetime,
     max_quote_age: timedelta,
     limit_evidence: Mapping[str, Sequence[OrderUpdate | Fill]] | None = None,
+    require_published_settlement: bool = False,
 ) -> dict[str, AllocationResult]:
-    """Replay independent accounts from their original pre-session cash snapshots."""
+    """Replay pre-session accounts with an optional shared published-settlement gate for sales."""
     decision_at, as_of, expires_at = map(utc, (decision_at, as_of, expires_at))
     day = decision_at.astimezone(EASTERN).date()
     calendar = schedule(day.replace(day=1).isoformat(), (day + timedelta(days=14)).isoformat())
@@ -237,6 +243,21 @@ def rehearse_spy_allocations(
         status = "decision_inputs_unavailable" if missing_inputs else "distribution_unresolved"
         return {name: AllocationResult(account, status) for name, account in accounts.items()}
 
+    sizing = {
+        name: size_arm(accounts[name], arm.target, states[name].receivable, quote)
+        for name, arm in arms.items()
+    }
+    notice = None
+    if require_published_settlement and any(delta < 0 for _, delta in sizing.values()):
+        notice = published_settlement_date(day, as_of=decision_at)
+        if notice is None:
+            require_no_visible_events(chain.from_iterable(evidence.values()), as_of)
+            return {
+                name: AllocationResult(account, "settlement_unresolved", sizing[name][0])
+                for name, account in accounts.items()
+            }
+    settles_on = notice.settles_on if notice is not None else following.Index.date()
+
     fill_cutoff = (
         fill_quote.available_at
         if fill_quote is not None and decision_at < fill_quote.available_at <= as_of
@@ -252,15 +273,15 @@ def rehearse_spy_allocations(
         fill_cutoff = None
     results = {}
     simulator = SubsequentQuoteSimulator()
-    for name, arm in arms.items():
+    for name, (desired, delta) in sizing.items():
         account = accounts[name]
-        desired, delta = size_arm(account, arm.target, states[name].receivable, quote)
         if delta == 0:
             require_no_visible_events(evidence.get(name, ()), as_of)
             status = "target_met" if account.shares == desired else "no_fundable_change"
             results[name] = AllocationResult(account, status, desired)
             continue
         side = "buy" if delta > 0 else "sell"
+        settlement_notice = notice if side == "sell" else None
         identity = f"synthetic-spy:{day}:{name}"
         intent = OrderIntent(
             event_time=decision_at,
@@ -288,10 +309,16 @@ def rehearse_spy_allocations(
                 decision_at=decision_at,
                 as_of=as_of,
                 close_at=current.close,
-                settles_on=following.Index.date(),
+                settles_on=settles_on,
             )
             results[name] = AllocationResult(
-                account, order.status, desired, delta, order=order, observed_fills=fills
+                account,
+                order.status,
+                desired,
+                delta,
+                order=order,
+                observed_fills=fills,
+                settlement_notice=settlement_notice,
             )
             continue
         fill = (
@@ -300,9 +327,11 @@ def rehearse_spy_allocations(
             else None
         )
         if fill is not None:
-            account = account.post(intent, fill, following.Index.date())
+            account = account.post(intent, fill, settles_on)
             status = "filled"
         else:
             status = "execution_expired" if as_of >= expires_at else "execution_unavailable"
-        results[name] = AllocationResult(account, status, desired, delta, fill)
+        results[name] = AllocationResult(
+            account, status, desired, delta, fill, settlement_notice=settlement_notice
+        )
     return results

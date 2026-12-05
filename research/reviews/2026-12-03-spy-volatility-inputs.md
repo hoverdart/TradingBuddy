@@ -106,6 +106,29 @@ remain unverified. [Daily TAQ client specification](https://www.nyse.com/publicd
 The archived Cboe sample SHA-256 is
 `23ff4e0bdc0394b3c46c19360a1e954faa46c6beea79853009d691f61c153fed`.
 
+### WRDS access and the historical tape format
+
+UC Berkeley lists NYSE TAQ under its WRDS subscriptions. The WRDS
+catalog lists separate millisecond datasets for 2009 through 2013. The
+2009 and 2013 dictionaries and Berkeley's TAQ query link redirected to
+sign-in. Account entitlement, permitted use for this project, and the
+underlying SPY rows remain unverified. Berkeley's library also calls
+for checking license terms before using licensed data with AI tools.
+[Berkeley subscription list](https://guides.lib.berkeley.edu/c.php?g=1395730&p=10323507) · [WRDS TAQ catalog](https://wrds-www.wharton.upenn.edu/pages/about/data-vendors/nyse-trade-and-quote-taq/) · [Berkeley data-use guidance](https://guides.lib.berkeley.edu/mids-capstone)
+
+The dated NYSE specifications identify Arca as `P` and the CTS closing
+trade as condition `6` in the legacy layouts. The 2013 specification
+also gives the official-close message its own condition, `M`. An
+extraction should retain the dated primary listing, source, raw sale
+conditions, message sequence, correction indicator and timestamp at
+its supplied precision. It should report the auction trade and any
+official-close message separately and retain conflicts as unresolved.
+Preserve the New York session date alongside UTC timestamps. Compare
+an entitled overlap against the audited CTA and auction records before
+adopting that source for formation. No early session was verified in
+this catalog check.
+[NYSE early layout](https://www.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_2Oct2006to31Jul2012.pdf#page=17) · [NYSE August 2012 layout](https://beta.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_1Aug2012to2Feb2013.pdf#page=21) · [NYSE 2013 layout](https://www.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_03Feb2013to30Nov2013.pdf#page=24)
+
 ## Historical coverage
 
 The calendar grid reuses the twelve first trading sessions of 2019 from the
