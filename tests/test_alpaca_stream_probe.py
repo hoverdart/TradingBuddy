@@ -1236,7 +1236,10 @@ def test_model_window_separates_delivery_from_decision_cutoff(tmp_path, omit_fin
 
 
 @pytest.mark.parametrize("fsync_delay", [timedelta(0), timedelta(microseconds=1)])
-def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(tmp_path, fsync_delay):
+@pytest.mark.parametrize("with_commit_table", [False, True])
+def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(
+    tmp_path, fsync_delay, with_commit_table
+):
     session = date(2026, 12, 1)
     minutes = probe.MODEL_MINUTES
     archive = probe.opening_archive(tmp_path, session, minutes) / "iex-fixture"
@@ -1244,6 +1247,8 @@ def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(tmp_p
     _, opening, deadline = save_opening(archive, minutes, final_delay_ms=0)
     cutoff = opening + minutes * probe.MINUTE
     state = probe.CutoffPrefix(cutoff)
+    commits = []
+    prefix_bytes = 0
     for line in (archive / "frames.jsonl").read_text().splitlines(keepends=True):
         envelope = json.loads(line)
         received = verify.parse_utc(envelope["received_at"])
@@ -1251,7 +1256,12 @@ def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(tmp_p
         events = probe.opening_bar_events(
             raw, probe.decode_message(raw), received, opening, session, minutes=minutes
         )
-        state.track(line, events, received + fsync_delay)
+        committed = received + fsync_delay
+        state.track(line, events, committed)
+        prefix_bytes += len(line.encode())
+        commits.append(
+            {"frames_prefix_bytes": prefix_bytes, "committed_at_utc": committed.isoformat()}
+        )
     stamp = cutoff + timedelta(milliseconds=2)
     receipt = state.snapshot(session, opening, stamp, minutes)
     live_path = archive / probe.LIVE_CUTOFF_FILE
@@ -1259,6 +1269,8 @@ def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(tmp_p
     manifest_path = archive / "manifest.json"
     manifest = json.loads(manifest_path.read_bytes())
     manifest["live_cutoff_sha256"] = sha256(live_path)
+    if with_commit_table:
+        manifest["frame_commits"] = commits
     manifest_path.write_text(json.dumps(manifest))
 
     result = verify.verify_attempt(archive, session, opening, deadline, minutes=minutes)
@@ -1278,9 +1290,27 @@ def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(tmp_p
         tmp_path, session, session, deadline + 4 * probe.MINUTE, recover=True
     )
     assert code == expected[1]
-    assert report["sessions"][str(session)]["capture_status"] == (
-        "late" if fsync_delay else "ready"
+    recorded = report["sessions"][str(session)]
+    assert recorded["capture_status"] == ("late" if fsync_delay else "ready")
+    assert recorded["bars_available_by_symbol"] == {"XLF": count, "SPY": count}
+    assert recorded["receive_clock_cutoff"]["recorded_bars_by_symbol"] == {"XLF": 30, "SPY": 30}
+    assert recorded["manifest_sha256"] == sha256(manifest_path)
+    trace = recorded["offline_no_trade_trace"]
+    assert trace[0]["visible_bar_count"] == count * 2
+    assert trace[0]["commit_prefix_sha256"] == receipt["frames_prefix_sha256"]
+    assert trace[0]["availability_clock"] == (
+        "local_frame_commit" if with_commit_table else "verified_commit_prefix"
     )
+    assert trace[0]["decision"]["no_trade_reason"] == (
+        "opening_bars_unavailable" if fsync_delay else "execution_disabled"
+    )
+    assert trace[-1]["visible_bar_count"] == 60
+    assert trace[-1]["availability_clock"] == (
+        "local_frame_commit" if with_commit_table else "local_frame_receipt"
+    )
+    expected_full_grid = cutoff + fsync_delay if with_commit_table else cutoff
+    assert recorded["complete_grid_available_at_utc"] == expected_full_grid.isoformat()
+    assert json.loads((archive / "verification.json").read_bytes()) == result
 
     live_path.write_text(
         json.dumps({**receipt, "frames_prefix_bytes": receipt["frames_prefix_bytes"] + 1})

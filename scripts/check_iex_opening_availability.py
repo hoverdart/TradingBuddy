@@ -10,12 +10,20 @@ from uuid import uuid4
 
 from check_forward_coverage import DEFAULT_ROOT
 from opening_decision_trace import trace_opening
-from probe_alpaca_stream import FEED, MINUTE, MODEL_MINUTES, opening_archive, opening_bounds
+from probe_alpaca_stream import (
+    FEED,
+    MINUTE,
+    MODEL_MINUTES,
+    initial_cutoff_grid,
+    opening_archive,
+    opening_bounds,
+)
 from verify_alpaca_stream import (
+    committed_observations,
     cutoff_outcome,
     cutoff_readiness,
     opening_attempt_receipt,
-    read_attempt,
+    read_opening_versions,
     record_cutoff_readiness,
     safe_read,
 )
@@ -60,29 +68,58 @@ def verification_status(archive, check, *, recover):
     return {"status": "verified", "recovered_files": missing}
 
 
-def opening_trace(session, opening, deadline, observations, cutoff, available):
+def opening_trace(
+    session,
+    opening,
+    deadline,
+    observations,
+    cutoff,
+    available,
+    *,
+    availability_clock="local_frame_receipt",
+    live_cutoff=None,
+):
     checkpoints = [("model_input_cutoff", cutoff)]
     if available is not None and available > cutoff:
         before = available - timedelta(microseconds=1)
         if before > cutoff:
             checkpoints.append(("before_complete_grid", before))
         checkpoints.append(("first_complete_grid", available))
-    if available is None or deadline > available:
+    if available != deadline:
         checkpoints.append(("capture_deadline", deadline))
-    return trace_opening(
-        session,
-        opening,
-        observations,
-        minutes=MODEL_MINUTES,
-        checkpoints=checkpoints,
-        run_name="iex-full-opening-observation",
-        config_version="iex-full-opening-checkpoints-v1",
-    )
+
+    def build(items, points):
+        return trace_opening(
+            session,
+            opening,
+            items,
+            minutes=MODEL_MINUTES,
+            checkpoints=sorted(points, key=lambda checkpoint: checkpoint[1]),
+            run_name="iex-full-opening-observation",
+            config_version="iex-full-opening-checkpoints-v2",
+        )
+
+    trace = build(observations, checkpoints)
+    for row in trace:
+        row["availability_clock"] = availability_clock
+    if live_cutoff is not None and availability_clock == "local_frame_receipt":
+        missing = {tuple(record) for record in live_cutoff["missing_initial_bars"]}
+        committed = [
+            item
+            for item in observations
+            if (item.symbol, item.event_time.isoformat()) not in missing
+        ]
+        (model,) = build(committed, [("model_input_cutoff", cutoff)])
+        trace[0] = {**model, "availability_clock": "verified_commit_prefix"}
+    if live_cutoff is not None:
+        trace[0]["commit_prefix_sha256"] = live_cutoff["frames_prefix_sha256"]
+    return trace
 
 
 def stamp_audit_trace(trace, session, checked_at, *, blocker=None):
     """Expose the reconstructed trace only once the archive audit has run."""
-    version = file_sha256(Path(__file__))
+    source = Path(__file__)
+    version = file_sha256(source) + ":" + file_sha256(source.with_name("verify_alpaca_stream.py"))
     evidence_state = blocker or "verified"
     run = f"iex-full-opening-audit:{session.isoformat()}:{checked_at.isoformat()}:{evidence_state}"
     for row in trace:
@@ -96,7 +133,7 @@ def stamp_audit_trace(trace, session, checked_at, *, blocker=None):
                 "code_version": sha256(
                     f"{version}:{decision['code_version']}".encode()
                 ).hexdigest(),
-                "config_version": "iex-full-opening-audit-v1",
+                "config_version": "iex-full-opening-audit-v2",
                 "no_trade_reason": blocker or decision["no_trade_reason"],
             }
         )
@@ -124,7 +161,9 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
             blocker = f"opening_verification_{result['verification']['status']}"
         else:
             blocker = f"opening_capture_{status}"
-        empty = opening_trace(session, opening, deadline, (), cutoff, None)
+        empty = opening_trace(
+            session, opening, deadline, (), cutoff, None, availability_clock="no_verified_input"
+        )
         return {
             **result,
             "offline_no_trade_trace": stamp_audit_trace(
@@ -148,17 +187,37 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
         ((archive, raw),) = attempts
         if raw is None:
             return without_verified_inputs({**timing, "capture_status": "unfinished"})
-        check, observations = read_attempt(
-            archive, session, opening, deadline, minutes=MODEL_MINUTES
+        check, observations, _ = read_opening_versions(
+            archive, session, opening, deadline, minutes=MODEL_MINUTES, include_commit_receipts=True
         )
         if check["manifest_sha256"] != sha256(raw).hexdigest():
             raise ValueError("Opening manifest changed during the audit")
+        # Existing verification receipts bind the receive-based report without the optional table.
+        commits = check.pop("frame_commit_receipts", None)
+        live = check.get("live_cutoff_observation", {})
+        live_cutoff = live if live.get("status") == "verified" else None
+        availability_clock = "local_frame_receipt"
+        committed_grid = None
+        if commits is not None and check["status"] == "verified":
+            observations, _ = committed_observations(observations, None, commits)
+            availability_clock = "local_frame_commit"
+            committed_grid = initial_cutoff_grid(observations, opening, cutoff, MODEL_MINUTES)
+            if live_cutoff is not None and any(
+                live_cutoff[key] != value for key, value in committed_grid.items()
+            ):
+                raise ValueError("Projected frame commits disagree with the verified cutoff grid")
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return without_verified_inputs(
             {**timing, "capture_status": "invalid", "capture_error": str(error)}
         )
 
     readiness_reason, readiness_code = cutoff_outcome(check)
+    if (
+        readiness_code == 0
+        and committed_grid is not None
+        and not committed_grid["complete_initial_grid"]
+    ):
+        readiness_reason, readiness_code = "opening_bars_not_committed_at_cutoff", 3
     capture_status = "incomplete"
     available = None
     if check["status"] == "verified":
@@ -171,23 +230,33 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
         receipts = verification_status(archive, check, recover=recover)
     except (OSError, ValueError, KeyError, TypeError) as error:
         receipts = {"status": "invalid", "error": str(error)}
+    received_grid = check["model_input_cutoff"]
+    cutoff_grid = committed_grid or live_cutoff
     result = {
         **timing,
         "capture_status": capture_status,
         "blockers": check["blockers"],
         "recorded_bars": check["record_count"],
-        "bars_available_by_symbol": check["model_input_cutoff"]["recorded_bars_by_symbol"],
-        "missing_at_cutoff": check["model_input_cutoff"]["missing_at_cutoff"],
+        "bars_available_by_symbol": cutoff_grid["initial_bars_by_symbol"]
+        if cutoff_grid is not None
+        else received_grid["recorded_bars_by_symbol"],
+        "missing_at_cutoff": cutoff_grid["missing_initial_bars"]
+        if cutoff_grid is not None
+        else received_grid["missing_at_cutoff"],
+        "receive_clock_cutoff": received_grid,
         "complete_grid_available_at_utc": available.isoformat() if available is not None else None,
+        "complete_grid_availability_clock": availability_clock if available is not None else None,
         "milliseconds_after_cutoff": round((available - cutoff).total_seconds() * 1000, 6)
         if available is not None
         else None,
         "maximum_local_receipt_delay_ms": check["maximum_local_receipt_delay_ms"],
         "frames_sha256": check["frames_sha256"],
+        "manifest_sha256": check["manifest_sha256"],
         "verification": receipts,
     }
     if "live_cutoff_observation" in check:
         result["live_cutoff_observation"] = check["live_cutoff_observation"]
+    if "live_cutoff_observation" in check or committed_grid is not None:
         result["cutoff_gate_reason"] = readiness_reason
     if "first_complete_grid_commit" in check:
         result["first_complete_grid_commit"] = check["first_complete_grid_commit"]
@@ -198,7 +267,16 @@ def session_status(root, session, as_of, *, recover=False, audit_clock=None):
     if available is None or receipts["status"] != "verified":
         return without_verified_inputs(result)
     result["offline_no_trade_trace"] = stamp_audit_trace(
-        opening_trace(session, opening, deadline, observations, cutoff, available),
+        opening_trace(
+            session,
+            opening,
+            deadline,
+            observations,
+            cutoff,
+            available,
+            availability_clock=availability_clock,
+            live_cutoff=live_cutoff,
+        ),
         session,
         recorded_time(),
     )

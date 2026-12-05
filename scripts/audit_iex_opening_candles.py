@@ -9,7 +9,7 @@ from pathlib import Path
 from check_forward_coverage import DEFAULT_ROOT
 from probe_alpaca_stream import FEED, MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
 from public_http_receipt import stamp
-from verify_alpaca_stream import opening_capture, read_opening_versions
+from verify_alpaca_stream import committed_observations, opening_capture, read_opening_versions
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.features import FIVE_MINUTES
@@ -101,30 +101,6 @@ def candle_windows(opening, deadline, initial, updates, minutes):
             {"start_utc": start.isoformat(), "close_utc": end.isoformat(), "symbols": symbols}
         )
     return windows
-
-
-def committed_observations(initial, updates, entries):
-    recorded = {
-        (entry["frame_sha256"], stamp(entry["received_at_utc"])): stamp(entry["committed_at_utc"])
-        for entry in entries
-    }
-    if len(recorded) != len(entries):
-        raise ValueError("Multiple frame commits share the same frame hash and receipt clock")
-
-    def project(items):
-        return [
-            item.model_copy(
-                update={
-                    "available_at": max(
-                        item.available_at,
-                        recorded[item.vendor_response_hash, item.received_time],
-                    )
-                }
-            )
-            for item in items
-        ]
-
-    return project(initial), project(updates) if updates is not None else None
 
 
 def audit(root, session, at, *, minutes=MODEL_MINUTES):

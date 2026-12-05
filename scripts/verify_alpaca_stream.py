@@ -288,6 +288,32 @@ def verify_frame_commits(frames, entries, finished):
     return result
 
 
+def committed_observations(initial, updates, entries):
+    recorded = {
+        (entry["frame_sha256"], parse_utc(entry["received_at_utc"])): parse_utc(
+            entry["committed_at_utc"]
+        )
+        for entry in entries
+    }
+    if len(recorded) != len(entries):
+        raise ValueError("Multiple frame commits share the same frame hash and receipt clock")
+
+    def project(items):
+        return [
+            item.model_copy(
+                update={
+                    "available_at": max(
+                        item.available_at,
+                        recorded[item.vendor_response_hash, item.received_time],
+                    )
+                }
+            )
+            for item in items
+        ]
+
+    return project(initial), project(updates) if updates is not None else None
+
+
 def project_quote_prefix(frames, entries, clock):
     last = entries[-1] if entries else None
     count = last["frames_prefix_bytes"] if last else 0

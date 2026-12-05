@@ -580,6 +580,36 @@ receipt under `data/quarantine/iex-opening-availability-status/`, even
 if the capture is missing or late. The scheduled check is pending its
 first calendar run.
 
+#### Which clock the opening decision trace uses
+
+The observation-only trace uses the local write time for each frame
+when the archive has verified per-frame commit receipts. It binds the
+trace to the capture manifest and keeps the receive-clock grid as a
+separate diagnostic. If the archive has a verified cutoff prefix alone,
+the 10:00 a.m. decision uses the exact bars in that prefix and carries
+its checksum. Later trace rows identify their clock as local receipt
+time. Legacy captures without either commit proof use local receipt
+time throughout. A missing or invalid capture produces a trace with
+no verified input.
+[Opening availability audit](../scripts/check_iex_opening_availability.py) · [Frame commit verifier](../scripts/verify_alpaca_stream.py)
+
+A synthetic capture delivered all 60 bars at or before 10:00.
+When the final two bars were saved one microsecond after the cutoff,
+the reconstructed decision used 58 bars and recorded the two missing
+inputs. With a full commit table, the trace placed the first complete
+grid at the later write. The stored December 2 run exposed 58 bars at
+10:00 on the receipt clock. The December 4 run exposed 58 at 10:00
+using its verified commit prefix. Both rechecks reproduced the original
+verification receipts and retained the earlier abstentions.
+[Cutoff and trace fixtures](../tests/test_alpaca_stream_probe.py)
+
+The scheduled status agent now uses the updated checker in the
+private runtime. A manual run of that deployed command reproduced
+the December 4 late status, including the 58-bar decision and its
+commit-prefix checksum. The next calendar invocation remains pending.
+The new private status receipt has SHA-256
+`adce9c8f03fe285b97835eb2f594df8ee1c72f78d001063afcc7057061e53ac3`.
+
 ### Full-opening abstentions when evidence is missing
 
 The batch audit now records abstentions at the model cutoff and capture

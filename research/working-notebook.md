@@ -3636,3 +3636,14 @@ standalone stop and fill checks require completion before
 availability. The standalone H1 and H2 entry helper also rejects
 a zero-volume decision minute, matching the existing runner.
 [Replay boundary checks](../reports/phase-1-approved-replay-clock.md#completed-bars-at-feature-stop-and-fill-boundaries)
+
+### E284. Opening decision traces use verified frame commits
+
+An IEX capture can receive all 60 opening bars by 10:00 a.m.
+Eastern and finish saving the last frame afterward. In the fixture,
+the previous trace counted 60 received bars while the live prefix
+showed 58 committed bars. The trace now uses verified per-frame
+write times when available and the verified prefix at 10:00 when
+only that proof exists. The December 4 archive reproduced 58 bars
+from its commit prefix. December 2 reproduced 58 on its receive clock.
+[Decision trace evidence](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)
