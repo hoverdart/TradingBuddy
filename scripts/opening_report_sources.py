@@ -2,7 +2,9 @@
 
 from hashlib import sha256
 from importlib import import_module
+from importlib.metadata import version
 from pathlib import Path
+from platform import python_implementation, python_version
 
 from tradingbuddy.data.snapshots import sha256 as file_sha256
 
@@ -24,6 +26,14 @@ REPLAY_SOURCES = (
     "tradingbuddy.research.alpaca_trade_window",
     "tradingbuddy.research.quote_price_agreement",
 )
+REPLAY_PACKAGES = (
+    "exchange-calendars",
+    "numpy",
+    "pandas",
+    "pydantic",
+    "pydantic-core",
+    "tzdata",
+)
 
 
 def module_source_sha256(name: str) -> str:
@@ -39,3 +49,10 @@ def reporter_sources(reporter: Path) -> dict[str, str]:
 
 def decision_code_version(sources: dict[str, str]) -> str:
     return sha256(":".join(sources[name] for name in DECISION_SOURCES).encode()).hexdigest()
+
+
+def reporter_runtime() -> dict[str, str]:
+    return {
+        "python": f"{python_implementation()} {python_version()}",
+        **{package: version(package) for package in REPLAY_PACKAGES},
+    }

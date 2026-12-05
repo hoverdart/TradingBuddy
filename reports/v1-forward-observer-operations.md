@@ -781,7 +781,7 @@ It also checks the combined fingerprint carried by each decision.
 The earlier receipt above reproduced with its original reporter
 files and the current verifier.
 
-The scheduled checker now uses the retained
+The initial source-binding check used the retained
 `scripts/opening-decision-provenance-v1` deployment bundle.
 Its December 5 recheck of the December 4 capture recorded 17
 source fingerprints and reproduced all four checkpoints. Use the
@@ -802,6 +802,34 @@ SHA-256 `e8de28430d2905db04bd7516ba1826dd3a26ddb8b997aafa3fec4e1a19dd39cc`.
 
 The private `iex-opening-decision-reconstruction-v2/december-4-status.json`
 has SHA-256 `653b09b93e62fdc88373ce56c7a7d1c782e29cbaba0d8da581b78d94a52dc66c`.
+
+#### Opening decision replay runtime
+
+New status receipts record the Python interpreter and the versions of
+exchange-calendars, NumPy, pandas, Pydantic, Pydantic Core and tzdata.
+The verifier checks these fields before opening any capture archive.
+Receipts from before this change can still replay with their matching
+sources and carry only the verification established for that receipt.
+
+The December 5 Mac preflight replayed all four December 4 checkpoints
+with the scheduled interpreter, CPython 3.14.6. It reproduced the
+earlier cutoff clocks, input digests and abstentions. Running the same
+bundle against the same receipt with the checkout's CPython 3.12.13
+failed the runtime check before reading capture frames. The earlier
+source-bound receipt also reproduced through its retained bundle. The
+reloaded status agent matched all five calendar intervals.
+
+```sh
+cd "$HOME/Library/Application Support/TradingBuddy-forward"
+bundle="$PWD/scripts/opening-decision-provenance-v2"
+receipt="data/quarantine/iex-opening-availability-status/2026-12-04--2026-12-04/9828b3fd2e49461284782279e13b7869.json"
+PYTHONPATH="$bundle/src" .venv/bin/python \
+  "$bundle/scripts/verify_iex_opening_decision_trace.py" "$receipt" \
+  --expect-sha256 a394cd2aac378612864f30eac4eede6ad24cce9b189caf8b29158fb769836766
+```
+
+The private `preflight-20261205T164544128796Z.json` inside that bundle
+has SHA-256 `b0ddd96dbd1ac5db56597480e11e598fd38f6daac804f2a6c3959de75672e0ca`.
 
 ### Full-opening abstentions when evidence is missing
 

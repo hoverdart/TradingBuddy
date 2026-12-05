@@ -11,7 +11,7 @@ from uuid import uuid4
 from check_forward_coverage import DEFAULT_ROOT
 from opening_decision_trace import trace_opening
 from opening_receipt_publication import marker_for, publish_timed_report
-from opening_report_sources import module_source_sha256, reporter_sources
+from opening_report_sources import module_source_sha256, reporter_runtime, reporter_sources
 from probe_alpaca_stream import (
     FEED,
     MINUTE,
@@ -298,6 +298,7 @@ def audit(root, start, end, now, *, recover=False, audit_clock=None):
         raise ValueError("No regular exchange sessions in the requested range")
     source = Path(__file__)
     sources = reporter_sources(source)
+    runtime = reporter_runtime()
     results = {
         day.date().isoformat(): session_status(
             root, day.date(), now, recover=recover, audit_clock=audit_clock
@@ -317,10 +318,13 @@ def audit(root, start, end, now, *, recover=False, audit_clock=None):
     )
     if reporter_sources(source) != sources:
         raise ValueError("Opening reporter sources changed during the audit")
+    if reporter_runtime() != runtime:
+        raise ValueError("Opening reporter runtime changed during the audit")
     return {
         "scope": "iex_full_opening_receipt_availability",
         "checked_at_utc": now.isoformat(),
         "reporter_sources": sources,
+        "reporter_runtime": runtime,
         "sessions": results,
         "counts": dict(counts),
         "abstentions_by_reason": dict(abstentions),

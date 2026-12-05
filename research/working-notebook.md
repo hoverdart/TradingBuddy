@@ -5696,3 +5696,15 @@ auction clocks are loaded for both dates. The local preflight verified
 12 triggers and reproduced the December report. Market receipts remain
 pending.
 [February comparison and schedule](reviews/2026-12-04-expiration-close-quotes.md#february-non-quarterly-comparison)
+
+### E364. Verify the runtime behind the opening abstention replay
+
+The opening status receipt now records the interpreter and six
+dependency versions. Four real December 4 checkpoints reproduced with
+the scheduled Mac runner's CPython 3.14.6, including the original input
+digests and abstention reasons. The same source bundle and receipt
+failed verification on the checkout's CPython 3.12.13 before any
+capture frames were read. The reloaded agent matched all five calendar
+intervals, and the earlier receipt still replayed with its saved source
+bundle.
+[Opening decision runtime verification](../reports/v1-forward-observer-operations.md#opening-decision-replay-runtime)

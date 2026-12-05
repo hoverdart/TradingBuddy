@@ -10,7 +10,7 @@ from pathlib import Path
 import check_iex_opening_availability as reporter
 from check_forward_coverage import DEFAULT_ROOT
 from check_iex_opening_availability import checked_path, session_status
-from opening_report_sources import decision_code_version, reporter_sources
+from opening_report_sources import decision_code_version, reporter_runtime, reporter_sources
 from verify_alpaca_stream import parse_utc, safe_read
 
 from buddycore.contracts import Decision
@@ -49,6 +49,23 @@ def evidence_fields(session):
     return evidence
 
 
+def verify_binding(record, field, actual, label):
+    if field not in record:
+        return False
+    saved = record[field]
+    if not isinstance(saved, dict):
+        raise ValueError(f"Invalid opening reporter {label} binding")
+    absent = object()
+    differences = sorted(
+        name
+        for name in actual.keys() | saved.keys()
+        if actual.get(name, absent) != saved.get(name, absent)
+    )
+    if differences:
+        raise ValueError(f"Opening reporter {label} mismatch: {', '.join(differences)}")
+    return True
+
+
 def verify_receipt(root, path, *, expected_sha256=None):
     root = _check(root, collection=True)
     raw = safe_read(checked_path(path.expanduser().absolute()))
@@ -59,18 +76,10 @@ def verify_receipt(root, path, *, expected_sha256=None):
     if record["scope"] != SCOPE:
         raise ValueError("Expected an IEX opening-availability status receipt")
     sources = reporter_sources(Path(reporter.__file__))
-    if "reporter_sources" in record:
-        saved_sources = record["reporter_sources"]
-        if not isinstance(saved_sources, dict):
-            raise ValueError("Invalid reporter source fingerprints in saved opening receipt")
-        absent = object()
-        differences = sorted(
-            name
-            for name in sources.keys() | saved_sources.keys()
-            if sources.get(name, absent) != saved_sources.get(name, absent)
-        )
-        if differences:
-            raise ValueError(f"Opening reporter source mismatch: {', '.join(differences)}")
+    source_bound = verify_binding(record, "reporter_sources", sources, "source")
+    runtime_bound = "reporter_runtime" in record and verify_binding(
+        record, "reporter_runtime", reporter_runtime(), "runtime"
+    )
     expected_code_version = decision_code_version(sources)
     now = datetime.now(UTC)
     checked = parse_utc(record["checked_at_utc"])
@@ -141,7 +150,8 @@ def verify_receipt(root, path, *, expected_sha256=None):
         "status": "reproduced",
         "decision_checkpoints": sum(item["checkpoint_count"] for item in verified.values()),
         "sessions": verified,
-        **({"reporter_source_binding": "verified"} if "reporter_sources" in record else {}),
+        **({"reporter_source_binding": "verified"} if source_bound else {}),
+        **({"reporter_runtime_binding": "verified"} if runtime_bound else {}),
     }
 
 
