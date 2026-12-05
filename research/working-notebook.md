@@ -3896,3 +3896,42 @@ The private `opening-research-receipts/20261205T092256311063Z.json`
 has SHA-256 `33ddd84fa5d7cf9a7bedf061d4ee1d884c1208fc95718db9ddc5bd6bb095badf`.
 The December 11 preflight `opening-research-receipts/20261205T092256886083Z.json`
 has SHA-256 `f78492402614702a463028eb841b0ff16a522ab1d37b9a5838c7d0433cea5d71`.
+
+### E291. The three historical candidates share 406 regular opening dates
+
+The calendar join rebuilt the four archived Cboe, New York Fed,
+Treasury and ALFRED reports from their source receipts. The proposed
+rules require the prior equity session for Cboe and Treasury, and
+equal latest effective dates for SOFR and EFFR. The table also shows
+a date-coverage diagnostic that requires both funding rates on the
+exact prior equity session. The registered early-close policy
+excludes five exploration sessions from the regular-session counts.
+
+| Approved split | Regular openings | Common dates under the proposed rules | Common dates with all inputs on the exact prior equity date |
+| --- | ---: | ---: | ---: |
+| Exploration | 329 | 324 | 325 |
+| Validation | 83 | 82 | 83 |
+
+The proposed rules leave out six regular openings. Four needed
+Treasury curves dated on Columbus Day or Veterans Day. At the two
+openings after Good Friday, the latest EFFR and SOFR effective dates
+differed even though both rates existed for the preceding Thursday.
+Requiring that Thursday instead would add those two openings. The
+funding freshness policy is still open. January 10, 2025 illustrates
+a different case. Both latest funding rates were dated January 9,
+when the NYSE was closed. The date rule passes, and Cboe and Treasury
+use January 8 as their prior equity session.
+
+The two Good Friday cases are also the only openings where ALFRED
+showed both required Treasury values by the prior calendar date.
+Neither enters the common calendar under the proposed funding rule.
+The 406 dates establish overlap in the exports. Historical local
+availability for all three inputs by 10:00 a.m. remains unverified.
+
+```sh
+uv run --no-sync python scripts/audit_opening_candidate_calendar.py
+```
+
+The private `opening-candidate-calendar-v1/coverage.json` records
+each opening's cutoff and source-date evidence. Its SHA-256 is
+`40949d77e22d2dfb72dfd6d67c25b1cf7dd39b7a5232520282786d1aff6781a6`.
