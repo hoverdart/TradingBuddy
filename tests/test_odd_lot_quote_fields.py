@@ -10,6 +10,8 @@ import pytest
 from tradingbuddy.research.cta_odd_lots import publication_batches
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_alpaca_cta_quote_clock as clocks  # noqa: E402
+import audit_cta_offer_reference as offers  # noqa: E402
 import audit_odd_lot_quote_fields as audit  # noqa: E402
 
 
@@ -113,3 +115,94 @@ def test_cta_rejects_symbol_sequence_regression_and_side_fields_that_disagree_wi
     contradiction = {**first, "BOLO Indicator": "D"}
     with pytest.raises(ValueError, match="Unchanged CTA Bid contains a side update"):
         list(publication_batches([contradiction], audit.NYSE_SESSION))
+
+
+def test_exact_offer_join_uses_national_price_and_the_matching_message_state():
+    time, end = "040000000000001", "040000000000002"
+    cleared = ("", "0", "0")
+    odd_lots = [
+        bolo_row("A", time, 1, "B", offer=("P", "99.99", "5")),
+        bolo_row("A", time, 2, "D", offer=cleared),
+        bolo_row("A", end, 3, "B", offer=("P", "99.50", "5")),
+    ]
+    quote = {
+        "Symbol": "A",
+        "Time": time,
+        "Source_Of_Quote": "C",
+        "Exchange": "P",
+        "National_BBO_Ind": "U",
+        "Offer_Price": "100.20",
+        "Offer_Size": "100",
+    }
+    quotes = [
+        {**quote, "Sequence_Number": "1"},
+        {**quote, "Sequence_Number": "2"},
+        {**quote, "Sequence_Number": "3", "Time": end},
+    ]
+    national = [
+        {
+            **row,
+            "Best_Offer_Price": "100.00",
+            "Best_Offer_Size": "100",
+            "Best_Offer_Exchange": "N",
+        }
+        for row in quotes
+    ]
+    report = offers.compare_offers(odd_lots, quotes, national, "A")
+    assert report["counts"] == {
+        "matched_message_with_both_offers": 1,
+        "matched_message_without_both_offers": 1,
+    }
+    assert report["offer_differences"] == [
+        {
+            "published_at_utc": "2026-05-01T08:00:00.000000001+00:00",
+            "sequence": 1,
+            "national_minus_odd_lot_offer_cents": "1",
+        }
+    ]
+
+    changed = [{**national[0], "Offer_Price": "100.50"}, *national[1:]]
+    with pytest.raises(ValueError, match="disagree about the same message"):
+        offers.compare_offers(odd_lots, quotes, changed, "A")
+
+
+def test_alpaca_clock_join_withholds_conflicting_and_unsequenced_target_quotes():
+    a, b, c, d = (f"04000000000000{index}" for index in range(1, 5))
+    batches = list(
+        publication_batches(
+            [
+                bolo_row("XLF", a, 1, "B", offer=("P", "99.90", "5")),
+                bolo_row("XLF", b, 2, "B", offer=("P", "99.91", "5")),
+                bolo_row("XLF", b, 3, "B", offer=("P", "99.92", "5")),
+                bolo_row("XLF", c, 4, "B", offer=("P", "99.93", "5")),
+                bolo_row("XLF", d, 5, "B", offer=("P", "99.94", "5")),
+            ],
+            audit.NYSE_SESSION,
+        )
+    )
+    quote = {"bp": "99.80", "ap": "100", "bs": 100, "as": 100, "bx": "P", "ax": "N", "z": "B"}
+    first, second, third, fourth = (batch.published_at for batch in batches)
+    states = clocks.historical_quote_states(
+        [
+            (first, quote),
+            (first, {**quote, "ap": "101"}),
+            (second, quote),
+            (third, {**quote, "bp": "100"}),
+            (fourth, quote),
+            (fourth, quote),
+        ],
+        "B",
+    )
+    report = clocks.compare_quote_clock(batches, states, "XLF")
+    assert report["counts"] == {
+        "cta_publications_in_window": 4,
+        "exact_clock_matches": 4,
+        "conflicting_alpaca_quotes": 1,
+        "ambiguous_cta_message_sequence": 1,
+        "alpaca_quote_unusable": 1,
+        "unique_two_sided_clock_matches": 1,
+        "matches_with_positive_odd_lot_offer_size": 1,
+    }
+    assert (
+        report["historical_offer_differences"][0]["alpaca_offer_minus_odd_lot_offer_cents"] == "6"
+    )

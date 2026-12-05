@@ -2673,3 +2673,12 @@ to SPY, 100 shares to XLF, and a one-cent quote increment to each. The
 filename time and local body receipt differed by more than four minutes.
 The file's SPY closing-price fields both agreed with the December 4 Arca
 record. [Dated CTA symbol reference](reviews/2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
+
+### E200. Historical SIP clocks can align the odd-lot and round-lot offers
+
+Two exact clock matches in the ticker A control agreed with the native
+national offer and bid fields. In the same six-second premarket window,
+18 SPY and 51 XLF clocks paired a positive-size odd-lot offer with a
+unique two-sided Alpaca SIP quote. The raw ETF national messages and
+original local receipt times remain unverified.
+[Historical offer clock comparison](reviews/2026-12-04-odd-lot-quote-fields.md#matching-historical-offer-clocks)

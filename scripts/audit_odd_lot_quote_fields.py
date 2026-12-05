@@ -65,9 +65,8 @@ def nyse_url(channel):
     return f"{NYSE_DIRECTORY}SPLITS_US_ALL_BOLO_CQS_{channel}_20260501.gz"
 
 
-def capture_nyse_prefix(destination, channel):
-    url = nyse_url(channel)
-    byte_range = f"bytes=0-{NYSE_PREFIX_BYTES - 1}"
+def capture_gzip_prefix(destination, url, compressed_bytes, *, prefix_bytes):
+    byte_range = f"bytes=0-{prefix_bytes - 1}"
     requested_at = now_utc()
     with requests.get(
         url,
@@ -78,7 +77,7 @@ def capture_nyse_prefix(destination, channel):
     ) as response:
         if response.status_code != 206:
             raise ValueError(f"NYSE did not serve the bounded range: HTTP {response.status_code}")
-        body = response.raw.read(NYSE_PREFIX_BYTES + 1)
+        body = response.raw.read(prefix_bytes + 1)
         received_at = now_utc()
         record = {
             "url": url,
@@ -94,20 +93,19 @@ def capture_nyse_prefix(destination, channel):
             "body_sha256": sha256(body).hexdigest(),
             "body": base64.b64encode(body).decode("ascii"),
         }
-    verified_nyse_prefix(record, channel=channel)
+    verified_gzip_prefix(record, url, compressed_bytes, prefix_bytes=prefix_bytes)
     publish(destination, record)
 
 
-def verified_nyse_prefix(record, *, channel=1):
-    body, received = verify_response(record, nyse_url(channel), now_utc())
-    last_byte = NYSE_PREFIX_BYTES - 1
+def verified_gzip_prefix(record, url, compressed_bytes, *, prefix_bytes):
+    body, received = verify_response(record, url, now_utc())
+    last_byte = prefix_bytes - 1
     if (
         body is None
-        or len(body) != NYSE_PREFIX_BYTES
+        or len(body) != prefix_bytes
         or record["http_status"] != 206
         or record["range_requested"] != f"bytes=0-{last_byte}"
-        or record["headers"].get("Content-Range")
-        != f"bytes 0-{last_byte}/{NYSE_COMPRESSED_BYTES[channel]}"
+        or record["headers"].get("Content-Range") != f"bytes 0-{last_byte}/{compressed_bytes}"
     ):
         raise ValueError("NYSE prefix does not match the fixed byte range")
     stream = zlib.decompressobj(16 + zlib.MAX_WBITS)
@@ -116,6 +114,12 @@ def verified_nyse_prefix(record, *, channel=1):
         raise ValueError("NYSE sample prefix exceeds the decode cap or has no complete lines")
     lines = decoded.split(b"\n")[:-1]
     return [line.decode("ascii").rstrip("\r") for line in lines], received
+
+
+def verified_nyse_prefix(record, *, channel=1):
+    return verified_gzip_prefix(
+        record, nyse_url(channel), NYSE_COMPRESSED_BYTES[channel], prefix_bytes=NYSE_PREFIX_BYTES
+    )
 
 
 def field_value(raw):
@@ -198,7 +202,12 @@ def nyse_book_inventory(lines):
 def nyse_prefix_report(root, *, channel, fetch, decode_cta):
     destination = checked_path(root / ARCHIVE / f"2026-05-01-nyse-cqs-{channel}-prefix.http.json")
     if fetch and not destination.is_file():
-        capture_nyse_prefix(destination, channel)
+        capture_gzip_prefix(
+            destination,
+            nyse_url(channel),
+            NYSE_COMPRESSED_BYTES[channel],
+            prefix_bytes=NYSE_PREFIX_BYTES,
+        )
     raw = destination.read_bytes()
     record = json.loads(raw)
     lines, received = verified_nyse_prefix(record, channel=channel)

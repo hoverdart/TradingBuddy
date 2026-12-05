@@ -107,9 +107,9 @@ contained the corresponding ETF. The report keeps the channels separate.
 | 20 | SPY | 7,181 | 6,247 | 282 |
 | 24 | XLF | 6,904 | 6,249 | 132 |
 
-These samples preserve SIP publication sequence within each symbol.
-Matching national best offers and original local quote arrival remain
-unverified, so the price-reference comparison is still open.
+These samples preserve SIP publication sequence within each symbol. The
+first round-lot and NBBO bytes for the ETFs did not reach their symbol
+records. The clock comparison below adds a bounded historical SIP check.
 
 ```sh
 uv run --no-sync python scripts/audit_odd_lot_quote_fields.py \
@@ -155,3 +155,51 @@ has SHA-256 `de2876a5be282b3da2be148027451d776ae3df05abcf99a4d46135e91b1531be`.
 uv run --no-sync python scripts/observe_cta_symbol_file.py \
   --file-date 2026-12-04 --audit --as-of 2026-12-05T01:17:41.024069Z --retain
 ```
+
+## Matching historical offer clocks
+
+The first public A round-lot file excerpt and the NBBO excerpt both
+began with ticker A. The audit used that shared first symbol as a
+decoder control. It matched the two round-lot files with the CTA odd-lot
+records on ticker, SIP publication timestamp, and message sequence.
+For each exact match, it read the national offer from the national
+fields and verified the accompanying venue quote. The audit withheld
+each file's trailing timestamp group. [NYSE sample directory](https://ftp.nyse.com/Reference%20Data%20Samples/Daily_TAQ_Quotes_with_OL_BOLO/20260501/)
+· [NYSE Daily TAQ NBBO field specification](https://www.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_v4.3.pdf#page=29)
+
+Of 13 ticker A odd-lot publications, 12 had the matching round-lot and
+NBBO message. Five of those carried both a national offer and a
+positive-size odd-lot offer. The other seven lacked at least one offer.
+Multiple updates at one publication clock stay ordered by sequence, so
+a later clear cannot erase the earlier message from its own comparison.
+
+A separate six-second Alpaca SIP request covered the common early
+portion of the retained SPY and XLF CTA excerpts on May 1, 2026,
+starting at 4:00 a.m. Eastern. Ticker A had two exact matches where
+both Alpaca prices, sizes, and venues agreed with the native NBBO
+fields. The selected ETFs had only the Alpaca historical reference at
+their exact timestamp, so the audit withholds clocks carrying distinct
+Alpaca books or more than one CTA update for the same symbol. The
+eligible coverage uses one positive two-sided quote at each clock.
+[Alpaca historical SIP feed](https://docs.alpaca.markets/us/docs/historical-stock-data-1)
+
+| ETF | CTA publication groups | Exact clock matches | Unique usable quote matches | Matches with a positive-size odd-lot offer |
+| --- | ---: | ---: | ---: | ---: |
+| SPY | 631 | 107 | 100 | 18 |
+| XLF | 136 | 64 | 51 | 51 |
+
+At those 18 SPY clocks, the displayed odd-lot offers were 1 to 3 cents
+below the matched Alpaca offers. At the 51 XLF clocks, they were 12 to
+79 cents below. The sample spans the first six seconds of the early
+session. Direct native NBBO corroboration for the ETF messages and
+original local arrival times remain open.
+
+```sh
+uv run --no-sync python scripts/audit_cta_offer_reference.py --retain
+uv run --no-sync python scripts/audit_alpaca_cta_quote_clock.py --retain
+```
+
+The retained native control receipt has SHA-256
+`aee7eaf03a84eb99232382c539c7a1e0cbfa025f0a1e697f89f458a31de76d29`.
+The historical clock comparison receipt has SHA-256
+`f412199486d37688981596c8fcd3e535055723dee1a06980e0f41a6e2e257213`.

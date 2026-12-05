@@ -48,11 +48,22 @@ class Book:
 
 
 @dataclass(frozen=True)
+class Update:
+    symbol: str
+    sequence: int
+    book: Book
+
+
+@dataclass(frozen=True)
 class Batch:
     published_at: pd.Timestamp
     changes: dict[str, Book]
-    records: int
+    updates: tuple[Update, ...]
     cross_symbol_sequence_reversals: int
+
+    @property
+    def records(self) -> int:
+        return len(self.updates)
 
 
 def publication_time(session: date, raw_time: str) -> pd.Timestamp:
@@ -108,7 +119,8 @@ def publication_batches(rows: Iterable[Mapping[str, str]], session: date) -> Ite
             raise ValueError("CTA file is out of SIP publication order")
         previous_time = published_at
         changes = {}
-        records = reversals = 0
+        updates = []
+        reversals = 0
         previous_sequence = None
         for row in group:
             symbol = row["Symbol"].strip()
@@ -129,5 +141,5 @@ def publication_batches(rows: Iterable[Mapping[str, str]], session: date) -> Ite
                 update_side(prior.offer, offer, row, "Offer", published_at),
             )
             books[symbol] = changes[symbol] = book
-            records += 1
-        yield Batch(published_at, changes, records, reversals)
+            updates.append(Update(symbol, sequence, book))
+        yield Batch(published_at, changes, tuple(updates), reversals)
