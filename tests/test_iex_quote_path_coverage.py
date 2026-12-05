@@ -1,5 +1,6 @@
 import sys
 from datetime import date
+from itertools import pairwise, permutations
 from pathlib import Path
 
 import pandas as pd
@@ -83,6 +84,53 @@ def test_fixed_price_tie_requires_visible_unchanged_prices_on_both_sides(
 
     assert result["seconds_with_unambiguous_path"] == 0
     assert result["seconds_with_path_or_bracketed_fixed_price_ties"] == accepted_seconds
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later", "competing", "accepted"),
+    [
+        ({"bp": 99, "ap": 104}, {"bp": 99, "ap": 104}, {"bs": 30, "as": 15}, True),
+        ({"bp": 101, "ap": 104}, {"bp": 99, "ap": 104}, {"bs": 30, "as": 15}, False),
+        ({"bp": 99, "ap": 104}, {"bp": 99, "ap": 102}, {"bs": 30, "as": 15}, False),
+        ({"bp": 99, "ap": 102}, {"bp": 100, "ap": 102}, {"bs": 30}, True),
+        ({"bp": 99, "ap": 104}, {"bp": 99, "ap": 104}, {"bp": 101, "bs": 30}, False),
+    ],
+)
+def test_size_only_ties_use_each_variable_sizes_price_against_both_neighbors(
+    earlier, later, competing, accepted
+):
+    records = [
+        quote(900, 900, **earlier),
+        quote(1100, 1150, ap=103),
+        quote(1100, 1175, **{"ap": 103, **competing}),
+        quote(1500, 1600, **later),
+    ]
+
+    result = path_coverage(
+        records,
+        START,
+        START + pd.Timedelta(seconds=2),
+        count_fixed_price_ties=True,
+        count_size_only_ties=True,
+    )
+    assert result["seconds_with_path_or_bracketed_fixed_price_ties"] == 0
+    assert result["seconds_with_path_or_resolved_size_only_ties"] == accepted
+
+    def event_change(old, new):
+        return (
+            (new["bp"] >= old["bp"]) * new["bs"]
+            - (new["bp"] <= old["bp"]) * old["bs"]
+            - (new["ap"] <= old["ap"]) * new["as"]
+            + (new["ap"] >= old["ap"]) * old["as"]
+        )
+
+    if accepted:
+        seed, first, second, end = (row for _, row, _ in records)
+        totals = {
+            sum(event_change(old, new) for old, new in pairwise((seed, *order, end)))
+            for order in permutations((first, second))
+        }
+        assert len(totals) == 1
 
 
 def test_opening_audit_waits_for_a_verified_quote_capture(tmp_path, monkeypatch):

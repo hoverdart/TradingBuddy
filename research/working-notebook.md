@@ -2800,3 +2800,13 @@ A separate December 4 request reproduced the archived bytes and
 verified eight later HTTP receipts. Original market reception remains
 unknown in both checks.
 [Active-interval receipt coverage](../reports/v1-forward-observer-operations.md#active-interval-page-receipt-records)
+
+### E214. Size ties can also cancel across a change in price
+
+When a tied price is at least as competitive as its neighbors, the
+first and last sizes cancel on that side in the proposed flow sum.
+This widened December 4 coverage from 9 to 12 morning SPY seconds,
+54 to 55 morning XLF seconds, and zero to two afternoon SPY seconds.
+The archived evidence counts quote intervals whose visible sum is
+independent of tie order under this condition.
+[Size-only tie coverage](reviews/2026-12-04-iex-quote-order.md#size-ties-at-a-better-price-than-their-neighbors)

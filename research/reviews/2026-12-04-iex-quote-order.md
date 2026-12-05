@@ -202,6 +202,46 @@ uv run --no-sync python scripts/audit_iex_quote_path_coverage.py \
 The retained report including the fixed-price counts has SHA-256
 `c3a98da2dd2a3e61ce84d4223e635aa1b5acb7b3677d02697b9ccd60da11dc71`.
 
+## Size ties at a better price than their neighbors
+
+The fixed-price check has a second sufficient condition when one of
+the neighboring quotes changes price. Require competing books to
+agree on the bid and ask prices within the tie. On each side where
+the size changes, the tied bid must be at least as high as both
+neighboring bids, and the tied ask must be at least as low as both
+neighboring asks. A side with constant size needs no comparison to
+its neighboring prices. The same unambiguous endpoints and receipt
+cutoff apply.
+
+On the bid, an incoming move to a higher price adds the first size
+inside the tie. A later move to a lower bid subtracts the last size.
+Equal-price boundary steps include those same terms. They cancel the
+intermediate differences regardless of the order inside the tie. A
+lower ask has the analogous cancellation with reversed signs. If a
+variable side has a more competitive neighbor, the check abstains.
+The audit compares quote fields for coverage on the existing
+December 4 windows and the scheduled full openings.
+[The Price Impact of Order Book Events, section 2.1](https://arxiv.org/pdf/1011.6402#page=4)
+
+| Eastern window | Symbol | Seconds with fixed-price ties allowed | Seconds with size-only ties allowed under the broader condition |
+| --- | --- | ---: | ---: |
+| 11:10–11:11 a.m. | SPY | 9 | 12 |
+| 11:10–11:11 a.m. | XLF | 54 | 55 |
+| 3:29–3:30 p.m. | SPY | 0 | 2 |
+
+Synthetic fixtures tested both orders of a tie against the paper's
+event contribution. The archived result counts intervals that meet
+the structural conditions. Source event completeness and the original
+exchange sequence remain unresolved.
+
+```sh
+uv run --no-sync python scripts/audit_iex_quote_path_coverage.py \
+  --count-size-only-ties --retain
+```
+
+The retained report has SHA-256
+`f815a19061c874689cdd0fcf2aef5c5bae8b51720f575e6c2143bda06539fff4`.
+
 ## Full-opening follow-up
 
 The same one-second coverage and fixed-price checks can read the

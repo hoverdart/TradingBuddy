@@ -35,19 +35,31 @@ def has_fixed_prices(*groups):
     return len({(bx, bp, ax, ap) for group in groups for bx, bp, _, ax, ap, _ in group}) == 1
 
 
-def fixed_price_ties(carry, current):
+def size_only_tie_is_invariant(previous, tied, following):
+    if not has_fixed_prices(tied):
+        return False
+    _, bid, _, _, ask, _ = next(iter(tied))
+    neighbors = (*previous, *following)
+    bid_size_constant = len({terms[2] for terms in tied}) == 1
+    ask_size_constant = len({terms[5] for terms in tied}) == 1
+    return (bid_size_constant or all(bid >= terms[1] for terms in neighbors)) and (
+        ask_size_constant or all(ask <= terms[4] for terms in neighbors)
+    )
+
+
+def ties_resolved(carry, current, resolves):
     if len(carry.books) != 1 or not current:
         return False
     ordered = [carry, *(current[event] for event in sorted(current))]
     if len(ordered[-1].books) != 1:
         return False
     return all(
-        len(book.books) == 1 or has_fixed_prices(previous.books, book.books, following.books)
+        len(book.books) == 1 or resolves(previous.books, book.books, following.books)
         for previous, book, following in zip(ordered, ordered[1:], ordered[2:], strict=False)
     )
 
 
-def path_coverage(records, start, end, *, count_fixed_price_ties=False):
+def path_coverage(records, start, end, *, count_fixed_price_ties=False, count_size_only_ties=False):
     if start >= end or (end - start) % SECOND:
         raise ValueError("Expected a positive whole-second quote window")
     incoming = iter(sorted(records, key=lambda record: record[2]))
@@ -55,6 +67,11 @@ def path_coverage(records, start, end, *, count_fixed_price_ties=False):
     carry = None
     current = {}
     counts = Counter()
+    tie_checks = {}
+    if count_fixed_price_ties:
+        tie_checks["seconds_with_path_or_bracketed_fixed_price_ties"] = has_fixed_prices
+    if count_size_only_ties:
+        tie_checks["seconds_with_path_or_resolved_size_only_ties"] = size_only_tie_is_invariant
     for cutoff in pd.date_range(start, end, freq=SECOND, inclusive="right"):
         left = cutoff - SECOND
         while pending is not None and pending[2] <= cutoff:
@@ -97,9 +114,9 @@ def path_coverage(records, start, end, *, count_fixed_price_ties=False):
             missing_seed or seed_conflict or seed_unusable or has_unusable
         )
         counts["seconds_with_unambiguous_path"] += usable_path and not has_conflict
-        if count_fixed_price_ties:
-            counts["seconds_with_path_or_bracketed_fixed_price_ties"] += usable_path and (
-                not has_conflict or fixed_price_ties(carry, current)
+        for label, resolves in tie_checks.items():
+            counts[label] += usable_path and (
+                not has_conflict or ties_resolved(carry, current, resolves)
             )
         carry = latest
         current = {} if at_edge is None else {cutoff: at_edge}
@@ -107,7 +124,7 @@ def path_coverage(records, start, end, *, count_fixed_price_ties=False):
 
 
 def inspect_window(
-    archive, session, opening, deadline, minutes, *, preflight, checked_at, count_fixed_price_ties
+    archive, session, opening, deadline, minutes, *, preflight, checked_at, **options
 ):
     frames, proof, finished, digest = verified_quote_capture(
         archive, session, opening, deadline, minutes, preflight=preflight
@@ -126,15 +143,13 @@ def inspect_window(
         "frames_sha256": proof["quote_observations"]["frames_sha256"],
         "stream_verification_sha256": digest,
         "symbols": {
-            symbol: path_coverage(
-                records, start, end, count_fixed_price_ties=count_fixed_price_ties
-            )
+            symbol: path_coverage(records, start, end, **options)
             for symbol, records in by_symbol.items()
         },
     }
 
 
-def audit(root, *, count_fixed_price_ties=False):
+def audit(root, **options):
     session = PREFLIGHT_SESSION
     checked_at = pd.Timestamp.now(tz="UTC")
     morning = inspect_window(
@@ -145,7 +160,7 @@ def audit(root, *, count_fixed_price_ties=False):
         1,
         preflight=True,
         checked_at=checked_at,
-        count_fixed_price_ties=count_fixed_price_ties,
+        **options,
     )
     if not morning.get("symbols"):
         raise ValueError("Expected the verified late-morning IEX receipt window")
@@ -159,11 +174,7 @@ def audit(root, *, count_fixed_price_ties=False):
         "cutoff_utc": end.isoformat(),
         "archive_available_at_utc": proof["finished_at_utc"],
         "frames_sha256": proof["frames_sha256"],
-        "symbols": {
-            late.SYMBOL: path_coverage(
-                records, start, end, count_fixed_price_ties=count_fixed_price_ties
-            )
-        },
+        "symbols": {late.SYMBOL: path_coverage(records, start, end, **options)},
     }
     return {
         "scope": "iex_receipt_visible_one_second_quote_path_coverage",
@@ -173,7 +184,7 @@ def audit(root, *, count_fixed_price_ties=False):
     }
 
 
-def audit_opening(root, session, *, count_fixed_price_ties=False, as_of=None):
+def audit_opening(root, session, *, as_of=None, **options):
     checked_at = as_of if as_of is not None else pd.Timestamp.now(tz="UTC")
     opening, deadline = opening_bounds(session, minutes=MODEL_MINUTES)
     archive, reason = opening_quote_archive(root, session, deadline, checked_at)
@@ -192,7 +203,7 @@ def audit_opening(root, session, *, count_fixed_price_ties=False, as_of=None):
         MODEL_MINUTES,
         preflight=False,
         checked_at=checked_at,
-        count_fixed_price_ties=count_fixed_price_ties,
+        **options,
     )
     if "status" in window:
         return {**report, **window}
@@ -204,13 +215,19 @@ def main():
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--opening-session", type=date.fromisoformat)
     parser.add_argument("--count-fixed-price-ties", action="store_true")
+    parser.add_argument(
+        "--count-size-only-ties", action="store_true", help="Also report both tie coverage checks"
+    )
     parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing private quote archive")
-        options = {"count_fixed_price_ties": args.count_fixed_price_ties}
+        options = {
+            "count_fixed_price_ties": args.count_fixed_price_ties or args.count_size_only_ties,
+            "count_size_only_ties": args.count_size_only_ties,
+        }
         if args.opening_session is None:
             report = audit(root, **options)
             window = ""
@@ -218,7 +235,11 @@ def main():
             report = audit_opening(root, args.opening_session, **options)
             window = "-opening"
         if args.retain and report.get("status", "verified") == "verified":
-            ties = "-fixed-price-ties" if args.count_fixed_price_ties else ""
+            ties = ""
+            if args.count_size_only_ties:
+                ties = "-size-only-ties"
+            elif args.count_fixed_price_ties:
+                ties = "-fixed-price-ties"
             name = f"{report['session_date_et']}{window}{ties}.json"
             publish(checked_path(root / ARCHIVE / name), report)
         print(json.dumps(report, indent=2, sort_keys=True))
