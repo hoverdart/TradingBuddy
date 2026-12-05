@@ -84,3 +84,28 @@ the audit below.
 uv run --no-sync python scripts/check_spy_monthly_inputs.py \
   --as-of 2026-12-05T04:46:00Z
 ```
+
+## Close versions at the daily and formation cutoffs
+
+The daily diagnostic now records the first receipt for the session and
+the latest price version eligible at its next-open cutoff. The January
+formation diagnostic lists the selected version for each required
+session alongside the count and missing dates. Each selected version
+carries its `available_at_utc`, HTTP response body hash and archived
+receipt hash. Before a cutoff, the selection uses the current evidence
+clock. After the cutoff, only revisions received by the cutoff can
+enter that snapshot.
+
+The boundary fixture lets the December 31 close miss its next-open
+cutoff and enter the February 1 formation window. A different close
+received a revision exactly at the formation cutoff. That revision
+entered the formation snapshot, and another revision one microsecond
+later stayed outside it. The intervening next-open snapshot kept the
+earlier version. [Cutoff fixtures](../../tests/test_spy_issuer_availability.py)
+
+Against the deployed archive, the December 3 close entered the December 4
+diagnostic at `07:26:20.433107Z`. The audit one microsecond earlier had
+no selected close. At the opening cutoff and in the later audit, both
+hashes still matched the original archived response. The February 1
+formation cutoff remains pending. The research still needs a close
+definition and calibration rules before registration.

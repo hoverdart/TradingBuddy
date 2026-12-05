@@ -3141,3 +3141,13 @@ followed the Arca closing trade. The XLV trade had an Intermarket Sweep
 condition. The reconstruction uses historical event clocks and leaves
 original delivery times and the 2019 rule version open.
 [Daily close trace](reviews/2026-12-03-spy-volatility-inputs.md#sip-trade-records-behind-the-sample-differences)
+
+### E248. Formation coverage needs the close versions actually visible
+
+The SPY diagnostic now lists the eligible close version for each
+required day, with its availability time and both source hashes.
+A synthetic correction at the formation cutoff entered the snapshot.
+The correction one microsecond later stayed outside it. The deployed
+archive check recovered the original December 3 version at its exact
+receipt. January formation requires twenty closes and remains pending.
+[Issuer close versions](reviews/2026-12-03-spy-issuer-availability.md#close-versions-at-the-daily-and-formation-cutoffs)

@@ -19,25 +19,31 @@ FORMATION_BASELINE = "2026-12-31"
 EX_DATES = ("2026-12-18", "2026-12-31")
 
 
+def latest_close(versions, cutoff):
+    return next((row for received, row in reversed(versions) if received <= cutoff), None)
+
+
 def close_coverage(report, calendar, as_of):
-    first_version = {day: funds["SPY"][0] for day, funds in report["versions"].items()}
-    first_receipt = {
-        day: closes.parse_time(version["available_at_utc"])
-        for day, version in first_version.items()
-    }
+    history = {}
+    for day, funds in report["versions"].items():
+        received = [(closes.parse_time(row["available_at_utc"]), row) for row in funds["SPY"]]
+        history[day] = [(at, row) for at, row in received if at <= as_of]
     sessions = list(calendar.itertuples())
     daily = {}
     for completed, following in pairwise(sessions):
         day = str(completed.Index.date())
         cutoff = following.open + timedelta(minutes=2)
-        receipt = first_receipt.get(day)
+        versions = history.get(day, ())
+        first_at, first = versions[0] if versions else (None, None)
+        selected = latest_close(versions, cutoff)
         daily[day] = {
             "cutoff_utc": cutoff.isoformat(),
-            "first_receipt_utc": receipt.isoformat() if receipt is not None else None,
-            "first_receipt_source_sha256": first_version[day]["source_sha256"] if receipt else None,
+            "first_receipt_utc": first_at.isoformat() if first_at is not None else None,
+            "first_receipt_source_sha256": first["source_sha256"] if first is not None else None,
+            "selected_close_by_cutoff": selected,
             "status": (
                 "observed_by_cutoff"
-                if receipt is not None and receipt <= cutoff
+                if selected is not None
                 else "cutoff_pending"
                 if as_of < cutoff
                 else "unobserved_at_cutoff"
@@ -46,17 +52,20 @@ def close_coverage(report, calendar, as_of):
 
     formation_cutoff = sessions[-1].open + timedelta(minutes=2)
     required = [day for day in daily if day >= FORMATION_BASELINE]
-    observed = [
-        day for day in required if day in first_receipt and first_receipt[day] <= formation_cutoff
-    ]
+    formation_closes = {}
+    for day in required:
+        selected = latest_close(history.get(day, ()), formation_cutoff)
+        if selected is not None:
+            formation_closes[day] = selected
     return {
         "daily_next_open": daily,
         "january_formation": {
             "cutoff_utc": formation_cutoff.isoformat(),
             "baseline_session_et": FORMATION_BASELINE,
             "required_closes": len(required),
-            "observed_by_cutoff": len(observed),
-            "unobserved_sessions_et": sorted(set(required) - set(observed)),
+            "observed_by_cutoff": len(formation_closes),
+            "selected_closes_by_cutoff": formation_closes,
+            "unobserved_sessions_et": sorted(set(required) - formation_closes.keys()),
             "cutoff_elapsed": as_of >= formation_cutoff,
         },
     }
@@ -87,7 +96,9 @@ def audit(root, as_of, *, include_distributions=True):
     root = _check(root, collection=True)
     calendar = schedule(FIRST_CLOSE, closes.SPY_END)
     cohort = distributions.SPY_SYMBOLS
-    close_report = closes.audit(checked_path(root / closes.SPY_ARCHIVE), as_of, symbols=cohort)
+    close_report = closes.audit(
+        checked_path(root / closes.SPY_ARCHIVE), as_of, symbols=cohort, include_receipt_hashes=True
+    )
     report = {
         "as_of_utc": close_report["as_of_utc"],
         "successful_close_responses": close_report["successful_observations"],

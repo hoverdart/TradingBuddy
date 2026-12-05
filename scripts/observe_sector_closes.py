@@ -208,11 +208,12 @@ def capture(archive, window, *, symbols=SECTORS, end=END):
     }
 
 
-def audit(archive, as_of, *, symbols=SECTORS):
+def audit(archive, as_of, *, symbols=SECTORS, include_receipt_hashes=False):
     cutoff = utc(as_of)
     observations, failed = [], Counter()
     for path in capture_paths(archive):
-        record = json.loads(checked_path(path).read_bytes())
+        raw = checked_path(path).read_bytes()
+        record = json.loads(raw)
         seen = parse_time(record["observed_at_utc"])
         if seen > cutoff:
             continue
@@ -227,18 +228,20 @@ def audit(archive, as_of, *, symbols=SECTORS):
         except (EOFError, KeyError, OSError, TypeError, ValueError):
             failed[path.stem] += 1
             continue
-        observations.append((seen, day, path.stem, price, record["sha256"]))
+        receipt_hash = hashlib.sha256(raw).hexdigest() if include_receipt_hashes else None
+        observations.append((seen, day, path.stem, price, record["sha256"], receipt_hash))
 
     prices = {}
-    for seen, day, symbol, price, digest in sorted(observations):
+    for seen, day, symbol, price, digest, receipt_hash in sorted(observations):
         versions = prices.setdefault(day, {}).setdefault(symbol, [])
         if versions and price == versions[-1]["price"]:
             continue
         if versions and seen == parse_time(versions[-1]["available_at_utc"]):
             raise ValueError("Conflicting closes share an indistinguishable receipt time")
-        versions.append(
-            {"available_at_utc": seen.isoformat(), "price": price, "source_sha256": digest}
-        )
+        version = {"available_at_utc": seen.isoformat(), "price": price, "source_sha256": digest}
+        if include_receipt_hashes:
+            version["source_receipt_sha256"] = receipt_hash
+        versions.append(version)
     return {
         "as_of_utc": cutoff.isoformat(),
         "successful_observations": len(observations),

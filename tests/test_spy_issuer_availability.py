@@ -13,26 +13,44 @@ import check_spy_monthly_inputs as monthly  # noqa: E402
 def test_close_available_for_monthly_formation_can_miss_daily_cutoff():
     calendar = schedule(spy.FIRST_CLOSE, spy.closes.SPY_END)
     as_of = spy.closes.parse_time("2027-02-01T15:00:00Z")
+    baseline = {
+        "available_at_utc": "2027-01-04T14:32:00.000001Z",
+        "source_sha256": "dec",
+        "source_receipt_sha256": "dec-receipt",
+        "price": "100.01",
+    }
+    first = {**baseline, "available_at_utc": "2027-01-28T14:32:00Z", "price": "100.02"}
+    exact = {
+        **first,
+        "available_at_utc": "2027-02-01T14:32:00Z",
+        "source_sha256": "jan27-revised",
+        "source_receipt_sha256": "jan27-revised-receipt",
+        "price": "100.03",
+    }
+    late = {**exact, "available_at_utc": "2027-02-01T14:32:00.000001Z", "price": "100.04"}
     versions = {
-        "2026-12-31": {
-            "SPY": [{"available_at_utc": "2027-01-04T14:32:00.000001Z", "source_sha256": "dec"}]
-        },
-        "2027-01-27": {
-            "SPY": [{"available_at_utc": "2027-01-28T14:32:00Z", "source_sha256": "jan27"}]
-        },
-        "2027-01-29": {
-            "SPY": [{"available_at_utc": "2027-02-01T14:32:01Z", "source_sha256": "jan29"}]
-        },
+        "2026-12-31": {"SPY": [baseline]},
+        "2027-01-27": {"SPY": [first, exact, late]},
+        "2027-01-29": {"SPY": [late]},
     }
     report = spy.close_coverage({"versions": versions}, calendar, as_of)
     assert report["daily_next_open"]["2026-12-31"]["status"] == "unobserved_at_cutoff"
+    assert report["daily_next_open"]["2026-12-31"]["selected_close_by_cutoff"] is None
     assert report["daily_next_open"]["2027-01-27"]["status"] == "observed_by_cutoff"
+    assert report["daily_next_open"]["2027-01-27"]["selected_close_by_cutoff"] == first
     monthly = report["january_formation"]
     assert monthly["cutoff_utc"] == "2027-02-01T14:32:00+00:00"
     assert monthly["required_closes"] == 20
     assert monthly["observed_by_cutoff"] == 2
+    assert monthly["selected_closes_by_cutoff"] == {"2026-12-31": baseline, "2027-01-27": exact}
     assert monthly["unobserved_sessions_et"][-1] == "2027-01-29"
     assert monthly["cutoff_elapsed"]
+
+    earlier = spy.closes.parse_time("2027-02-01T14:31:59.999999Z")
+    earlier_report = spy.close_coverage({"versions": versions}, calendar, earlier)
+    assert not earlier_report["january_formation"]["cutoff_elapsed"]
+    assert earlier_report["january_formation"]["selected_closes_by_cutoff"]["2027-01-27"] == first
+    assert earlier_report["daily_next_open"]["2027-01-29"]["first_receipt_utc"] is None
 
 
 def test_combined_inputs_compare_at_the_same_cutoffs_and_keep_formation_pending(tmp_path):

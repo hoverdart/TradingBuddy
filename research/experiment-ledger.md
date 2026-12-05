@@ -180,6 +180,12 @@ February 1 check applies the same clock to the full set of twenty
 required closes and the EFFR observation.
 [Common-cutoff coverage](reviews/2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)
 
+The issuer audit now retains the selected version for each close at
+both the daily and formation cutoffs. The December 3 close appeared at
+its original receipt and retained both source hashes in a later
+replay. The February formation remains pending.
+[Versioned close selection](reviews/2026-12-03-spy-issuer-availability.md#close-versions-at-the-daily-and-formation-cutoffs)
+
 The historical cash benchmark now has a prior-day ALFRED observation
 on all 335 calendar days between the first and last 2019 opening
 checks. The newest effective dates were two to five days old. All

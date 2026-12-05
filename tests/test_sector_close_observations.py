@@ -123,6 +123,14 @@ def test_audit_keeps_the_first_receipt_and_preserves_a_later_correction(tmp_path
         "110.57",
         "110.58",
     ]
+    assert "source_receipt_sha256" not in result["versions"]["2026-12-03"]["XLC"][0]
+    bound = closing.audit(
+        archive, closing.parse_time("2026-12-04T15:00:00Z"), include_receipt_hashes=True
+    )
+    assert [item["source_receipt_sha256"] for item in bound["versions"]["2026-12-03"]["XLC"]] == [
+        hashlib.sha256((archive / "2026-12-04" / str(index) / "XLC.json").read_bytes()).hexdigest()
+        for index in (0, 2)
+    ]
 
 
 def test_scheduled_windows_respect_early_closes_holidays_and_late_starts():
