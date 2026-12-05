@@ -1,6 +1,7 @@
 import json
 from datetime import timedelta
 from hashlib import sha256
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -235,6 +236,25 @@ def test_replay_approval_checks_the_configuration_bytes_that_were_parsed(tmp_pat
     monkeypatch.setattr("tradingbuddy.evaluation.read_config", read_the_approval)
     with pytest.raises(RuntimeError, match="historical approval does not match"):
         load_approved_replay_inputs("exploration", config_dir=tmp_path, data_dir=tmp_path)
+
+
+@pytest.mark.parametrize("name", ["experiment_v0.yaml", "risk_v0.yaml", "replay_approval_v1.yaml"])
+def test_replay_rejects_restricted_configuration_paths_before_reading_any_file(
+    tmp_path, monkeypatch, name
+):
+    from tradingbuddy.evaluation import load_approved_replay_inputs
+
+    config = tmp_path / "configs"
+    config.mkdir()
+    (config / name).symlink_to(tmp_path / "data" / "holdout" / name)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("replay read a file before validating configuration paths")
+
+    monkeypatch.setattr(Path, "read_bytes", unexpected)
+    monkeypatch.setattr(Path, "read_text", unexpected)
+    with pytest.raises(RestrictedDataError, match="Restricted dataset path"):
+        load_approved_replay_inputs("exploration", config_dir=config, data_dir=tmp_path)
 
 
 def write_bound_exploration(root, frame, day, *, record_count=None):

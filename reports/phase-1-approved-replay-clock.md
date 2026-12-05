@@ -62,6 +62,23 @@ single-session entry point on the first and last sessions of each split.
 Each of those four sessions exposed zero bars at the open and 390 at the
 close. [Phase 1 handoff](phase-1-next-steps.md)
 
+The approved split loader also checks the experiment, risk, and approval
+paths before reading any configuration. Fixtures routed each of those
+three files through a symlink into a scratch holdout path. Each was
+rejected before the first file read. The snapshot manifest and replay
+configuration now follow the same holdout boundary at intake.
+[Replay access tests](../tests/test_replay_access.py)
+
+A separate scratch probe intercepted a manifest read in the original
+snapshot verifier. That helper's root check ran before the open, and the
+manifest symlink itself reached the read hook. The probe stopped at the
+hook before opening the target. The current approved loader checks that
+file path first. The original verifier is bound by the XLF attribution,
+monthly trend, and prospective Huber registrations. A correction inside
+the original verifier requires a versioned change to those bindings.
+[Original verifier](../src/tradingbuddy/data/snapshots.py)
+· [Prospective Huber bindings](../research/registrations/huber-account-v1/bindings.json)
+
 ### Missing values on a complete timestamp grid
 
 A synthetic Parquet page with every expected minute and a nullable

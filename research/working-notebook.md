@@ -2620,3 +2620,10 @@ synthetic check produced 3 cents under the published schedule and 2 cents
 under the frozen replay rules. Two buys and two sells on the same day
 produced 3 cents and 4 cents respectively. Actual statement charges remain open.
 [Fee arithmetic and broker source](../reports/phase-2-replay-protocol-draft.md#december-4-check-of-the-published-fee-schedule)
+
+### E194. Replay configuration paths share the holdout boundary
+
+The approved split loader now checks the experiment, risk, and approval
+paths before opening any of them. Scratch fixtures confirmed that a
+symlink from each configuration file into holdout stops at intake.
+[Phase 1 replay entry-point checks](../reports/phase-1-approved-replay-clock.md#checks-at-the-replay-entry-point)

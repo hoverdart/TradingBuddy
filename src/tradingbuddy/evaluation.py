@@ -175,7 +175,10 @@ def load_approved_replay_inputs(
     """Read the frozen approved data without evaluating a strategy."""
     if split not in ("exploration", "validation"):
         raise ValueError("only exploration and validation may be evaluated")
-    experiment_path, risk_path = (config_dir / f"{name}_v0.yaml" for name in ("experiment", "risk"))
+    experiment_path, risk_path, approval_path = (
+        _check(config_dir / name)
+        for name in ("experiment_v0.yaml", "risk_v0.yaml", "replay_approval_v1.yaml")
+    )
     experiment_raw, risk_raw = (path.read_bytes() for path in (experiment_path, risk_path))
     experiment, risk = map(parse_config, (experiment_raw, risk_raw))
     if (
@@ -191,7 +194,7 @@ def load_approved_replay_inputs(
         )
     ):
         raise RuntimeError("historical evaluation requires the frozen offline protocol")
-    approval = read_config(config_dir / "replay_approval_v1.yaml")
+    approval = read_config(approval_path)
     if split not in approval.get("approved_splits", ()):
         raise RuntimeError(f"{split} evaluation is outside the approved scope")
     if (
