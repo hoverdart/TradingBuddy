@@ -155,6 +155,12 @@ The public CTA directory supplies five calendar years of listed files
 before the 2019 coverage grid, short of the published ten-year history.
 [Conditional-volatility candidate](reviews/2026-12-03-spy-volatility-inputs.md#a-high-volatility-only-candidate)
 
+State Street's NAV workbook spans the 2009–2018 history window. Its
+NAV rounded to cents differed from the corroborated Arca close on 241 of the
+251 overlap sessions, and it has entries on three exchange closure dates.
+Coverage for the pre-2014 exchange closing-price series remains open.
+[Issuer workbook audit](reviews/2026-12-03-spy-volatility-inputs.md#state-streets-historical-workbook-covers-nav)
+
 State Street's first direct SPY close capture contained the December 3
 price before the December 4 opening cutoff. Its distribution history
 still had zero December entries. The sponsor's December 18 regular and

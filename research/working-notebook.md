@@ -3267,3 +3267,13 @@ Each of the twelve SPY monthly dates settled on the second exchange
 session. The July 1 synthetic cash check kept sale proceeds pending on
 July 2. Actual cash release times still require broker receipts.
 [2019 SPY settlement audit](reviews/2026-12-04-equity-settlement-calendar.md#settlement-on-the-2019-monthly-spy-grid)
+
+### E261. The issuer's long history is a separate NAV series
+
+The official SPY workbook covers every exchange session from 2009
+through 2018 and includes three closure dates. NAV rounded to cents
+differed from the Arca closing price on 241 of the 251 checked overlap
+dates. A NAV-based candidate would require its own availability and
+distribution rules. The workbook leaves the earlier official-close
+history unresolved.
+[State Street NAV workbook audit](reviews/2026-12-03-spy-volatility-inputs.md#state-streets-historical-workbook-covers-nav)

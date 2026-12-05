@@ -57,6 +57,55 @@ as a final trade field and allows a carried price on no-trade days. Coverage
 and official-close equivalence for the earlier period remain unverified.
 [CTA file inventory](https://ftp.nyse.com/cts_summary_files/) · [NYSE Arca Closing Prices fields and entitled history](https://www.nyse.com/publicdocs/nyse/data/TAQ_Closing_Prices_Client_Spec_v1.2.pdf#page=3)
 
+### State Street's historical workbook covers NAV
+
+The workbook linked from the official SPY fund page has one `navhist`
+sheet. Its four data columns are date, NAV, shares outstanding and total
+net assets. It has 5,792 dated rows spanning December 1, 2003 to December
+3, 2026. From 2009 through 2018 it includes all 2,516 scheduled exchange
+sessions and three additional rows on days without exchange trading.
+Those dates were October 29 and 30, 2012 during Hurricane Sandy and
+April 18, 2014 on Good Friday.
+[State Street SPY fund page](https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-etf-trust-spy) · [NYSE Arca filing on the Sandy closures](https://www.sec.gov/files/rules/sro/nysearca/2013/34-70097.pdf#page=6) · [NYSE Arca Good Friday circular](https://www.nyse.com/publicdocs/nyse/markets/arca-options/rule-interpretations/2014/NYSEArca%20RBO-14-05%20Good%20Friday%20EED%20Processing.pdf#page=1)
+
+On the already examined 251 dates, NAV rounded to the nearest cent
+differed from the corroborated Arca close on 241 dates. On July 1, 2019,
+the workbook reports NAV of $295.55 after rounding and the CTA Arca
+close was $295.66. The workbook supplies a separate valuation source. It
+leaves the pre-2014 exchange-close history and original NAV publication
+times unresolved. A candidate using NAV to measure volatility would
+need its own source-availability rule and distribution treatment before
+registration. [Completed CTA grid](#completed-cta-grid)
+
+The quarantined workbook was retrieved on December 5, 2026 at
+`06:36:10.342808Z`. Its SHA-256 is
+`f8ad61e4defc0a8ad9490d78a9de1c8eb394818e47dd2849cffe35013b6bec38`.
+The `spy-issuer-nav-workbook-v1/coverage.json` receipt contains the workbook
+hash, the calendar reconciliation and the bound CTA overlap check. Its
+SHA-256 is `b35d4d6a3196b494d36d7bcbabe2996a3948f3a1e22989a9fc19fdd8dd5dce77`.
+
+### Other sources for earlier exchange closes
+
+Cboe's Equity EOD Summary lists coverage from January 2010. Its
+supplementary file uses a primary-exchange closing flag and a specific
+trade condition to identify the official close. The public sample has
+no SPY row. Its summary contains February 19, 2020 records inside a
+file named for June 1, 2016 and has three same-priced primary-close
+prints for one symbol at different times. A coverage check would have
+to validate record dates and handle repeated marks. The product's
+listed start date leaves 2009 outside its scope.
+[Cboe product and sample](https://datashop.cboe.com/equity-eod-summary) · [Cboe file specification](https://datashop.cboe.com/documents/Equity_EOD_Summary_Layout.pdf#page=2)
+
+The NYSE Daily TAQ client specification describes licensed Trades
+files derived from the SIPs and dates the Trades history to April 24,
+2002. That range includes the full missing 2009–2013 interval. The
+specification distinguishes the market-center closing trade from the
+official-close message. Entitlement and actual early SPY records
+remain unverified. [Daily TAQ client specification](https://www.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_v3.0b.pdf#page=5)
+
+The archived Cboe sample SHA-256 is
+`23ff4e0bdc0394b3c46c19360a1e954faa46c6beea79853009d691f61c153fed`.
+
 ## Historical coverage
 
 The calendar grid reuses the twelve first trading sessions of 2019 from the
