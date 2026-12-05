@@ -26,7 +26,14 @@ def test_finra_catalog_marks_an_additional_link_for_the_exact_trade_date():
     slots, _ = observer.schedule_observation()
     start = slots["after_finra_deadline"]
     extra = observer.CANONICAL.removesuffix(".txt") + "_updated.txt"
-    body = f'<a href="{observer.CANONICAL}">Monday</a><a href="{extra}">Updated</a>'.encode()
+    wrong_day = extra.replace("20261207", "20261208")
+    extra_digit = extra.replace("20261207", "202612070")
+    wrong_folder = extra.replace("/daily/", "/daily/subfolder/")
+    untrusted_host = extra.replace("cdn.finra.org", "example.com")
+    body = "".join(
+        f'<a href="{url}">FINRA file</a>'
+        for url in (observer.CANONICAL, extra, wrong_day, extra_digit, wrong_folder, untrusted_host)
+    ).encode()
     summary = observer.catalog_evidence(
         receipt(observer.CATALOG_URL, body, start), start + timedelta(seconds=1)
     )
@@ -66,3 +73,67 @@ def test_finra_next_open_uses_publication_clock_and_retains_catalog_failure(tmp_
     assert at_open["latest_verified_file_before_open"] == first
     assert at_open["verified_file_versions_before_open"] == 1
     assert at_open["both_symbols_covered_in_latest_before_open"]
+
+
+def test_finra_captures_separate_publication_clocks_for_catalog_linked_files(tmp_path, monkeypatch):
+    slots, reference = observer.schedule_observation()
+    slot = "before_next_open"
+    start = slots[slot]
+    base_clock = start + timedelta(seconds=3)
+    linked = observer.CANONICAL.removesuffix(".txt") + "_updated.txt"
+    late = observer.CANONICAL.removesuffix(".txt") + "_updated-2.txt"
+    broken = observer.CANONICAL.removesuffix(".txt") + "_updated-3.txt"
+    paths = [observer.CANONICAL, observer.CATALOG_URL, *sorted((linked, late, broken))]
+    observed_urls = []
+    catalog = "".join(f'<a href="{url}">Updated</a>' for url in (linked, late, broken))
+    body = f"{finra.HEADER}\n20261207|XLF|3.125|0.125|4.500|Q\n1".encode()
+
+    def request(url, *, headers):
+        assert headers == observer.HEADERS
+        index = len(observed_urls)
+        observed_urls.append(url)
+        if url == observer.CATALOG_URL:
+            return receipt(url, catalog.encode(), start + timedelta(seconds=index))
+        if url == broken:
+            return receipt(url, b"not found", start + timedelta(seconds=index + 2), status=404)
+        delay = index + 2 if url != observer.CANONICAL else index
+        return receipt(url, body, start + timedelta(seconds=delay))
+
+    clocks = {
+        observer.slot_path(tmp_path, slot): base_clock,
+        observer.linked_path(tmp_path, slot, linked): base_clock + timedelta(seconds=4),
+        observer.linked_path(tmp_path, slot, late): reference,
+        observer.linked_path(tmp_path, slot, broken): base_clock + timedelta(seconds=3),
+    }
+    original_publish = publication.publish_timed_report
+
+    def publish_on_clock(path, payload):
+        monkeypatch.setattr(publication, "now_utc", lambda: clocks[path])
+        original_publish(path, payload)
+
+    def now():
+        # The native run begins before the slot's receipts and ends after they all publish.
+        return reference if len(observed_urls) == len(paths) else start + timedelta(seconds=10)
+
+    monkeypatch.setattr(observer, "request", request)
+    monkeypatch.setattr(observer, "now_utc", now)
+    monkeypatch.setattr(observer, "publish_timed_report", publish_on_clock)
+    report = observer.capture(tmp_path)
+    assert observed_urls == paths
+    attempt = report["attempts"][slot]
+    assert attempt["linked_files"][broken]["status"] == "http_unavailable"
+    assert attempt["linked_files"][late]["status"] == "verified_file"
+    (version,) = report["verified_linked_versions_before_open"]
+    assert version["url"] == linked
+    assert version["reported_rows"]["XLF"] == {
+        "short_volume": "3.125",
+        "short_exempt_volume": "0.125",
+        "total_volume": "4.500",
+        "reporting_facilities": ["Q"],
+    }
+    before_linked = observer.audit(
+        tmp_path, clocks[observer.linked_path(tmp_path, slot, linked)] - timedelta(microseconds=1)
+    )
+    assert before_linked["latest_verified_file_before_open"] == slot
+    assert before_linked["attempts"][slot]["linked_files"][linked] == {"status": "not_captured"}
+    assert before_linked["verified_linked_versions_before_open"] == []

@@ -88,8 +88,9 @@ def parse_daily_file(body, session, source):
     return len(seen), selected
 
 
-def inspect_receipt(archive, session, source, as_of):
-    body, received = verify_response(archive, BASE_URL + file_name(session, source), as_of)
+def inspect_receipt(archive, session, source, as_of, *, expected_url=None):
+    url = expected_url if expected_url is not None else BASE_URL + file_name(session, source)
+    body, received = verify_response(archive, url, as_of)
     if body is None:
         return {"status": "not_yet_received"}, {}
     info = {

@@ -5934,3 +5934,25 @@ supports any fixed positive lookback up to 29 minutes under the
 historical bar-end assumption. The prospective rule and lookback
 remain open.
 [Matched reference rehearsal and coverage](reviews/2026-12-04-trailing-average-crossing.md#h1-and-the-trailing-average-on-the-same-closes)
+
+### E377. Save separately linked FINRA files with their own clocks
+
+FINRA says its catalog keeps the original file and identifies an
+updated file when it posts one. The December 7 observer now saves
+the canonical file and catalog first, then follows same-date
+Consolidated NMS file links on the FINRA CDN. Each linked response
+has its own publication clock and is bound to the captured catalog
+hash. The output preserves the exact XLF and SPY counts, including
+fractional shares, for each verified version. Which version a
+prospective C16 comparison should use remains open.
+[FINRA publication policy](https://www.finra.org/finra-data/browse-catalog/short-sale-volume-data/daily-short-sale-volume-files)
+
+The native fixture admitted a linked file observed one microsecond
+before the next open and excluded a second file published exactly at
+the open from the pre-open readout. The canonical receipt was visible
+before either linked file. A separate test retained a failed linked
+request without discarding the verified file. All three original
+December 7–8 triggers are loaded. Live observations are pending.
+Deployment receipt `linked-files-deployment-20261205T180109361490Z.json`
+SHA-256 `c4318ca32f7161acb91d7771972c8d0c2d0d4bcc2e9ea79645a21d28e3a004d1`.
+[FINRA observation runner](../scripts/observe_finra_short_sale_volume.py)

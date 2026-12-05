@@ -2,14 +2,15 @@
 
 import argparse
 import json
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
-from audit_finra_short_sale_volume import BASE_URL, SYMBOLS, file_name, inspect_receipt
+from audit_finra_short_sale_volume import BASE_URL, FIELDS, SYMBOLS, file_name, inspect_receipt
 from check_forward_coverage import DEFAULT_ROOT
 from opening_receipt_publication import publish_timed_report, read_timed_report
 from public_http_receipt import now_utc, request, stamp, verify_response
@@ -26,6 +27,9 @@ MINUTE = timedelta(minutes=1)
 HEADERS = {"Accept-Encoding": "identity"}
 CANONICAL = BASE_URL + file_name(TRADE_DATE, "CNMS")
 UNREADABLE = (KeyError, OSError, TypeError, ValueError)
+LINKED_FILENAME = re.compile(
+    rf"CNMSshvol{TRADE_DATE:%Y%m%d}(?:[A-Za-z_ .-][A-Za-z0-9_ .-]*)?\.txt", re.IGNORECASE
+)
 
 
 class Catalog(HTMLParser):
@@ -37,8 +41,9 @@ class Catalog(HTMLParser):
         link = dict(attrs).get("href") or ""
         if tag != "a" or not link.startswith(BASE_URL):
             return
-        name = urlsplit(link).path.rsplit("/", 1)[-1].lower()
-        if name.startswith("cnmsshvol") and f"{TRADE_DATE:%Y%m%d}" in name:
+        url = urlsplit(link)
+        name = unquote(link.removeprefix(BASE_URL))
+        if not url.query and not url.fragment and LINKED_FILENAME.fullmatch(name):
             self.urls.add(link)
 
 
@@ -94,6 +99,53 @@ def catalog_evidence(page, cutoff):
     }
 
 
+def linked_path(root, slot, url):
+    return slot_path(root, f"{slot}-linked-{sha256(url.encode()).hexdigest()}")
+
+
+def describe_linked_files(root, slot, catalog, catalog_published, cutoff):
+    result = {}
+    for url in catalog.get("additional_file_links", ()):
+        try:
+            saved = read_timed_report(linked_path(root, slot, url), cutoff)
+            if saved is None:
+                result[url] = {"status": "not_captured"}
+                continue
+            raw, published = saved
+            payload = json.loads(raw)
+            source = payload["file"]
+            if (
+                payload["catalog_body_sha256"] != catalog["body_sha256"]
+                or stamp(source["requested_at_utc"]) < catalog_published
+            ):
+                raise ValueError("FINRA linked file does not follow its captured catalog response")
+            coverage, rows = inspect_receipt(
+                source, TRADE_DATE, "CNMS", published, expected_url=url
+            )
+            if coverage["status"] == "not_yet_received":
+                raise ValueError("FINRA linked file response postdates its publication")
+        except UNREADABLE as error:
+            result[url] = {"status": "unverifiable", "reason": str(error)}
+        else:
+            result[url] = {
+                **coverage,
+                "reported_rows": reported_rows(rows),
+                "available_at_utc": published.isoformat(),
+                "capture_sha256": sha256(raw).hexdigest(),
+            }
+    return result
+
+
+def reported_rows(rows):
+    return {
+        symbol: {
+            **{name: str(value) for name, value in zip(FIELDS, row.shares, strict=True)},
+            "reporting_facilities": sorted(row.markets),
+        }
+        for symbol, row in sorted(rows.items())
+    }
+
+
 def describe(raw, published, slot, start):
     data = json.loads(raw)
     if data["slot"] != slot or data["trade_date_et"] != TRADE_DATE.isoformat():
@@ -101,15 +153,22 @@ def describe(raw, published, slot, start):
     file, catalog = data["file"], data["catalog"]
     if not start <= stamp(file["requested_at_utc"]) < start + MINUTE:
         raise ValueError("FINRA file request started outside the fixed checkpoint")
-    if stamp(file["received_at_utc"]) > stamp(catalog["requested_at_utc"]):
-        raise ValueError("FINRA catalog request precedes the file response")
-    coverage, _ = inspect_receipt(file, TRADE_DATE, "CNMS", published)
-    if coverage["status"] == "not_yet_received":
-        raise ValueError("FINRA file response postdates its publication")
+    try:
+        coverage, rows = inspect_receipt(file, TRADE_DATE, "CNMS", published)
+        if coverage["status"] == "not_yet_received":
+            raise ValueError("FINRA file response postdates its publication")
+    except UNREADABLE as error:
+        coverage, rows = {"status": "unverifiable", "reason": str(error)}, {}
+    try:
+        if stamp(file["received_at_utc"]) > stamp(catalog["requested_at_utc"]):
+            raise ValueError("FINRA catalog request precedes the file response")
+        catalog_summary = catalog_evidence(catalog, published)
+    except UNREADABLE as error:
+        catalog_summary = {"status": "unverifiable", "reason": str(error)}
     return {
         "status": coverage["status"],
-        "file": coverage,
-        "catalog": catalog_evidence(catalog, published),
+        "file": {**coverage, "reported_rows": reported_rows(rows)},
+        "catalog": catalog_summary,
         "available_at_utc": published.isoformat(),
         "capture_sha256": sha256(raw).hexdigest(),
     }
@@ -118,6 +177,7 @@ def describe(raw, published, slot, start):
 def audit(root, as_of):
     slots, reference = schedule_observation()
     attempts, eligible = {}, []
+    linked_versions = {}
     for name, start in slots.items():
         try:
             result = read_timed_report(slot_path(root, name), as_of)
@@ -130,6 +190,21 @@ def audit(root, as_of):
                 attempt = describe(raw, published, name, start)
                 if published < reference and attempt["status"] == "verified_file":
                     eligible.append((published, name, attempt))
+                linked = describe_linked_files(root, name, attempt["catalog"], published, as_of)
+                attempt["linked_files"] = linked
+                for url, row in linked.items():
+                    if (
+                        row["status"] != "verified_file"
+                        or stamp(row["available_at_utc"]) >= reference
+                    ):
+                        continue
+                    key = (url, row["body_sha256"])
+                    version = {"url": url, "slot": name, **row}
+                    if (
+                        key not in linked_versions
+                        or version["available_at_utc"] < linked_versions[key]["available_at_utc"]
+                    ):
+                        linked_versions[key] = version
         except UNREADABLE as error:
             attempt = {"status": "unverifiable", "reason": str(error)}
         attempts[name] = {"launch_at_utc": start.isoformat(), **attempt}
@@ -145,6 +220,9 @@ def audit(root, as_of):
             {row[2]["file"]["body_sha256"] for row in eligible}
         ),
         "latest_verified_file_before_open": selected[1] if selected else None,
+        "verified_linked_versions_before_open": sorted(
+            linked_versions.values(), key=lambda row: (row["available_at_utc"], row["url"])
+        ),
         "both_symbols_covered_in_latest_before_open": bool(
             selected and set(selected[2]["file"]["covered_symbols"]) == set(SYMBOLS)
         ),
@@ -172,6 +250,19 @@ def capture(root):
                 "catalog": request(CATALOG_URL, headers=HEADERS),
             }
         publish_timed_report(path, payload)
+    raw, published = read_timed_report(path, now_utc())
+    catalog = describe(raw, published, slot, slots[slot])["catalog"]
+    for url in catalog.get("additional_file_links", ()):
+        linked = linked_path(root, slot, url)
+        if read_timed_report(linked, now_utc()) is None:
+            if linked.exists():
+                payload = json.loads(linked.read_bytes())
+            else:
+                payload = {
+                    "catalog_body_sha256": catalog["body_sha256"],
+                    "file": request(url, headers=HEADERS),
+                }
+            publish_timed_report(linked, payload)
     return audit(root, now_utc())
 
 
