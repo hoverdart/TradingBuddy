@@ -2736,3 +2736,12 @@ the December 7 reference at one cent per tick for SPY and XLF. The
 December 7 quote capture is pending. The next three CTA captures
 are scheduled for the December 8–10 openings.
 [Opening spread study](reviews/2026-12-04-iex-spread-units.md#december-7-to-10-opening-study)
+
+### E207. One quote timestamp can carry multiple top-of-book states
+
+C14 compares lagged changes in the displayed book with its latest size
+snapshot. The December 4 IEX capture had 281 SPY and 67 XLF timestamps
+with conflicting books. Three SPY conflicts became visible after the
+first book's local receipt. The study needs a source sequence for
+equal-time updates and preserves the original cutoff at each decision.
+[IEX quote-order audit and research proposal](reviews/2026-12-04-iex-quote-order.md)

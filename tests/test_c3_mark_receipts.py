@@ -18,6 +18,7 @@ import audit_c3_historical_trade_counts as historical_counts  # noqa: E402
 import audit_c3_mark_receipts as c3  # noqa: E402
 import audit_c3_quote_cadence as cadence  # noqa: E402
 import audit_iex_queue_coverage as queues  # noqa: E402
+import audit_iex_quote_order as order  # noqa: E402
 import audit_iex_spread_units as spreads  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
@@ -25,6 +26,48 @@ import observe_c3_late_iex_quotes as late_stream  # noqa: E402
 import observe_c3_opening_counts as opening_counts  # noqa: E402
 import reconcile_c3_late_quotes as reconciliation  # noqa: E402
 from probe_alpaca_stream import CAPTURE_START_FILE, opening_archive  # noqa: E402
+
+
+def test_quote_order_preserves_same_clock_conflicts_and_their_local_visibility():
+    start = pd.Timestamp("2026-12-04T16:10:00Z")
+    book = {"bp": 100, "bs": 20, "bx": "V", "ap": 101, "as": 15, "ax": "V"}
+
+    def record(event, received, **changes):
+        return (
+            start + pd.Timedelta(milliseconds=event),
+            {**book, **changes},
+            start + pd.Timedelta(milliseconds=received),
+        )
+
+    result = order.quote_order(
+        [
+            record(10, 15),
+            record(10, 16),
+            record(20, 25),
+            record(10, 25, bs=25),
+            record(20, 25, ap=102),
+            record(30, 32, ap=100),
+            record(10, 35, bs=25),
+            record(40, 41),
+        ]
+    )
+    assert result == {
+        "distinct_event_timestamps": 4,
+        "counts": {
+            "quote_records": 8,
+            "conflicting_timestamps_initially_with_one_visible_book": 1,
+            "conflicting_timestamps_price_or_venue": 1,
+            "conflicting_timestamps_sizes_only": 1,
+            "conflicting_timestamps_with_distinct_first_receipt_times": 1,
+            "older_event_at_later_receipt_time": 1,
+            "older_event_at_same_receipt_time": 1,
+            "repeated_books_at_same_event_time": 2,
+            "unusable_single_book_timestamps": 1,
+            "usable_single_book_timestamps": 1,
+        },
+    }
+    with pytest.raises(ValueError, match="quote event or receipt clock is invalid"):
+        order.quote_order([record(20, 19)])
 
 
 def test_queue_size_coverage_uses_only_quotes_visible_at_each_second_boundary():

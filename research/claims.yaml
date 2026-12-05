@@ -306,3 +306,29 @@ entries:
   - Historical SIP publication time is treated as an original local receipt
   - Displayed shares are treated as a fill after the book changes
   forward_evidence_shown: false
+- source_url: https://doi.org/10.1093/jjfinec/nbt003
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by Cont, Kukanov and Stoikov
+  claim: 'C14 asks whether a lagged measure of changes in displayed best bid and ask
+    adds information to a long entry check after accounting for the static displayed
+    sizes. The published study concerns price changes and order-flow imbalance over the
+    same interval. A test with a later decision is a separate proposal.'
+  entry_pseudocode: 'Future test only. Freeze the venue, local receipt cutoff, order-flow
+    window, size units and threshold before scoring. Compare a static size check
+    with a check that uses completed, ordered top-of-book updates before the same
+    decision. Leave the flow input unresolved when an equal-time conflict or gap
+    prevents a reliable ordering.'
+  exit_pseudocode: 'Unresolved. Use the same exit, latency and cost assumptions for
+    the static and update-based checks.'
+  conditions:
+  - Outside v0 and existing XLF registrations
+  - Require independent evidence for the source sequence and share units
+  - Compare both versions on the same decisions and subsequent observation window
+  - Preserve local receipt times and feed outages
+  expected_failure_modes:
+  - Messages sharing an event timestamp are assigned a false exchange sequence
+  - A later conflicting book is used before its own receipt
+  - Repeated top-of-book states are treated as separate changes
+  - Displayed quote changes are attributed to specific trades or cancellations
+  - A contemporaneous relationship is interpreted as evidence for a later decision
+  forward_evidence_shown: false
