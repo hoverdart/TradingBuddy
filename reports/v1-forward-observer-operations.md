@@ -1353,6 +1353,24 @@ The private `quote-connections-launchd-20261205T190424903914Z.json`
 receipt has SHA-256
 `947ff8ad7d629c6ddd42232d63c98bcf29d375c0d7fd82f8e9b0e6524148794d`.
 
+#### Replaying the first two opening preflights
+
+The December 4 17:03 UTC report covered the four December 7–10
+sessions before candidate context was added. The 17:39 UTC report
+also covered the December 11 candle replay. The historical SIP bar
+comparison and candidate context sections were added later. Both
+original Mac readers reproduced their saved report sections before
+the current reader was updated to respect those scope boundaries.
+
+The updated readers collectively reproduced all 14 archived reports.
+All saved reports retained their original bytes. The Mac report jobs
+keep their December 7–11 launch times. The two recovered reports
+contain pending observations from their original preflight clocks.
+
+The private `historical-opening-report-scope-20261205T190823503574Z.json`
+receipt has SHA-256
+`0d2c29c4721e8d219fb4cf307dc76189e62dc8d54fe25eb31d56f64a318467d8`.
+
 ### Scheduled observation receipts
 
 For December 7–10, the separate delayed SIP tape starts at

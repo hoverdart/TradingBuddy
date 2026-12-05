@@ -28,6 +28,10 @@ SESSIONS = tuple(date(2026, 12, day) for day in range(7, 12))
 STATUS_ARCHIVE = Path("data/quarantine/opening-research-receipts")
 STAMP = "%Y%m%dT%H%M%S%fZ"
 QUOTE_CONNECTION_DELAY = timedelta(minutes=13)
+# The historical bar section landed in c4c8cdb. The first retained context report
+# was checked on December 5 at this clock, before its add-context commit.
+HISTORICAL_SIP_BARS_START = datetime(2026, 12, 4, 20, 21, 45, tzinfo=UTC)
+OPENING_CONTEXT_START = datetime(2026, 12, 5, 9, 22, 56, 93013, tzinfo=UTC)
 
 
 def checked_path(path):
@@ -422,17 +426,20 @@ def session_status(root, session, checked_at, *, include_quote_connections=False
         opening + timedelta(minutes=35),
         checked_at,
     )
-    report = {
-        "session_date_et": session.isoformat(),
-        "opening_context": opening_context_status(root, session, checked_at),
-        "c1_delayed_sip_reference": reference,
-        "c2_iex_opening_quotes": stream,
-        "c2_iex_historical_quotes": scheduled(
-            lambda: iex_history(root, session, checked_at, opening, deadline, stream, minutes),
-            opening + timedelta(minutes=76 if extended else 59),
-            checked_at,
-        ),
-    }
+    report = {"session_date_et": session.isoformat()}
+    if checked_at >= OPENING_CONTEXT_START:
+        report["opening_context"] = opening_context_status(root, session, checked_at)
+    report.update(
+        {
+            "c1_delayed_sip_reference": reference,
+            "c2_iex_opening_quotes": stream,
+            "c2_iex_historical_quotes": scheduled(
+                lambda: iex_history(root, session, checked_at, opening, deadline, stream, minutes),
+                opening + timedelta(minutes=76 if extended else 59),
+                checked_at,
+            ),
+        }
+    )
     if include_quote_connections:
         report["c2_iex_quote_connections"] = scheduled(
             lambda: iex_quote_connections(
@@ -448,11 +455,12 @@ def session_status(root, session, checked_at, *, include_quote_connections=False
             checked_at,
         )
         report["c1_delayed_sip_candles"] = candles
-        report["c1_delayed_sip_historical_bars"] = scheduled(
-            lambda: delayed_history(root, session, checked_at, reference, candles),
-            opening + timedelta(minutes=39),
-            checked_at,
-        )
+        if checked_at >= HISTORICAL_SIP_BARS_START:
+            report["c1_delayed_sip_historical_bars"] = scheduled(
+                lambda: delayed_history(root, session, checked_at, reference, candles),
+                opening + timedelta(minutes=39),
+                checked_at,
+            )
     return report
 
 

@@ -80,6 +80,49 @@ def test_full_report_replays_the_original_visibility_of_iex_verification(tmp_pat
         receipts.verify_saved_report(path, tmp_path, available)
 
 
+@pytest.mark.parametrize(
+    ("session", "checked", "extra_sections"),
+    [
+        (receipts.SESSIONS[0], "2026-12-04T17:03:14Z", set()),
+        (receipts.EXTENDED_SESSION, "2026-12-04T17:39:35Z", {"c1_delayed_sip_candles"}),
+        (
+            receipts.EXTENDED_SESSION,
+            receipts.HISTORICAL_SIP_BARS_START.isoformat(),
+            {"c1_delayed_sip_candles", "c1_delayed_sip_historical_bars"},
+        ),
+        (
+            receipts.EXTENDED_SESSION,
+            receipts.OPENING_CONTEXT_START.isoformat(),
+            {"c1_delayed_sip_candles", "c1_delayed_sip_historical_bars", "opening_context"},
+        ),
+    ],
+)
+def test_preflight_replay_recovers_the_sections_active_at_its_check_time(
+    tmp_path, session, checked, extra_sections
+):
+    check = datetime.fromisoformat(checked)
+    published = check + timedelta(microseconds=1)
+    row = receipts.session_status(tmp_path, session, check)
+    expected = {"c1_delayed_sip_reference", "c2_iex_opening_quotes", "c2_iex_historical_quotes"}
+    assert row.keys() == {"session_date_et"} | expected | extra_sections
+    data = {
+        "scope": "scheduled_opening_research_input_receipts",
+        "checked_at_utc": check.isoformat(),
+        "available_at_utc": published.isoformat(),
+        "sessions": [row],
+    }
+    saved = tmp_path / "preflight.json"
+    saved.write_text(json.dumps(data))
+    verified = receipts.verify_saved_report(saved, tmp_path, published)
+    assert set(verified["verified_sections"][session.isoformat()]) == expected | extra_sections
+
+    if "opening_context" in extra_sections:
+        del row["opening_context"]
+        saved.write_text(json.dumps(data))
+        with pytest.raises(ValueError, match="does not reproduce.*opening_context"):
+            receipts.verify_saved_report(saved, tmp_path, published)
+
+
 def test_combined_report_replays_quote_connection_publication_and_original_scope(
     tmp_path, monkeypatch
 ):

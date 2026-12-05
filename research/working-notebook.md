@@ -6189,3 +6189,13 @@ continuity. The five Mac audit launches precede the regular combined
 reports. Twelve prior reports replayed, and two retained their earlier
 replay failures. The new market receipts remain pending.
 [Scheduled quote connection audits](../reports/v1-forward-observer-operations.md#quote-books-after-a-subscription-interruption)
+
+### E390. Replay the two earliest opening preflights in their original scope
+
+The two December 4 preflights preceded the candidate context and
+historical SIP bar sections. Both original Mac readers reproduced
+their saved sections. The updated readers use the saved check time to
+replay the scope in effect and collectively verified all 14 archived
+reports with their original hashes intact. The restored reports still
+show the December 7–11 observations pending at their original clocks.
+[Opening preflight replay receipts](../reports/v1-forward-observer-operations.md#replaying-the-first-two-opening-preflights)
