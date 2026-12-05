@@ -5494,3 +5494,28 @@ execution bar, and a session-end claim before the approved close. The
 holdout path guard rejected a redirected manifest. The source check ran
 without invoking the scenario matrix.
 [Saved replay source verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E354. Rebuild and verify the frozen XLF Phase 2 evidence
+
+The evidence-enabled replay rebuilt both approved XLF splits from the
+frozen `v0.1.0` configuration. Every field present in the archived
+exploration and validation reports matched the corresponding field in
+the rebuilt reports. Version 3 added the execution evidence and source
+catalog. The rebuild used code commit `e86ccb7`.
+
+| Approved split | Archived scenarios matched | Execution attempts verified | Entry sizing decisions verified | Distinct source minutes checked |
+| --- | ---: | ---: | ---: | ---: |
+| Exploration | 32 | 6,158 | 3,952 | 32,193 |
+| Validation | 32 | 4,603 | 3,044 | 15,933 |
+
+The verifier checked each report against its approved snapshot and
+recorded the exact report and approval hashes. Source availability uses
+the registered historical bar-end clock assumption. Both runs recorded
+zero sizing rejections. Rejection handling has separate synthetic proof.
+
+The private `phase2-replay-evidence-v3-20261205T153354199664Z` directory
+contains the two rebuilt reports, source-verification receipts and
+`reconstruction.json`. The combined receipt binds both runs and their
+archived reports. Its SHA-256 is
+`1e99f5f31a40b2fefc2ea1ecb2d652039afa16bb41b2ed6d6a42b433b4ef014b`.
+[Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

@@ -229,6 +229,13 @@ fresh output directories. All 32 scenarios in each split matched their
 archived results, including event and fill traces. The regenerated artifacts
 carry the explicit `v0.1.0` registration label.
 
+On December 5, the version 3 evidence export reproduced all 64 archived
+scenario rows. Source verification covered 6,158 exploration execution
+attempts and 4,603 validation execution attempts under the historical
+bar-end clock. The exact report and verification receipt hashes are
+retained with the reconstructed reports.
+[Reconstruction record](../research/working-notebook.md#e354-rebuild-and-verify-the-frozen-xlf-phase-2-evidence)
+
 ## Frozen v0.1.0 replay results
 
 The exploration and validation reports contain 32 scenarios each and share
