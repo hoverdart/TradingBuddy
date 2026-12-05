@@ -338,10 +338,10 @@ has only date-level publication evidence.
 
 The SIP archive had an exact minute label at every opening. The first usable
 quote in each five-second window followed the opening mark by **0.736 to
-150.079 milliseconds** on the source event clock. These observations support
-later quote coverage. The archived requests start at the mark, so the quote
-state before the mark remains untested. The historical source clocks leave
-original local receipt and broker cash credit times unresolved.
+150.079 milliseconds** on the source event clock. The original requests
+start at the mark. The separate quote-boundary audit below covers the
+preceding five seconds. The historical source clocks leave original local
+receipt and broker cash credit times unresolved.
 [Joined cutoff audit](../../scripts/audit_spy_historical_cutoffs.py) · [Prior-vintage EFFR audit](2026-12-03-spy-cash-rate-coverage.md#observed-coverage)
 
 ```bash
@@ -351,6 +351,27 @@ shasum -a 256 data/quarantine/spy-historical-cutoffs-v1/coverage.json
 
 The joined report reproduces offline. Its SHA-256 is
 `1c4044d35450ec3b8b71a97eab563a56d45a41064fea9e2c5e3fb11ecaba18ad`.
+
+### SIP quotes immediately before and after the opening marks
+
+The follow-up retrieved the preceding five seconds on the same historical
+SIP feed at each of the twelve fixed marks. All twelve latest updates were
+two-sided and timestamped **7.837 to 184.380 milliseconds before** the mark.
+The bid and ask prices matched the first usable archived quote after the
+cutoff on all twelve dates. At least one displayed size changed on **11**
+dates. The event order supports separate pre-cutoff and execution-window
+quote evidence. Original local quote receipts and executable size remain
+unverified.
+[Quote-boundary audit](../../scripts/audit_spy_opening_quote_boundaries.py)
+
+```bash
+uv run --env-file .env python scripts/audit_spy_opening_quote_boundaries.py --fetch
+uv run --no-sync python scripts/audit_spy_opening_quote_boundaries.py
+shasum -a 256 data/quarantine/spy-historical-opening-quote-boundaries-v1/coverage.json
+```
+
+The private quote-boundary report has SHA-256
+`6d2b226f8a29ae77d22938e3b9b8a82ba31c6a38444aa750c1be5bbef4244569`.
 
 ## Reproduction
 

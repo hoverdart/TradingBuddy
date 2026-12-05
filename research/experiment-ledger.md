@@ -234,6 +234,12 @@ quote in each archived five-second opening window followed the mark on the
 SIP event clock. Original local receipt and account credits remain open.
 [Joined historical cutoffs](reviews/2026-12-03-spy-volatility-inputs.md#source-clock-evidence-at-the-twelve-historical-openings)
 
+All twelve latest SIP events before the opening mark were two-sided. Their
+bid and ask prices matched the first usable event after the mark, and the
+displayed sizes changed on eleven dates. Original local receipt and
+executable liquidity remain unverified.
+[SIP quote-boundary audit](reviews/2026-12-03-spy-volatility-inputs.md#sip-quotes-immediately-before-and-after-the-opening-marks)
+
 The two SPY daily bars and the XLV daily bar that differed from the
 public exchange reports all matched the last close-updating trade
 under Alpaca's documented conditions. In all three cases that trade

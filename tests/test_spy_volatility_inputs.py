@@ -12,6 +12,7 @@ from tradingbuddy.data.alpaca import Page
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_spy_distribution_notices as notices  # noqa: E402
 import audit_spy_historical_cutoffs as historical  # noqa: E402
+import audit_spy_opening_quote_boundaries as quote_boundaries  # noqa: E402
 import audit_spy_volatility_inputs as spy  # noqa: E402
 
 
@@ -67,6 +68,27 @@ def test_historical_formation_audit_withholds_distribution_terms_until_publicati
     terms = at_cutoff[dates[1]]["terms_public_by_formation_cutoff"]
     assert terms["usd_per_share"] == "1.23" and terms["us_payable_date"] == "2019-01-31"
     assert at_cutoff[dates[1]]["original_local_cash_credit_at_utc"] is None
+
+
+def test_historical_opening_comparison_keeps_separate_quote_clocks_and_sizes():
+    mark = pd.Timestamp("2019-01-02T14:32:00Z")
+    earlier, later = mark - pd.Timedelta(nanoseconds=17), mark + pd.Timedelta(nanoseconds=24)
+    left = {"bp": Decimal("99.9"), "ap": Decimal("100.0"), "bs": 2, "as": 5}
+    right = {**left, "as": 3}
+    before = {"status": "two_sided", "latest_event_at_utc": earlier.isoformat()}
+    after = {"status": "present", "first_event_at_utc": later.isoformat()}
+    result = quote_boundaries.compare_books(
+        [(earlier, left)], before, [(later, right)], after, mark
+    )
+    assert result["latest_event_age_at_cutoff_ns"] == 17
+    assert result["first_event_delay_after_cutoff_ns"] == 24
+    assert result["bid_price_changed"] is False and result["ask_price_changed"] is False
+    assert result["displayed_size_changed"] is True
+
+    before["latest_event_at_utc"] = after["first_event_at_utc"] = mark.isoformat()
+    conflict = quote_boundaries.compare_books([(mark, left)], before, [(mark, right)], after, mark)
+    assert conflict["same_event_archive_conflict"] is True
+    assert conflict["bid_price_changed"] is None and conflict["displayed_size_changed"] is None
 
 
 @pytest.mark.parametrize(

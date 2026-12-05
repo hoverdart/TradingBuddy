@@ -3238,3 +3238,12 @@ the cutoff. In each archived opening window the first usable SIP quote
 was timestamped 0.736 to 150.079 milliseconds after the mark. Original
 local receipt and account credit times remain open.
 [Joined historical cutoffs](reviews/2026-12-03-spy-volatility-inputs.md#source-clock-evidence-at-the-twelve-historical-openings)
+
+### E258. The opening quotes agreed on price and differed on size
+
+Every last SIP event before the fixed mark was a two-sided quote. Each
+matched the bid and ask prices of the first usable event after the mark.
+The displayed size changed on eleven of twelve dates. The separate event
+clocks allow a historical boundary comparison, with original local receipt
+still unverified.
+[SIP quote-boundary audit](reviews/2026-12-03-spy-volatility-inputs.md#sip-quotes-immediately-before-and-after-the-opening-marks)
