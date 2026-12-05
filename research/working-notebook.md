@@ -5918,3 +5918,19 @@ were verified in launchd. The four historical tapes still lack
 their original quote receipt times. The next scheduled observations
 are pending.
 [Forward snapshot verification](../reports/v1-forward-observer-operations.md#local-verification-of-forward-sip-snapshots)
+
+### E376. Compare H1 and C5 on one clock and one set of dates
+
+The matched rehearsal holds both trailing-average crossings and H1
+to the same two completed closes. Changing the reference alone
+changed the classification in both directions. A required opening
+bar received one microsecond late withheld all crossing labels until
+it arrived. The original cutoff stayed incomplete on replay.
+
+Requiring every checkpoint from 10:01 to 10:05 a.m. Eastern left
+296 of 334 exploration and 80 of 83 validation XLF sessions on IEX.
+SIP covered all approved sessions in both splits. Each covered date
+supports any fixed positive lookback up to 29 minutes under the
+historical bar-end assumption. The prospective rule and lookback
+remain open.
+[Matched reference rehearsal and coverage](reviews/2026-12-04-trailing-average-crossing.md#h1-and-the-trailing-average-on-the-same-closes)

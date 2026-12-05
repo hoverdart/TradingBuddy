@@ -44,6 +44,27 @@ each arm's own reference. A later decision would also require its
 ordinary quote, execution, and risk checks. The lookback, reference
 convention, decision and repeat-entry policy, and exits remain open.
 
+### H1 and the trailing average on the same closes
+
+The matched rehearsal uses H1's frozen 30-minute high and the existing
+H1 crossing rule. Both versions of the trailing average use the same
+two test closes as H1. The union of the input windows must be visible
+at the specified cutoff on one instrument, feed, adjustment and New
+York session. Bars outside that union can be absent. A missing
+required bar withholds all three crossing labels.
+
+In the fixtures, an opening high of 12 and a prior trailing average
+of 10 gave opposite classifications on the same closes. A move from
+10 to 11 crossed only the trailing references. A move from 10 to 12
+also crossed only the trailing references because H1 requires a
+strict break above the high. A move from 12 to 13 crossed only H1
+because the first close was already above the trailing average. When
+the bar establishing the opening high arrived one microsecond after
+the cutoff, the matched comparison remained incomplete at the cutoff.
+The later receipt completed the same comparison without changing its
+test pair. The lookback of two is a fixture input.
+[Matched tests](../../tests/test_trailing_average_crossing.py)
+
 ## Input coverage on the approved exploration and validation dates
 
 The coverage audit examines 10:01 through 10:05 a.m. Eastern, the
@@ -88,3 +109,26 @@ each feed as data diagnostics. The private receipt
 ```sh
 uv run --no-sync python scripts/audit_approved_feed_coverage.py --opening-reference-windows
 ```
+
+### Same sessions across all five checkpoints
+
+A protocol that lets either arm use all five checkpoints can require
+one common set of dates across them. Taking the intersection across
+10:01–10:05 a.m. Eastern is equivalent to requiring the first 35 usable
+bars. The opening range covers bars 1–30. The five adjacent close
+pairs extend that requirement through bar 35. For every complete day,
+10:01 is the binding warmup because its pair leaves 29 earlier bars.
+The intersection therefore supports every positive fixed lookback
+through 29 minutes, without selecting one.
+
+| Feed | XLF exploration | XLF validation | XLF and SPY exploration | XLF and SPY validation |
+| --- | ---: | ---: | ---: | ---: |
+| IEX | 296 / 334 | 80 / 83 | 288 / 334 | 80 / 83 |
+| SIP | 334 / 334 | 83 / 83 | 334 / 334 | 83 / 83 |
+
+The counts use the bar-end availability assumption. The derived audit
+checked the intersection against the first-35 coverage flag for each
+session, then took the minimum trailing-lookback capacity over the
+same five rows. The private `both-opening-reference-full-window-cohort.json`
+receipt binds the prior coverage report and the retained date lists.
+Its SHA-256 is `b9ebf173dad047cd7d4998565f228e528a478b675cd91f7909522f8639cad4b6`.

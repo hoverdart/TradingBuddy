@@ -14,7 +14,7 @@ MARK = CANDIDATE + MINUTE
 TICK = timedelta(microseconds=1)
 
 
-def minute(offset, price, *, received=None, feed="synthetic", instrument="fixture"):
+def minute(offset, price, *, received=None, feed="synthetic", instrument="fixture", high=None):
     start = OPEN + offset * MINUTE
     end = start + MINUTE
     available = received if received is not None else end
@@ -31,11 +31,15 @@ def minute(offset, price, *, received=None, feed="synthetic", instrument="fixtur
         available_at=available,
         availability_basis="observed_receipt",
         vendor_response_hash="synthetic",
-        bar=Bar(start=start, end=end, open=price, high=price, low=price, close=price, volume=1),
+        bar=Bar(
+            start=start, end=end, open=price, high=high or price, low=price, close=price, volume=1
+        ),
     )
 
 
-def compare(observations, cutoff=MARK, *, lookback=2, candidate=CANDIDATE):
+def compare(
+    observations, cutoff=MARK, *, lookback=2, candidate=CANDIDATE, with_opening_range=False
+):
     return compare_trailing_crossing(
         observations,
         session_open=OPEN,
@@ -43,6 +47,7 @@ def compare(observations, cutoff=MARK, *, lookback=2, candidate=CANDIDATE):
         candidate_start=candidate,
         as_of=cutoff,
         lookback_minutes=lookback,
+        with_opening_range=with_opening_range,
     )
 
 
@@ -103,3 +108,68 @@ def test_visible_duplicate_or_mixed_input_is_rejected_without_using_future_rows(
         compare([*observations[:-1], minute(3, 13, feed="different")])
     with pytest.raises(ValueError, match="one instrument"):
         compare([*observations[:-1], minute(3, 13, instrument="different")])
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later", "opening_crossed", "trailing_crossed"),
+    [(10, 11, False, True), (10, 12, False, True), (12, 13, True, False)],
+)
+def test_matched_references_compare_the_same_close_pair(
+    earlier, later, opening_crossed, trailing_crossed
+):
+    candidate = OPEN + 35 * MINUTE
+    decision = candidate + MINUTE
+    opening = [minute(index, 10, high=12 if index == 29 else None) for index in range(30)]
+    trailing = [minute(index, value) for index, value in enumerate((10, 10, earlier, later), 32)]
+    future = minute(36, 90)
+    result = compare([*opening, *trailing], decision, candidate=candidate, with_opening_range=True)
+    assert result.status == "compared" and result.available_at == decision
+    assert result.opening_range.high == Decimal(12)
+    assert result.opening_range.available_at == OPEN + 30 * MINUTE
+    assert result.opening_range.crossed is opening_crossed
+    assert result.frozen_crossed is result.rolling_crossed is trailing_crossed
+    assert (
+        compare(
+            [*opening, *trailing, future],
+            future.available_at,
+            candidate=candidate,
+            with_opening_range=True,
+        )
+        == result
+    )
+
+
+def test_matched_references_withhold_both_labels_until_all_required_bars_arrive():
+    candidate = OPEN + 33 * MINUTE
+    decision = candidate + MINUTE
+    opening = [minute(index, 10) for index in range(29)]
+    late = minute(29, 10, high=12, received=decision + TICK)
+    trailing = [minute(index, value) for index, value in enumerate((10, 10, 10, 11), 30)]
+    observations = [*opening, late, *trailing]
+    assert compare(observations, decision, candidate=candidate).frozen_crossed
+    early = compare(observations, decision, candidate=candidate, with_opening_range=True)
+    assert early.status == "missing_minute" and early.missing_start == late.bar.start
+    assert early.opening_range is early.frozen_crossed is early.rolling_crossed is None
+    complete = compare(observations, decision + TICK, candidate=candidate, with_opening_range=True)
+    assert complete.available_at == complete.opening_range.available_at == decision + TICK
+    assert complete.frozen_crossed and not complete.opening_range.crossed
+    assert compare(observations, decision, candidate=candidate, with_opening_range=True) == early
+
+
+def test_union_of_reference_inputs_must_share_one_feed_and_include_the_trailing_window():
+    candidate = OPEN + 33 * MINUTE
+    decision = candidate + MINUTE
+    opening = [minute(index, 10) for index in range(30)]
+    trailing = [minute(index, 10) for index in range(30, 34)]
+    gap = compare([*opening, *trailing[1:]], decision, candidate=candidate, with_opening_range=True)
+    assert gap.status == "missing_minute" and gap.missing_start == trailing[0].bar.start
+    assert gap.opening_range is gap.frozen_crossed is gap.rolling_crossed is None
+    with pytest.raises(ValueError, match="one symbol, feed"):
+        compare(
+            [minute(0, 10, feed="other"), *opening[1:], *trailing],
+            decision,
+            candidate=candidate,
+            with_opening_range=True,
+        )
+    warmup = compare(opening, decision, candidate=OPEN + 29 * MINUTE, with_opening_range=True)
+    assert warmup.status == "warmup"

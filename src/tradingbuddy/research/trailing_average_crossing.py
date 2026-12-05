@@ -9,8 +9,10 @@ from zoneinfo import ZoneInfo
 
 from buddycore.contracts import MarketObservation, utc
 from tradingbuddy.features import MINUTE, complete_minutes, visible_minutes
+from tradingbuddy.strategies.opening_range import opening_range_stop
 
 EASTERN = ZoneInfo("America/New_York")
+H1_OPENING_MINUTES = 30
 State = Literal["warmup", "awaiting_close", "missing_minute", "compared"]
 
 
@@ -18,6 +20,13 @@ State = Literal["warmup", "awaiting_close", "missing_minute", "compared"]
 class TrailingReference:
     average: Decimal
     available_at: datetime
+
+
+@dataclass(frozen=True)
+class OpeningRangeCrossing:
+    high: Decimal
+    available_at: datetime
+    crossed: bool
 
 
 @dataclass(frozen=True)
@@ -30,6 +39,7 @@ class TrailingCrossing:
     rolling_reference: TrailingReference | None = None
     frozen_crossed: bool | None = None
     rolling_crossed: bool | None = None
+    opening_range: OpeningRangeCrossing | None = None
 
 
 def compare_trailing_crossing(
@@ -40,8 +50,9 @@ def compare_trailing_crossing(
     candidate_start: datetime,
     as_of: datetime,
     lookback_minutes: int,
+    with_opening_range: bool = False,
 ) -> TrailingCrossing:
-    """Use the same closes with a shared prior reference and a shifted prior reference."""
+    """Compare trailing references and optionally H1 on the same completed closes."""
     opening, closing, candidate, cutoff = map(
         utc, (session_open, session_close, candidate_start, as_of)
     )
@@ -58,7 +69,10 @@ def compare_trailing_crossing(
         or (candidate - opening) % MINUTE
     ):
         raise ValueError("Expected a positive lookback and a candidate in a whole-minute session")
-    if (candidate - opening) // MINUTE <= lookback_minutes:
+    opening_end = opening + H1_OPENING_MINUTES * MINUTE
+    if (candidate - opening) // MINUTE <= lookback_minutes or (
+        with_opening_range and candidate < opening_end
+    ):
         return TrailingCrossing("warmup", candidate_end)
     if cutoff < candidate_end:
         return TrailingCrossing("awaiting_close", candidate_end)
@@ -68,7 +82,10 @@ def compare_trailing_crossing(
         item
         for item in observations
         if item.bar is not None
-        and first_start <= item.bar.start <= candidate
+        and (
+            first_start <= item.bar.start <= candidate
+            or (with_opening_range and opening <= item.bar.start < opening_end)
+        )
         and item.bar.end <= cutoff
         and item.available_at <= cutoff
     ]
@@ -79,11 +96,18 @@ def compare_trailing_crossing(
     minutes = visible_minutes(available, as_of=cutoff, session_open=opening)
     count = lookback_minutes + 2
     window = complete_minutes(minutes, first_start, count)
-    if window is None:
-        missing = next(
-            first_start + offset * MINUTE
-            for offset in range(count)
-            if first_start + offset * MINUTE not in minutes
+    opening_bars = (
+        complete_minutes(minutes, opening, H1_OPENING_MINUTES) if with_opening_range else []
+    )
+    if window is None or opening_bars is None:
+        required_windows = [(first_start, count)]
+        if with_opening_range:
+            required_windows.append((opening, H1_OPENING_MINUTES))
+        missing = min(
+            start + offset * MINUTE
+            for start, length in required_windows
+            for offset in range(length)
+            if start + offset * MINUTE not in minutes
         )
         return TrailingCrossing("missing_minute", candidate_end, missing_start=missing)
 
@@ -106,4 +130,13 @@ def compare_trailing_crossing(
         ),
         frozen_crossed=started_at_or_below and later_scaled > frozen_sum,
         rolling_crossed=started_at_or_below and later_scaled > rolling_sum,
+        opening_range=(
+            OpeningRangeCrossing(
+                max(bar.high for bar in opening_bars),
+                max(availability[bar.start] for bar in opening_bars),
+                opening_range_stop(minutes, session_open=opening, as_of=candidate_end) is not None,
+            )
+            if opening_bars
+            else None
+        ),
     )
