@@ -3,15 +3,15 @@
 import argparse
 import json
 from bisect import bisect_right
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import requests
 from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_spy_cash_rate_coverage import archived_response
 from check_forward_coverage import DEFAULT_ROOT
+from dealer_fails_source import API, EASTERN, SERIES, SERIES_BREAK, WEEK, nominal_release
 from probe_sector_quote_clock import checked_path
 
 from tradingbuddy.config import read_config
@@ -19,18 +19,8 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
-API = "https://markets.newyorkfed.org/api/pd"
-SERIES_BREAK = "SBN2024"
-SERIES = {
-    "deliver_level": "PDFTD-USTET",
-    "receive_level": "PDFTR-USTET",
-    "deliver_published_change": "PDFTD-USTETC",
-    "receive_published_change": "PDFTR-USTETC",
-}
 HISTORY = f"{API}/get/{SERIES_BREAK}/timeseries/{'_'.join(SERIES.values())}.json"
 ARCHIVE = Path("data/quarantine/opening-dealer-fails-v1")
-EASTERN = ZoneInfo("America/New_York")
-WEEK = timedelta(weeks=1)
 
 
 def verify_definitions(body):
@@ -80,10 +70,6 @@ def fail_weeks(body, start, end, *, latest_export=False):
     if any(right - left != WEEK for left, right in pairwise(weeks)):
         raise ValueError("Treasury settlement-fail reference weeks have a gap")
     return weeks
-
-
-def nominal_release(reference):
-    return datetime.combine(reference + timedelta(days=8), time(16, 15), EASTERN).astimezone(UTC)
 
 
 def change_checks(weeks, reference):

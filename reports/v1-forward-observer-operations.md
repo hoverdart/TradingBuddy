@@ -1519,6 +1519,38 @@ deployment receipt has SHA-256
 The combined preflight `20261205T130855797001Z.json` has SHA-256
 `2dd2faf17788fc2d933ca08684a0425c6c8df2a462845af58aa78bfa6cec0c69`.
 
+#### December 7 and 11 Treasury settlement-fails receipts
+
+The opening reports compare the New York Fed's latest and dated
+primary dealer exports for the November 25 and December 2 reference
+weeks, respectively. Both publisher endpoints must provide matching
+levels and published weekly changes for Treasury fails to deliver
+and receive. The local publication of a hash-bound attempt sets
+availability. The 10:00 a.m. Eastern cutoff includes equality.
+[New York Fed primary dealer statistics](https://www.newyorkfed.org/markets/counterparties/primary-dealers-statistics)
+
+Launchd loaded checks at 4:10, 4:20, and 6:05 p.m. Eastern on December
+10, then 9:55 and 10:05 a.m. Eastern on December 11. The first two
+checks bracket the publisher's approximate 4:15 p.m. update. Each
+check retains its own pair of responses and distinguishes stale or
+missing exports, disagreements, and matching values. The first
+matching pair qualifies only when it was available by the cutoff.
+
+The deployed reader reproduced the December 7 baseline and withheld
+it one microsecond before its recorded verification time. The
+December 11 preflight is pending the publisher update. Both new
+opening reports and three previously retained reports reproduced.
+The two report jobs kept their existing five calendar triggers.
+
+```sh
+uv run --no-sync python scripts/observe_opening_dealer_fails.py status --session 2026-12-07
+uv run --no-sync python scripts/observe_opening_dealer_fails.py status --session 2026-12-11
+```
+
+The private `opening-dealer-fails-v1/prospective/deployment-20261205T132026285236Z.json`
+receipt has SHA-256
+`1d80944cbee2ead63a113cbffeab647dab1d759a6ea0649318b34ea1355a1afc`.
+
 #### IEX quote agreement checks
 
 The quote agreement check replays the same receipt window with

@@ -4905,3 +4905,9 @@ The private `opening-dealer-fails-v1/coverage.json` has SHA-256
 The prospective `check-20261205T131256534202Z.json` receipt has
 SHA-256 `4471ecfae7f0a13ad6ffbf441ebfacad915a0d7cc1aad0d8c9b68e952a24812f`.
 [Coverage audit](../scripts/audit_opening_dealer_fails.py)
+
+The opening observer now verifies that receipt from the original
+responses. It will check the December 2 reference week before and
+after the December 10 update and around the December 11 opening
+cutoff. These observations test availability of the candidate input.
+[Scheduled checks and verification](../reports/v1-forward-observer-operations.md#december-7-and-11-treasury-settlement-fails-receipts)

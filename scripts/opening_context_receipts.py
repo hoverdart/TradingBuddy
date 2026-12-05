@@ -7,6 +7,7 @@ from hashlib import sha256
 
 import check_opening_h8_bank_credit as h8
 import observe_cboe_term_closes as cboe
+import observe_opening_dealer_fails as dealer_fails
 import observe_opening_funding_rates as funding
 import observe_opening_h41_liquidity as h41
 import observe_opening_nfci_risk as nfci
@@ -21,6 +22,7 @@ JOINT_SCHEDULE_START = datetime(2026, 12, 5, 11, 35, tzinfo=UTC)
 H41_SCHEDULE_START = datetime(2026, 12, 5, 12, tzinfo=UTC)
 H8_SCHEDULE_START = datetime(2026, 12, 5, 12, 37, tzinfo=UTC)
 TREASURY_AUCTION_SCHEDULE_START = datetime(2026, 12, 5, 13, 5, tzinfo=UTC)
+DEALER_FAILS_SCHEDULE_START = datetime(2026, 12, 5, 13, 19, tzinfo=UTC)
 
 
 def availability_status(ready, clock, cutoff, checked_at):
@@ -160,6 +162,13 @@ def opening_context_status(root, session, checked_at):
             lambda: treasury_auction.audit(
                 checked_path(root / treasury_auction.PROSPECTIVE), checked_at
             ),
+            ready_field="pair_available_by_cutoff",
+            timely_clock="first_verified_pair_at_utc",
+            late_clock="first_verified_pair_at_utc",
+        )
+    if session in dealer_fails.REFERENCES and checked_at >= DEALER_FAILS_SCHEDULE_START:
+        report["treasury_settlement_fails"] = summarize(
+            lambda: dealer_fails.audit(root, session, checked_at),
             ready_field="pair_available_by_cutoff",
             timely_clock="first_verified_pair_at_utc",
             late_clock="first_verified_pair_at_utc",
