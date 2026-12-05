@@ -107,6 +107,8 @@ Use one repository and a small number of deployable processes at first. Keep bou
 
 TradingBuddy is built first and produces `buddycore`: event contracts, the append-only ledger, cash/position/settled-cash accounting with wash-sale flags, the percentage-based deterministic risk engine, a replay clock with a pluggable calendar and bar interval, and the execution adapter interface with a simulator (TradingBuddy plan §3.1). FinanceBuddy's `packages/domain`, `packages/contracts`, and `packages/execution` should **import `buddycore`** rather than reimplement it, adding daily-bar and multi-position concerns on top. Keep storage behind `buddycore`'s interface so FinanceBuddy can use PostgreSQL while TradingBuddy uses SQLite. Reuse does not depend on TradingBuddy's strategy being profitable; it depends only on the core passing its replay, accounting, and risk tests.
 
+Use `ReplayClock(observations, bar_interval="session")` for regular-session daily bars. Normalize both endpoints to the exchange session's scheduled open and close, including shortened sessions. Preserve the exchange session date and source availability clock. A custom calendar for this mode supplies both `session_open` and `session_close`. The FinanceBuddy application integration remains to be verified.
+
 ### 4.3 Event-driven interaction
 
 Agents wake for explicit triggers:

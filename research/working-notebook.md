@@ -6365,3 +6365,32 @@ preflight `20261205T194720182283Z.json` at SHA-256
 and the launch check `launch-check-20261205T194821217764Z.json` at
 SHA-256 `c7484f54baac25d1df38b7c0eb42350446a0c56a8f08aae5b095e4c8163884d5`.
 [Combined readout](../scripts/audit_russell_reconstitution.py)
+
+### E397. Rehearse daily replay from the shared core wheel
+
+`ReplayClock` now accepts full-session bars using each date's scheduled
+open and close. The fixture used standard-time and daylight-time
+regular sessions and a shortened session. The clock withheld the
+shortened session's bar until its delayed receipt. It rejected a
+late start, an early end and a closing timestamp beyond the shortened
+session. Fixed-interval calendars still work with their existing
+interface.
+
+An isolated Python 3.12 environment imported every `buddycore` module
+from the built wheel with TradingBuddy imports blocked. A synthetic
+consumer read the early-close bar, sized a whole-share order and
+accepted the next session's quote only after receipt. The cash ledger
+applied the fill once across a retry. The installed distribution still
+contains both packages. The rehearsal installed the core's direct
+dependencies separately and left the FinanceBuddy application
+integration unverified.
+
+The approved XLF and SPY intraday audit reproduced 324,294 clock
+cutoffs and 8,340 feature boundary checks across 417 sessions.
+The approved replay receipt reproduced at SHA-256
+`cda66aaea2c27d57c234ac8a76fb18137530ccbb59a2fc631682db1bb021412f`.
+The frozen XLF attribution and Huber account file bindings also passed.
+
+The scratch wheel's SHA-256 was
+`c7f08f457c928591e3125212bc1b9a490881b669cfc3607a64b976753bfc9b34`.
+[Replay clock](../src/buddycore/clock.py) · [Clock tests](../tests/test_clock.py) · [FinanceBuddy reuse plan](../FinanceBuddy_Implementation_Plan.md#421-shared-core-with-tradingbuddy-added-september-28-2026)

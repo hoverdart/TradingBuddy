@@ -3,7 +3,7 @@
 from bisect import bisect_right
 from datetime import datetime, timedelta
 from itertools import pairwise
-from typing import Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 import exchange_calendars as xcals
 import pandas as pd
@@ -17,18 +17,33 @@ class Calendar(Protocol):
     def session_close(self, session: pd.Timestamp) -> pd.Timestamp: ...
 
 
+@runtime_checkable
+class SessionCalendar(Calendar, Protocol):
+    def session_open(self, session: pd.Timestamp) -> pd.Timestamp: ...
+
+
 class ReplayClock:
+    """Expose completed bars at their receipt clock or historical availability clock.
+
+    Use ``bar_interval="session"`` for bars spanning each scheduled open and close.
+    A fixed interval continues to validate each bar's duration independently.
+    """
+
     def __init__(
         self,
         bars: list[MarketObservation],
         calendar: Calendar | None = None,
-        bar_interval: timedelta = timedelta(minutes=1),
+        bar_interval: timedelta | Literal["session"] = timedelta(minutes=1),
     ) -> None:
-        if bar_interval <= timedelta(0):
-            raise ValueError("positive bar interval required")
+        if bar_interval != "session" and (
+            not isinstance(bar_interval, timedelta) or bar_interval <= timedelta(0)
+        ):
+            raise ValueError("positive bar interval or 'session' required")
         self.calendar = (
             calendar if calendar is not None else xcals.get_calendar("XNYS", side="left")
         )
+        if bar_interval == "session" and not isinstance(self.calendar, SessionCalendar):
+            raise ValueError("session bars require a calendar with scheduled opens and closes")
         self.bar_interval = bar_interval
         self._bars = tuple(sorted(bars, key=lambda item: (item.available_at, item.event_time)))
         release_times = []
@@ -40,13 +55,19 @@ class ReplayClock:
                     f"Replay clock cannot mix feeds or adjustments for {observation.symbol}"
                 )
             bar = observation.bar
-            if bar is None or bar.end - bar.start != bar_interval:
+            if bar is None or (bar_interval != "session" and bar.end - bar.start != bar_interval):
                 raise ValueError("clock requires bars matching configured interval")
             start = pd.Timestamp(bar.start)
             if not self.calendar.is_open_on_minute(start):
                 raise ValueError("bar starts outside calendar session")
             session = self.calendar.minute_to_session(start)
-            if pd.Timestamp(bar.end) > self.calendar.session_close(session):
+            end = pd.Timestamp(bar.end)
+            close = self.calendar.session_close(session)
+            if bar_interval == "session" and (
+                start != self.calendar.session_open(session) or end != close
+            ):
+                raise ValueError("session bars must span the scheduled session open and close")
+            if end > close:
                 raise ValueError("bar crosses session close")
             if observation.session_date is None or observation.session_date != session.date():
                 raise ValueError("missing or incorrect exchange session date")
