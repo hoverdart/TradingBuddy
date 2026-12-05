@@ -196,3 +196,46 @@ uv run python scripts/rehearse_eia_natural_gas_recovery.py
 Two runs produced identical reports. The private
 `eia-natural-gas-recovery-20261205.2rlCR7/rehearsal.json` report has
 SHA-256 `7982ef93c534e3f0a27d2c07eed2ed80872de85b12b1ee238274ead55475c682`.
+
+## Seasonal storage and heating weather
+
+The EIA workbook gives a five-year average stock level for each weekly
+reference date. The audit subtracts two consecutive levels from the
+same Lower 48 column and vintage. The resulting change describes the
+seasonal stock baseline. EIA publishes implied flow separately in the
+weekly release. NOAA's gas-weighted heating degree days provide another
+context input. The audit uses the contiguous U.S. series, with seven
+daily observations and normals on the same Saturday through Friday
+dates. A missing date withholds the weekly weather total.
+[EIA methodology](https://ir.eia.gov/ngs/methodology.html) · [EIA workbook](https://ir.eia.gov/ngs/ngsstats.xls) · [NOAA degree days](https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/cdus/degree_days/)
+
+| Storage week ending | EIA five-year average stock change (Bcf) | NOAA gas-weighted heating degree days |
+| --- | --- | --- |
+| November 27 | −40 | 143 observed, 154 normal |
+| December 4 | −96 | Weekly total withheld. December 4 was missing from the saved observations. |
+
+The November 27 seasonal stock level of 3,738 Bcf agreed with the
+December 3 release. The same report put current stocks at 3,834 Bcf
+and net change at −24 Bcf, a smaller withdrawal than the 40 Bcf decline
+in the seasonal stock levels. The comparison describes seasonal context.
+A storage surprise assessment still requires a timestamped forecast of
+the release. [EIA release page](https://ir.eia.gov/ngs/ngs.html)
+
+The workbook and NOAA files were captured December 5. Replaying the
+December 3 release clock withheld both inputs. The saved December 4
+week will need a NOAA snapshot with all seven observations before it
+can supply a prospective weather total. The two storage weeks use the
+same 2021–2025 EIA workbook tab and the same 1981–2010 NOAA normals.
+[NOAA observations](https://ftp.cpc.ncep.noaa.gov/htdocs/degree_days/weighted/daily_data/2026/UtilityGas.Heating.txt) · [NOAA normals](https://ftp.cpc.ncep.noaa.gov/htdocs/degree_days/weighted/daily_data/climatology/1981-2010/UtilityGas.Heating.txt)
+
+```sh
+uv run --with xlrd==2.0.2 python scripts/audit_eia_gas_seasonal_context.py \
+  --archive data/quarantine/eia-gas-seasonal-context-20261205.yg4Q0x \
+  --week-ending 2026-11-27
+```
+
+The control report reproduced byte for byte from saved receipts. In
+that private archive, `control.json` has SHA-256
+`644a219ce662a0233936e69ecd0b6989a6e68216446f3dc7ec19c1d40f216888`
+and `pilot.json` has SHA-256
+`a861b303ac3c736482a6034893496ec91489aaacf3bd243b56c2dc2335f52262`.

@@ -7027,3 +7027,15 @@ without substituting an older book. The 15 synthetic cases reproduced
 byte for byte. The latest admissible receipt puts the recovery cutoff
 at 10:40 a.m. Eastern, within the scheduled quote capture.
 [Timing proposal and synthetic evidence](reviews/2026-12-05-eia-natural-gas-storage.md#draft-recovery-checkpoints-and-synthetic-rehearsal)
+
+### E426. Verify seasonal storage and heating context for C21
+
+The EIA workbook showed a 40 Bcf decline in average Lower 48 stocks
+for the November 27 storage week and a 96 Bcf decline for December 4.
+The original November 27 edition agreed with the workbook's current
+seasonal level. NOAA reported 143 gas-weighted heating degree days
+against a 154 normal for November 27. The saved December 4 week lacked
+Friday, so the audit withheld the weekly weather total. December 5
+receipts verified these inputs for the research archive. They were
+unavailable at the December 3 release clock.
+[Seasonal input sources and receipt audit](reviews/2026-12-05-eia-natural-gas-storage.md#seasonal-storage-and-heating-weather)
