@@ -17,6 +17,7 @@ import audit_xlf_basket_quotes as quote_audit  # noqa: E402
 import audit_xlf_basket_sources as audit  # noqa: E402
 import audit_xlf_cutoff_inputs as cutoff_audit  # noqa: E402
 import audit_xlf_equity_quote_timeline as quote_timeline  # noqa: E402
+import audit_xlf_indicative_sources as indicative  # noqa: E402
 import audit_xlf_money_market_nav as money_market  # noqa: E402
 import audit_xlf_non_equity_units as non_equity  # noqa: E402
 import observe_xlf_equity_quotes as equity_observer  # noqa: E402
@@ -35,11 +36,11 @@ HEADER = [
 ]
 
 
-def workbook(rows):
+def workbook(rows, *, columns="ABCDEFGHIJ", part="xl/worksheets/sheet1.xml"):
     sheet_rows = []
     for index, row in enumerate(rows, 1):
         cells = []
-        for column, value in zip("ABCDEFGHIJ", row, strict=False):
+        for column, value in zip(columns, row, strict=False):
             cells.append(
                 f'<c r="{column}{index}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
             )
@@ -50,8 +51,73 @@ def workbook(rows):
     )
     body = BytesIO()
     with ZipFile(body, "w") as archive:
-        archive.writestr("xl/worksheets/sheet1.xml", sheet)
+        archive.writestr(part, sheet)
     return body.getvalue()
+
+
+def test_ice_directory_and_equity_quote_evidence_keep_xlf_and_iopv_separate(tmp_path):
+    heading = [
+        "Symbol",
+        "Basket Name",
+        "Basket Region (GIF)",
+        "Currency",
+        "GIF Interval",
+        "NMS Interval (GIF)",
+        "Basket Ticker (GIF)",
+    ]
+    target = ["XLF.IV", "Financial Select Sector SPDR ETF", "GIF", "USD", "15", "15", "XLF"]
+    neighbor = [
+        "XLFI.IV",
+        "Financial Select Sector SPDR Premium Income ETF",
+        "GIF",
+        "USD",
+        "15",
+        "15",
+        "XLFI",
+    ]
+    columns = ("A", "B", "C", "E", "V", "W", "AA")
+    raw = workbook([heading, neighbor, target], columns=columns, part=indicative.DIRECTORY_PART)
+    entry = indicative.directory_entry(raw)
+    assert (entry["symbol"], entry["basket_ticker"], entry["gif_interval_seconds"]) == (
+        "XLF.IV",
+        "XLF",
+        15,
+    )
+    target[-1] = "XLFI"
+    wrong = workbook([heading, target], columns=columns, part=indicative.DIRECTORY_PART)
+    with pytest.raises(ValueError, match="identity disagrees"):
+        indicative.directory_entry(wrong)
+
+    handoff = CUTOFF + timedelta(days=1)
+    params = indicative.stock_quote_request("XLF.IV")
+    path = tmp_path / "XLF.IV-stock-quotes.json"
+
+    def retain(payload):
+        body = json.dumps(payload).encode()
+        path.write_text(
+            json.dumps(
+                {
+                    "kind": "quotes",
+                    "request": params,
+                    "pages": [
+                        {
+                            "request": params,
+                            "retrieved_at_utc": handoff.isoformat(),
+                            "body": base64.b64encode(body).decode(),
+                            "sha256": sha256(body).hexdigest(),
+                        }
+                    ],
+                }
+            )
+        )
+
+    retain({"quotes": {}, "next_page_token": None})
+    assert indicative.quote_window(tmp_path, "XLF.IV", handoff)["stock_quote_count"] == 0
+    with pytest.raises(ValueError, match="disagree with the evidence clock"):
+        indicative.quote_window(tmp_path, "XLF.IV", handoff - timedelta(microseconds=1))
+    retain({"quotes": {"XLF": [{"t": CUTOFF.isoformat()}]}, "next_page_token": None})
+    with pytest.raises(ValueError, match="symbol"):
+        indicative.quote_window(tmp_path, "XLF.IV", handoff)
 
 
 def test_money_market_replay_requires_the_exact_class_and_timed_transaction_nav(tmp_path):

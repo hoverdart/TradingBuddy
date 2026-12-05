@@ -42,10 +42,10 @@ def safe_path(path):
     return path
 
 
-def worksheet_rows(raw):
-    """Read the first issuer worksheet using the workbook's stored cell values."""
+def worksheet_rows(raw, *, part="xl/worksheets/sheet1.xml"):
+    """Read an issuer worksheet using the workbook's stored cell values."""
     with ZipFile(BytesIO(raw)) as workbook:
-        sheet = xml.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        sheet = xml.fromstring(workbook.read(part))
         try:
             strings = xml.fromstring(workbook.read("xl/sharedStrings.xml"))
         except KeyError:

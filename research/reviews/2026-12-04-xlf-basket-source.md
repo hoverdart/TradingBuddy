@@ -56,6 +56,39 @@ The private observer has two additional December 4 snapshots loaded for
 checks the actual receipt times against the 10:00 a.m. cutoff. Those
 observations are pending.
 
+## Indicative value symbol and delivery
+
+The trust filing describes a 15-second per-share indicative estimate
+during regular trading. ICE's master workbook received December 5
+identifies `XLF.IV` with basket `XLF`, channel `GIF`, currency `USD`,
+and 15-second GIF and NMS intervals. The workbook separately lists
+`XLFI.IV` for the premium-income ETF. MIAX gives `XLF.NV` as the daily
+NAV symbol. [Trust filing](https://www.sec.gov/Archives/edgar/data/1064641/000119312526027312/d15107d485bpos.htm) · [ICE master symbol list](https://www.ice.com/publicdocs/data/GIF_Master_Symbol_List.xlsx) · [MIAX product circular](https://www.miaxglobal.com/sites/default/files/circular-files/MIAX_PEARL_Equities_PC_2020_575.pdf#page=3)
+
+Alpaca's historical SIP stock quote endpoint returned 86 records for
+`XLF` and zero for `XLF.IV` or `XLF.NV` in the five seconds through
+10:00 a.m. Eastern on December 4. Each result came from one complete
+request. The probe establishes the stock quote endpoint's coverage for
+that window. ICE advertises separate GIF and consolidated Tape B
+delivery for indicative values. [Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1) · [ICE indicative delivery](https://www.ice.com/fixed-income-data-services/index-solutions/ice-inav-calculation-services)
+
+ICE's historical product supplies end-of-day files through an entitled
+download. Its ETP update records carry the feed's send time. Original
+subscriber receipt times would need a local capture. Its separate ETP
+reference record includes estimated and total cash per creation unit.
+The XLF valuation still needs the dated fund-level cash and margin
+balances. GIF access for investment analysis and original XLF.IV
+receipts remain unverified. [ICE historical feed specification](https://www.nyse.com/publicdocs/nyse/data/Historical_GIF_Client_Spec.pdf#page=10) · [ICE non-display policy](https://www.ice.com/publicdocs/data/ICE_Data_Global_Index_Data_Feed_Non-Display_Policy.pdf)
+
+```sh
+uv run --no-sync python scripts/audit_xlf_indicative_sources.py verify \
+  --attempt 20261205T162905143132Z
+```
+
+Archive-only replay reproduced the source report. The private
+`xlf-indicative-sources-v1/20261205T162905143132Z/report.json` has SHA-256
+`c00de8941c96e5052840d6d2ac064da5e02cf3dd117adc4b17057a1f97207d4a`.
+
 ## Historical equity quote coverage
 
 The timestamp check used the 76 stock tickers in the retained December 2

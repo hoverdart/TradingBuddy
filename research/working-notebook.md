@@ -5662,3 +5662,13 @@ Class G workbook URL returned HTTP 404. Both receipts were on December
 share-class identity, date and receipt clock. The Class G mark and the
 mapping to the XLF holdings identifier remain unresolved.
 [Daily transaction NAV source check](reviews/2026-12-04-xlf-basket-source.md#daily-transaction-nav-source-check)
+
+### E361. Verify the XLF indicative value's feed identity
+
+ICE's master workbook lists `XLF.IV` at 15-second intervals. The
+December 4 cutoff probe found 86 `XLF` stock quotes on Alpaca SIP over
+five seconds and no `XLF.IV` or `XLF.NV` stock quote rows. The archived
+replay reproduced all three counts. ICE's historical feed supplies
+send times, and the project has no verified original local `XLF.IV`
+receipt. The indicative series stays outside the C6 cutoff evidence.
+[Indicative value source audit](reviews/2026-12-04-xlf-basket-source.md#indicative-value-symbol-and-delivery)
