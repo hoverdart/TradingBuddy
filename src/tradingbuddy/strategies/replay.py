@@ -90,18 +90,22 @@ def exit_reason(
     as_of: datetime,
     session_close: datetime,
     horizon_minutes: int = 20,
+    late_observations: Iterable[MarketObservation] = (),
 ) -> ExitReason | None:
     cutoff, closing = map(utc, (as_of, session_close))
     if cutoff < entry.available_at:
         return None
-    if observation is not None and observation.available_at <= cutoff:
-        bar = observation.bar
+    for candidate in (observation, *late_observations):
+        if candidate is None or candidate.available_at > cutoff:
+            continue
+        bar = candidate.bar
         if (
             bar is not None
-            and observation.symbol == entry.symbol
-            and observation.session_date == entry.session_date
+            and candidate.symbol == entry.symbol
+            and candidate.session_date == entry.session_date
             and bar.end - bar.start == MINUTE
-            and entry.available_at < bar.end <= observation.available_at
+            and entry.available_at <= bar.start
+            and bar.end <= candidate.available_at
             and bar.low <= stop_price
         ):
             return "stop"

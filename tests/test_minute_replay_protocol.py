@@ -135,6 +135,31 @@ def test_later_designated_minute_fills_and_exit_precedence():
         exit_reason(fill, Decimal(99), execution, as_of=fill.available_at, session_close=CLOSE)
         is None
     )
+    delayed_fill = fill.model_copy(
+        update={"available_at": fill.available_at + timedelta(microseconds=1)}
+    )
+    spanning_bar = minute(33, low="98")
+    assert (
+        exit_reason(
+            delayed_fill,
+            Decimal(99),
+            spanning_bar,
+            as_of=spanning_bar.available_at,
+            session_close=CLOSE,
+        )
+        is None
+    )
+    after_fill = minute(34, low="98")
+    assert (
+        exit_reason(
+            delayed_fill,
+            Decimal(99),
+            after_fill,
+            as_of=after_fill.available_at,
+            session_close=CLOSE,
+        )
+        == "stop"
+    )
     horizon = fill.available_at + 20 * MINUTE
     stop = minute(52)
     assert exit_reason(fill, Decimal(99), stop, as_of=horizon, session_close=CLOSE) == "stop"
@@ -210,6 +235,52 @@ def test_synthetic_runner_settles_complete_exit_and_halts_on_missing_exit():
     future = bars[30].model_copy(update={"available_at": bars[30].event_time})
     with pytest.raises(ValueError, match="available before completion"):
         run_synthetic_session([*bars[:30], future, *bars[31:]], **kwargs)
+
+
+def test_delayed_stop_bar_triggers_at_first_visible_cutoff_after_entry():
+    from buddycore.accounting import CashAccount
+    from buddycore.risk import EntryLimits
+    from tradingbuddy.strategies.synthetic_runner import run_synthetic_session
+
+    bars = [minute(i, low="99.80", high="100") for i in range(390)]
+    bars[30] = minute(30, low="99.75", high="101", close="101")
+    # A pre-entry low arrives after the fill. Only the second delayed bar can trigger the stop.
+    for index, delay in ((31, 35), (34, 36)):
+        received = OPEN + delay * MINUTE + timedelta(microseconds=1)
+        bars[index] = minute(index, low="98").model_copy(
+            update={
+                "available_at": received,
+                "received_time": received,
+                "retrieval_time": received,
+                "availability_basis": "observed_receipt",
+            }
+        )
+    args = {
+        "hypothesis": "H1",
+        "account": CashAccount(session_date=OPEN.date(), settled_cash="1000"),
+        "symbol": "TEST",
+        "limits": EntryLimits(
+            session_open_equity="1000", notional_fraction="0.30", planned_loss_fraction="0.002"
+        ),
+        "entry_cap": Decimal("100.50"),
+        "fee_per_fill": Decimal(0),
+        "simulator": SubsequentMinuteSimulator(spread_bps=Decimal(2), slippage_bps=Decimal(5)),
+    }
+    result = run_synthetic_session(bars, **args)
+    buy, sell = result.postings
+    assert buy.fill.available_at == OPEN + 33 * MINUTE
+    assert [(event.at, event.reason) for event in result.events] == [(OPEN + 37 * MINUTE, "stop")]
+    assert sell.intent.available_at == OPEN + 37 * MINUTE
+    assert sell.fill.available_at == OPEN + 39 * MINUTE
+    assert result.account.position is None
+
+    missing = run_synthetic_session([*bars[:38], *bars[39:]], **args)
+    assert [event.reason for event in missing.events] == [
+        "stop",
+        "exit_unfilled",
+        "unresolved_position",
+    ]
+    assert missing.halted and missing.account.position is not None
 
 
 def test_approved_mandate_applies_fee_cap_and_protective_exit():

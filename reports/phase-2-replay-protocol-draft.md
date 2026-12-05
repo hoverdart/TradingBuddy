@@ -39,6 +39,14 @@ below are proposed design choices made before strategy evaluation.
 | Exit precedence | Queue one exit, using stop before horizon before scheduled flatten when conditions are recognized together. A stop trigger follows the same subsequent-bar sell rule. Ignore the entry execution bar's low for stop triggering because intrabar ordering is unknown. |
 | Profit stop | Primary runs allow entries subject to the ordinary risk gates. The existing variant stops new entries after the configured +1% daily equity gain. Freeze the marking and profit-stop recognition rules before enabling that variant. |
 
+For delayed inputs, check a completed minute at the first replay cutoff
+where its receipt is visible. A bar must start at or after the entry
+fill became visible to trigger a stop. A late pre-entry bar or a bar
+spanning the entry has an ambiguous low for the position. The sell
+intent uses the recognition cutoff, so the resulting execution minute
+follows that cutoff even if the breach occurred earlier.
+[Synthetic clock and fill tests](../tests/test_minute_replay_protocol.py)
+
 The proposed 20-minute horizon is within the registered range. Six previous
 five-minute candles align H2's earliest fully warmed decision with the first
 part of the configured entry window. The nonzero wick stop offset is a fixed

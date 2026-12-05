@@ -117,10 +117,14 @@ def _run_session(
     visible: dict[datetime, Bar] = {}
     cutoff = opening + MINUTE
     while cutoff <= closing:
+        late_observations = []
         while unseen and unseen[0].available_at <= cutoff:
-            bar = unseen.popleft().bar
+            released = unseen.popleft()
+            bar = released.bar
             if bar is not None:
                 visible[bar.start] = bar
+                if bar.end < cutoff:
+                    late_observations.append(released)
         observation = by_close.get(cutoff)
         if pending is not None and expected is not None and cutoff == expected + MINUTE:
             fill = (
@@ -174,6 +178,7 @@ def _run_session(
                     as_of=cutoff,
                     session_close=closing,
                     horizon_minutes=60 if hypothesis == "H3" else 20,
+                    late_observations=late_observations,
                 )
                 if arm == "buy_and_hold" and reason != "flatten":
                     reason = "flatten" if cutoff >= closing - TIMED_FLATTEN_LEAD else None

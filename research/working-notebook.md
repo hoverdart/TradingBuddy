@@ -5069,3 +5069,14 @@ withholds the previously verified version, and a late revision is
 retained in the audit trail. The deployed baseline and three
 earlier reports reproduced.
 [Opening report and verification schedule](../reports/v1-forward-observer-operations.md#december-7-cftc-equity-futures-positioning)
+
+### E338. A delayed stop bar is checked when its receipt becomes visible
+
+In the synthetic minute replay, a stop breach previously arrived
+after the scheduled minute and the position stayed open until its
+time exit. The runner now checks late receipts at the first eligible
+replay cutoff. The fixture's late pre-entry low left the position
+alone. Its later stop breach produced a sell intent at 10:07 a.m.
+Eastern, with a fill visible at 10:09 a.m. When the designated
+execution bar was removed, the replay halted with exposure unresolved.
+[Offline rule and fill clock](../reports/phase-2-replay-protocol-draft.md#clock-and-fills)
