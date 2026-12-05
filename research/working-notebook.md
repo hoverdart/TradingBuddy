@@ -3247,3 +3247,13 @@ The displayed size changed on eleven of twelve dates. The separate event
 clocks allow a historical boundary comparison, with original local receipt
 still unverified.
 [SIP quote-boundary audit](reviews/2026-12-03-spy-volatility-inputs.md#sip-quotes-immediately-before-and-after-the-opening-marks)
+
+### E259. The opening ask supported different share counts at $100,000
+
+Both quotes supported every share affordable from $1,000 on all twelve
+dates. At $100,000, the displayed quote supported 356 shares before the
+March 1 cutoff and 200 immediately after. April 1 moved from 100 to
+200 and August 1 moved from 300 to 200. At the same prices, the two event
+clocks give different historical capacity checks. Local receipt of the
+earlier event remains unverified.
+[Displayed depth around the cutoff](reviews/2026-12-03-spy-whole-share-sizing.md#displayed-depth-around-the-cutoff)

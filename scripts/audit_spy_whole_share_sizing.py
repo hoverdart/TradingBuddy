@@ -3,16 +3,16 @@
 import argparse
 import json
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 
 import pandas as pd
 from audit_sector_monthly_coverage import monthly_clocks
 from audit_sector_spread_funding import SHARES_PER_LOT
 from audit_spy_volatility_inputs import ARCHIVE, SYMBOL, execution_requests
-from check_sector_data_pilot import archived_pages, market_rows, quote_status
+from check_sector_data_pilot import decode_archived_pages, market_rows, quote_status
 from probe_sector_quote_clock import checked_path
 
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.research.registration import publish
 
 COVERAGE_HASH = "47ef87c977f11f51b91671e90b284d341dcf2bb46062674c1102209c6692956e"
@@ -38,13 +38,14 @@ def whole_share_capacity(ask, displayed_shares, budget):
 def quote_input(root, coverage, day, mark):
     name = f"{day}-quotes"
     path = checked_path(root / f"{name}.json")
-    if sha256(path) != coverage["source_hashes"][name]:
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != coverage["source_hashes"][name]:
         raise ValueError(f"SPY quote archive changed for {day}")
     declared = coverage["decisions"][day]
     if declared["opening_mark_utc"] != mark.isoformat():
         raise ValueError(f"SPY opening mark changed for {day}")
     params = dict(execution_requests(mark))["quotes"]
-    pages = archived_pages(path, "quotes", params, None, parse_float=Decimal)
+    pages = decode_archived_pages(json.loads(raw), path.name, "quotes", params, parse_float=Decimal)
     rows = market_rows(pages, "quotes", symbols=(SYMBOL,))[SYMBOL]
     status = quote_status(rows, mark)
     if status != declared["first_quote_in_five_seconds"] or status["status"] != "present":
@@ -61,10 +62,10 @@ def audit(root):
     root = _check(root, collection=True)
     if "quarantine" not in root.parts:
         raise ValueError("SPY sizing evidence belongs in quarantine")
-    manifest = checked_path(root / "coverage.json")
-    if sha256(manifest) != COVERAGE_HASH:
+    manifest = checked_path(root / "coverage.json").read_bytes()
+    if sha256(manifest).hexdigest() != COVERAGE_HASH:
         raise ValueError("SPY input coverage receipt changed")
-    coverage = json.loads(manifest.read_bytes())
+    coverage = json.loads(manifest)
     clocks = monthly_clocks()
     if coverage["decisions"].keys() != clocks.keys():
         raise ValueError("SPY input coverage no longer matches the calendar")

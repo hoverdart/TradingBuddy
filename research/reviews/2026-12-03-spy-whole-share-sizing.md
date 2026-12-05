@@ -38,6 +38,36 @@ The comparison still needs an agreed allocation policy and treatment of
 partial fills. The two reference balances describe sizing feasibility.
 They leave the research account size and rebalance rules open.
 
+## Displayed depth around the cutoff
+
+December 4, 2026. A second audit reused the same twelve 9:32 a.m. Eastern
+cutoffs and both reference budgets. It compared the last SIP quote event
+strictly before each cutoff with the first usable quote event strictly
+after it. For each quote, the share capacity is the smaller of the
+displayed ask quantity and the whole-share quantity affordable at that
+ask. The 2019 SIP size fields use round lots, converted at 100 shares
+per lot. [Quote-boundary audit](2026-12-03-spy-volatility-inputs.md#sip-quotes-immediately-before-and-after-the-opening-marks) · [Alpaca historical quote schema](https://docs.alpaca.markets/us/reference/stockquotesingle-1)
+
+| Reference budget | Full affordable quantity displayed before the cutoff | Full affordable quantity displayed after the cutoff | Dates with a change in share capacity |
+|---|---:|---:|---:|
+| $1,000 | 12 of 12 | 12 of 12 | 0 of 12 |
+| $100,000 | 8 of 12 | 7 of 12 | 3 of 12 |
+
+The ask price agreed on both sides of all twelve cutoffs. The displayed
+ask quantity changed on seven dates, and it constrained the $100,000
+budget differently on these three.
+
+| 2019 session | Affordable shares | Shares supported before | Shares supported after |
+|---|---:|---:|---:|
+| March 1 | 356 | 356 | 200 |
+| April 1 | 351 | 100 | 200 |
+| August 1 | 335 | 300 | 200 |
+
+The after-cutoff event clock puts that quote outside the decision input.
+The original local receipt time of the earlier event is also unknown.
+Both capacities describe historical displayed quantity at one price.
+Queue priority, additional depth, and actual fills remain unverified.
+
 ## Reproduction
 
 ```bash
@@ -48,3 +78,12 @@ shasum -a 256 data/quarantine/spy-monthly-volatility-inputs-v1/whole-share-sizin
 The receipt is bound to the earlier SPY input audit and rechecks all
 twelve quote archive hashes. Its SHA-256 is
 `4f90b2bc0b22ed8c52def19fc44b410ac8c61764f61a694c1f0262a4f2412adf`.
+
+```bash
+uv run --no-sync python scripts/audit_spy_opening_depth.py
+shasum -a 256 data/quarantine/spy-historical-opening-quote-boundaries-v1/whole-share-depth.json
+```
+
+The boundary sizing receipt rechecks the pre- and post-cutoff quote
+archive hashes for each session. Its SHA-256 is
+`4f3cae5076e8e2cd3eb3223493bcda9aa663d60022c58833c21c24e79c6d69e3`.

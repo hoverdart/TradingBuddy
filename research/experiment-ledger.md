@@ -180,6 +180,12 @@ all affordable whole shares on seven of twelve dates. Both limits matter
 when matching the fixed and variable SPY exposures.
 [Whole-share sizing audit](reviews/2026-12-03-spy-whole-share-sizing.md)
 
+The earlier and later quotes supported all affordable shares on eight
+and seven dates respectively at $100,000, and on all twelve dates at
+$1,000. At the higher budget, displayed capacity changed on three dates
+while the ask price stayed the same.
+[Sizing around the cutoff](reviews/2026-12-03-spy-whole-share-sizing.md#displayed-depth-around-the-cutoff)
+
 The prospective EFFR sampler now records actual receipts before and
 after the usual release and revision times. Its two overnight checks on
 December 4 both saw December 2 as the latest effective date. It will
