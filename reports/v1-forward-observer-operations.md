@@ -1055,6 +1055,28 @@ uv run --no-sync python scripts/check_opening_research_receipts.py \
   --verify-context "/path/to/retained-report.json"
 ```
 
+Use `--verify-report` to reconstruct every session section at the
+saved check time and compare it with the retained report. The IEX
+verification, IEX historical quote comparison, delayed SIP candle
+replay and delayed SIP historical bar comparison each publish a
+separate `*.publication.json` after writing the result. It binds the
+result bytes to the local publication clock. A result whose
+publication is unrecorded or falls after the check stays out of the
+report. Historical page receipts still establish when the underlying
+inputs arrived.
+
+```sh
+uv run --no-sync python scripts/check_opening_research_receipts.py \
+  --verify-report "/path/to/retained-report.json"
+```
+
+On December 5, the private deployment loaded the updated publishers
+and report readers under the existing eight job schedules. It replayed
+the full December 7, 9 and 11 preflights. The subsequent market runs
+remain pending. In scratch copies of real archives, all four derived
+results were withheld one microsecond before publication and verified
+at publication.
+
 The December 4 power check found the Mac on AC with one-minute
 idle sleep and a sleep assertion due to expire that morning. A
 temporary user LaunchAgent now holds an AC-only sleep assertion

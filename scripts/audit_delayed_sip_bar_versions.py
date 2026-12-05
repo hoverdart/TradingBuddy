@@ -13,12 +13,12 @@ from audit_expiration_close_auctions import read_pages
 from audit_iex_opening_bar_versions import bar_fields, historical_rows, version_differences
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp
+from opening_receipt_publication import publish_timed_report
 from replay_delayed_sip_candles import checked, replay_attempt
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
 from tradingbuddy.features import FIVE_MINUTES
-from tradingbuddy.research.registration import publish
 
 SESSION = date(2026, 12, 11)
 
@@ -160,7 +160,7 @@ def main():
             checked(attempt), client, preflight=args.preflight is not None, session=args.session
         )
         if args.retain:
-            publish(checked(attempt / "sip-bar-comparison.json"), report)
+            publish_timed_report(attempt / "sip-bar-comparison.json", report)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))

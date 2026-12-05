@@ -13,7 +13,8 @@ import compare_iex_opening_quotes as quote_history
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
-from opening_context_receipts import opening_context_status, verify_saved_context
+from opening_context_receipts import opening_context_status, read_saved_report, verify_saved_context
+from opening_receipt_publication import read_timed_report
 from opening_reference_windows import MINUTE, OPENING_RANGE_MINUTES, reference_windows
 from probe_alpaca_stream import MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
 from probe_alpaca_stream import opening_archive as opening_archive
@@ -96,10 +97,13 @@ def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINU
     if blocker:
         status = "incomplete" if attempt else "not_observed"
         return {"status": status, "reason": blocker}
-    try:
-        raw = opening_stream.safe_read(attempt / "verification.json")
-    except FileNotFoundError:
+    publication = read_timed_report(attempt / "verification.json", checked_at)
+    if publication is None:
         return {"status": "not_observed", "reason": "verification_not_observed"}
+    raw, available = publication
+    finished = opening_stream.parse_utc(json.loads(manifest)["finished_at"])
+    if available < finished:
+        raise ValueError("IEX verification publication precedes capture completion")
     verified, observations = opening_stream.read_attempt(
         attempt, session, opening, deadline, minutes=minutes
     )
@@ -109,9 +113,10 @@ def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINU
     quotes = verified.get("quote_observations", {"status": "not_observed"})
     result = {
         "status": quotes["status"],
-        "capture_finished_at_utc": opening_stream.parse_utc(source["finished_at"]).isoformat(),
+        "capture_finished_at_utc": finished.isoformat(),
         "manifest_sha256": verified["manifest_sha256"],
         "verification_sha256": sha256(raw).hexdigest(),
+        "verification_available_at_utc": available.isoformat(),
     }
     if minutes == MODEL_MINUTES:
         result["bar_cutoff_outcome"], _ = opening_stream.cutoff_outcome(verified)
@@ -150,10 +155,10 @@ def iex_history(root, session, checked_at, opening, deadline, stream, minutes=MO
     attempt, _, blocker = opening_capture(root, session, checked_at, minutes)
     if blocker:
         raise ValueError("IEX opening attempt changed during the receipt check")
-    try:
-        raw = opening_stream.safe_read(attempt / "quote-history-reconciliation.json")
-    except FileNotFoundError:
+    publication = read_timed_report(attempt / "quote-history-reconciliation.json", checked_at)
+    if publication is None:
         return {"status": "not_observed", "reason": "historical_reconciliation_not_observed"}
+    raw, available = publication
     retained = json.loads(raw)
     latest_page = max(
         max(
@@ -162,8 +167,8 @@ def iex_history(root, session, checked_at, opening, deadline, stream, minutes=MO
         )
         for symbol in SYMBOLS
     )
-    if latest_page > checked_at:
-        return {"status": "not_observed", "reason": "historical_pages_after_check"}
+    if available < latest_page:
+        raise ValueError("IEX historical comparison publication precedes its historical pages")
     if retained["stream_verification_sha256"] != stream["verification_sha256"]:
         raise ValueError("IEX quote verification changed during the receipt check")
     replay = quote_history.compare(
@@ -175,6 +180,7 @@ def iex_history(root, session, checked_at, opening, deadline, stream, minutes=MO
     result = {
         "status": "verified",
         "reconciliation_sha256": sha256(raw).hexdigest(),
+        "reconciliation_available_at_utc": available.isoformat(),
         "last_historical_page_received_at_utc": latest_page.isoformat(),
         "boundary_status_counts": boundary_status_counts(cutoffs),
     }
@@ -266,15 +272,18 @@ def delayed_candles(root, session, checked_at, reference):
     if visible is None:
         return {"status": "not_observed", "reason": "delayed_comparison_capture_not_observed"}
     attempt, manifest_sha256 = visible
-    try:
-        raw = opening_stream.safe_read(attempt / "candle-replay.json")
-    except FileNotFoundError:
+    publication = read_timed_report(attempt / "candle-replay.json", checked_at)
+    if publication is None:
         return {"status": "not_observed", "reason": "candle_replay_not_observed"}
+    raw, available = publication
+    retained = json.loads(raw)
+    if available < opening_stream.parse_utc(retained["capture_finished_at_utc"]):
+        raise ValueError("Delayed candle replay publication precedes capture completion")
     expected = reference.get("capture_manifest_sha256")
     if expected is not None and expected != manifest_sha256:
         raise ValueError("Delayed reference and candle receipts identify different captures")
     result = candle_replay.replay_attempt(attempt, preflight=False)
-    if result != json.loads(raw) or result["manifest_sha256"] != manifest_sha256:
+    if result != retained or result["manifest_sha256"] != manifest_sha256:
         raise ValueError("Retained delayed SIP candles disagree with replay")
     windows = result["windows"]
 
@@ -295,6 +304,7 @@ def delayed_candles(root, session, checked_at, reference):
         "status": status,
         "manifest_sha256": manifest_sha256,
         "candle_replay_sha256": sha256(raw).hexdigest(),
+        "candle_replay_available_at_utc": available.isoformat(),
         "windows": windows,
     }
 
@@ -306,16 +316,17 @@ def delayed_history(root, session, checked_at, reference, candles):
     if visible is None:
         return {"status": "not_observed", "reason": "delayed_comparison_capture_not_observed"}
     attempt, manifest_sha256 = visible
-    try:
-        raw = opening_stream.safe_read(attempt / "sip-bar-comparison.json")
-    except FileNotFoundError:
+    publication = read_timed_report(attempt / "sip-bar-comparison.json", checked_at)
+    if publication is None:
         return {"status": "not_observed", "reason": "historical_sip_comparison_not_observed"}
+    raw, available = publication
     retained = json.loads(raw)
     latest_page = max(
         opening_stream.parse_utc(stamp) for stamp in retained["archive"]["page_receipts_utc"]
     )
-    if latest_page > checked_at:
-        return {"status": "not_observed", "reason": "historical_sip_pages_after_check"}
+    capture_finished = opening_stream.parse_utc(retained["capture_finished_at_utc"])
+    if available < max(capture_finished, latest_page):
+        raise ValueError("Delayed SIP historical comparison publication precedes its inputs")
     linked = reference.get("capture_manifest_sha256"), candles.get("manifest_sha256")
     if retained["manifest_sha256"] != manifest_sha256 or any(
         identity is not None and identity != manifest_sha256 for identity in linked
@@ -329,6 +340,7 @@ def delayed_history(root, session, checked_at, reference, candles):
     return {
         "status": "verified",
         "comparison_sha256": sha256(raw).hexdigest(),
+        "comparison_available_at_utc": available.isoformat(),
         "manifest_sha256": manifest_sha256,
         "last_historical_page_received_at_utc": latest_page.isoformat(),
         "symbols": {
@@ -381,29 +393,53 @@ def session_status(root, session, checked_at):
     return report
 
 
+def verify_saved_report(path, root, now):
+    saved, metadata = read_saved_report(path, now, SESSIONS)
+    checked = opening_stream.parse_utc(metadata["checked_at_utc"])
+    verified = {}
+    for session, row in saved.items():
+        replayed = session_status(root, session, checked)
+        if row != replayed:
+            absent = object()
+            changed = sorted(
+                key
+                for key in row.keys() | replayed.keys()
+                if row.get(key, absent) != replayed.get(key, absent)
+            )
+            raise ValueError(
+                f"Opening receipt does not reproduce for {session}: {', '.join(changed)}"
+            )
+        verified[session.isoformat()] = [name for name in replayed if name != "session_date_et"]
+    return {"scope": "verified_opening_research_receipt", **metadata, "verified_sections": verified}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=date.fromisoformat, choices=SESSIONS)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
-    parser.add_argument(
+    verification = parser.add_mutually_exclusive_group()
+    verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
     )
+    verification.add_argument(
+        "--verify-report", type=Path, help="Replay the entire retained report"
+    )
     args = parser.parse_args()
-    if args.verify_context is not None and (args.session or args.retain):
-        parser.error("--verify-context uses the saved report and takes no --session or --retain")
+    if (args.verify_context or args.verify_report) and (args.session or args.retain):
+        parser.error("Report verification takes no --session or --retain")
     checked_at = datetime.now(UTC)
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing opening research archive")
-        if args.verify_context is not None:
-            print(
-                json.dumps(
-                    verify_saved_context(args.verify_context, root, checked_at, SESSIONS),
-                    sort_keys=True,
-                )
+        if args.verify_context or args.verify_report:
+            verified = (
+                verify_saved_report(args.verify_report, root, checked_at)
+                if args.verify_report
+                else verify_saved_context(args.verify_context, root, checked_at, SESSIONS)
             )
+            print(json.dumps(verified, sort_keys=True))
             return
         sessions = (args.session,) if args.session else SESSIONS
         report = {

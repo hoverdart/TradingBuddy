@@ -107,7 +107,7 @@ def opening_context_status(root, session, checked_at):
     return report
 
 
-def verify_saved_context(path, root, now, sessions):
+def read_saved_report(path, now, sessions):
     raw = checked_path(path.expanduser().absolute()).read_bytes()
     receipt = json.loads(raw)
     if receipt["scope"] != "scheduled_opening_research_input_receipts":
@@ -119,11 +119,26 @@ def verify_saved_context(path, root, now, sessions):
     if not checked <= available <= now:
         raise ValueError("Retained opening research report has inconsistent local clocks")
 
-    verified = {}
+    by_session = {}
     for row in receipt["sessions"]:
         session = date.fromisoformat(row["session_date_et"])
-        if session not in sessions or session.isoformat() in verified:
+        if session not in sessions or session in by_session:
             raise ValueError("Unexpected or duplicate session in retained opening research report")
+        by_session[session] = row
+    if not by_session:
+        raise ValueError("The retained opening research report has no sessions")
+    return by_session, {
+        "receipt_sha256": sha256(raw).hexdigest(),
+        "checked_at_utc": checked.isoformat(),
+        "available_at_utc": available.isoformat(),
+    }
+
+
+def verify_saved_context(path, root, now, sessions):
+    by_session, metadata = read_saved_report(path, now, sessions)
+    checked = stamp(metadata["checked_at_utc"])
+    verified = {}
+    for session, row in by_session.items():
         saved_context = row.get("opening_context")
         if saved_context is None:
             raise ValueError("The retained report has no candidate context to verify")
@@ -143,12 +158,8 @@ def verify_saved_context(path, root, now, sessions):
             for name, entry in replayed_context.items()
             if name != "cutoff_at_utc"
         }
-    if not verified:
-        raise ValueError("The retained opening research report has no sessions")
     return {
         "scope": "verified_opening_context_receipt",
-        "receipt_sha256": sha256(raw).hexdigest(),
-        "checked_at_utc": checked.isoformat(),
-        "available_at_utc": available.isoformat(),
+        **metadata,
         "verified_context_status": verified,
     }

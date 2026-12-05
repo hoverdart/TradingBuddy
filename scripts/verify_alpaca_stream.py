@@ -9,6 +9,7 @@ from pathlib import Path
 
 from check_forward_coverage import DEFAULT_ROOT
 from opening_quote_clock import boundary_coverage, quote_clock
+from opening_receipt_publication import publish_timed_report
 from probe_alpaca_stream import (
     CAPTURE_START_FILE,
     FEED,
@@ -801,9 +802,7 @@ def main():
         (archive,) = attempts
         result = verify_attempt(archive, args.session, opening, deadline, minutes=args.minutes)
         destination = archive / "verification.json"
-        if _check(destination, collection=True) != destination:
-            raise ValueError("The stream verification path contains a symlink")
-        publish(destination, result)
+        publish_timed_report(destination, result)
         if args.require_cutoff:
             result, code = record_cutoff_readiness(destination, result)
         elif args.minutes == RESEARCH_MINUTES:

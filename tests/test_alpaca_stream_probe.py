@@ -25,6 +25,7 @@ import employment_entry_stream  # noqa: E402
 import observe_employment_entry_quotes as entry_quotes  # noqa: E402
 import observe_opening_quote_reader as quote_reader  # noqa: E402
 import opening_quote_clock  # noqa: E402
+import opening_receipt_publication as publication  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
 import verify_alpaca_stream as verify  # noqa: E402
@@ -445,7 +446,8 @@ def test_full_capture_records_committed_prefix_before_resuming_the_stream(
     for item in tmp_path.iterdir():
         if item.is_file():
             (archive / item.name).write_bytes(item.read_bytes())
-    (archive / "verification.json").write_text(json.dumps(result))
+    monkeypatch.setattr(publication, "now_utc", lambda: deadline)
+    publication.publish_timed_report(archive / "verification.json", result)
     status = research_receipts.session_status(tmp_path, session, opening + 34 * probe.MINUTE)
     quotes = status["c2_iex_opening_quotes"]
     assert quotes["status"] == "verified"
@@ -581,6 +583,7 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
     )
     assert (archive / probe.CAPTURE_START_FILE).is_file()
     monkeypatch.setattr(verify, "datetime", Clock)
+    monkeypatch.setattr(publication, "now_utc", lambda: Clock.now(UTC))
     monkeypatch.setattr(
         sys,
         "argv",
@@ -622,8 +625,9 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
     )
     assert comparison["cutoffs"][31]["symbols"]["SPY"]["status"] == "same_event_and_book"
 
-    (archive / "quote-history-reconciliation.json").write_text(json.dumps(comparison))
     reviewed_at = opening + timedelta(minutes=76)
+    monkeypatch.setattr(publication, "now_utc", lambda: reviewed_at)
+    publication.publish_timed_report(archive / "quote-history-reconciliation.json", comparison)
     stream = research_receipts.iex_opening(
         tmp_path, session, reviewed_at, opening, deadline, minutes
     )
@@ -1505,7 +1509,11 @@ def test_batch_replays_frames_and_recovers_only_missing_receipts(
     report, code = opening_batch.audit(tmp_path, day, day, now, recover=True)
     assert report["sessions"][day.isoformat()]["verification"] == {
         "status": "verified",
-        "recovered_files": ("verification.json", "cutoff-readiness.json"),
+        "recovered_files": (
+            "verification.json",
+            "cutoff-readiness.json",
+            "verification.publication.json",
+        ),
     }
     assert code == expected_code
     report, code = opening_batch.audit(tmp_path, day, day, now)

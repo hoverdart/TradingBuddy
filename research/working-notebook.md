@@ -4064,3 +4064,22 @@ on a changed manifest and would fail if the verifier called the
 scenario matrix. The input checks used only exploration and
 validation.
 [Commands and split counts](../reports/phase-1-next-steps.md#reproducing-the-phase-1-handoff)
+
+### E296. The full opening report can replay its original check time
+
+The derived IEX verification, IEX quote-history comparison, delayed
+SIP candle replay and delayed SIP bar-history comparison now record
+when each result became locally available. The check uses that
+publication receipt before reading the result. The source page and
+frame clocks still describe when the inputs arrived.
+
+All four archived results verified at their newly recorded scratch
+publication clocks and stayed hidden one microsecond earlier. A test
+rejected a retained report whose older IEX section was replaced with
+later evidence. The deployed reader reproduced all sections of the
+December 7, 9 and 11 preflights. Its eight jobs are loaded for their
+original market times.
+[Retained report verification](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+The private `opening-receipt-deployment-v1/20261205T100105721490Z.json`
+has SHA-256 `36715705ea4d3ecbe06be53f77edb619dd34761c4b549572ee4e348d44f186d3`.

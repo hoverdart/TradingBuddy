@@ -19,6 +19,7 @@ from check_sector_data_pilot import (
     usable_quote,
 )
 from opening_quote_clock import BOOK_FIELDS, MINUTE_NS, LatestBook, boundary_state, later_book
+from opening_receipt_publication import publish_timed_report
 from probe_alpaca_stream import (
     MINUTE,
     MODEL_MINUTES,
@@ -34,7 +35,6 @@ from verify_alpaca_stream import safe_read, verify_attempt
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
-from tradingbuddy.research.registration import publish
 
 PREFLIGHT = Path("data/quarantine/iex-opening-quote-transport-preflight/20261204T161000Z")
 PREFLIGHT_SESSION = date(2026, 12, 4)
@@ -305,9 +305,7 @@ def main():
             archive, session, opening, deadline, minutes, client, preflight=args.preflight
         )
         destination = archive / "quote-history-reconciliation.json"
-        if _check(destination, collection=True) != destination:
-            raise ValueError("Quote comparison output contains a symlink")
-        publish(destination, report)
+        publish_timed_report(destination, report)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
         parser.error(str(error))
     print(

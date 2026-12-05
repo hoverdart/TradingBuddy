@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from check_forward_coverage import DEFAULT_ROOT
 from opening_decision_trace import trace_opening
+from opening_receipt_publication import marker_for, publish_timed_report
 from probe_alpaca_stream import (
     FEED,
     MINUTE,
@@ -33,7 +34,6 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.snapshots import sha256 as file_sha256
 from tradingbuddy.data.snapshots import write_json
-from tradingbuddy.research.registration import publish
 
 FIRST, LAST = date(2026, 12, 4), date(2026, 12, 10)
 VERIFY_OFFSET = timedelta(minutes=33)
@@ -62,9 +62,13 @@ def verification_status(archive, check, *, recover):
                 raise ValueError("Cutoff receipt disagrees with the verifier receipt")
     if missing and not recover:
         return {"status": "missing", "missing": missing}
-    if missing:
-        publish(verification, check)
-        record_cutoff_readiness(verification, check)
+    if recover:
+        publication = marker_for(verification)
+        if not publication.exists():
+            missing += (publication.name,)
+        publish_timed_report(verification, check)
+        if not readiness.exists():
+            record_cutoff_readiness(verification, check)
     return {"status": "verified", "recovered_files": missing}
 
 

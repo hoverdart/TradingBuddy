@@ -9,6 +9,7 @@ from pathlib import Path
 
 import probe_delayed_sip_trades as probe
 from check_forward_coverage import DEFAULT_ROOT
+from opening_receipt_publication import publish_timed_report
 from probe_alpaca_stream import decode_message
 
 from buddycore.contracts import MarketObservation
@@ -16,7 +17,6 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.features import FIVE_MINUTES
 from tradingbuddy.research.candle_receipts import EASTERN, assemble_five_minute_receipt
-from tradingbuddy.research.registration import publish
 
 
 def checked(path):
@@ -192,7 +192,7 @@ def main():
             (attempt,) = attempts
         result = replay_attempt(checked(attempt), preflight=args.preflight is not None)
         if args.retain:
-            publish(checked(attempt / "candle-replay.json"), result)
+            publish_timed_report(attempt / "candle-replay.json", result)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))

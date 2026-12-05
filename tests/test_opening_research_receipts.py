@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import check_opening_research_receipts as receipts  # noqa: E402
 import opening_context_receipts as context_receipts  # noqa: E402
+import opening_receipt_publication as publication  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 
 
@@ -34,6 +35,47 @@ def test_check_keeps_each_schedule_and_unfinished_capture_separate(tmp_path):
     assert check(35) == {opening: "not_observed", reference: "not_observed", history: "pending"}
     (attempt / "manifest.json").unlink()
     assert check(59) == {opening: "incomplete", reference: "not_observed", history: "incomplete"}
+
+
+def test_full_report_replays_the_original_visibility_of_iex_verification(tmp_path, monkeypatch):
+    session = receipts.SESSIONS[0]
+    opened, finished = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
+    checked = opened + timedelta(minutes=35)
+    available = checked + timedelta(microseconds=2)
+    attempt = receipts.opening_archive(tmp_path, session, receipts.MODEL_MINUTES) / "iex-test"
+    attempt.mkdir(parents=True)
+    manifest = json.dumps({"started_at": opened.isoformat(), "finished_at": finished.isoformat()})
+    (attempt / "manifest.json").write_text(manifest)
+    result = {
+        "manifest_sha256": sha256(manifest.encode()).hexdigest(),
+        "quote_observations": {"status": "not_observed"},
+    }
+    saved = {
+        "scope": "scheduled_opening_research_input_receipts",
+        "checked_at_utc": checked.isoformat(),
+        "available_at_utc": (checked + timedelta(microseconds=1)).isoformat(),
+        "sessions": [receipts.session_status(tmp_path, session, checked)],
+    }
+    path = tmp_path / "saved.json"
+    path.write_text(json.dumps(saved))
+    verification = attempt / "verification.json"
+    # A legacy result without recorded publication cannot enter a saved view.
+    verification.write_text(json.dumps(result))
+    name = "c2_iex_opening_quotes"
+    assert receipts.session_status(tmp_path, session, available)[name] == saved["sessions"][0][name]
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    publication.publish_timed_report(verification, result)
+    monkeypatch.setattr(receipts.opening_stream, "read_attempt", lambda *_a, **_k: (result, []))
+    monkeypatch.setattr(receipts.opening_stream, "cutoff_outcome", lambda *_: ("blocked", 3))
+    current = receipts.session_status(tmp_path, session, available)
+    assert current[name]["verification_available_at_utc"] == available.isoformat()
+    verified = receipts.verify_saved_report(path, tmp_path, available)
+    assert verified["receipt_sha256"] == sha256(path.read_bytes()).hexdigest()
+    assert name in verified["verified_sections"][session.isoformat()]
+    saved["sessions"][0][name] = current[name]
+    path.write_text(json.dumps(saved))
+    with pytest.raises(ValueError, match="does not reproduce.*c2_iex_opening_quotes"):
+        receipts.verify_saved_report(path, tmp_path, available)
 
 
 def test_opening_context_distinguishes_pending_missing_and_unscheduled(tmp_path):
@@ -285,7 +327,8 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
     session = receipts.SESSIONS[0]
     opened, deadline = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
     due = opened + timedelta(minutes=59)
-    available = due + timedelta(seconds=1)
+    last_page = due + timedelta(seconds=1)
+    available = last_page + timedelta(microseconds=1)
     attempt = tmp_path / "iex-test"
     attempt.mkdir()
     monkeypatch.setattr(receipts, "opening_capture", lambda *_: (attempt, b"manifest", None))
@@ -293,7 +336,7 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
     report = {
         "stream_verification_sha256": original["verification_sha256"],
         "historical_receipts": {
-            symbol: {"page_receipts_utc": [available.isoformat()]} for symbol in receipts.SYMBOLS
+            symbol: {"page_receipts_utc": [last_page.isoformat()]} for symbol in receipts.SYMBOLS
         },
         "cutoffs": [
             {
@@ -305,7 +348,8 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         ],
     }
     retained = attempt / "quote-history-reconciliation.json"
-    retained.write_text(json.dumps(report))
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    publication.publish_timed_report(retained, report)
 
     def replay(*args, preflight):
         assert args == (attempt, session, opened, deadline, receipts.MODEL_MINUTES, None)
@@ -318,7 +362,7 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
     monkeypatch.setattr(
         receipts.quote_history, "compare", lambda *_a, **_k: pytest.fail("Future history was read")
     )
-    assert check(due)["status"] == "not_observed"
+    assert check(last_page)["status"] == "not_observed"
     monkeypatch.setattr(receipts.quote_history, "compare", replay)
     assert check(available)["boundary_status_counts"] == {
         "same_event_and_book": 1,
@@ -432,6 +476,7 @@ def test_late_candles_bind_to_the_reference_capture_without_reclassifying_origin
     )
     result = {
         "manifest_sha256": manifest_sha256,
+        "capture_finished_at_utc": (checked_at - timedelta(minutes=1)).isoformat(),
         "windows": [
             {
                 "cutoffs": {
@@ -445,7 +490,8 @@ def test_late_candles_bind_to_the_reference_capture_without_reclassifying_origin
             },
         ],
     }
-    (tmp_path / "candle-replay.json").write_text(json.dumps(result))
+    monkeypatch.setattr(publication, "now_utc", lambda: checked_at)
+    publication.publish_timed_report(tmp_path / "candle-replay.json", result)
     monkeypatch.setattr(receipts.candle_replay, "replay_attempt", lambda *_a, **_k: result)
     reference = {"status": "incomplete", "capture_manifest_sha256": manifest_sha256}
     row = receipts.delayed_candles(tmp_path, session, checked_at, reference)
@@ -468,6 +514,7 @@ def test_delayed_sip_history_stays_hidden_until_its_last_page_and_binds_capture(
     monkeypatch.setattr(receipts.auction, "visible_stream_attempt", lambda *_: (tmp_path, "one"))
     result = {
         "manifest_sha256": "one",
+        "capture_finished_at_utc": (arrived - timedelta(minutes=2)).isoformat(),
         "archive": {"page_receipts_utc": [arrived.isoformat()]},
         "symbols": {
             "SPY": {
@@ -477,7 +524,8 @@ def test_delayed_sip_history_stays_hidden_until_its_last_page_and_binds_capture(
         },
     }
     retained = tmp_path / "sip-bar-comparison.json"
-    retained.write_text(json.dumps(result))
+    monkeypatch.setattr(publication, "now_utc", lambda: arrived)
+    publication.publish_timed_report(retained, result)
     monkeypatch.setattr(
         receipts.bar_history,
         "audit",
@@ -504,5 +552,5 @@ def test_delayed_sip_history_stays_hidden_until_its_last_page_and_binds_capture(
     with pytest.raises(ValueError, match="different captures"):
         receipts.delayed_history(tmp_path, session, arrived, reference, {"manifest_sha256": "two"})
     retained.write_text(json.dumps({**result, "unexpected": True}))
-    with pytest.raises(ValueError, match="disagrees with replay"):
+    with pytest.raises(ValueError, match="publication report checksum mismatch"):
         receipts.delayed_history(tmp_path, session, arrived, reference, candles)
