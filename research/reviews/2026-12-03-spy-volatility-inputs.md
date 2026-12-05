@@ -322,6 +322,36 @@ The retained report has SHA-256
 `7729b179574b25bcf4eb9c6a69575d556381537d8b2d0c3af8fb99585b291388`.
 [Close-condition trace](../../scripts/trace_sip_daily_closes.py)
 
+## Source-clock evidence at the twelve historical openings
+
+The joined audit pins the existing CTA, ASX, Alpaca SIP, and two EFFR
+coverage reports. It rechecks the individual SIP minute and quote archives
+and the single-day ALFRED vintages. At each fixed 9:32 a.m. Eastern opening,
+it selects the latest paired CTA summary transmitted by the cutoff and
+records the first paired transmission separately. All **12** formation
+windows had the required **20 to 24** matched Arca closes, including the
+preceding baseline session. All **four** distributions with an ex-date
+inside a formation month had public terms by its cutoff. The December 2019
+ex-date falls after the last formation window. Each opening had a prior-day
+EFFR vintage, and the additional effective date in each same-day vintage
+has only date-level publication evidence.
+
+The SIP archive had an exact minute label at every opening. The first usable
+quote in each five-second window followed the opening mark by **0.736 to
+150.079 milliseconds** on the source event clock. These observations support
+later quote coverage. The archived requests start at the mark, so the quote
+state before the mark remains untested. The historical source clocks leave
+original local receipt and broker cash credit times unresolved.
+[Joined cutoff audit](../../scripts/audit_spy_historical_cutoffs.py) · [Prior-vintage EFFR audit](2026-12-03-spy-cash-rate-coverage.md#observed-coverage)
+
+```bash
+uv run --no-sync python scripts/audit_spy_historical_cutoffs.py
+shasum -a 256 data/quarantine/spy-historical-cutoffs-v1/coverage.json
+```
+
+The joined report reproduces offline. Its SHA-256 is
+`1c4044d35450ec3b8b71a97eab563a56d45a41064fea9e2c5e3fb11ecaba18ad`.
+
 ## Reproduction
 
 ```bash

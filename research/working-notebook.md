@@ -3229,3 +3229,12 @@ sessions. The first paired transmission preceded the opening cutoff for
 every close needed in the twelve formation windows. Original local
 receipt remains unverified.
 [Completed CTA grid](reviews/2026-12-03-spy-volatility-inputs.md#completed-cta-grid)
+
+### E257. The historical opening join preserves the quote event lag
+
+All twelve openings had their full CTA formation windows and a prior-day
+EFFR vintage. The four ex-dates in those windows had public ASX terms by
+the cutoff. In each archived opening window the first usable SIP quote
+was timestamped 0.736 to 150.079 milliseconds after the mark. Original
+local receipt and account credit times remain open.
+[Joined historical cutoffs](reviews/2026-12-03-spy-volatility-inputs.md#source-clock-evidence-at-the-twelve-historical-openings)

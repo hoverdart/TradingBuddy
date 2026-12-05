@@ -4,13 +4,69 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from tradingbuddy.data.alpaca import Page
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_spy_distribution_notices as notices  # noqa: E402
+import audit_spy_historical_cutoffs as historical  # noqa: E402
 import audit_spy_volatility_inputs as spy  # noqa: E402
+
+
+def test_historical_cta_audit_uses_the_later_leg_and_excludes_future_versions():
+    mark = pd.Timestamp("2019-01-02T14:32:00Z")
+    sample = {"cta_receipt": {"receipt_sha256": "cta"}, "iterations": []}
+    for delay_ns, price, matches in (
+        (-1, "100.00", True),
+        (0, "100.01", False),
+        (1, "100.02", True),
+    ):
+        sample["iterations"].append(
+            {
+                "transmitted_at_utc": (mark + pd.Timedelta(nanoseconds=delay_ns - 1)).isoformat(),
+                "arca_participant": {
+                    "transmitted_at_utc": (mark + pd.Timedelta(nanoseconds=delay_ns)).isoformat(),
+                    "price_usd": price,
+                    "matches_arca_closing_trade": matches,
+                },
+            }
+        )
+    assert historical.cta_close(sample, mark - pd.Timedelta(nanoseconds=2)) is None
+    earlier = historical.cta_close(sample, mark - pd.Timedelta(nanoseconds=1))
+    assert earlier["arca_last_price_usd"] == "100.00"
+    selected = historical.cta_close(sample, mark)
+    assert selected["first_pair_transmitted_at_utc"] == earlier["selected_pair_transmitted_at_utc"]
+    assert selected["selected_pair_transmitted_at_utc"] == mark.isoformat()
+    assert selected["arca_last_price_usd"] == "100.01"
+    assert selected["matches_arca_closing_trade"] is False
+
+
+def test_historical_formation_audit_withholds_distribution_terms_until_publication():
+    mark = pd.Timestamp("2019-01-02T14:32:00Z")
+    dates = ("2018-11-30", "2018-12-21")
+    notice = {
+        "asx_publication_upper_bound_utc": mark.isoformat(),
+        "asx_announcement_id": "fixture",
+        "usd_per_share": "1.23",
+        "us_payable_date": "2019-01-31",
+        "issuer_notice": {"receipt_sha256": "notice"},
+    }
+    archives = dict.fromkeys((*dates, "2019-01-18"), notice)
+    before = historical.formation_distributions(dates, archives, mark - pd.Timedelta(nanoseconds=1))
+    assert before == {
+        dates[1]: {
+            "asx_publication_upper_bound_utc": mark.isoformat(),
+            "terms_public_by_formation_cutoff": None,
+            "original_local_cash_credit_at_utc": None,
+        }
+    }
+    at_cutoff = historical.formation_distributions(dates, archives, mark)
+    assert at_cutoff.keys() == {dates[1]}
+    terms = at_cutoff[dates[1]]["terms_public_by_formation_cutoff"]
+    assert terms["usd_per_share"] == "1.23" and terms["us_payable_date"] == "2019-01-31"
+    assert at_cutoff[dates[1]]["original_local_cash_credit_at_utc"] is None
 
 
 @pytest.mark.parametrize(

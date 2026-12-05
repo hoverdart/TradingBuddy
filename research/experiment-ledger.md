@@ -227,6 +227,13 @@ agreed with the late official-close message. Original local receipt at
 the decision cutoff remains open.
 [CTA summary and auction rule](reviews/2026-12-03-spy-volatility-inputs.md#cta-closing-summaries-and-the-round-lot-auction-rule)
 
+The historical cutoff audit joins the CTA close, ASX distribution, EFFR
+vintage, and Alpaca SIP opening evidence. Each of the twelve windows has
+every required close and the prior-day cash benchmark. The first usable
+quote in each archived five-second opening window followed the mark on the
+SIP event clock. Original local receipt and account credits remain open.
+[Joined historical cutoffs](reviews/2026-12-03-spy-volatility-inputs.md#source-clock-evidence-at-the-twelve-historical-openings)
+
 The two SPY daily bars and the XLV daily bar that differed from the
 public exchange reports all matched the last close-updating trade
 under Alpaca's documented conditions. In all three cases that trade
