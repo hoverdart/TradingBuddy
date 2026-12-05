@@ -105,8 +105,8 @@ The deployed worker verified the December 3 control edition. A separate
 launchd run outside the release window exited normally, and launchd
 showed both December 10 triggers loaded at 7:31 and 7:36 a.m. Pacific.
 Both scheduled source attempts were pending at verification. The
-worker covers the publisher files. Prospective FCG market observation
-remains separate work.
+worker covers the publisher files. The quote worker has its own archive
+and schedule.
 
 ```sh
 uv run python scripts/observe_eia_natural_gas_storage.py plan
@@ -115,3 +115,42 @@ uv run python scripts/observe_eia_natural_gas_storage.py status
 
 The private deployment-check report has SHA-256
 `c97fadea8986ed8493d16aaee213556f2a4d272f65c31d456aade7231d5214e0`.
+
+## Scheduled FCG, XLE and SPY quote capture
+
+The private Mac quote worker is set to launch at 10:28 a.m. Eastern on
+December 7 and December 10. It records IEX quote frames for FCG, XLE
+and SPY on one connection from 10:29 through 10:40, with a ten-second
+receipt grace at the end. The raw archive retains local receipt times.
+The audit verifies the subscription, capture bounds and frame digest
+before it reports quote coverage and spreads at the scheduled minute
+boundaries. [Alpaca stream and connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data)
+
+December 7 is the nearest earlier full session available at that clock
+with neither weekly EIA release and no overlapping crude-pilot IEX
+subscription. The crude pilot already uses December 8 at that clock,
+and the petroleum report is scheduled for December 9. Census lists
+the Quarterly Financial Report on December 7 at 10:00 a.m. Eastern.
+BLS lists CPI and real earnings on December 10 at 8:30 a.m. Eastern.
+The FOMC statement is scheduled for December 9 at 2:00 p.m. Eastern.
+These releases limit what a single matched quote window can establish.
+[EIA petroleum schedule](https://www.eia.gov/petroleum/supply/weekly/schedule.php) · [Census calendar](https://www.census.gov/economic-indicators/calendar-listview-2026.html) · [BLS calendar](https://www.bls.gov/schedule/2026/12_sched_list.htm) · [Federal Reserve calendar](https://www.federalreserve.gov/newsevents/2026-December.htm)
+
+After the first timely verified EIA publisher receipt, the audit can
+match its exact offset from the release clock on both sessions. It
+projects quote coverage at that offset and one and two minutes later.
+Each checkpoint uses only preceding-minute quote events received by
+the cutoff. The synthetic pair kept a quote received one microsecond
+late out of the matched cutoff and withheld the matched report after
+the comparison archive was altered.
+
+The transport preflight acknowledged all three quote subscriptions.
+Launchd showed both triggers loaded at 7:28 a.m. Pacific, and an
+off-window run exited normally. Scheduled quote capture was pending
+on both dates. The private deployment-check report has SHA-256
+`cbbc755a0cf8e2207ba67fb380cb9969f5c527b1289b91efd7a3465790853e7a`.
+
+```sh
+uv run python scripts/observe_eia_natural_gas_quotes.py plan
+uv run python scripts/observe_eia_natural_gas_quotes.py status
+```

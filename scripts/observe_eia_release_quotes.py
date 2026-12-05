@@ -57,8 +57,8 @@ def planned_capture_end(slot):
     return pd.Timestamp(slot["mark_utc"]) + SUPPLEMENTAL_AFTER
 
 
-def market_from_frames(frames, session, start, end, *, include_bars):
-    quotes = {symbol: [] for symbol in SYMBOLS}
+def market_from_frames(frames, session, start, end, *, include_bars, symbols=SYMBOLS):
+    quotes = {symbol: [] for symbol in symbols}
     versions = {"b": [], "u": []} if include_bars else None
     for received, raw in frames:
         rows = decode_message(raw, parse_float=Decimal)
@@ -88,7 +88,7 @@ def market_from_frames(frames, session, start, end, *, include_bars):
                 session,
                 minutes=(end - start) // MINUTE,
                 include_updates=True,
-                symbols=SYMBOLS,
+                symbols=symbols,
             ):
                 versions[channel].append(item)
     return quotes, versions
@@ -161,7 +161,7 @@ def market_checkpoint(evidence, start, end, cutoff):
     return result
 
 
-def verify(attempt, slot, *, preflight=False, captured_by=None):
+def verify(attempt, slot, *, preflight=False, captured_by=None, symbols=SYMBOLS, quote_only=False):
     report = {"feed": "iex", "clock": "observed_quote_receipt_reconstruction", **slot}
     manifest_path = checked(attempt / "manifest.json")
     if not manifest_path.exists():
@@ -177,18 +177,20 @@ def verify(attempt, slot, *, preflight=False, captured_by=None):
     start, end = pd.Timestamp(slot["start_utc"]), pd.Timestamp(slot["end_utc"])
     capture_end = pd.Timestamp(manifest["window_end_at"])
     include_bars = "requested_bars" in manifest or "requested_updated_bars" in manifest
+    if quote_only and include_bars:
+        raise ValueError("Expected a quote-only IEX archive")
     deadline = capture_end + (BAR_GRACE if include_bars else stream.GRACE)
     allowed_ends = (end, planned_capture_end(slot)) if include_bars else (end,)
     if include_bars and (
-        manifest.get("requested_bars") != list(SYMBOLS)
-        or manifest.get("requested_updated_bars") != list(SYMBOLS)
+        manifest.get("requested_bars") != list(symbols)
+        or manifest.get("requested_updated_bars") != list(symbols)
         or pd.Timestamp(manifest.get("capture_deadline_at")) != deadline
     ):
         raise ValueError("EIA IEX bar subscription or capture deadline disagrees")
     if (
         manifest["endpoint"] != URL
         or manifest["feed"] != "iex"
-        or manifest["requested_quotes"] != list(SYMBOLS)
+        or manifest["requested_quotes"] != list(symbols)
         or manifest.get("requested_statuses")
         or manifest["session_date_et"] != slot["session_date_et"]
         or manifest["mode"] != ("preflight" if preflight else "capture")
@@ -216,7 +218,7 @@ def verify(attempt, slot, *, preflight=False, captured_by=None):
         return {**report, "status": "interrupted"}, None
     if len(frames) < 3:
         raise ValueError("Incomplete IEX handshake without a recorded interruption")
-    subscribed, _ = stream.replay_subscription(frames, symbols=SYMBOLS, include_bars=include_bars)
+    subscribed, _ = stream.replay_subscription(frames, symbols=symbols, include_bars=include_bars)
     report["subscribed_at_utc"] = subscribed.isoformat()
     if preflight:
         return {**report, "status": "subscription_acknowledged"}, None
@@ -224,7 +226,7 @@ def verify(attempt, slot, *, preflight=False, captured_by=None):
         return {**report, "status": "window_not_covered"}, None
     session = date.fromisoformat(slot["session_date_et"])
     evidence = market_from_frames(
-        frames[3:], session, start, capture_end, include_bars=include_bars
+        frames[3:], session, start, capture_end, include_bars=include_bars, symbols=symbols
     )
     quotes, versions = evidence
     mark = pd.Timestamp(slot["mark_utc"])

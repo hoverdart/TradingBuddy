@@ -7003,3 +7003,15 @@ time for an interrupted attempt. The deployed preflight verified the
 December 3 edition. Launchd loaded both triggers and the off-window
 worker exited normally. Both December 10 polls are pending.
 [Source observation and deployment evidence](reviews/2026-12-05-eia-natural-gas-storage.md#scheduled-natural-gas-source-observation)
+
+### E424. Schedule receipt-timed IEX quotes for C21
+
+The Mac has quote captures for FCG, XLE and SPY on December 7 and 10
+from 10:29 through 10:40 a.m. Eastern. December 7 avoids the existing
+IEX subscription on December 8 and the December 9 petroleum release.
+The matched audit uses the first timely publisher receipt's exact
+offset on both sessions. A synthetic quote received one microsecond
+late stayed out of the cutoff, and a changed comparison archive
+withheld the pair. The transport acknowledged all three symbols and
+launchd loaded both triggers. Scheduled quote receipts are still pending.
+[Quote capture and comparison calendar](reviews/2026-12-05-eia-natural-gas-storage.md#scheduled-fcg-xle-and-spy-quote-capture)
