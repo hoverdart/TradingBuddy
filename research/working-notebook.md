@@ -7075,3 +7075,15 @@ coherent second attempt, late recovery and a corrupted receipt. The
 deployed preflight verified the October edition from fresh public HTTP
 responses. Both December attempts remain pending.
 [Publisher capture and verification](reviews/2026-12-05-census-retail-sales.md#capture-the-december-16-publisher-receipts)
+
+### E430. Schedule XLY and SPY input collection for the Census release
+
+The December 16 opening collector will use a single IEX connection for
+XLY and SPY quotes, minute bars and updates during the first 45 minutes,
+with a short receipt allowance after 10:15 a.m. Eastern. Its subscription
+preflight passed for both symbols and all three channels. A synthetic
+replay reported one XLY minute and no SPY minutes, and rejected a
+changed frame archive. The 10:00 a.m. competing releases remain part of
+the session record. The opening capture and the C22 decision cutoff
+remain pending.
+[Opening collector and preflight evidence](reviews/2026-12-05-census-retail-sales.md#collect-the-xly-and-spy-opening-inputs)

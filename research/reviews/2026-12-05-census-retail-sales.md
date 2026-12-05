@@ -99,3 +99,31 @@ The C22 opening cutoff and XLY market evidence remain open.
 ```sh
 uv run python scripts/observe_marts_release.py status
 ```
+
+## Collect the XLY and SPY opening inputs
+
+One IEX connection is scheduled to start December 16 at 9:29 a.m.
+Eastern (14:29 UTC). It will retain XLY and SPY quotes, original minute
+bars, and bar updates for the existing 45-minute opening research
+window, 9:30 to 10:15 a.m. Eastern. A 45-second receipt allowance covers
+late bar updates after the final minute closes. The connection is due to
+finish before the 10:28 a.m. EIA collector launch. The two 10:00 a.m.
+economic releases fall inside the retained window and remain competing
+events for any future C22 analysis. [NYSE core trading hours](https://www.nyse.com/trade/hours-calendars) · [Alpaca IEX data and bar updates](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data) · [Alpaca connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data)
+
+The collector saves the clock and raw bytes of each received frame. The
+post-capture audit checks subscription and frame integrity and reports
+quote counts and minute-bar coverage for each symbol. It preserves gaps
+and unresolved revisions. The 45-minute window is for collection. The
+C22 decision time, strategy and associated market evidence remain open.
+
+The deployed December 5 preflight verified Alpaca's acknowledgement of
+both symbols on all three channels. Its coverage report became available
+at `2026-12-05T23:40:34.836052+00:00`, with SHA-256
+`686ce7b3541c61f9be81dc08946b2ca5ea09bbb1b6df76851dcb123fb61108a0`.
+The Mac showed the future trigger and the worker exited cleanly outside
+its capture window. Opening coverage on December 16 remains pending.
+
+```sh
+uv run python scripts/observe_marts_opening.py status
+```

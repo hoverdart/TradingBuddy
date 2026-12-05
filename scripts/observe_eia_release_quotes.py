@@ -116,7 +116,7 @@ def checkpoint(records, cutoff):
     return report
 
 
-def bar_grid(versions, start, end, cutoff):
+def bar_grid(versions, start, end, cutoff, *, symbols=SYMBOLS):
     """Describe only completed minutes and the bar version available at the cutoff."""
     initial, revisions, unresolved = project_bar_revisions(versions["b"], versions["u"], cutoff)
     visible = [item for item in versions["b"] if item.available_at <= cutoff]
@@ -128,7 +128,7 @@ def bar_grid(versions, start, end, cutoff):
     }
     completed = (min(cutoff, end) - start) // MINUTE
     result = {}
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         minutes = []
         for index in range(completed):
             opened = start + index * MINUTE
@@ -158,15 +158,25 @@ def bar_grid(versions, start, end, cutoff):
     return result
 
 
-def market_checkpoint(evidence, start, end, cutoff):
+def market_checkpoint(evidence, start, end, cutoff, *, symbols=SYMBOLS):
     quotes, versions = evidence
     result = {"cutoff_utc": cutoff.isoformat(), "quotes": checkpoint(quotes, cutoff)}
     if versions is not None:
-        result["completed_bars"] = bar_grid(versions, start, end, cutoff)
+        result["completed_bars"] = bar_grid(versions, start, end, cutoff, symbols=symbols)
     return result
 
 
-def verify(attempt, slot, *, preflight=False, captured_by=None, symbols=SYMBOLS, quote_only=False):
+def verify(
+    attempt,
+    slot,
+    *,
+    preflight=False,
+    captured_by=None,
+    symbols=SYMBOLS,
+    quote_only=False,
+    checkpoint_minutes=CHECKPOINT_MINUTES,
+    allow_supplemental=True,
+):
     report = {"feed": "iex", "clock": "observed_quote_receipt_reconstruction", **slot}
     manifest_path = checked(attempt / "manifest.json")
     if not manifest_path.exists():
@@ -185,7 +195,9 @@ def verify(attempt, slot, *, preflight=False, captured_by=None, symbols=SYMBOLS,
     if quote_only and include_bars:
         raise ValueError("Expected a quote-only IEX archive")
     deadline = capture_end + (BAR_GRACE if include_bars else stream.GRACE)
-    allowed_ends = (end, planned_capture_end(slot)) if include_bars else (end,)
+    allowed_ends = (
+        (end, planned_capture_end(slot)) if include_bars and allow_supplemental else (end,)
+    )
     if include_bars and (
         manifest.get("requested_bars") != list(symbols)
         or manifest.get("requested_updated_bars") != list(symbols)
@@ -236,9 +248,9 @@ def verify(attempt, slot, *, preflight=False, captured_by=None, symbols=SYMBOLS,
     quotes, versions = evidence
     mark = pd.Timestamp(slot["mark_utc"])
     checkpoints = {}
-    for minutes in CHECKPOINT_MINUTES:
+    for minutes in checkpoint_minutes:
         cutoff = mark + timedelta(minutes=minutes)
-        checkpoints[str(minutes)] = market_checkpoint(evidence, start, end, cutoff)
+        checkpoints[str(minutes)] = market_checkpoint(evidence, start, end, cutoff, symbols=symbols)
     report.update(
         status="observed",
         quote_updates={
@@ -247,11 +259,13 @@ def verify(attempt, slot, *, preflight=False, captured_by=None, symbols=SYMBOLS,
         checkpoints=checkpoints,
     )
     if versions is not None:
-        report["completed_bars_after_capture"] = bar_grid(versions, start, end, finished)
+        report["completed_bars_after_capture"] = bar_grid(
+            versions, start, end, finished, symbols=symbols
+        )
         if capture_end > end:
             report["supplemental_observation_end_utc"] = capture_end.isoformat()
             report["supplemental_completed_bars_after_capture"] = bar_grid(
-                versions, end, capture_end, finished
+                versions, end, capture_end, finished, symbols=symbols
             )
     return report, evidence
 
