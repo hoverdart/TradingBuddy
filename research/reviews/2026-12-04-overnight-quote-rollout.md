@@ -322,3 +322,27 @@ The private runtime fixture receipt has SHA-256
 `038d7de628f3d5da0f29fe3792a01ffec68f9a70fc14d355c827a6d8dedaced8`.
 The launchd verification receipt has SHA-256
 `780defe0e0e74bbdaa9fae28c5c6f5df1d60c12c905430a7b99b574dcec3b302`.
+
+### Coverage at each cutoff
+
+The delayed stream marks a checkpoint `observed` when its subscription
+covered the start of the delayed window and the capture supports
+coverage through the checkpoint. A late acknowledgement or early stop
+leaves the checkpoint `partial` and preserves the messages received.
+On an interrupted connection, the last verified frame bounds coverage.
+The quote comparison still requires a complete capture through the
+scheduled capture deadline.
+
+Each reference checkpoint reports price-band and trading-status
+coverage separately for SPY and XLF. A symbol missing from that
+channel's acknowledgement is marked `subscription_unverified`.
+An empty message list under complete capture coverage describes the
+provider stream observed in the window.
+
+Both installed runtime profiles passed the complete, late subscription,
+early interruption and later interruption fixtures for each phase.
+They also reproduced the saved subscription preflights. All seven
+loaded overnight jobs had their expected calendars. The live windows
+remain pending. The private `checkpoint-coverage-preflight-20261205T202653734761Z.json`
+receipt has SHA-256
+`690653485a763ae67011d4d3d1143329b62a2e1f4ef82bb11acd104053766111`.

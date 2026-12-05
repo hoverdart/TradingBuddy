@@ -137,15 +137,36 @@ def acknowledged_reference_symbols(acknowledgement):
     return channels
 
 
-def reference_report(records, acknowledgement, subscribed, start, mark, end, deadline):
+def checkpoint_status(subscribed, window_start, through, cutoff):
+    if subscribed is None or cutoff < subscribed:
+        return "not_observed"
+    if subscribed <= window_start and through is not None and cutoff <= through:
+        return "observed"
+    return "partial"
+
+
+def reference_report(records, acknowledgement, subscribed, start, mark, end, deadline, *, through):
+    acknowledged = acknowledged_reference_symbols(acknowledgement)
+    delayed_start = start + DELAY
     return {
-        "acknowledged_symbols": acknowledged_reference_symbols(acknowledgement),
+        "acknowledged_symbols": acknowledged,
         "subscription_covers_reference_start": subscribed is not None
-        and subscribed <= start + DELAY,
+        and subscribed <= delayed_start,
         "event_window_start_utc": start.isoformat(),
         "checkpoints": {
             name: {
                 "receipt_cutoff_utc": cutoff.isoformat(),
+                "coverage": {
+                    symbol: {
+                        channel: (
+                            checkpoint_status(subscribed, delayed_start, through, cutoff)
+                            if symbol in acknowledged[channel]
+                            else "subscription_unverified"
+                        )
+                        for channel in REFERENCE_CHANNELS.values()
+                    }
+                    for symbol in SYMBOLS
+                },
                 "symbols": {
                     symbol: {
                         channel: [
@@ -232,6 +253,7 @@ def read_capture(attempt, *, phase=PHASES[0]):
         "capture_deadline": deadline,
     }
     quotes = {symbol: [] for symbol in SYMBOLS}
+    through = min(finished, deadline) if interruption is None else subscribed
     data = frames[3:] if subscribed else []
     if data and interruption:
         try:
@@ -259,13 +281,23 @@ def read_capture(attempt, *, phase=PHASES[0]):
                 reference[symbol][REFERENCE_CHANNELS[kind]].append(
                     (received, reference_record(received, event, row))
                 )
+        if interruption is not None:
+            through = received
     if includes_reference:
         report["reference_data"] = reference_report(
-            reference, acknowledgement, subscribed, reference_start, mark, end, deadline
+            reference,
+            acknowledgement,
+            subscribed,
+            reference_start,
+            mark,
+            end,
+            deadline,
+            through=through,
         )
     return {
         **report,
         "status": "verified_capture" if complete else "incomplete_capture",
+        "coverage_through_utc": through.isoformat() if through is not None else None,
         "event_window_utc": {
             "start": start.isoformat(),
             "boundary": mark.isoformat(),
@@ -275,7 +307,7 @@ def read_capture(attempt, *, phase=PHASES[0]):
             label: (
                 {
                     "cutoff_utc": cutoff.isoformat(),
-                    "status": "observed",
+                    "status": checkpoint_status(subscribed, start + DELAY, through, cutoff),
                     "symbols": {
                         symbol: summarize(
                             (

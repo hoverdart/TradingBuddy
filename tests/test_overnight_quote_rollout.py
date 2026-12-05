@@ -372,6 +372,8 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
     checkpoints = report["quote_checkpoints"]
     assert checkpoints["undelayed_window_end"]["status"] == "not_observed"
     assert "symbols" not in checkpoints["undelayed_window_end"]
+    assert checkpoints["delayed_window_end"]["status"] == "observed"
+    assert checkpoints["capture_deadline"]["status"] == "observed"
     assert checkpoints["delayed_window_end"]["symbols"]["SPY"]["after"]["quote_updates"] == 1
     assert checkpoints["delayed_window_end"]["symbols"]["XLF"]["after"]["quote_updates"] == 0
     assert checkpoints["capture_deadline"]["symbols"]["XLF"]["after"]["quote_updates"] == 1
@@ -475,6 +477,38 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
     )
     assert delayed.verify(attempt, phase=phase)["status"] == "incomplete_capture"
 
+    def verify_frames(changes, *, interruption):
+        body = "".join(
+            json.dumps({"received_at": receipt.isoformat(), "raw": json.dumps(payload)}) + "\n"
+            for receipt, payload in changes
+        ).encode()
+        (attempt / "frames.jsonl").write_bytes(body)
+        (attempt / "manifest.json").write_text(
+            json.dumps(
+                {
+                    **manifest,
+                    "interruption": interruption,
+                    "frames_sha256": sha256(body).hexdigest(),
+                }
+            )
+        )
+        return delayed.verify(attempt, phase=phase)["quote_checkpoints"]
+
+    late_ack = list(frames)
+    late_ack[2] = (start + delayed.DELAY + tick, frames[2][1])
+    late = verify_frames(late_ack, interruption=None)
+    assert late["delayed_window_end"]["status"] == "partial"
+    assert late["capture_deadline"]["status"] == "partial"
+
+    early_stop = verify_frames(frames[:4], interruption="ConnectionClosedError")
+    assert early_stop["delayed_window_end"]["status"] == "partial"
+    assert early_stop["delayed_window_end"]["symbols"]["SPY"]["after"]["quote_updates"] == 1
+    assert early_stop["capture_deadline"]["status"] == "partial"
+
+    later_stop = verify_frames(frames[:5], interruption="ConnectionClosedError")
+    assert later_stop["delayed_window_end"]["status"] == "observed"
+    assert later_stop["capture_deadline"]["status"] == "partial"
+
 
 @pytest.mark.parametrize(
     ("history", "expected_sleeps"), [("not_observed", [15, 1]), ("request_failed", [])]
@@ -556,6 +590,10 @@ def test_delayed_capture_preserves_the_band_values_and_later_receipts(tmp_path, 
     assert references["subscription_covers_reference_start"]
     assert references["acknowledged_symbols"] == {"statuses": ["SPY"], "lulds": ["SPY", "XLF"]}
     checkpoints = references["checkpoints"]
+    assert checkpoints["delayed_open"]["coverage"] == {
+        "SPY": {"statuses": "observed", "lulds": "observed"},
+        "XLF": {"statuses": "subscription_unverified", "lulds": "observed"},
+    }
     at_boundary = checkpoints["delayed_open"]["symbols"]["SPY"]
     assert at_boundary["statuses"] == []
     band_record = [

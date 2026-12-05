@@ -6534,3 +6534,19 @@ HTML byte for byte.
 | `fill-trace-first-h1-validation.html` | `a1ab91be446bce2b25f17993d01e13a8ef6bd5a653e8c6930af2920016feec76` |
 
 [Offline export instructions](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E403. Mark partial receipt coverage in the overnight rollout
+
+Before the fix, a late subscription and an early disconnect could
+both leave the delayed quote checkpoint labeled observed. The replay
+now marks those checkpoints partial and keeps the messages already
+received. An interruption after the earlier cutoff can leave that
+cutoff observed and the capture deadline partial. The reference
+checks record coverage per symbol and channel, so an unacknowledged
+status subscription can be distinguished from an empty complete window.
+
+Both private runtime profiles passed the four capture cases for the
+overnight open and the 4 a.m. Eastern transition. They also reproduced
+the three retained subscription preflights. All seven launchd jobs
+matched their installed calendars. The live captures are pending.
+[Coverage rules and deployment receipt](reviews/2026-12-04-overnight-quote-rollout.md#coverage-at-each-cutoff)
