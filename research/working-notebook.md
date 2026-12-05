@@ -6763,3 +6763,26 @@ SHA-256 `e0bf836174b98ac00886f8bee03c0c5350a263016cb3f8e8a41eb7be2053657b`.
 The validation HTML has SHA-256
 `a27606e97f3e76ea5e86b96e92cac548c52d1aacc79add5e54d67ab242a77d89`.
 [Range export command](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E412. Catalog experiments and retained variants
+
+The catalog links 215 reports, six formal protocols, 19 notebook
+leads and one proposal draft. Four formal protocols had repository
+bindings, and all four verified. The two IEX protocols refer to
+separately retained fit and validation receipts.
+
+The local archive contains 164 `v1-*` folders with 283 top-level JSON
+artifacts. Of those folders, 158 match a report's filename and six
+are cited by differently named reports. The saved opening-variant audit
+contributes all 29 included and 11 excluded archive names. Each name
+resolved to a local folder. The catalog also verifies the metadata and
+all 32 scenario identities in each approved exploration and validation
+replay report. Both report hashes and both snapshot manifest hashes
+match the retained source-verification receipts.
+
+A second run reproduced the exact catalog bytes. The private artifact
+`research-experiment-catalog-20261205.DByQzDOU/catalog.json` has SHA-256
+`356485a32e402a877257a2fd2d363debbdac964c70e0797a0554e2bbab5d91a6`.
+This accounts for the scanned documents and saved artifacts. Trials
+without a documented or archived record remain unknown.
+[Catalog command and scope](experiment-catalog.md)
