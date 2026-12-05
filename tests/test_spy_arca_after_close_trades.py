@@ -94,27 +94,72 @@ def test_full_grid_keeps_successful_dates_and_reports_missing_or_invalid_dates(
     )
     monkeypatch.setattr(cta_summary, "inventory", lambda *_: {"files_listed": 3})
 
+    fixture = {"row_count": 207, "iterations": []}
+
     def compare(day, *_):
         if day == "2019-10-08":
             raise OSError("public file unavailable")
         if day == "2019-10-09":
             raise ValueError("no complete SPY close pair")
-        return {"row_count": 207}
+        return fixture
 
     monkeypatch.setattr(cta_summary, "compare_day", compare)
     partial = cta_summary.audit(tmp_path, full_grid=True)
     assert partial["status"] == "incomplete" and partial["dates_verified"] == 1
-    assert partial["samples"] == {"2019-10-07": {"row_count": 207}}
+    assert partial["samples"] == {"2019-10-07": fixture}
     assert partial["failures"] == {
         "2019-10-08": {"error": "OSError", "detail": "public file unavailable"},
         "2019-10-09": {"error": "ValueError", "detail": "no complete SPY close pair"},
     }
 
-    monkeypatch.setattr(cta_summary, "compare_day", lambda *_: {"row_count": 207})
+    monkeypatch.setattr(cta_summary, "compare_day", lambda *_: fixture)
     complete = cta_summary.audit(tmp_path, full_grid=True)
     assert complete["status"] == "verified" and complete["dates_verified"] == 3
     assert list(complete["samples"]) == list(prices)
     assert complete["failures"] == {}
+
+
+def test_cta_grid_summary_counts_differences_across_versions_and_sources():
+    def iteration(arca, consolidated):
+        row = {
+            "arca_participant": {"price_usd": arca},
+            "consolidated": {"price_usd": consolidated},
+        }
+        cta_summary.compare_iteration(row, Fraction("100.01"), Fraction("100.00"), set(), None)
+        return row
+
+    date_one, date_two = "2019-10-07", "2019-10-08"
+    report = cta_summary.summarize_grid(
+        {
+            date_one: {
+                "row_count": 207,
+                "iterations": [iteration("100.00", "100.01"), iteration("100.00", "100.00")],
+            },
+            date_two: {"row_count": 211, "iterations": [iteration("100", "100.00")]},
+        }
+    )
+    assert report["archive_rows_verified"] == 418
+    assert report["spy_summary_iterations_verified"] == 3
+    assert report["fields"]["arca_participant"] == {
+        "arca_closing_trade": {
+            "matching_iterations": 3,
+            "differing_iterations": 0,
+            "differing_sessions_et": [],
+        },
+        "alpaca_raw_daily": {
+            "matching_iterations": 0,
+            "differing_iterations": 3,
+            "differing_sessions_et": [date_one, date_two],
+        },
+        "sessions_with_price_changes_et": [],
+    }
+    consolidated = report["fields"]["consolidated"]
+    assert consolidated["arca_closing_trade"] == {
+        "matching_iterations": 2,
+        "differing_iterations": 1,
+        "differing_sessions_et": [date_one],
+    }
+    assert consolidated["sessions_with_price_changes_et"] == [date_one]
 
 
 def test_audit_keeps_late_arca_corrections_within_the_terminal_receipt_clock(tmp_path):

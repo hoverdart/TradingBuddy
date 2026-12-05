@@ -238,7 +238,7 @@ def read_summary(body, session, close):
 
 def summary_receipt(directory, day, fetch):
     url = BASE + eod_name(day)
-    capture_by_time = []
+    captures = []
     for candidate in directory.glob("*/receipt.json"):
         candidate = checked_path(candidate)
         record = json.loads(candidate.read_bytes())
@@ -249,10 +249,10 @@ def summary_receipt(directory, day, fetch):
             or not stamp(record["requested_at_utc"]) <= received <= now_utc()
         ):
             raise ValueError("CTA EOD summary receipt provenance disagrees")
-        if record["http_status"] == 200:
-            capture_by_time.append((received, candidate, record))
-    if capture_by_time:
-        received, path, record = max(capture_by_time, key=lambda item: item[:2])
+        captures.append((received, candidate, record))
+    successful = [item for item in captures if item[2]["http_status"] == 200]
+    if successful or (captures and not fetch):
+        received, path, record = max(successful or captures, key=lambda item: item[:2])
     elif fetch:
         path = checked_path(
             capture_summary(directory, url, date.fromisoformat(day)) / "receipt.json"
@@ -331,6 +331,35 @@ def compare_grid(days, compare, progress):
     return dict(sorted(sessions.items())), dict(sorted(failures.items()))
 
 
+def summarize_grid(sessions):
+    by_field = {}
+    for name in ("arca_participant", "consolidated"):
+        revisions = []
+        references = {
+            key: {"matching_iterations": 0, "differing_iterations": 0, "differing_sessions_et": []}
+            for key in ("arca_closing_trade", "alpaca_raw_daily")
+        }
+        for day, result in sessions.items():
+            fields = [row[name] for row in result["iterations"]]
+            if len({Fraction(field["price_usd"]) for field in fields}) > 1:
+                revisions.append(day)
+            for key, counts in references.items():
+                matches = sum(field[f"matches_{key}"] for field in fields)
+                differences = len(fields) - matches
+                counts["matching_iterations"] += matches
+                counts["differing_iterations"] += differences
+                if differences:
+                    counts["differing_sessions_et"].append(day)
+        by_field[name] = {**references, "sessions_with_price_changes_et": revisions}
+    return {
+        "archive_rows_verified": sum(result["row_count"] for result in sessions.values()),
+        "spy_summary_iterations_verified": sum(
+            len(result["iterations"]) for result in sessions.values()
+        ),
+        "fields": by_field,
+    }
+
+
 def audit(root, *, fetch=False, full_grid=False, progress=None):
     root = _check(root, collection=True)
     archive = checked_path(root / ARCHIVE)
@@ -390,6 +419,7 @@ def audit(root, *, fetch=False, full_grid=False, progress=None):
             status="incomplete" if failures else "verified",
             dates_verified=len(sessions),
             failures=failures,
+            comparisons=summarize_grid(sessions),
         )
     return report
 
