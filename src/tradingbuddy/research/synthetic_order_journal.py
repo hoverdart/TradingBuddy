@@ -306,12 +306,14 @@ class SyntheticOrderJournal:
             intents = (
                 (fixture.intent, fixture.exit_intent) if fixture.exit_intent else (fixture.intent,)
             )
-            report["fill_quote_evidence"] = check_fill_quotes(
-                quote_tape,
-                intents,
-                visible,
-                session=fixture.opening.cash.session_date,
-                cutoff=cutoff,
+            report.update(
+                check_fill_quotes(
+                    quote_tape,
+                    intents,
+                    visible,
+                    session=fixture.opening.cash.session_date,
+                    cutoff=cutoff,
+                )
             )
         return report
 

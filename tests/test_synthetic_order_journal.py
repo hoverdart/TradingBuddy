@@ -959,24 +959,30 @@ def test_order_timeline_checks_quotes_against_each_stage_clock(tmp_path, opening
         )
 
     late = partial_fill.available_at + timedelta(microseconds=1)
+    late_submission = observation(submission, activation.available_at, "late-submission-book")
+    earlier_receipt = activation.available_at - timedelta(microseconds=1)
+    different_fill = observation(
+        at_fill.model_copy(update={"bid_size": Decimal(1)}),
+        at_fill.timestamp,
+        "different-fill-size",
+    )
     tape = (
         observation(decision, activation.available_at, "repeated-decision-book"),
         observation(decision, DECISION, "decision-book"),
-        observation(submission, activation.available_at, "late-submission-book"),
-        observation(
-            at_fill.model_copy(update={"bid_size": Decimal(1)}),
-            at_fill.timestamp,
-            "different-fill-size",
-        ),
+        late_submission,
+        late_submission.model_copy(update={"received_time": earlier_receipt}),
+        different_fill,
         observation(at_fill, late, "late-fill-book"),
     )
-    at_receipt = journal.timeline(partial_fill.available_at, quote_tape=tape)[
-        "fill_quote_evidence"
-    ][0]
+    at_receipt_report = journal.timeline(partial_fill.available_at, quote_tape=tape)
+    assert at_receipt_report == journal.timeline(partial_fill.available_at, quote_tape=tape[:-1])
+    assert at_receipt_report["quote_tape_evidence"]["receipt_count"] == 5
+    (at_receipt,) = at_receipt_report["fill_quote_evidence"]
     assert at_receipt["decision_quote"]["status"] == "observed_by_stage"
     assert at_receipt["decision_quote"]["vendor_response_hash"] == "decision-book"
     assert at_receipt["submission_quote"]["status"] == "observed_after_stage"
     assert at_receipt["submission_quote"]["stage_at_utc"] == activation.event_time.isoformat()
+    assert at_receipt["submission_quote"]["received_at_utc"] == earlier_receipt.isoformat()
     assert at_receipt["fill_quote"]["status"] == "matching_receipt_not_observed"
     assert "late-fill-book" not in json.dumps(at_receipt)
 
@@ -1001,6 +1007,22 @@ def test_order_timeline_checks_quotes_against_each_stage_clock(tmp_path, opening
         text=True,
     )
     report = json.loads(result.stdout)
+    assert report == journal.timeline(late, quote_tape=reversed(tape))
+    tape_evidence = report["quote_tape_evidence"]
+    assert tape_evidence["schema"] == "synthetic_quote_receipts_v1"
+    assert tape_evidence["receipt_count"] == 6
+    assert tape_evidence["sha256"] != at_receipt_report["quote_tape_evidence"]["sha256"]
+    assert len(tape_evidence["sha256"]) == 64
+    assert report["order_journal_sha256"] == at_receipt_report["order_journal_sha256"]
+
+    changed = tuple(
+        row.model_copy(update={"vendor_response_hash": "revised"}) if row == different_fill else row
+        for row in tape
+    )
+    changed_report = journal.timeline(late, quote_tape=changed)
+    assert changed_report["fill_quote_evidence"] == report["fill_quote_evidence"]
+    assert changed_report["quote_tape_evidence"]["sha256"] != tape_evidence["sha256"]
+
     (checked,) = report["fill_quote_evidence"]
     assert checked["fill_quote"]["status"] == "observed_after_stage"
     assert checked["fill_quote"]["stage_at_utc"] == partial_fill.event_time.isoformat()

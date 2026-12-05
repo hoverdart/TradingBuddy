@@ -3073,3 +3073,12 @@ the fill from the checkpoint and showed the original $404 reserve. At
 the fill checkpoint, the quote table showed two receipts that arrived
 after their corresponding stages and within the report cutoff.
 [Local fill timeline](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)
+
+### E241. A separate hash binds the visible quote tape
+
+The synthetic timeline records the quote tape hash and visible receipt
+count alongside the journal hash. Reordering the tape preserved both
+hashes and the matched receipts. Revising an unmatched book's source
+identifier changed only the tape hash. The tape grew from five to six
+visible receipts when the cutoff reached the late fill quote.
+[Quote tape fingerprint](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)

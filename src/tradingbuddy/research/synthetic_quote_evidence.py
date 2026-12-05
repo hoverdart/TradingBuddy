@@ -1,18 +1,27 @@
 """Check recorded synthetic fill quotes against timestamped quote receipts."""
 
+import json
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime
+from hashlib import sha256
 
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, Quote
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
 from tradingbuddy.research.spy_allocation_rehearsal import SYMBOL
 
+TAPE_SCHEMA = "synthetic_quote_receipts_v1"
 
-def visible_quote_receipts(
+
+def _receipt_priority(row: MarketObservation):
+    return row.available_at, row.vendor_response_hash, row.received_time
+
+
+def _index_visible_tape(
     tape: Iterable[MarketObservation], session: date, cutoff: datetime
-) -> dict[Quote, MarketObservation]:
+) -> tuple[dict[Quote, MarketObservation], dict]:
     quotes = {}
     instruments = set()
+    encoded_receipts = []
     for row in tape:
         if row.available_at > cutoff:
             continue
@@ -34,15 +43,22 @@ def visible_quote_receipts(
                 "Expected raw, observed synthetic quote receipts for the journal session"
             )
         instruments.add(row.instrument_id)
+        encoded_receipts.append(
+            json.dumps(row.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        )
         prior = quotes.get(quote)
-        if prior is None or (row.available_at, row.vendor_response_hash) < (
-            prior.available_at,
-            prior.vendor_response_hash,
-        ):
+        if prior is None or _receipt_priority(row) < _receipt_priority(prior):
             quotes[quote] = row
     if len(instruments) > 1:
         raise ValueError("Expected one instrument in the synthetic quote tape")
-    return quotes
+    digest = sha256(f"{TAPE_SCHEMA}\n".encode())
+    for encoded in sorted(encoded_receipts):
+        digest.update(f"{encoded}\n".encode())
+    return quotes, {
+        "schema": TAPE_SCHEMA,
+        "receipt_count": len(encoded_receipts),
+        "sha256": digest.hexdigest(),
+    }
 
 
 def check_quote(quote, stage_at, visible):
@@ -69,15 +85,15 @@ def check_fill_quotes(
     *,
     session: date,
     cutoff: datetime,
-) -> list[dict]:
-    visible = visible_quote_receipts(tape, session, cutoff)
+) -> dict:
+    visible, tape_evidence = _index_visible_tape(tape, session, cutoff)
     decisions = {intent.client_order_id: intent.available_at for intent in intents}
     activations = {
         item.client_order_id: item.event_time
         for item in receipts
         if isinstance(item, OrderUpdate) and item.action == "activate"
     }
-    return [
+    fills = [
         {
             "fill_id": fill.fill_id,
             "order_id": fill.broker_order_id,
@@ -92,3 +108,4 @@ def check_fill_quotes(
         for fill in receipts
         if isinstance(fill, Fill)
     ]
+    return {"quote_tape_evidence": tape_evidence, "fill_quote_evidence": fills}

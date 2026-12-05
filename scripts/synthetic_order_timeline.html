@@ -87,6 +87,7 @@
     .late { color: var(--warning); font-weight: 650; }
     footer { padding-block: 1rem 1.6rem; }
     footer details { font-size: .875rem; }
+    footer details + details { margin-top: .5rem; }
     footer summary { cursor: pointer; color: var(--accent); font-weight: 650; }
     footer .proof { display: block; margin-top: .4rem; }
     @media (max-width: 46rem) {
@@ -138,7 +139,14 @@
         <section class="pane" aria-labelledby="receipts-heading"><h3 id="receipts-heading">New receipts</h3><div id="receipts"></div></section>
       </section>
     </div>
-    <footer><details><summary>Journal evidence hash</summary><code class="proof" id="hash"></code></details></footer>
+    <footer>
+      <details><summary>Journal evidence hash</summary><code class="proof" id="hash"></code></details>
+      <details hidden id="tape-evidence">
+        <summary>Quote tape evidence hash</summary>
+        <p class="proof" id="tape-receipt-count"></p>
+        <code class="proof" id="tape-hash"></code>
+      </details>
+    </footer>
     <noscript><p>Enable JavaScript to browse the checkpoints, or export the timeline as JSON.</p></noscript>
   </main>
   <script type="application/json" id="timeline-data">__TIMELINE_REPORT__</script>
@@ -243,6 +251,12 @@
     let selection = report.checkpoints.length - 1;
     get('run').textContent = `Run ${report.run_id} · Report through ${utc(report.as_of_utc)}`;
     get('hash').textContent = report.order_journal_sha256;
+    if (report.quote_tape_evidence) {
+      const {receipt_count: count, sha256} = report.quote_tape_evidence;
+      get('tape-receipt-count').textContent = `${count} visible ${count === 1 ? 'receipt' : 'receipts'} at report cutoff`;
+      get('tape-hash').textContent = sha256;
+      get('tape-evidence').hidden = false;
+    }
     const controls = report.checkpoints.map((point, index) => {
       const item = node('li');
       const button = node('button', null, 'step');

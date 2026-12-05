@@ -332,11 +332,22 @@ the later audit cutoff. A separate tape verifies the recorded match and
 its timing. Broker quote provenance remains unverified.
 [Quote matching](../../src/tradingbuddy/research/synthetic_quote_evidence.py)
 
+The report records a separate SHA-256 and row count for the quote tape.
+It includes every validated receipt available by the report cutoff,
+including repeated receipts and books that did not match a fill. The
+`synthetic_quote_receipts_v1` digest starts with that schema name and a
+line feed, followed by sorted compact JSON records with sorted keys and
+a line feed after each record. The digest uses UTF-8. In the fixture,
+reversing tape order preserved the report. Changing an unmatched
+receipt changed the tape hash while preserving the journal hash and
+fill matches. A receipt after the cutoff did not affect the report.
+
 Add `--format html` and redirect the output to a local file to browse
 the same snapshot. Open the file in a browser and select a checkpoint
 to see the orders, cash, and receipts available at that time. The quote
 table labels the evidence against the report cutoff and displays the
-stage time and quote receipt time separately.
+stage time and quote receipt time separately. The quote tape hash and
+row count appear below the timeline when a tape is supplied.
 [HTML report template](../../scripts/synthetic_order_timeline.html)
 
 ```sh
