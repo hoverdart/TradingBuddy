@@ -11,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from alfred_vintage_source import BATCH_SIZE, vintage_observations, vintage_request
+from alfred_vintage_source import release_dates as alfred_release_dates
 from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_spy_cash_rate_coverage import ALFRED, archived_response
 from check_forward_coverage import DEFAULT_ROOT
@@ -29,17 +30,7 @@ LEAD_IN = timedelta(weeks=6)
 
 
 def release_dates(body):
-    lines = body.decode("utf-8-sig").splitlines()
-    if "Release: Chicago Fed National Financial Conditions Index" not in lines:
-        raise ValueError("Unexpected ALFRED NFCI release calendar")
-    marker = lines.index("Release Dates:")
-    table = [line.strip() for line in lines[marker + 1 :] if line.strip()]
-    if len(table) < 3 or table[0] != "----------" or table[-1] != "----------":
-        raise ValueError("ALFRED NFCI release-date table is incomplete")
-    dates = tuple(date.fromisoformat(line) for line in table[1:-1])
-    if not dates or tuple(sorted(set(dates))) != dates:
-        raise ValueError("ALFRED NFCI release dates are empty, duplicated or unordered")
-    return dates
+    return alfred_release_dates(body, "Chicago Fed National Financial Conditions Index")
 
 
 def release_evidence(releases, versions, final):

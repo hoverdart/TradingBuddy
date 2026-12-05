@@ -4136,3 +4136,48 @@ uv run --no-sync python scripts/audit_opening_candidate_cohort.py
 The private `opening-candidate-cohort-v1/coverage.json` binds the
 three source reports and the per-session evidence. Its SHA-256 is
 `cbde06a50fdeff6ea468d696caf02d838c4273ae4ba143322fdc4d46243828c6`.
+
+### E299. H.15 release schedules and exact Treasury lags
+
+The audit archived 21 Federal Reserve monthly calendars with 429
+H.15 slots, all listed at 4:15 p.m. Eastern. Of the 404 required
+prior-equity-session pairs found only in the opening-date ALFRED
+vintage, 402 had a Board slot after the 10:00 opening cutoff.
+December 3, 2024 and December 15, 2025 had both yields in ALFRED
+and no H.15 slot on the corresponding Board calendar. ALFRED
+also listed December 24 and 26, 2025 as release dates, although
+the required pairs were absent from both opening-date vintages.
+Original intraday publication and local receipt times remain
+unverified for both H.15 and the direct Treasury feed.
+[Board H.15 posting schedule](https://www.federalreserve.gov/releases/h15/) ·
+[December 2024 Board calendar](https://www.federalreserve.gov/newsevents/2024-december.htm) ·
+[December 2025 Board calendar](https://www.federalreserve.gov/newsevents/2025-december.htm) ·
+[ALFRED H.15 release dates](https://alfred.stlouisfed.org/release/downloaddates?rid=18)
+
+The lag audit used the exact preceding equity session at each
+offset and tested for both yields in the ALFRED vintage from the
+calendar day before the opening. All pairs it found matched the
+latest Treasury export on the same observation date.
+
+| Exact equity-session lag | Exploration pairs / 334 | Validation pairs / 83 |
+| --- | ---: | ---: |
+| One session | 1 | 1 |
+| Two sessions | 323 | 83 |
+| Three sessions | 329 | 83 |
+
+The existing three-session Treasury design still has five gaps.
+Four required a Columbus Day or Veterans Day curve absent from
+the Treasury export. The fifth was December 29, 2025. Its required
+December 23 pair appeared in the December 29 vintage and was absent
+on December 28. The combined calendar from E298 includes all five
+exceptions, so the three-session diagnostic has prior-date
+evidence for 401 of the 406 common openings.
+[Existing three-session design](../reports/v1-xlf-yield-curve-level.md) ·
+[December 2025 Board deferral notice](https://www.federalreserve.gov/newsevents/2025-december.htm)
+
+```sh
+uv run --no-sync python scripts/audit_opening_treasury_release_calendar.py
+```
+
+The private `opening-treasury-release-calendar-v1/reconciliation.json`
+has SHA-256 `3477a9e288ed460ede54d31589396c9b183f2a0c2162b41a234818f1de1f4d89`.

@@ -99,6 +99,25 @@ def summary(openings):
     }
 
 
+def vintage_history(root, opening_days, *, fetch=False):
+    versions = {maturity: {} for maturity in SERIES}
+    receipts = {}
+    vintages = sorted({vintage for day in opening_days for vintage in (day - DAY, day)})
+    for chunk in batched(vintages, BATCH_SIZE):
+        lower, upper = chunk[0] - OBSERVATION_LOOKBACK, chunk[-1]
+        for maturity, series in SERIES.items():
+            name = f"alfred-{series}-{chunk[0]}-to-{chunk[-1]}"
+            body, receipts[name] = archived_response(
+                checked_path(root / ARCHIVE / f"{name}.json"),
+                ALFRED,
+                vintage_request(series, chunk, lower, upper),
+                fetch=fetch,
+                source=f"ALFRED {series}",
+            )
+            versions[maturity].update(vintage_yields(body, series, chunk, lower, upper))
+    return versions, receipts
+
+
 def audit(root, repo, *, fetch=False):
     calendar, config_hash = approved_calendar(repo)
     bounds = read_config(checked_path(repo / "configs/experiment_v0.yaml"))["date_splits"]
@@ -116,21 +135,7 @@ def audit(root, repo, *, fetch=False):
     ):
         raise ValueError("Latest Treasury comparison does not match the archived coverage report")
 
-    versions = {maturity: {} for maturity in SERIES}
-    receipts = {}
-    vintages = sorted({vintage for day in calendar.index.date for vintage in (day - DAY, day)})
-    for chunk in batched(vintages, BATCH_SIZE):
-        lower, upper = chunk[0] - OBSERVATION_LOOKBACK, chunk[-1]
-        for maturity, series in SERIES.items():
-            name = f"alfred-{series}-{chunk[0]}-to-{chunk[-1]}"
-            body, receipts[name] = archived_response(
-                checked_path(root / ARCHIVE / f"{name}.json"),
-                ALFRED,
-                vintage_request(series, chunk, lower, upper),
-                fetch=fetch,
-                source=f"ALFRED {series}",
-            )
-            versions[maturity].update(vintage_yields(body, series, chunk, lower, upper))
+    versions, receipts = vintage_history(root, calendar.index.date, fetch=fetch)
 
     openings = {
         split: {

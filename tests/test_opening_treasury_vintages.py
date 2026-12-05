@@ -1,11 +1,12 @@
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_opening_treasury_release_calendar as h15  # noqa: E402
 import audit_opening_treasury_vintages as treasury  # noqa: E402
 
 PRIOR = date(2026, 5, 22)
@@ -70,3 +71,39 @@ def test_opening_date_vintage_does_not_fill_a_prior_day_gap():
     assert (
         treasury.summary({str(OPENING): check})["required_pairs_only_in_opening_date_vintage"] == 1
     )
+
+
+def test_h15_monthly_slots_preserve_explicit_eastern_times_and_missing_days():
+    body = b"""<title>Federal Reserve Board - Calendar: May 2026</title>
+    <div class="row"><div class="col-xs-2"><p>4:15 p.m.</p></div>
+    <div class="col-xs-7"><p>H.15 - Selected Interest Rates</p></div>
+    <div class="col-xs-3"><p>22, 26</p></div></div>"""
+    month = date(2026, 5, 1)
+    assert h15.release_slots(body, month) == {
+        date(2026, 5, 22): datetime(2026, 5, 22, 20, 15, tzinfo=UTC),
+        date(2026, 5, 26): datetime(2026, 5, 26, 20, 15, tzinfo=UTC),
+    }
+    with pytest.raises(ValueError, match="duplicate"):
+        h15.release_slots(body.replace(b"22, 26", b"22, 22"), month)
+
+
+def test_h15_schedule_cannot_backdate_an_opening_vintage_or_fill_an_exact_lag():
+    second, third = date(2026, 5, 21), date(2026, 5, 20)
+    source = {"2y": Decimal("1"), "10y": Decimal("2")}
+    versions = {
+        maturity: {BEFORE: {second: value}, OPENING: {PRIOR: value, second: value}}
+        for maturity, value in source.items()
+    }
+    slots = {OPENING: datetime(2026, 5, 26, 20, 15, tzinfo=UTC)}
+    _, row = h15.opening_row(
+        datetime(2026, 5, 26, 13, 30, tzinfo=UTC),
+        (PRIOR, second, third),
+        slots,
+        sorted(slots),
+        {PRIOR: source, second: source},
+        versions,
+    )
+    assert row["opening_date_only_alfred_pair_and_h15_slot_after_cutoff"]
+    assert not row["prior_session_pair_in_prior_date_alfred_vintage"]
+    assert row["exact_equity_session_lags"]["2"]["prior_vintage_matches_latest_treasury_pair"]
+    assert not row["exact_equity_session_lags"]["3"]["pair_in_prior_calendar_day_vintage"]

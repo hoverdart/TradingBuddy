@@ -8,6 +8,20 @@ from io import StringIO
 BATCH_SIZE = 12  # Larger requests can return only a subset of the requested lines.
 
 
+def release_dates(body, name):
+    lines = body.decode("utf-8-sig").splitlines()
+    if f"Release: {name}" not in lines or "Release Dates:" not in lines:
+        raise ValueError(f"Unexpected ALFRED release calendar for {name}")
+    marker = lines.index("Release Dates:")
+    table = [line.strip() for line in lines[marker + 1 :] if line.strip()]
+    if len(table) < 3 or table[0] != "----------" or table[-1] != "----------":
+        raise ValueError("ALFRED release-date table is incomplete")
+    dates = tuple(date.fromisoformat(line) for line in table[1:-1])
+    if tuple(sorted(set(dates))) != dates:
+        raise ValueError("ALFRED release dates are duplicated or unordered")
+    return dates
+
+
 def vintage_request(series, vintages, start, end):
     return {
         "id": ",".join([series] * len(vintages)),
