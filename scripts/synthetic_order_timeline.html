@@ -61,7 +61,6 @@
     .screen-reader { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .balances { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: .85rem; margin-top: 1.25rem; border-block: 1px solid var(--line); }
     .balances div { padding-inline: .75rem; min-width: 0; }
-    .balances div:first-child { padding-left: 0; }
     .balances div + div { border-left: 1px solid var(--line); }
     .balances dd { font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
     .balances dd + dd { margin-top: .25rem; }
@@ -69,12 +68,12 @@
     .pane > h3 { margin-bottom: .55rem; }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: .875rem; text-align: left; }
-    th, td { padding: .55rem .65rem .55rem 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+    th, td { padding: .625rem .75rem; vertical-align: top; border-bottom: 1px solid var(--line); }
     th { font-size: .8125rem; font-weight: 650; color: var(--muted); }
     td { overflow-wrap: anywhere; }
     .field-label { display: none; color: var(--muted); font-size: .8125rem; }
     .receipts-list { border-top: 1px solid var(--line); }
-    .receipt { padding-block: .75rem; border-bottom: 1px solid var(--line); }
+    .receipt { padding: .75rem; border-bottom: 1px solid var(--line); }
     .receipt-head { display: flex; gap: .25rem .7rem; flex-wrap: wrap; align-items: baseline; }
     .receipt-head code { font-size: .8rem; overflow-wrap: anywhere; }
     .receipt-meta { display: flex; gap: .4rem 1.3rem; flex-wrap: wrap; margin-top: .25rem; }
@@ -102,12 +101,11 @@
     }
     @media (max-width: 33rem) {
       .balances { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .7rem; }
-      .balances div:nth-child(3) { padding-left: 0; border-left: 0; }
-      .balances div:nth-child(even) { padding-right: 0; }
+      .balances div:nth-child(3) { border-left: 0; }
       .orders, .quote-table { display: block; }
       :is(.orders, .quote-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       :is(.orders, .quote-table) tbody { display: block; border-top: 1px solid var(--line); }
-      :is(.orders, .quote-table) tbody tr { display: grid; gap: .45rem .65rem; border-bottom: 1px solid var(--line); padding-block: .65rem; }
+      :is(.orders, .quote-table) tbody tr { display: grid; gap: .45rem .65rem; border-bottom: 1px solid var(--line); padding: .625rem .75rem; }
       :is(.orders, .quote-table) td { display: block; border: 0; padding: 0; }
       :is(.orders, .quote-table) .field-label { display: block; }
       .orders tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }

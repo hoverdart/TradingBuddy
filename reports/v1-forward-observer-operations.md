@@ -354,6 +354,18 @@ snapshot remains visible in the observation without blocking the other
 windows. The reader tracks each manifest version separately, so a
 later version cannot borrow an earlier version's verification time.
 
+The December 5 preflight found that the existing collection sleep
+assertion expired at 8:00 a.m. Pacific on Friday, December 11. Launchd
+confirmed the 4:35 p.m. snapshot check and the 4:40 p.m. SPY and sector
+distribution checks. A second temporary AC-only assertion is active
+through 5:00 p.m. Pacific on December 11 (`2026-12-12 01:00 UTC`),
+20 minutes after those distribution jobs launch. The preflight matched
+62 triggers across 11 loaded calendars to the installed plists and
+verified the assertion in macOS. On-time job completion remains
+pending. The private `power-readiness/20261205T140838579652Z.json`
+receipt has SHA-256
+`bf4a3cc04c744f15e94c61e64ae1cd1adbb8263971537825f7709fa3df17a515`.
+
 The deployed preflight verified all five December 4 snapshots on
 December 5 at `13:44:56.578179 UTC`. The reader withheld the observation
 one microsecond earlier and classified all five local verifications as
