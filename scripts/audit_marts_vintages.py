@@ -166,6 +166,19 @@ def parse_release(body, month, scheduled):
     raise ValueError("MARTS PDF has no Table 2")
 
 
+def parse_rolling_release(page, pdf, month, scheduled):
+    sales_page = BeautifulSoup(page, "html.parser")
+    if not any(
+        urljoin(CURRENT_PAGE, link["href"]) == CURRENT_PDF for link in sales_page.select("a[href]")
+    ):
+        raise ValueError("The Census sales page does not link the rolling MARTS PDF")
+    live_headline = summarized_headline(" ".join(sales_page.stripped_strings), month)
+    values = parse_release(pdf, month, scheduled)
+    if any(values[key] != value for key, value in live_headline.items()):
+        raise ValueError("The Census sales page and its rolling PDF headline disagree")
+    return values
+
+
 def audit(folder, through, *, fetch=False):
     index, catalog = read_source(folder, "archive-index", INDEX, fetch=fetch)
     timetable, calendar = read_source(folder, "release-calendar", CALENDAR, fetch=fetch)
@@ -183,20 +196,13 @@ def audit(folder, through, *, fetch=False):
         url = links.get(month)
         detail = {"scheduled_release_utc": slot.astimezone(UTC).isoformat()}
         try:
-            live_headline = None
+            page = None
             if url is None and month != through:
                 raise ValueError("No dated archive entry for the scheduled data month")
             if url is None:
                 page, discovery = read_source(
                     folder, "current-sales-page", CURRENT_PAGE, fetch=fetch
                 )
-                sales_page = BeautifulSoup(page, "html.parser")
-                if not any(
-                    urljoin(CURRENT_PAGE, link["href"]) == CURRENT_PDF
-                    for link in sales_page.select("a[href]")
-                ):
-                    raise ValueError("The Census sales page does not link the rolling MARTS PDF")
-                live_headline = summarized_headline(" ".join(sales_page.stripped_strings), month)
                 source_kind = "rolling_pdf_snapshot"
                 body, source = read_source(folder, "rolling-current", CURRENT_PDF, fetch=fetch)
             else:
@@ -212,9 +218,11 @@ def audit(folder, through, *, fetch=False):
                 local_archive_available_at_utc=available.isoformat(),
                 publisher_actual_publication_at_utc=None,
             )
-            values = parse_release(body, month, slot)
-            if live_headline and any(values[key] != value for key, value in live_headline.items()):
-                raise ValueError("The Census sales page and its rolling PDF headline disagree")
+            values = (
+                parse_release(body, month, slot)
+                if page is None
+                else parse_rolling_release(page, body, month, slot)
+            )
             detail.update(status="verified", **values)
         except (ArithmeticError, KeyError, OSError, PyPdfError, TypeError, ValueError) as error:
             detail.update(status="unverified", reason=str(error))

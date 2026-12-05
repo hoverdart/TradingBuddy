@@ -67,3 +67,35 @@ The private `census-marts-20261205.m0NCBy/verified.json` report reproduced
 byte for byte. A fresh capture agreed on all ten PDF body hashes. The
 verified report has SHA-256
 `c9701c40f3f26a0cf1523868e4a40a6e0e7fc0034f92f54dcf0ff3f6e8e591e8`.
+
+## Capture the December 16 publisher receipts
+
+The Mac collector is loaded for December 16 at 8:31 and 8:36 a.m.
+Eastern (13:31 and 13:36 UTC). Each attempt has a one-minute launch
+window and a two-minute receipt deadline measured from its scheduled
+start. Each attempt retains the Census sales page and rolling PDF with
+their HTTP status, source bytes, hashes and local receipt times. The
+parser requires the November reference month, December 16 release label
+and clock, a matching headline across the two pages, and Table 2's
+advance and preliminary monthly ex-auto columns. This catches a rolling
+endpoint that still serves October or disagrees with the sales page.
+[Census release calendar](https://www.census.gov/economic-indicators/calendar-listview-2026.html)
+
+The derived report has its own availability timestamp. As-of replay
+withholds its contents until that time and checks the archived receipts
+again before returning it. Recovery can verify an already captured pair
+and records the actual recovery publication time. An attempt that misses
+its deadline remains visible as such. Late verification supplies source
+evidence, with the delay preserved for any future eligibility check.
+
+The deployed preflight fetched both public endpoints on December 5 and
+verified the October control, release `CB26-181`. The derived report
+became available at `2026-12-05T23:35:58.613895+00:00`. Its SHA-256 is
+`bbf85d9e43fed7556219d117270d8ffc2b0a1d5c8b6f03a09878fe7f3fd4e43b`.
+The installed job reported both calendar triggers and exited successfully
+when started before the window. Both scheduled attempts remain pending.
+The C22 opening cutoff and XLY market evidence remain open.
+
+```sh
+uv run python scripts/observe_marts_release.py status
+```

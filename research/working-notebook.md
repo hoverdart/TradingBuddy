@@ -7063,3 +7063,15 @@ in the advance edition to +1.1% in the October edition. The later
 annual and monthly revisions make edition boundaries material. The
 original receipt clocks and prospective XLY inputs remain unverified.
 [Candidate and edition audit](reviews/2026-12-05-census-retail-sales.md)
+
+### E429. Schedule the November Census retail release capture
+
+The December 16 Census observer archives the sales page and rolling PDF
+at 8:31 and 8:36 a.m. Eastern. It requires the November edition, checks
+the PDF label and monthly Table 2 fields, and compares the headline
+against the Census sales page. The derived result becomes visible at its
+own measured publication time. Tests covered a stale first attempt, a
+coherent second attempt, late recovery and a corrupted receipt. The
+deployed preflight verified the October edition from fresh public HTTP
+responses. Both December attempts remain pending.
+[Publisher capture and verification](reviews/2026-12-05-census-retail-sales.md#capture-the-december-16-publisher-receipts)
