@@ -4649,3 +4649,13 @@ accepted request start. The Mac's active AC sleep assertion covers
 the final report launch. The prospective auction and other market
 receipts remain pending.
 [Loaded schedule and receipt fingerprint](../reports/v1-forward-observer-operations.md#loaded-opening-schedule-for-december-711)
+
+### E322. The auction observer has a full minute to start before its request
+
+The loaded December 7–11 delayed SIP auction jobs now launch at
+9:45 a.m. Eastern. That gives Python 70 seconds to start the original
+9:46:05 a.m. request by its 9:46:10 a.m. deadline. The response cutoff
+remains 9:46:50 a.m. A simulated 9:45 a.m. launch waited until the
+request target. Both deployed collectors reproduced the same
+December 4 evidence, and all five revised triggers are loaded.
+[Auction schedule and receipt fingerprint](../reports/v1-forward-observer-operations.md#loaded-opening-schedule-for-december-711)

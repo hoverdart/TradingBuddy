@@ -32,11 +32,18 @@ POLLS = {
 }
 START_TOLERANCE = timedelta(seconds=5)
 LAUNCH_LEAD = timedelta(seconds=45)
+FIRST_DELAYED_POLL_LAUNCH_LEAD = timedelta(seconds=75)
 
 
 def receipt_window(opened, poll):
     target, cutoff = POLLS[poll]
     return opened + target, opened + cutoff
+
+
+def launch_window(opened, poll):
+    target, _ = receipt_window(opened, poll)
+    lead = FIRST_DELAYED_POLL_LAUNCH_LEAD if poll == "after_first_minute_delay" else LAUNCH_LEAD
+    return target - lead, target + START_TOLERANCE
 
 
 def auction_request(opened, *, symbols=SYMBOLS):
@@ -206,14 +213,15 @@ def observe(session, root, credentials):
     opened = opening_time(session)
     now = datetime.now(UTC)
     selected = [
-        (name, target)
+        name
         for name in POLLS
-        for target, _ in (receipt_window(opened, name),)
-        if target - LAUNCH_LEAD <= now <= target + START_TOLERANCE
+        for earliest, latest in (launch_window(opened, name),)
+        if earliest <= now <= latest
     ]
     if len(selected) != 1:
         raise ValueError("No scheduled auction observation is due")
-    name, target = selected[0]
+    name = selected[0]
+    target, _ = receipt_window(opened, name)
     archive = root / ARCHIVE / session.isoformat()
     output = archive / f"{name}.json"
     if not root.is_dir() or _check(output, collection=True) != output:

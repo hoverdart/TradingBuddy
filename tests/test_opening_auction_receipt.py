@@ -1,7 +1,7 @@
 import base64
 import json
 import sys
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 
@@ -82,3 +82,45 @@ def test_refused_continuation_stays_visible_without_certifying_the_auction():
     receipt["pages"][1]["sha256"] = "bad-digest"
     with pytest.raises(ValueError, match="checksum"):
         observer.verify(receipt)
+
+
+def test_delayed_auction_arms_early_and_waits_for_its_request(monkeypatch, tmp_path):
+    session = date(2026, 12, 11)
+    opened = observer.opening_time(session)
+    launched = opened + timedelta(minutes=15)
+    target = opened + timedelta(minutes=16, seconds=5)
+    requests = []
+
+    class Clock:
+        current = launched
+
+        @classmethod
+        def now(cls, tz):
+            assert tz == UTC
+            return cls.current
+
+    def sleep(seconds):
+        assert seconds == 65
+        Clock.current += timedelta(seconds=seconds)
+
+    def fetch(opened, credentials):
+        requests.append(Clock.current)
+        return [], "fixture_error"
+
+    monkeypatch.setattr(observer, "datetime", Clock)
+    monkeypatch.setattr(observer.time, "sleep", sleep)
+    monkeypatch.setattr(observer, "fetch", fetch)
+    observer.observe(session, tmp_path, None)
+    assert requests == [target]
+    receipt = tmp_path / observer.ARCHIVE / session.isoformat() / "after_first_minute_delay.json"
+    assert datetime.fromisoformat(json.loads(receipt.read_bytes())["started_at_utc"]) == target
+
+
+def test_delayed_auction_launch_window_has_no_overlap_with_following_poll():
+    opened = observer.opening_time(date(2026, 12, 11))
+    poll = "after_first_minute_delay"
+    earliest, latest = observer.launch_window(opened, poll)
+    assert earliest == opened + timedelta(minutes=14, seconds=50)
+    assert latest == opened + timedelta(minutes=16, seconds=10)
+    assert observer.receipt_window(opened, poll)[1] == opened + timedelta(minutes=16, seconds=50)
+    assert latest < observer.launch_window(opened, "after_delayed_cutoff")[0]

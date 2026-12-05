@@ -1065,7 +1065,8 @@ uv run --no-sync python scripts/compare_iex_opening_quotes.py --preflight
 
 For December 7–10, the separate delayed SIP tape starts at
 9:44 a.m. Eastern. It records the first ten exchange minutes and
-the auction poll targets 9:46:05 a.m. The 10:05 a.m. audit
+the auction job starts at 9:45 a.m. for a request at 9:46:05 a.m.
+The 10:05 a.m. audit
 reconstructs the receipts available at the 9:50 and 9:55 delayed
 cutoffs. Its archive has a separate ten-minute path.
 [VWAP reference receipt checks](../research/reviews/2026-12-04-opening-vwap-definition.md#receipt-coverage-at-two-five-minute-reference-boundaries)
@@ -1293,13 +1294,14 @@ the private forward archive. The scope includes the IEX stream and
 history, delayed SIP references, combined receipt reports, and Cboe,
 Treasury, funding-rate, NFCI and H.4.1 context observers. Launchd
 uses the Mac's Pacific time zone. The exchange sessions and observer
-cutoffs below use Eastern time.
+cutoffs below use Eastern time. The auction launch row reflects the
+subsequent scheduler update.
 
 | Scheduled event | December 7–10 | December 11 |
 | --- | --- | --- |
 | IEX capture starts | 9:29 a.m. | 9:29 a.m. |
 | Delayed SIP trade tape starts | 9:44 a.m. | 9:44 a.m. |
-| Delayed SIP auction job launches | 9:46 a.m. | 9:46 a.m. |
+| Delayed SIP auction job launches | 9:45 a.m. | 9:45 a.m. |
 | Delayed SIP capture deadline | 9:55:45 a.m. | 10:00:45 a.m. |
 | Market context cutoff | 10:00 a.m. | 10:00 a.m. |
 | IEX capture deadline | 10:00:45 a.m. | 10:15:45 a.m. |
@@ -1310,8 +1312,7 @@ cutoffs below use Eastern time.
 | Combined report launches | 10:45 a.m. | 10:53 a.m. |
 
 The auction request targets 9:46:05 a.m. and must start by
-9:46:10 a.m., leaving ten seconds from scheduled launch through
-process startup. The IEX verifier is scheduled two minutes and
+9:46:10 a.m. The IEX verifier is scheduled two minutes and
 15 seconds after its capture deadline on each date. The Mac was
 on AC power with the collection sleep assertion active through
 11:00 a.m. Eastern on Friday, seven minutes after the final report
@@ -1323,12 +1324,23 @@ schedule, entry point and plist hashes, and timing margins. Its
 SHA-256 is
 `12b9679b8e43c47703470b01f5f1acd1953fe517fdf8f7e347f34735c7e1316b`.
 
+The original auction schedule allowed ten seconds through process
+startup. Both auction jobs now launch at 9:45 a.m., allowing 70
+seconds to reach the latest request start. The collector waits for
+9:46:05 a.m. and still checks the response against 9:46:50 a.m.
+A simulated early launch called the provider fixture at the scheduled
+request time. Both installed collectors reproduced the December 4
+auction receipt. The live check confirmed the five revised triggers.
+The private `auction-launch-margin-20261205T122322637114Z.json`
+receipt has SHA-256
+`f786110700a796a339d14a8ce1b586bf0739bd54c7943452dfe2ef6fb70bc3ae`.
+
 #### December 11 delayed VWAP close receipts
 
 A separate delayed SIP job at 9:44 a.m. Eastern subscribes to both
 trade and minute bar channels through 10:00:45 a.m. An independent
-auction request targets 9:46:05 a.m. At 10:05 a.m. the audit
-reconstructs the two trade reference cutoffs and checks whether the
+auction job starts at 9:45 a.m. and targets 9:46:05 a.m. At 10:05 a.m.
+the audit reconstructs the two trade reference cutoffs and checks whether the
 five minutes for each candidate close had arrived by 9:55 and 10:00
 a.m. It records late and duplicate bars in the separate
 `comparison-15m` archive. The December 4 preflight acknowledged
