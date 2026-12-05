@@ -4799,3 +4799,49 @@ The deployed rehearsal withheld the comparison one microsecond
 before publication and verified it at publication. Friday's market
 observation remains pending.
 [Delayed SIP candle and historical comparison](../reports/v1-forward-observer-operations.md#december-11-delayed-vwap-close-receipts)
+
+### E329. Dealer awards in the 10-year Treasury auction as XLF context
+
+A later study could ask whether an XLF opening-range breakout is less
+persistent at the first exchange opening after a nominal 10-year Treasury
+auction when primary dealers take a larger share than at the previous
+auction. Define the share as primary dealer awards divided by total
+competitive awards. The comparison would use the same opening setup
+without the auction condition. Reopenings qualify by original term, and
+inflation-indexed notes are excluded. The awards describe one auction.
+Subsequent dealer holdings require their own observations.
+[U.S. Treasury auction data](https://fiscaldata.treasury.gov/datasets/treasury-securities-auctions-data/) · [TreasuryDirect auction timing](https://www.treasurydirect.gov/auctions/general-auction-timing/)
+
+The audit reconciled the official result PDFs and Fiscal Data rows for
+22 nominal auctions, including 14 reopenings. The original-term query
+also returned 11 inflation-indexed auctions. In all 22 nominal rows, the
+Fiscal Data record date was the issue date, 3–10 calendar days after the
+auction. The result PDFs' creation clocks were 135–143 seconds after the
+competitive close. Those clocks establish when the documents were made.
+Original publication and local receipt times remain unverified.
+[December 2025 reopening result](https://www.treasurydirect.gov/instit/annceresult/press/preanre/2025/R_20251209_2.pdf)
+
+| Coverage measure | Exploration | Validation |
+| --- | ---: | ---: |
+| First openings after a documented nominal 10-year auction | 16 | 4 |
+| Of those, openings after a reopening | 11 | 2 |
+
+The first validation pair uses the January 12 auction as its prior
+result. That auction also supplies an exploration opening. Grouping
+by auction would account for that shared input in a future study.
+
+The December 8, 2026 reopening announcement for CUSIP `91282CRX1`
+sets the competitive close at 1:00 p.m. Eastern. The December 8
+10:00 a.m. opening cutoff precedes it. December 9 is the first
+candidate opening for the award figures. The result receipt is pending.
+[December 8 reopening announcement](https://www.treasurydirect.gov/instit/annceresult/press/preanre/2026/A_20261203_5.pdf)
+
+```sh
+uv run --no-sync python scripts/audit_opening_treasury_auctions.py
+```
+
+The private `opening-treasury-auctions-v1/coverage.json` has SHA-256
+`d520c7954299b02f5c821d55fcdc2f9862eeb978802d4470e09136b6f46c7d08`.
+The prospective `announcement-20261205T125959354587Z.json` receipt has
+SHA-256 `76f96873d9f3fc96095ec3cd121b708f223fc4ef8e0df63cc66a9031ba4ce3aa`.
+[Auction coverage audit](../scripts/audit_opening_treasury_auctions.py)
