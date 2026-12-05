@@ -4347,3 +4347,39 @@ decision at 10:00 Eastern after cancellation, and a block at the
 latched first, including when the order journal was unavailable.
 The reader rejected a rehashed change to the nested calendar row.
 [Session-scoped restart audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E310. Dated archives for the XLF funding pair
+
+The audit archived 86 ALFRED response batches for SOFR and EFFR across
+the 417 approved exploration and validation openings. For each series,
+it took the latest effective date in the vintage and compared the
+pair with the dates in the New York Fed historical export. An older
+common date could not replace a mismatch between the latest dates.
+[ALFRED SOFR](https://alfred.stlouisfed.org/series?seid=SOFR) · [ALFRED EFFR](https://alfred.stlouisfed.org/series/downloaddata?seid=EFFR)
+
+| Split | Openings | Matching latest dates in the NY Fed export | Expected pair in prior-day vintage | Expected pair in opening-date vintage |
+| --- | ---: | ---: | ---: | ---: |
+| Exploration | 334 | 333 | 0 | 329 |
+| Validation | 83 | 82 | 0 | 82 |
+
+The four bank-holiday exceptions were October 14 and November 11, 2024,
+and October 13 and November 11, 2025. Both opening-date vintage series
+still showed an older effective date. The next calendar day's vintage
+contained both expected rates in all four cases. The April 21, 2025
+and April 6, 2026 openings retained the different SOFR and EFFR dates
+that followed Good Friday. The rate values for the 411 matching pairs
+agreed with the archived New York Fed export.
+[New York Fed publication and revision policy](https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates) · [2025 Good Friday notice](https://www.newyorkfed.org/markets/opolicy/operating_policy_250328a) · [2026 Good Friday notice](https://www.newyorkfed.org/markets/opolicy/operating_policy_260312a)
+
+Of the 406 regular openings in the common candidate cohort, 320 of
+324 exploration openings and 82 of 82 validation openings had the
+expected funding pair in the opening-date vintage. The vintage gives
+a calendar date. The original morning publication version and local
+receipt by 10:00 a.m. Eastern remain unverified.
+
+```sh
+uv run --no-sync python scripts/audit_opening_funding_vintages.py
+```
+
+The private `opening-funding-alfred-vintages-v1/coverage.json` has
+SHA-256 `16b8dea5310eece66caab56d1b6f374afe7cae345fb5fdc9702e6cefe08e04c0`.
