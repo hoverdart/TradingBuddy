@@ -2773,3 +2773,12 @@ distinct books at every shared timestamp, and 677 tied timestamps
 listed those books in a different order. The sizes support the
 historical REST share convention for these samples.
 [Same-event IEX size and order audit](reviews/2026-12-04-iex-displayed-size.md#size-values-and-book-order-at-exact-event-times)
+
+### E211. One-second IEX paths were much scarcer than latest books
+
+The December 4 morning stream supplied a usable latest book at 59 of
+60 SPY cutoffs and 58 of 60 XLF cutoffs. Requiring an unambiguous
+carry-in and every visible update reduced those counts to 4 and 29.
+Afternoon SPY supplied 59 latest books and zero unambiguous paths.
+Each cutoff uses only the frames received by that time.
+[Receipt-visible quote path coverage](reviews/2026-12-04-iex-quote-order.md#one-second-quote-paths-at-their-receipt-cutoffs)

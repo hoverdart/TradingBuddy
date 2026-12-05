@@ -29,6 +29,16 @@ from tradingbuddy.research.registration import publish
 ARCHIVE = Path("data/quarantine/iex-quote-order-v1")
 
 
+def usable_book(record):
+    return (
+        (record.get("bx"), record.get("ax")) == ("V", "V")
+        and usable_quote(record)
+        and type(record["bs"]) is int
+        and type(record["as"]) is int
+        and record["bp"] < record["ap"]
+    )
+
+
 def quote_order(records):
     counts = Counter()
     books_by_event = defaultdict(dict)
@@ -44,18 +54,11 @@ def quote_order(records):
         counts["quote_records"] += 1
         previous_receipt = received
         book = tuple(record.get(field) for field in BOOK_FIELDS)
-        usable = (
-            (record.get("bx"), record.get("ax")) == ("V", "V")
-            and usable_quote(record)
-            and type(record["bs"]) is int
-            and type(record["as"]) is int
-            and record["bp"] < record["ap"]
-        )
         books = books_by_event[event]
         if book in books:
             counts["repeated_books_at_same_event_time"] += 1
         else:
-            books[book] = (received, usable)
+            books[book] = (received, usable_book(record))
 
     for books in books_by_event.values():
         if len(books) == 1:

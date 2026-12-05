@@ -102,9 +102,9 @@ retained sequences, with one additional native XLF quote in the window.
 
 The observed size mapping agrees with Alpaca's historical round-lot
 documentation and the applicable 100-share convention. The spot check
-uses historical IEX REST data from 2023. Alpaca's original local frame
-receipts and the units of the December 2026 live stream remain unverified.
-The observed offsets describe these aligned sequences.
+uses historical IEX REST data from 2023. The observed offsets describe
+these aligned sequences. The separate December 2026 comparison below
+uses original local stream frame receipts.
 [Alpaca historical quote size fields](https://docs.alpaca.markets/us/reference/stockquotesingle-1)
 · [SEC pre-November 2025 round-lot methodology](https://www.sec.gov/featured-topics/market-structure-analytics/market-activity-report-methodology)
 
@@ -122,3 +122,44 @@ of the 1,312 shared timestamps with multiple distinct books. This
 comparison records what each Alpaca endpoint delivered. Native
 sequence numbers for those December updates remain unverified.
 [Same-event quote order comparison](2026-12-04-iex-displayed-size.md#size-values-and-book-order-at-exact-event-times)
+
+## One-second quote paths at their receipt cutoffs
+
+The coverage check uses 60 consecutive one-second intervals in each
+of the existing December 4 captures. Each right boundary admits
+frames received by that time and quote events strictly before it.
+A path requires a visible seed from before the interval, at least one
+in-interval update and a single usable IEX book at each event time in
+the path. The latest-book check uses just the newest visible event.
+Exact same-time book repeats count as one book. The one-second grid
+describes coverage. C14's decision horizon stays unresolved.
+
+| Eastern window | Symbol | Seconds with a usable latest book | Seconds with a conflicting update | Seconds with a conflicting seed | Seconds with an unambiguous path |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 11:10–11:11 a.m. | SPY | 59 | 56 | 0 | 4 |
+| 11:10–11:11 a.m. | XLF | 58 | 30 | 1 | 29 |
+| 3:29–3:30 p.m. | SPY | 59 | 60 | 3 | 0 |
+
+Every window lacked a seed for its first second because the audit
+starts at the first market timestamp covered by the archive. One XLF
+second had no timely update. The exclusion counts can overlap. A
+later-arriving book can change the carry-in at a later cutoff. It
+cannot change an earlier result. The verified transport receipts
+establish local visibility. Exchange sequence and event completeness
+still require native evidence.
+
+IEX's public HIST index returned HTTP 403 at 9:16:04 p.m. Eastern on
+December 4. The exchange's download page also reported that direct
+historical packet downloads were unavailable. Databento lists IEX TOPS
+history and an MBP-1 sequence field. The December comparison still
+needs an entitled sample with its IEX-specific sequence verified.
+[IEX HIST download status](https://iextrading.com/trading/market-data/#hist-download)
+· [Databento IEX TOPS catalog](https://databento.com/datasets/IEXG.TOPS)
+· [Databento MBP-1 schema](https://databento.com/docs/schemas/mbp-1)
+
+```sh
+uv run --no-sync python scripts/audit_iex_quote_path_coverage.py --retain
+```
+
+The retained coverage report has SHA-256
+`df80c7dffd0d37c0aea27bf9488c5f27fcd06528c49b589b567a97575f888abd`.
