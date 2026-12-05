@@ -111,17 +111,12 @@ def connection():
     return connect(URL, open_timeout=5, close_timeout=2, max_size=4 * 1024 * 1024)
 
 
-async def capture(attempt, session, opened, credentials, *, minutes=OPENING_MINUTES):
-    deadline = opened + validate_opening_minutes(minutes) * MINUTE + DELAY + CAPTURE_GRACE
-    started = datetime.now(UTC)
+async def capture_frames(frames, deadline, credentials, *, include_bars=False):
     subscription = interruption = None
-    frames = attempt / "frames.jsonl"
     with frames.open("x", encoding="utf-8") as output:
         try:
             async with connection() as stream:
-                subscription = await subscribe(
-                    stream, credentials, include_bars=minutes == COMPARISON_MINUTES
-                )
+                subscription = await subscribe(stream, credentials, include_bars=include_bars)
                 while (remaining := (deadline - datetime.now(UTC)).total_seconds()) > 0:
                     timeout = asyncio.timeout(remaining)
                     try:
@@ -140,6 +135,16 @@ async def capture(attempt, session, opened, credentials, *, minutes=OPENING_MINU
             interruption = str(error)
         except (OSError, TimeoutError, WebSocketException) as error:
             interruption = type(error).__name__
+    return subscription, interruption
+
+
+async def capture(attempt, session, opened, credentials, *, minutes=OPENING_MINUTES):
+    deadline = opened + validate_opening_minutes(minutes) * MINUTE + DELAY + CAPTURE_GRACE
+    started = datetime.now(UTC)
+    frames = attempt / "frames.jsonl"
+    subscription, interruption = await capture_frames(
+        frames, deadline, credentials, include_bars=minutes == COMPARISON_MINUTES
+    )
     write_json(
         attempt / "manifest.json",
         {

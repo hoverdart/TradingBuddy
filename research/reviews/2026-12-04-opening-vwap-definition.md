@@ -219,6 +219,27 @@ uv run --no-sync python scripts/audit_cta_native_trade_revisions.py --retain
 The combined audit has SHA-256
 `fdb778f42a1ba4f00100131175981b7557a55939bd62b3d6cc1b1a399a612b5f`.
 
+### Prospective delayed-SIP revision observation after the close
+
+The December 3 and 4 CXE files both contained SPY and XLF
+cancellations reported just after 4:15 p.m. Eastern. The December 4
+file also listed a SPY correction after 4:05 p.m. The follow-up fixes
+the event window at 4:04–4:18 p.m. Eastern for SPY and XLF on four
+regular sessions, December 7–10. The delayed-SIP connection starts
+at 4:18 p.m. and covers receipts from 4:19 p.m. through the 4:33 p.m.
+cutoff, with a 45-second grace period. The CTA CXE file for each
+session provides a separate retrospective comparison.
+[Alpaca delayed SIP and revision channels](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#trade-corrections)
+
+The audit retains correction and cancellation messages by their
+receipt clocks even when their provider time refers to an earlier
+interval. It checks each revision against any original trade already
+seen on the same connection, including the identifier and the
+reported original terms. When the original trade lies outside the
+capture, the revision receipt can still be verified and its original
+stays unresolved. Channel acknowledgements and actual revision
+delivery are recorded separately.
+
 ### Trade subscription receipts
 
 At 08:39 UTC on December 4, Alpaca's `v2/test` endpoint acknowledged
