@@ -4290,3 +4290,17 @@ serialization. The drill kept sizing at zero while the credit was pending
 and sized one share when a complete snapshot confirmed the release.
 The same-day account update used the snapshot's actual receipt time.
 [Cash confirmation after restart](reviews/2026-12-04-equity-settlement-calendar.md#cash-confirmation-after-restart)
+
+### E306. The readiness journal retains the inputs to its decisions
+
+The stale-data drill previously retained the decision ID, cutoff and
+reason. The data clock, heartbeat and age limits now commit alongside
+the outcome. A reader replays each attempt against the prior journal
+rows with the recorded ages, operator action and upstream blockers.
+
+A new process reproduced the disconnect halt after SIGKILL. A
+simulated evidence-write failure rolled back the decision and allowed
+the same ID to be checked on retry. Changing a duplicate's saved
+outcome to ready failed replay even after recomputing its hash. The
+clock check also recovered a difference of one nanosecond.
+[Readiness audit command](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

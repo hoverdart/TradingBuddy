@@ -1363,6 +1363,27 @@ leave its private staging directory behind.
 uv run pytest tests/test_halt_journal.py tests/test_synthetic_order_journal.py
 ```
 
+Each readiness attempt now commits its health timestamps, age limits,
+operator action and the blockers supplied by other gates in the same
+transaction as the outcome. The audit command replays the decision
+against the preceding journal events, including duplicate IDs and a
+latched shutdown. It reports every attempt for the requested ID.
+
+```sh
+uv run python scripts/audit_synthetic_readiness.py \
+  --halt-journal /path/to/halt.sqlite3 --run-id synthetic-restart \
+  --decision-id fresh-account-state
+```
+
+Exit status 0 means the archived gate result reproduced. A reproduced
+block or halt also exits 0. Exit status 3 covers missing inputs,
+missing decisions, and inconsistent receipts. Journals from before the
+upgrade can still record new attempts. The command identifies older
+attempts with missing inputs and later attempts that depend on that
+history. Exchange, session and account blockers replay as the inputs
+provided by those gates. Verifying their source records requires their
+own timestamped evidence.
+
 The freshness check uses two clocks. Data has to be available at
 the decision cutoff, and its market event has to be recent. On
 December 1 at 3:12 a.m. Pacific, Alpaca's latest IEX quote request

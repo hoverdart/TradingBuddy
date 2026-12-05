@@ -1004,6 +1004,13 @@ def test_exchange_resume_and_account_recovery_must_both_clear_before_cash_is_exp
     assert latched.reasons == ("halt_latched",)
     assert latched.decision_cash is None
 
+    attempts = HaltJournal(halts_path, RUN).audit("early-account-state")
+    assert [item.reasons for item in attempts] == [early.reasons, duplicated.reasons]
+    assert attempts[0].inputs is not None
+    assert attempts[0].inputs.account_blockers == ("snapshot_precedes_exchange_resume",)
+    (ready_attempt,) = HaltJournal(halts_path, RUN).audit("fresh-account-state")
+    assert ready_attempt.outcome == "ready" and ready_attempt.preceding_inputs_complete
+
 
 def test_receipts_stay_fixed_through_the_durable_readiness_write(tmp_path, opening, monkeypatch):
     path = tmp_path / "orders.sqlite3"

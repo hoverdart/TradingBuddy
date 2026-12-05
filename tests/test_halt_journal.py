@@ -6,10 +6,12 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+import pandas as pd
 import pytest
 
-from buddycore.halt import HaltJournal, HealthSample, health_failures
+from buddycore.halt import HaltJournal, HealthSample, _evidence_digest, health_failures
 
 NOW = datetime(2026, 12, 1, 15, tzinfo=UTC)
 LIMITS = {"max_data_age": timedelta(seconds=2), "max_heartbeat_age": timedelta(seconds=5)}
@@ -144,3 +146,121 @@ else:
         ("blocked", ["halt_latched"]),
         ("blocked", ["halt_latched"]),
     ]
+    cli = Path(__file__).resolve().parents[1] / "scripts/audit_synthetic_readiness.py"
+    audit = subprocess.run(
+        [
+            sys.executable,
+            str(cli),
+            "--halt-journal",
+            str(path),
+            "--run-id",
+            "drill",
+            "--decision-id",
+            "fault",
+        ],
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    report = json.loads(audit.stdout)
+    assert report["status"] == "verified"
+    (attempt,) = report["attempts"]
+    assert (attempt["outcome"], attempt["reasons"]) == ("halted", ["disconnected"])
+    assert attempt["inputs"]["connected"] is False
+    assert attempt["inputs"]["max_data_age"] == "PT2S"
+    (restart,) = HaltJournal(path, "drill").audit("restart-second")
+    assert restart.preceding_inputs_complete and restart.reasons == ("halt_latched",)
+
+
+def test_audit_preserves_blockers_and_attempt_order_and_rejects_a_rehashed_claim(tmp_path):
+    path = tmp_path / "halt.sqlite"
+    journal = HaltJournal.initialize(path, "drill")
+    healthy = HealthSample(NOW, True, NOW, NOW, NOW)
+    blockers = ("outside_entry_minute", "exchange_halt", "open_order_present")
+    assert (
+        journal.check(
+            "entry",
+            healthy,
+            **LIMITS,
+            session_blocker=blockers[0],
+            exchange_blocker=blockers[1],
+            account_blockers=blockers[2:],
+        ).reasons
+        == blockers
+    )
+    assert journal.check("entry", healthy, **LIMITS).reasons == ("duplicate_decision",)
+    journal.record_shutdown("daily", at=NOW)
+    assert journal.check("entry", healthy, **LIMITS).reasons == ("halt_latched",)
+    attempts = HaltJournal(path, "drill").audit("entry")
+    assert [item.sequence for item in attempts] == [1, 2, 4]
+    assert [item.reasons for item in attempts] == [
+        blockers,
+        ("duplicate_decision",),
+        ("halt_latched",),
+    ]
+    assert all(item.inputs is not None and item.preceding_inputs_complete for item in attempts)
+
+    with closing(sqlite3.connect(path)) as connection, connection:
+        (payload,) = connection.execute(
+            "SELECT payload FROM readiness_evidence WHERE sequence = 2"
+        ).fetchone()
+        rewritten = _evidence_digest("drill", 2, "entry", NOW.isoformat(), "ready", (), payload)
+        connection.execute("UPDATE checks SET outcome = 'ready', reasons = '[]' WHERE sequence = 2")
+        connection.execute(
+            "UPDATE readiness_evidence SET sha256 = ? WHERE sequence = 2", (rewritten,)
+        )
+    with pytest.raises(ValueError, match="does not reproduce sequence 2"):
+        journal.audit("entry")
+
+
+def test_readiness_outcome_cannot_commit_without_its_inputs(tmp_path):
+    path = tmp_path / "halt.sqlite"
+    journal = HaltJournal.initialize(path, "drill")
+    healthy = HealthSample(NOW, True, NOW, NOW, NOW)
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("""
+            CREATE TRIGGER interrupt_evidence BEFORE INSERT ON readiness_evidence
+            BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END
+            """)
+    assert journal.check("entry", healthy, **LIMITS).reasons == ("journal_unavailable",)
+    assert journal.audit("entry") == ()
+    with closing(sqlite3.connect(path)) as connection, connection:
+        assert connection.execute("SELECT COUNT(*) FROM checks").fetchone() == (0,)
+        connection.execute("DROP TRIGGER interrupt_evidence")
+    assert journal.check("entry", healthy, **LIMITS).allowed
+    (attempt,) = journal.audit("entry")
+    assert attempt.inputs is not None and attempt.outcome == "ready"
+
+
+def test_legacy_records_remain_visible_with_incomplete_audit_history(tmp_path):
+    path = tmp_path / "halt.sqlite"
+    journal = HaltJournal.initialize(path, "drill")
+    healthy = HealthSample(NOW, True, NOW, NOW, NOW)
+    assert journal.check("legacy", healthy, **LIMITS).allowed
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("DROP TABLE readiness_evidence")
+    reopened = HaltJournal(path, "drill")
+    original = path.read_bytes()
+    (old,) = reopened.audit("legacy")
+    assert old.inputs is None and old.outcome == "ready"
+    assert path.read_bytes() == original
+    assert reopened.check("new", healthy, **LIMITS).allowed
+    (new,) = reopened.audit("new")
+    assert new.inputs is not None and not new.preceding_inputs_complete
+
+
+def test_readiness_audit_replays_nanosecond_health_and_journal_clocks(tmp_path):
+    path = tmp_path / "halt.sqlite"
+    journal = HaltJournal.initialize(path, "drill")
+    cutoff = pd.Timestamp(NOW) + pd.Timedelta(nanoseconds=1)
+    at_limit = cutoff - LIMITS["max_data_age"]
+    first = HealthSample(cutoff, True, at_limit, cutoff, cutoff)
+    assert journal.check("boundary", first, **LIMITS).allowed
+    earlier = HealthSample(NOW, True, NOW, NOW, NOW)
+    assert journal.check("regression", earlier, **LIMITS).reasons == ("clock_regressed",)
+
+    reopened = HaltJournal(path, "drill")
+    (record,) = reopened.audit("regression")
+    assert record.preceding_inputs_complete and record.reasons == ("clock_regressed",)
+    (boundary,) = reopened.audit("boundary")
+    assert boundary.inputs is not None and boundary.inputs.data_event_at == at_limit.isoformat()

@@ -5,7 +5,12 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
+from typing import Literal
+
+import pandas as pd
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from buddycore.contracts import utc
 from buddycore.sqlite_recovery import committed_snapshot, stage_new_journal
@@ -24,6 +29,54 @@ class HealthSample:
 class Readiness:
     allowed: bool
     reasons: tuple[str, ...]
+
+
+class ReadinessInputs(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    version: Literal[1]
+    checked_at_utc: str
+    connected: bool
+    data_event_at: str | None
+    data_available_at: str | None
+    heartbeat_at: str | None
+    max_data_age: timedelta
+    max_heartbeat_age: timedelta
+    operator_halt: bool
+    session_blocker: str | None
+    exchange_blocker: str | None
+    account_blockers: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReadinessAudit:
+    sequence: int
+    decision_id: str
+    checked_at_utc: str
+    outcome: str
+    reasons: tuple[str, ...]
+    inputs: ReadinessInputs | None
+    preceding_inputs_complete: bool
+
+
+_EVIDENCE_TABLE = """
+    CREATE TABLE IF NOT EXISTS readiness_evidence (
+        sequence INTEGER PRIMARY KEY REFERENCES checks(sequence),
+        payload TEXT NOT NULL,
+        sha256 TEXT NOT NULL
+    )
+"""
+_REASONS = TypeAdapter(tuple[str, ...])
+
+
+def _input_clock(at: datetime | None) -> str | None:
+    if at is None:
+        return None
+    try:
+        return utc(at).isoformat()
+    except ValueError:
+        # A malformed health clock must still produce a reproducible denial.
+        return at.isoformat()
 
 
 def health_failures(
@@ -54,6 +107,54 @@ def health_failures(
         elif age > max_heartbeat_age:
             failed.append("stale_heartbeat")
     return tuple(failed)
+
+
+def _evaluate(
+    inputs: ReadinessInputs, *, previous: datetime | None, halt_latched: bool, duplicate: bool
+) -> tuple[str, tuple[str, ...]]:
+    now = utc(pd.Timestamp(inputs.checked_at_utc))
+    try:
+        sample = HealthSample(
+            now,
+            inputs.connected,
+            pd.Timestamp(inputs.data_event_at) if inputs.data_event_at is not None else None,
+            pd.Timestamp(inputs.data_available_at)
+            if inputs.data_available_at is not None
+            else None,
+            pd.Timestamp(inputs.heartbeat_at) if inputs.heartbeat_at is not None else None,
+        )
+        failures = health_failures(
+            sample, max_data_age=inputs.max_data_age, max_heartbeat_age=inputs.max_heartbeat_age
+        )
+    except ValueError:
+        failures = ("invalid_health_evidence",)
+    if inputs.operator_halt:
+        failures += ("operator_halt",)
+    if previous is not None and now < previous:
+        failures += ("clock_regressed",)
+    if halt_latched:
+        return "blocked", ("halt_latched", *failures)
+    if failures:
+        return "halted", failures
+    if duplicate:
+        return "blocked", ("duplicate_decision",)
+    blockers = (
+        tuple(
+            reason
+            for reason in (inputs.session_blocker, inputs.exchange_blocker)
+            if reason is not None
+        )
+        + inputs.account_blockers
+    )
+    return ("blocked", blockers) if blockers else ("ready", ())
+
+
+def _evidence_digest(run_id, sequence, decision_id, checked_at, outcome, reasons, payload):
+    envelope = json.dumps(
+        [run_id, sequence, decision_id, checked_at, outcome, reasons, payload],
+        separators=(",", ":"),
+    )
+    return sha256(envelope.encode()).hexdigest()
 
 
 class HaltJournal:
@@ -93,6 +194,7 @@ class HaltJournal:
             connection.execute(
                 "CREATE INDEX halt_events ON checks (outcome) WHERE outcome = 'halted'"
             )
+            connection.execute(_EVIDENCE_TABLE)
             connection.execute("INSERT INTO identity VALUES (1, ?)", (run_id,))
         return journal
 
@@ -125,7 +227,7 @@ class HaltJournal:
             or "session_shutdown" not in json.loads(rows[0][2])
         ):
             raise ValueError("Conflicting shutdown identifier")
-        return utc(datetime.fromisoformat(rows[0][0])), tuple(json.loads(rows[0][2]))
+        return utc(pd.Timestamp(rows[0][0])), tuple(json.loads(rows[0][2]))
 
     def record_shutdown(self, shutdown_id: str, *, at: datetime) -> datetime:
         """Latch the run before inspecting any order or account evidence."""
@@ -142,7 +244,7 @@ class HaltJournal:
                 "SELECT checked_at FROM checks ORDER BY sequence DESC LIMIT 1"
             ).fetchone()
             reasons = ["session_shutdown"]
-            if last and now < utc(datetime.fromisoformat(last[0])):
+            if last and now < utc(pd.Timestamp(last[0])):
                 reasons.append("clock_regressed")
             connection.execute(
                 "INSERT INTO checks (decision_id, checked_at, outcome, reasons) "
@@ -158,6 +260,68 @@ class HaltJournal:
         with committed_snapshot(self._connect) as connection:
             self._require_identity(connection)
             return self._shutdown_record(connection, shutdown_id)
+
+    def audit(self, decision_id: str) -> tuple[ReadinessAudit, ...]:
+        """Recompute the decision attempts from their committed journal prefix."""
+        if not decision_id.strip() or decision_id.startswith("shutdown:"):
+            raise ValueError("A readiness decision identifier is required")
+        with committed_snapshot(self._connect) as connection:
+            self._require_identity(connection)
+            has_evidence = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'readiness_evidence'"
+            ).fetchone()
+            evidence = "e.payload, e.sha256" if has_evidence else "NULL, NULL"
+            join = "LEFT JOIN readiness_evidence e USING (sequence)" if has_evidence else ""
+            rows = connection.execute(
+                f"""
+                SELECT c.sequence, c.decision_id, c.checked_at, c.outcome, c.reasons, {evidence}
+                FROM checks c {join}
+                WHERE c.sequence <= (SELECT MAX(sequence) FROM checks WHERE decision_id = ?)
+                ORDER BY c.sequence
+                """,
+                (decision_id,),
+            ).fetchall()
+
+        previous, latched, seen = None, False, set()
+        complete, attempts = True, []
+        for index, (sequence, name, checked_at, outcome, encoded, payload, digest) in enumerate(
+            rows, 1
+        ):
+            if sequence != index:
+                raise ValueError("Readiness journal sequence has a gap")
+            now = utc(pd.Timestamp(checked_at))
+            reasons = _REASONS.validate_json(encoded, strict=True)
+            inputs = None
+            if name.startswith("shutdown:"):
+                expected = ("session_shutdown",)
+                if previous is not None and now < previous:
+                    expected += ("clock_regressed",)
+                if (
+                    (outcome, reasons) != ("halted", expected)
+                    or name in seen
+                    or payload is not None
+                ):
+                    raise ValueError(f"Invalid scheduled shutdown at journal sequence {sequence}")
+            elif payload is not None:
+                expected_digest = _evidence_digest(
+                    self.run_id, sequence, name, checked_at, outcome, reasons, payload
+                )
+                if digest != expected_digest:
+                    raise ValueError(f"Readiness evidence hash disagrees at sequence {sequence}")
+                inputs = ReadinessInputs.model_validate_json(payload, strict=True)
+                if inputs.checked_at_utc != checked_at or (outcome, reasons) != _evaluate(
+                    inputs, previous=previous, halt_latched=latched, duplicate=name in seen
+                ):
+                    raise ValueError(f"Readiness evidence does not reproduce sequence {sequence}")
+            if name == decision_id:
+                attempts.append(
+                    ReadinessAudit(sequence, name, checked_at, outcome, reasons, inputs, complete)
+                )
+            if payload is None and not name.startswith("shutdown:"):
+                complete = False
+            previous, latched = now, latched or outcome == "halted"
+            seen.add(name)
+        return tuple(attempts)
 
     def check(
         self,
@@ -179,14 +343,22 @@ class HaltJournal:
             now = utc(sample.at)
         except ValueError:
             return Readiness(False, ("invalid_check_time",))
-        try:
-            failures = health_failures(
-                sample, max_data_age=max_data_age, max_heartbeat_age=max_heartbeat_age
-            )
-        except ValueError:
-            failures = ("invalid_health_evidence",)
-        if operator_halt:
-            failures += ("operator_halt",)
+        checked_at = now.isoformat()
+        inputs = ReadinessInputs(
+            version=1,
+            checked_at_utc=checked_at,
+            connected=sample.connected,
+            data_event_at=_input_clock(sample.data_event_at),
+            data_available_at=_input_clock(sample.data_available_at),
+            heartbeat_at=_input_clock(sample.heartbeat_at),
+            max_data_age=max_data_age,
+            max_heartbeat_age=max_heartbeat_age,
+            operator_halt=operator_halt,
+            session_blocker=session_blocker,
+            exchange_blocker=exchange_blocker,
+            account_blockers=account_blockers,
+        )
+        payload = inputs.model_dump_json()
         try:
             with closing(self._connect()) as connection, connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -198,35 +370,39 @@ class HaltJournal:
                 last = connection.execute(
                     "SELECT checked_at FROM checks ORDER BY sequence DESC LIMIT 1"
                 ).fetchone()
-                if last and now < utc(datetime.fromisoformat(last[0])):
-                    failures += ("clock_regressed",)
                 prior_halt = connection.execute(
                     "SELECT 1 FROM checks WHERE outcome = 'halted' LIMIT 1"
                 ).fetchone()
                 duplicate = connection.execute(
                     "SELECT 1 FROM checks WHERE decision_id = ? LIMIT 1", (decision_id,)
                 ).fetchone()
-                if prior_halt:
-                    outcome, reasons = "blocked", ("halt_latched", *failures)
-                elif failures:
-                    outcome, reasons = "halted", failures
-                elif duplicate:
-                    outcome, reasons = "blocked", ("duplicate_decision",)
-                elif (
-                    session_blocker is not None or exchange_blocker is not None or account_blockers
-                ):
-                    clock_and_exchange = tuple(
-                        reason
-                        for reason in (session_blocker, exchange_blocker)
-                        if reason is not None
-                    )
-                    outcome, reasons = "blocked", (*clock_and_exchange, *account_blockers)
-                else:
-                    outcome, reasons = "ready", ()
-                connection.execute(
+                outcome, reasons = _evaluate(
+                    inputs,
+                    previous=utc(pd.Timestamp(last[0])) if last else None,
+                    halt_latched=prior_halt is not None,
+                    duplicate=duplicate is not None,
+                )
+                connection.execute(_EVIDENCE_TABLE)
+                sequence = connection.execute(
                     "INSERT INTO checks (decision_id, checked_at, outcome, reasons) "
                     "VALUES (?, ?, ?, ?)",
-                    (decision_id, now.isoformat(), outcome, json.dumps(reasons)),
+                    (decision_id, checked_at, outcome, json.dumps(reasons)),
+                ).lastrowid
+                connection.execute(
+                    "INSERT INTO readiness_evidence (sequence, payload, sha256) VALUES (?, ?, ?)",
+                    (
+                        sequence,
+                        payload,
+                        _evidence_digest(
+                            self.run_id,
+                            sequence,
+                            decision_id,
+                            checked_at,
+                            outcome,
+                            reasons,
+                            payload,
+                        ),
+                    ),
                 )
             return Readiness(outcome == "ready", reasons)
         except (sqlite3.Error, ValueError):
