@@ -201,6 +201,27 @@ The private report has SHA-256
 It binds the public directory, three CTA summary files, both NYSE samples,
 and the original Alpaca receipts.
 
+#### Full-grid collection
+
+`--full-grid` checks the same 251 formation sessions and reuses retained HTTP
+receipts. Add `--fetch` to retrieve missing files. The audit reports failures
+by session and writes `coverage-full.json` once every date passes. The
+earlier CTA export uses separate Equity, Tape B, and participant fields. Its
+Arca participant row can cross an output-clock tick after the consolidated
+row. The parser checks the file order and keeps both transmission clocks
+when they differ. [CTA legacy summary format](https://www.ctaplan.com/publicdocs/ctaplan/notifications/trader-update/cts%20output%20spec%20v%2076a_042215.pdf#page=51)
+
+```bash
+uv run --no-sync python scripts/audit_spy_cta_eod_summary.py --full-grid --fetch
+uv run --no-sync python scripts/audit_spy_cta_eod_summary.py --full-grid
+```
+
+At the first expanded checkpoint, 66 sessions and 260 summary iterations
+were verified, and 185 sessions were still awaiting collection. Both CTA
+fields agreed with the Arca closing trade in all 260 iterations. The
+checkpoint is `checkpoints/coverage-66.json` in the private CTA archive.
+Its SHA-256 is `da08cc21692ea3f522d1976e32c27b9416dfd7b7325be373038050bbd4fea3d9`.
+
 ### SIP trade records behind the sample differences
 
 The follow-up traced all three mismatches in the public exchange

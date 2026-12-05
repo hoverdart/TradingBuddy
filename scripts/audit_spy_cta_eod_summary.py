@@ -3,6 +3,8 @@
 import argparse
 import csv
 import json
+import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
@@ -43,6 +45,37 @@ COLUMNS = (
     "lastClosePrice",
     "primaryListingMarketPartiId",
 )
+LEGACY_COLUMNS = (
+    "MsgCat",
+    "MsgType",
+    "Network",
+    "SeqNum",
+    "OutputTime",
+    "Symbol",
+    "Suffix",
+    "PartId",
+    "PrClsDate",
+    "HighPrice",
+    "LowPrice",
+    "LastPrice",
+    "TotVolume",
+    "OpenPrice",
+    "Tick",
+    "FinStat",
+    "ShortSale",
+)
+LEGACY_KINDS = {"Con_EOD": "ConsEOD", "Part_EOD": "PartEOD"}
+LEGACY_WIDTHS = {"Con_EOD": 17, "Part_EOD": 15}
+FILE_WORKERS = 4
+DAY_ERRORS = (
+    csv.Error,
+    InvalidOperation,
+    KeyError,
+    OSError,
+    TypeError,
+    ValueError,
+    requests.RequestException,
+)
 
 
 def eod_name(day):
@@ -81,6 +114,36 @@ def inventory(archive, sessions, fetch):
     }
 
 
+def summary_fields(row, header, legacy):
+    fields = dict(zip(header, row, strict=not legacy))
+    if legacy:
+        if fields["Suffix"].strip():
+            return None
+        if fields["MsgCat"] != "Equity" or fields["Network"] != "B":
+            raise ValueError("Legacy CTA summary SPY tape or asset class disagrees")
+        participant = fields["PartId"]
+        return (
+            LEGACY_KINDS[fields["MsgType"]],
+            CTA_ARCA if participant == "NYSE_ARCA" else participant,
+            fields["PrClsDate"].strip(),
+            fields["OutputTime"],
+            fields["LastPrice"].removeprefix("_"),
+            fields["SeqNum"],
+        )
+    if fields["instrumentType"] != "Equity" or (
+        fields["Msg Cat/Type"] == "ConsEOD" and fields["primaryListingMarketPartiId"] != CTA_ARCA
+    ):
+        raise ValueError("CTA summary SPY listing identity disagrees")
+    return (
+        fields["Msg Cat/Type"],
+        fields["partiId"],
+        "" if fields["prevClosePriceDate"] == "_" else fields["prevClosePriceDate"],
+        fields["TransTime"],
+        fields["lastClosePrice"],
+        fields["SeqNum"],
+    )
+
+
 def read_summary(body, session, close):
     rows = csv.reader(StringIO(body.decode("utf-8-sig")), strict=True)
     banner = next(rows, [])
@@ -92,64 +155,82 @@ def read_summary(body, session, close):
     if created.date() != session or created.tzname() != words[4]:
         raise ValueError("CTA EOD summary banner disagrees with the session date or zone")
     header = next(rows, [])
-    if not set(COLUMNS).issubset(header) or len(header) != len(set(header)):
+    legacy = tuple(header) == LEGACY_COLUMNS
+    if not legacy and (not set(COLUMNS).issubset(header) or len(header) != len(set(header))):
         raise ValueError("Unexpected CTA EOD summary columns")
-    kind_index = header.index("Msg Cat/Type")
+    kind_index = header.index("MsgType" if legacy else "Msg Cat/Type")
+    widths = LEGACY_WIDTHS if legacy else dict.fromkeys(("ConsEOD", "PartEOD"), len(header))
     symbol_index = header.index("Symbol")
-    by_time = {}
+    iterations = []
+    consolidated_at = None
+    last_selected_at = None
     row_count = 0
     for row in rows:
-        if row == [f"total {row_count}"]:
+        if len(row) == 1:
+            # The legacy trailer counts the column header as well as the data rows.
+            trailer = str(row_count + 1) if legacy else f"total {row_count}"
+            if row[0] != trailer:
+                raise ValueError("Invalid CTA EOD summary row or trailer")
             if any(rows):
                 raise ValueError("Additional rows follow the CTA EOD summary total")
             break
-        if len(row) != len(header) or row[kind_index] not in ("ConsEOD", "PartEOD"):
+        # Some legacy consolidated rows carry a spare empty column after ShortSale.
+        if legacy and len(row) == len(header) + 1 and row[-1] == "":
+            row.pop()
+        if len(row) <= symbol_index or len(row) != widths.get(row[kind_index]):
             raise ValueError("Invalid CTA EOD summary row or trailer")
         row_count += 1
         if row[symbol_index].strip() != "SPY":
             continue
-        fields = dict(zip(header, row, strict=True))
-        kind = fields["Msg Cat/Type"]
-        participant = fields["partiId"]
+        fields = summary_fields(row, header, legacy)
+        if fields is None:
+            continue
+        kind, participant, carried, output_time, last_price, sequence = fields
         if kind == "PartEOD" and participant != CTA_ARCA:
             continue
-        if fields["instrumentType"] != "Equity" or (
-            kind == "ConsEOD" and fields["primaryListingMarketPartiId"] != CTA_ARCA
-        ):
-            raise ValueError("CTA summary SPY listing identity disagrees")
-        clock = datetime.strptime(fields["TransTime"], "_%H:%M:%S.%f").time()
+        clock = datetime.strptime(output_time, "_%H:%M:%S.%f").time()
         transmitted = datetime.combine(session, clock, EASTERN).astimezone(UTC)
         if not close <= transmitted <= created:
             raise ValueError("CTA summary SPY transmission time falls outside the file window")
-        snapshot = by_time.setdefault(transmitted, {})
-        price = Decimal(fields["lastClosePrice"])
-        if (
-            kind in snapshot
-            or fields["prevClosePriceDate"] != "_"
-            or not price.is_finite()
-            or price <= 0
-        ):
-            raise ValueError("Invalid, duplicate, or carried-forward CTA summary SPY close")
-        snapshot[kind] = {
+        if last_selected_at is not None and transmitted < last_selected_at:
+            raise ValueError("CTA summary SPY transmission time moved backward")
+        last_selected_at = transmitted
+        price = Decimal(last_price)
+        if carried or not price.is_finite() or price <= 0:
+            raise ValueError("Invalid or carried-forward CTA summary SPY close")
+        evidence = {
             "price_usd": str(price),
             "last_participant": participant,
-            "sequence": fields["SeqNum"],
+            "sequence": sequence,
         }
+        if kind == "ConsEOD":
+            if consolidated_at is not None and (
+                "arca_participant" not in iterations[-1] or transmitted <= consolidated_at
+            ):
+                raise ValueError("CTA summary lacks an ordered, complete SPY close pair")
+            consolidated_at = transmitted
+            iterations.append(
+                {"transmitted_at_utc": transmitted.isoformat(), "consolidated": evidence}
+            )
+        else:
+            if (
+                consolidated_at is None
+                or "arca_participant" in iterations[-1]
+                or (legacy and int(sequence) <= int(iterations[-1]["consolidated"]["sequence"]))
+            ):
+                raise ValueError("Misordered or duplicate Arca summary SPY row")
+            # The file can cross a clock tick between consolidated and participant rows.
+            if transmitted != consolidated_at:
+                evidence["transmitted_at_utc"] = transmitted.isoformat()
+            iterations[-1]["arca_participant"] = evidence
     else:
         raise ValueError("CTA EOD summary trailer is missing")
-    if not by_time or any(pair.keys() != {"ConsEOD", "PartEOD"} for pair in by_time.values()):
+    if not iterations or "arca_participant" not in iterations[-1]:
         raise ValueError("CTA summary lacks a complete SPY close pair")
     return {
         "row_count": row_count,
         "summary_file_created_at_utc": created.astimezone(UTC).isoformat(),
-        "iterations": [
-            {
-                "transmitted_at_utc": at.isoformat(),
-                "consolidated": pair["ConsEOD"],
-                "arca_participant": pair["PartEOD"],
-            }
-            for at, pair in sorted(by_time.items())
-        ],
+        "iterations": iterations,
     }
 
 
@@ -205,7 +286,50 @@ def compare_iteration(row, raw_daily, arca_trade, official_prices, nyse_primary)
         )
 
 
-def audit(root, *, fetch=False):
+def compare_day(day, close, archive, nyse_archive, raw_daily, auction_rows, arca_trade, fetch):
+    body, source = summary_receipt(checked_path(archive / day), day, fetch)
+    result = read_summary(body, date.fromisoformat(day), close)
+    status, _, trade = arca_trade
+    if status != "present":
+        raise ValueError(f"Unusable Arca closing-trade comparison on {day}")
+    official = [
+        {"price_usd": str(row["p"]), "timestamp_utc": timestamp(row).isoformat()}
+        for row in auction_rows
+        if (row["x"], row["c"]) == (ARCA, OFFICIAL_CLOSE)
+    ]
+    official_prices = {Fraction(row["price_usd"]) for row in official}
+    primary, sample_receipt = None, None
+    if day in NYSE_SAMPLE_DATES:
+        sample, sample_receipt = read_sample(nyse_archive, day, "txt", False)
+        primary = Fraction(
+            price_fields(text_rows(sample, ("SPY",))["SPY"], day)["Primary Exchange Close Price"]
+        )
+    for iteration in result["iterations"]:
+        compare_iteration(iteration, raw_daily, trade, official_prices, primary)
+    return {
+        **result,
+        "cta_receipt": source,
+        "arca_official_close_messages": official,
+        "nyse_primary_close_sample_receipt": sample_receipt,
+    }
+
+
+def compare_grid(days, compare, progress):
+    sessions, failures = {}, {}
+    with ThreadPoolExecutor(max_workers=FILE_WORKERS) as workers:
+        pending = {workers.submit(compare, day): day for day in days}
+        for completed, future in enumerate(as_completed(pending), 1):
+            day = pending[future]
+            try:
+                sessions[day] = future.result()
+            except DAY_ERRORS as error:
+                failures[day] = {"error": type(error).__name__, "detail": str(error)}
+            if progress and (completed % 10 == 0 or completed == len(days) or day in failures):
+                progress(completed, len(days), day, failures.get(day))
+    return dict(sorted(sessions.items())), dict(sorted(failures.items()))
+
+
+def audit(root, *, fetch=False, full_grid=False, progress=None):
     root = _check(root, collection=True)
     archive = checked_path(root / ARCHIVE)
     calendar, prices, raw_hash = bound_daily_bars(root)
@@ -215,40 +339,28 @@ def audit(root, *, fetch=False):
         day: arca_close(auctions.get(day, ()), close) for day, close in close_by_date.items()
     }
     index = inventory(archive, close_by_date, fetch)
-    sessions = {}
-    for day in DATES:
-        close = close_by_date[day]
-        body, source = summary_receipt(checked_path(archive / day), day, fetch)
-        result = read_summary(body, date.fromisoformat(day), close)
-        status, _, trade = arca_trades[day]
-        if status != "present":
-            raise ValueError(f"Unusable Arca closing-trade comparison on {day}")
-        official = [
-            {"price_usd": str(row["p"]), "timestamp_utc": timestamp(row).isoformat()}
-            for row in auctions[day]
-            if (row["x"], row["c"]) == (ARCA, OFFICIAL_CLOSE)
-        ]
-        official_prices = {Fraction(row["price_usd"]) for row in official}
-        primary, sample_receipt = None, None
-        if day in NYSE_SAMPLE_DATES:
-            sample, sample_receipt = read_sample(
-                checked_path(root / NYSE_ARCHIVE), day, "txt", False
-            )
-            primary = Fraction(
-                price_fields(text_rows(sample, ("SPY",))["SPY"], day)[
-                    "Primary Exchange Close Price"
-                ]
-            )
-        for iteration in result["iterations"]:
-            compare_iteration(iteration, prices[day], trade, official_prices, primary)
-        sessions[day] = {
-            **result,
-            "cta_receipt": source,
-            "arca_official_close_messages": official,
-            "nyse_primary_close_sample_receipt": sample_receipt,
-        }
-    return {
-        "scope": "historical_cta_spy_summary_sample_comparison",
+    nyse_archive = checked_path(root / NYSE_ARCHIVE)
+
+    def compare(day):
+        return compare_day(
+            day,
+            close_by_date[day],
+            archive,
+            nyse_archive,
+            prices[day],
+            auctions.get(day, ()),
+            arca_trades[day],
+            fetch,
+        )
+
+    if full_grid:
+        sessions, failures = compare_grid(tuple(close_by_date), compare, progress)
+    else:
+        sessions = {day: compare(day) for day in DATES}
+    report = {
+        "scope": "historical_cta_spy_summary_full_grid"
+        if full_grid
+        else "historical_cta_spy_summary_sample_comparison",
         "original_local_availability": "unknown",
         "file_inventory": index,
         "arca_auction_price_evidence": {
@@ -271,31 +383,45 @@ def audit(root, *, fetch=False):
         },
         "samples": sessions,
     }
+    if full_grid:
+        report.update(
+            status="incomplete" if failures else "verified",
+            dates_verified=len(sessions),
+            failures=failures,
+        )
+    return report
+
+
+def print_progress(completed, total, day, failure):
+    print(
+        f"CTA summaries checked {completed}/{total}"
+        + (f": {day}: {failure['detail']}" if failure else ""),
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--fetch", action="store_true", help="Archive missing public CTA evidence")
+    parser.add_argument(
+        "--full-grid", action="store_true", help="Check all fixed formation sessions"
+    )
     args = parser.parse_args()
     try:
-        report = audit(args.root, fetch=args.fetch)
-        publish(
-            checked_path(_check(args.root, collection=True) / ARCHIVE / "coverage.json"), report
+        report = audit(
+            args.root, fetch=args.fetch, full_grid=args.full_grid, progress=print_progress
         )
+        complete = report.get("status") != "incomplete"
+        if complete:
+            filename = "coverage-full.json" if args.full_grid else "coverage.json"
+            publish(checked_path(_check(args.root, collection=True) / ARCHIVE / filename), report)
         print(json.dumps(report, indent=2))
-    except (
-        csv.Error,
-        InvalidOperation,
-        KeyError,
-        OSError,
-        RuntimeError,
-        TypeError,
-        ValueError,
-        requests.RequestException,
-    ) as error:
+    except (*DAY_ERRORS, RuntimeError) as error:
         parser.error(str(error))
+    return 0 if complete else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -3199,3 +3199,13 @@ closing trade and differed from the raw daily bar. The August summary also
 agreed with the late Arca official-close message. All 251 sessions had
 round-lot Arca closing trades. Direct summary comparisons cover three dates.
 [CTA closing summaries](reviews/2026-12-03-spy-volatility-inputs.md#cta-closing-summaries-and-the-round-lot-auction-rule)
+
+### E254. Older CTA summaries can put the two close fields on separate clock ticks
+
+The fixed-grid collection exposed an older CTA file layout. The consolidated
+and Arca rows sometimes crossed a clock tick within the same summary
+iteration. The audit preserves both clocks and pairs the rows in output order.
+At the first expanded checkpoint, both fields agreed with the Arca auction
+in all 260 iterations across 66 sessions. Collection for the remaining
+dates was underway.
+[Full-grid CTA collection](reviews/2026-12-03-spy-volatility-inputs.md#full-grid-collection)

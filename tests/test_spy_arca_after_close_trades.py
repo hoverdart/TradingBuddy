@@ -53,6 +53,69 @@ def test_cta_close_summary_keeps_iterations_and_market_centers_separate():
             cta_summary.read_summary("\n".join(malformed).encode(), session, close)
 
 
+def test_cta_legacy_summary_checks_tape_b_and_accepts_the_short_participant_row():
+    session = date(2018, 11, 30)
+    close = datetime(2018, 11, 30, 21, tzinfo=UTC)
+    rows = [
+        "Fri Nov 30 20:25:08 EST 2018 prod",
+        ",".join(cta_summary.LEGACY_COLUMNS),
+        "Equity,Con_EOD,B,000536647,_16:15:05.444,SPY,,NSDQ,,_276.28,_273.45,_275.66,"
+        "92210510, , ,Not_Bkrpt,,",
+        "Equity,Part_EOD,B,000536656,_16:15:05.445,SPY,,NYSE_ARCA,,_276.28,_273.47,_275.65,"
+        "13942362,_273.81,0-",
+        "3",
+    ]
+    result = cta_summary.read_summary("\n".join(rows).encode(), session, close)
+    (entry,) = result["iterations"]
+    assert entry["transmitted_at_utc"] == "2018-11-30T21:15:05.444000+00:00"
+    assert entry["consolidated"]["last_participant"] == "NSDQ"
+    assert entry["consolidated"]["price_usd"] == "275.66"
+    assert entry["arca_participant"]["last_participant"] == "NYSE-ARCA"
+    assert entry["arca_participant"]["transmitted_at_utc"] == "2018-11-30T21:15:05.445000+00:00"
+    assert entry["arca_participant"]["price_usd"] == "275.65"
+    rows[2] = rows[2].replace(",Con_EOD,B,", ",Con_EOD,A,")
+    with pytest.raises(ValueError, match="SPY tape or asset class disagrees"):
+        cta_summary.read_summary("\n".join(rows).encode(), session, close)
+
+
+def test_full_grid_keeps_successful_dates_and_reports_missing_or_invalid_dates(
+    tmp_path, monkeypatch
+):
+    dates = pd.to_datetime(["2019-10-07", "2019-10-08", "2019-10-09"])
+    close = pd.Timestamp("2019-10-07T20:00:00Z")
+    calendar = pd.DataFrame(
+        {"close": [close + pd.Timedelta(days=i) for i in range(3)]}, index=dates
+    )
+    prices = dict.fromkeys((day.date().isoformat() for day in dates), Fraction("288.07"))
+    monkeypatch.setattr(cta_summary, "bound_daily_bars", lambda _: (calendar, prices, "raw"))
+    monkeypatch.setattr(
+        cta_summary, "bound_auctions", lambda *_: ({}, {"archive_sha256": "auction"})
+    )
+    monkeypatch.setattr(cta_summary, "inventory", lambda *_: {"files_listed": 3})
+
+    def compare(day, *_):
+        if day == "2019-10-08":
+            raise OSError("public file unavailable")
+        if day == "2019-10-09":
+            raise ValueError("no complete SPY close pair")
+        return {"row_count": 207}
+
+    monkeypatch.setattr(cta_summary, "compare_day", compare)
+    partial = cta_summary.audit(tmp_path, full_grid=True)
+    assert partial["status"] == "incomplete" and partial["dates_verified"] == 1
+    assert partial["samples"] == {"2019-10-07": {"row_count": 207}}
+    assert partial["failures"] == {
+        "2019-10-08": {"error": "OSError", "detail": "public file unavailable"},
+        "2019-10-09": {"error": "ValueError", "detail": "no complete SPY close pair"},
+    }
+
+    monkeypatch.setattr(cta_summary, "compare_day", lambda *_: {"row_count": 207})
+    complete = cta_summary.audit(tmp_path, full_grid=True)
+    assert complete["status"] == "verified" and complete["dates_verified"] == 3
+    assert list(complete["samples"]) == list(prices)
+    assert complete["failures"] == {}
+
+
 def test_audit_keeps_late_arca_corrections_within_the_terminal_receipt_clock(tmp_path):
     session = date(2026, 12, 4)
     start, end = late_close.window(session)
