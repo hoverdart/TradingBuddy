@@ -380,6 +380,14 @@ archive still showed December 3, with zero verified December 4 price
 versions. A synthetic sequence checked the stale label after the first
 target, a later price revision, and conflicting responses at one clock.
 
+The 8:05 p.m. scheduled check exited 0 and recorded a valid issuer
+response at `01:05:05.924219 UTC`. It still showed December 3, with the
+same body hash as the 7:05 p.m. response. The version audit again found
+zero verified December 4 price versions. The Arca close and closing
+trade still agreed using the original historical SIP response. The
+issuer match remains pending. The version audit receipt has SHA-256
+`68747c38be3853c45c41ddde4bc3aa5686c83c96bd09b51f54850c8924645df9`.
+
 ### Exchange close messages and the issuer field
 
 NYSE says Arca sends its official closing price with sale condition

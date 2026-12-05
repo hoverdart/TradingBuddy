@@ -2642,6 +2642,8 @@ The SPY close publication audit now records the first receipt for each
 observed price version and the latest verified page. A synthetic sequence
 showed the prior session again after the expected date had arrived. The
 sequence kept the first receipt and separately recorded the stale page.
+The 8:05 p.m. Eastern check on December 4 still showed December 3,
+with the same body as the 7:05 p.m. receipt.
 [SPY close publication check](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)
 
 ### E197. The best odd-lot offer needs its own receipt and update state
