@@ -11,15 +11,15 @@ from tradingbuddy.data.calendar import expected_minutes
 from tradingbuddy.data.snapshots import verify_snapshot
 
 
-def session_frame():
-    starts = expected_minutes("2026-09-25", "2026-09-25")
+def session_frame(day="2026-09-25"):
+    starts = expected_minutes(day, day)
     return pd.DataFrame(
         {
             "event_time": starts,
             "bar_start": starts,
             "bar_end": starts + pd.Timedelta(minutes=1),
             "available_at": starts + pd.Timedelta(minutes=1),
-            "session_date": "2026-09-25",
+            "session_date": day,
             "symbol": "TEST",
             "feed": "iex",
             "adjustment": "raw",
@@ -237,31 +237,16 @@ def test_replay_approval_checks_the_configuration_bytes_that_were_parsed(tmp_pat
         load_approved_replay_inputs("exploration", config_dir=tmp_path, data_dir=tmp_path)
 
 
-def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
-    import json
-    from decimal import Decimal
-
+def write_bound_exploration(root, frame, day, *, record_count=None):
     import yaml
 
-    from tradingbuddy.data.snapshots import sha256
-    from tradingbuddy.evaluation import (
-        evaluate_approved,
-        infrastructure_sensitivity,
-        load_approved_replay_inputs,
-    )
-    from tradingbuddy.reports import replay_markdown
-
-    config = tmp_path / "configs"
+    config = root / "configs"
     config.mkdir()
-    snapshot = tmp_path / "approved" / "exploration" / "XLF-sip-raw"
+    snapshot = root / "approved" / "exploration" / "XLF-sip-raw"
     page = snapshot / "normalized" / "bars.parquet"
     page.parent.mkdir(parents=True)
-    frame = session_frame().assign(symbol="XLF", feed="sip")
-    frame.to_parquet(page, index=False)
-    from hashlib import sha256 as digest
-
-    day = "2026-09-25"
-    checksums = {"normalized/bars.parquet": sha256(page)}
+    frame.assign(symbol="XLF", feed="sip").to_parquet(page, index=False)
+    checksums = {"normalized/bars.parquet": sha256(page.read_bytes()).hexdigest()}
     manifest = snapshot / "manifest.json"
     manifest.write_text(
         json.dumps(
@@ -272,8 +257,9 @@ def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
                 "adjustment": "raw",
                 "split": "exploration",
                 "date_bounds": {"start": day, "end": day},
+                "record_count": len(frame) if record_count is None else record_count,
                 "checksums": checksums,
-                "checksum": digest(json.dumps(checksums, sort_keys=True).encode()).hexdigest(),
+                "checksum": sha256(json.dumps(checksums, sort_keys=True).encode()).hexdigest(),
             }
         )
     )
@@ -291,11 +277,59 @@ def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
         "implementation": "minute-mandate-v1",
         "approved_splits": ["exploration"],
         "exploration_spread_bps": "2",
-        "experiment_sha256": sha256(config / "experiment_v0.yaml"),
-        "risk_sha256": sha256(config / "risk_v0.yaml"),
-        "snapshot_manifests": {"exploration": sha256(manifest)},
+        "experiment_sha256": sha256((config / "experiment_v0.yaml").read_bytes()).hexdigest(),
+        "risk_sha256": sha256((config / "risk_v0.yaml").read_bytes()).hexdigest(),
+        "snapshot_manifests": {"exploration": sha256(manifest.read_bytes()).hexdigest()},
     }
     (config / "replay_approval_v1.yaml").write_text(yaml.safe_dump(approval))
+    return config, manifest
+
+
+@pytest.mark.parametrize("problem", ["missing_close", "duplicate", "zero_volume", "count_mismatch"])
+def test_approved_split_validates_the_grid_before_returning_market_data(tmp_path, problem):
+    from tradingbuddy.evaluation import load_approved_replay_inputs
+
+    day = "2026-11-27"
+    original = session_frame(day)
+    assert len(original) == 210
+    frame = original.copy()
+    if problem == "missing_close":
+        frame = frame.iloc[:-1]
+    elif problem == "duplicate":
+        frame = pd.concat([frame.iloc[:-1], frame.iloc[[-2]]])
+    elif problem == "zero_volume":
+        frame.loc[12, "volume"] = 0
+    count = len(frame) + 1 if problem == "count_mismatch" else len(frame)
+    config, _ = write_bound_exploration(tmp_path, frame, day, record_count=count)
+    expected = (
+        "manifest count disagrees" if problem == "count_mismatch" else "invalid decision data"
+    )
+    with pytest.raises(ValueError, match=expected):
+        load_approved_replay_inputs("exploration", config_dir=config, data_dir=tmp_path)
+
+
+def test_approved_split_accepts_the_shortened_exchange_grid(tmp_path):
+    from tradingbuddy.evaluation import load_approved_replay_inputs
+
+    day = "2026-11-27"
+    config, _ = write_bound_exploration(tmp_path, session_frame(day), day)
+    approved = load_approved_replay_inputs("exploration", config_dir=config, data_dir=tmp_path)
+    assert len(approved.frame) == 210
+    assert approved.frame.bar_end.iloc[-1] == pd.Timestamp("2026-11-27T18:00:00Z")
+
+
+def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
+    from decimal import Decimal
+
+    from tradingbuddy.evaluation import (
+        evaluate_approved,
+        infrastructure_sensitivity,
+        load_approved_replay_inputs,
+    )
+    from tradingbuddy.reports import replay_markdown
+
+    day = "2026-09-25"
+    config, manifest = write_bound_exploration(tmp_path, session_frame(day), day)
     report = evaluate_approved("exploration", config_dir=config, data_dir=tmp_path)
     assert len(report["scenarios"]) == 32
     assert sum(row["primary"] for row in report["scenarios"]) == 8

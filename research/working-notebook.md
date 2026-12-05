@@ -2587,3 +2587,11 @@ bar ended. The Phase 1 replay loader now rejects that page before
 constructing observations. The observed historical API retrieval clock
 and the assumed bar-end replay clock remain separate fields.
 [Historical bar retrieval check](../reports/phase-1-approved-replay-clock.md#historical-bar-retrieval-can-only-follow-completion)
+
+### E190. A session date can be present while the closing minute is missing
+
+A synthetic shortened session kept its date and valid snapshot hashes
+after losing its final minute. The approved split loader now checks the
+entire exchange minute grid and rejects that case before returning the
+data. The complete 210-minute session passed the same check.
+[Approved split minute-grid check](../reports/phase-1-approved-replay-clock.md#the-approved-split-requires-the-full-scheduled-minute-grid)

@@ -98,6 +98,20 @@ The paired clock audit reproduced its existing receipt across all 417
 approved sessions. The historical IEX/SIP coverage comparison and the
 independent SIP recheck also reproduced their retained receipts.
 
+### The approved split requires the full scheduled minute grid
+
+The split loader previously accepted a synthetic shortened session
+with its 1:00 p.m. Eastern closing minute missing. The session date
+and the snapshot hashes were valid. The loader now checks the declared
+record count and applies bar quality checks across the full exchange
+calendar before returning the approved inputs.
+
+A complete 210-minute fixture passed. A missing closing minute,
+a duplicate replacing that minute, a zero-volume bar and a mismatched
+manifest count each failed at the split loader. The per-session replay
+checks still apply when the clock is constructed.
+[Approved input loader](../src/tradingbuddy/evaluation.py) · [Minute-grid regression tests](../tests/test_replay_access.py)
+
 ## Binding the bytes used in replay
 
 The approval hashes now cover the exact experiment and risk bytes

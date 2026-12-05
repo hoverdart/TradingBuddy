@@ -18,6 +18,7 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.data.approved_replay import load_approved_bars
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.replay import _session_bars
+from tradingbuddy.data.validate import validate_bars
 from tradingbuddy.strategies.mandate import Arm, cash_equity
 from tradingbuddy.strategies.replay import Hypothesis
 from tradingbuddy.strategies.synthetic_runner import ReplayResult, _run_mandate
@@ -216,6 +217,10 @@ def load_approved_replay_inputs(
     days = tuple(session.date() for session in schedule(str(start), str(end)).index)
     if set(frame.session_date) != {day.isoformat() for day in days}:
         raise ValueError("snapshot sessions do not match the frozen exchange calendar")
+    if type(manifest.get("record_count")) is not int or manifest["record_count"] != len(frame):
+        raise ValueError("Approved replay manifest count disagrees with the snapshot")
+    if not validate_bars(frame, str(start), str(end))["decision_data_ready"]:
+        raise ValueError("Approved replay split has missing or invalid decision data")
     return ApprovedReplayInputs(frame, manifest, approval, start, end, days)
 
 
