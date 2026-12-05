@@ -282,3 +282,27 @@ entries:
   - Sparse or carried quotes distort comparisons between samples
   - A tick regime change also changes the set of securities that meet a threshold
   forward_evidence_shown: false
+- source_url: https://www.sec.gov/rules-regulations/staff-guidance/trading-markets-frequently-asked-questions/frequently-asked-questions-rule-605-regulation-nms
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by the SEC Rule 605 price reference
+  claim: 'C13 asks whether an entry price check for a small whole-share order admits
+    different decisions when it includes the best displayed odd-lot offer alongside
+    the national best offer. The SEC guidance supplies the two reference prices.
+    The entry rule is a separate research proposal.'
+  entry_pseudocode: 'Future test only. Freeze one consolidated quote source, a decision
+    grid, order size, and price check. Compare the national best offer with the better
+    displayed offer when a current odd-lot offer shows enough shares. Require ordered
+    messages and reliable local receipts. Leave the comparison unresolved after a feed gap.'
+  exit_pseudocode: 'Unresolved. Keep exit rules and cost assumptions common and track
+    any future order-arrival and fill evidence separately.'
+  conditions:
+  - Outside v0 and all existing XLF registrations
+  - Keep the symbol and effective round-lot size fixed at each decision
+  - Apply side-specific updates and quote removals in sequence
+  - Bind local receipt times independently from exchange or SIP timestamps
+  expected_failure_modes:
+  - A one-pair quote payload is assumed to carry a separate odd-lot offer
+  - A cleared or unchanged side is parsed as a fresh price
+  - Historical SIP publication time is treated as an original local receipt
+  - Displayed shares are treated as a fill after the book changes
+  forward_evidence_shown: false

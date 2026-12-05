@@ -2643,3 +2643,12 @@ observed price version and the latest verified page. A synthetic sequence
 showed the prior session again after the expected date had arrived. The
 sequence kept the first receipt and separately recorded the stale page.
 [SPY close publication check](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)
+
+### E197. The best odd-lot offer needs its own receipt and update state
+
+C13 compares an entry price check using the national best offer with one
+that also considers a better odd-lot offer with sufficient displayed size.
+The archived Alpaca quotes supplied one price per side. A 64 KiB slice of
+NYSE's public sample supplied distinct odd-lot fields with blank, zero,
+and positive side values. A live odd-lot receipt source remains open.
+[Odd-lot source and field audit](reviews/2026-12-04-odd-lot-quote-fields.md)
