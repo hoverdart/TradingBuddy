@@ -40,6 +40,15 @@
     label { font-size: .875rem; font-weight: 650; }
     select { width: 100%; min-height: 2.75rem; padding: .625rem .75rem; color: var(--ink); font: inherit; font-size: .875rem; background: var(--paper); border: 1px solid #91ada1; border-radius: .4rem; }
     select:hover { border-color: var(--accent); }
+    .timeline:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1.25rem; padding: .75rem 1.5rem 1rem; border-bottom: 1px solid var(--line); }
+    .cutoff-picker { flex: 1 1 17rem; min-width: 0; }
+    .cutoff-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+    .cutoff-label output { color: var(--muted); font-size: .875rem; }
+    input[type="range"] { display: block; width: 100%; min-height: 2rem; margin: .125rem 0 0; accent-color: var(--accent); cursor: pointer; }
+    .step-controls { display: flex; gap: .5rem; }
+    button { min-height: 2.75rem; padding: .625rem .75rem; border: 1px solid #91ada1; border-radius: .4rem; background: var(--paper); color: var(--ink); font: inherit; font-size: .875rem; cursor: pointer; }
+    button:hover:not(:disabled) { border-color: var(--accent); background: var(--selected); }
+    button:disabled { border-color: var(--line); color: var(--muted); cursor: default; }
     .decision { display: grid; grid-template-columns: minmax(0, 1fr); }
     .decision:has(.minute:not([hidden])) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
     .decision > section { min-width: 0; padding: 1.5rem; }
@@ -63,6 +72,7 @@
     th, td { padding: .625rem .75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { position: sticky; top: 0; background: var(--paper); color: var(--muted); font-size: .8125rem; }
     th:nth-child(n + 3):not(:last-child), td:nth-child(n + 3):not(:last-child) { text-align: right; }
+    td:nth-child(n + 3):not(:last-child) { white-space: nowrap; }
     td:last-child { min-width: 8.5rem; max-width: 15rem; }
     td summary { padding: 0; }
     td details .facts { grid-template-columns: minmax(0, 1fr); margin-top: .5rem; }
@@ -73,7 +83,7 @@
     @media (max-width: 46rem) {
       .shell { padding-inline: 1rem; }
       .heading { padding-block: 1.45rem 1rem; }
-      .toolbar, .decision > section, .empty { padding: 1rem; }
+      .toolbar, .timeline:not([hidden]), .decision > section, .empty { padding: 1rem; }
       .bar-evidence > summary, .source-content { padding-inline: 1rem; }
       .decision:has(.minute:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
       .decision > section + section { border-left: 0; border-top: 1px solid var(--line); }
@@ -95,6 +105,16 @@
       <div class="toolbar">
         <div class="picker"><label for="scenario">Scenario</label><select id="scenario"></select></div>
         <div class="picker"><label for="variant">Variant</label><select id="variant"></select></div>
+      </div>
+      <div id="timeline" class="timeline" hidden>
+        <div class="cutoff-picker">
+          <div class="cutoff-label"><label for="minute-cutoff">Replay cutoff (UTC)</label><output id="selected-cutoff" for="minute-cutoff" class="mono"></output></div>
+          <input type="range" id="minute-cutoff" min="0" max="0" step="1" value="0">
+        </div>
+        <div class="step-controls" role="group" aria-label="Step through replay cutoffs">
+          <button type="button" id="previous-cutoff" aria-label="Previous minute">Previous</button>
+          <button type="button" id="next-cutoff" aria-label="Next minute">Next</button>
+        </div>
       </div>
       <p id="announcement" class="sr-only" role="status"></p>
       <div class="decision">
@@ -203,12 +223,46 @@
 
     function scenarioGroups(rows) {
       const groups = new Map();
-      for (const row of rows) {
+      rows.forEach((row, index) => {
         const label = [row.hypothesis, labelFor(arms, row.arm)].filter(Boolean).join(' · ');
         if (!groups.has(label)) groups.set(label, []);
-        groups.get(label).push(row);
-      }
+        groups.get(label).push(index);
+      });
       return groups;
+    }
+
+    function utcKey(stamp) {
+      const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|\+00:00)$/.exec(stamp);
+      if (!parts) throw new Error('Invalid UTC timestamp');
+      return `${parts[1]}.${(parts[2] ?? '').padEnd(6, '0')}`;
+    }
+
+    function entryFrames(trace) {
+      const catalog = trace.observations;
+      let prior = '';
+      const frames = trace.cutoffs ?? [{cutoff_at_utc: trace.cutoff_at_utc, decisions: trace.scenarios}];
+      if (!frames.length) throw new Error('Missing cutoff');
+      return frames.map(frame => {
+        const cutoff = utcKey(frame.cutoff_at_utc);
+        if (cutoff <= prior || frame.decisions.length !== trace.scenarios.length) throw new Error('Invalid cutoff sequence');
+        prior = cutoff;
+        const decisions = frame.decisions.map(row => {
+          let rule = row.entry_rule;
+          if (row.entry_rule_id != null) {
+            if (rule || !Object.hasOwn(trace.entry_rules, row.entry_rule_id)) throw new Error('Missing entry rule');
+            rule = trace.entry_rules[row.entry_rule_id];
+          }
+          const ids = [...(rule?.observation_ids ?? [])];
+          if (row.current_observation_id) ids.push(row.current_observation_id);
+          for (const id of ids) {
+            if (!Object.hasOwn(catalog, id) || catalog[id]?.bar == null || utcKey(catalog[id].available_at) > cutoff) {
+              throw new Error('Observation unavailable at cutoff');
+            }
+          }
+          return {...row, entry_rule: rule};
+        });
+        return {...frame, decisions};
+      });
     }
 
     function observationRow(id, item) {
@@ -228,7 +282,7 @@
       return row;
     }
 
-    function showDecision(row, catalog) {
+    function showDecision(row, catalog, selectedCutoff) {
       const outcome = labelFor(outcomes, row.reason);
       byId('outcome').textContent = outcome;
       const rule = row.entry_rule;
@@ -280,14 +334,14 @@
       const binding = byId('input-binding');
       binding.replaceChildren();
       field(binding, 'Ordered inputs SHA-256', rule?.inputs_sha256, true);
-      byId('announcement').textContent = outcome;
+      byId('announcement').textContent = selectedCutoff ? `${timeText(selectedCutoff)} · ${outcome}` : outcome;
     }
 
     function load() {
       const payload = JSON.parse(byId('trace-data').textContent);
       const {trace} = payload;
       const catalog = trace.observations;
-      byId('cutoff').textContent = `${fallbackLabel(payload.split)} · Session ${trace.session_date_et} (ET) · Cutoff ${timeText(trace.cutoff_at_utc)}`;
+      const sessionLabel = `${fallbackLabel(payload.split)} · Session ${trace.session_date_et} (ET)`;
       const bindings = byId('bindings');
       field(bindings, 'Saved report SHA-256', payload.report_sha256, true);
       field(bindings, 'Source manifest SHA-256', payload.snapshot_manifest_sha256, true);
@@ -295,32 +349,47 @@
       field(bindings, 'Availability basis', labelFor({historical_bar_end_assumption: 'Historical bar-end assumption'}, payload.availability_basis));
       byId('provenance').hidden = false;
       if (!trace.scenarios.length) {
+        byId('cutoff').textContent = sessionLabel;
         byId('empty').hidden = false;
         return;
       }
       const groups = scenarioGroups(trace.scenarios);
-      for (const row of trace.scenarios) {
-        const ids = [...(row.entry_rule?.observation_ids ?? [])];
-        if (row.current_observation_id) ids.push(row.current_observation_id);
-        if (ids.some(id => !Object.hasOwn(catalog, id) || catalog[id]?.bar == null)) throw new Error('Missing observation');
-      }
+      const frames = entryFrames(trace);
+      const hasTimeline = frames.length > 1;
+      byId('cutoff').textContent = hasTimeline ? sessionLabel : `${sessionLabel} · Cutoff ${timeText(frames[0].cutoff_at_utc)}`;
       const scenario = byId('scenario');
       const variant = byId('variant');
+      const slider = byId('minute-cutoff');
+      const previous = byId('previous-cutoff');
+      const next = byId('next-cutoff');
+      slider.max = String(frames.length - 1);
+      byId('timeline').hidden = !hasTimeline;
       for (const label of groups.keys()) scenario.add(new Option(label, label));
       scenario.value = groups.has('H1 · Strategy') ? 'H1 · Strategy' : [...groups.keys()][0];
 
       function display() {
-        showDecision(groups.get(scenario.value)[Number(variant.value)], catalog);
+        const index = Number(slider.value);
+        const frame = frames[index];
+        const label = timeText(frame.cutoff_at_utc);
+        byId('selected-cutoff').textContent = label;
+        slider.setAttribute('aria-valuetext', label);
+        previous.disabled = index === 0;
+        next.disabled = index === frames.length - 1;
+        showDecision(frame.decisions[Number(variant.value)], catalog, hasTimeline ? frame.cutoff_at_utc : null);
       }
 
       function chooseVariant() {
-        const rows = groups.get(scenario.value);
+        const indices = groups.get(scenario.value);
         variant.replaceChildren();
-        rows.forEach((row, index) => {
+        for (const index of indices) {
+          const row = trace.scenarios[index];
           const stop = row.profit_stop ? 'Profit stop on' : 'Profit stop off';
           variant.add(new Option(`${row.slippage_bps_per_side} bps per side · ${stop}`, index));
+        }
+        const primary = indices.findIndex(index => {
+          const row = trace.scenarios[index];
+          return row.slippage_bps_per_side === payload.primary_slippage_bps && !row.profit_stop;
         });
-        const primary = rows.findIndex(row => row.slippage_bps_per_side === payload.primary_slippage_bps && !row.profit_stop);
         variant.selectedIndex = primary >= 0 ? primary : 0;
         display();
       }
@@ -328,6 +397,9 @@
       chooseVariant();
       scenario.addEventListener('change', chooseVariant);
       variant.addEventListener('change', display);
+      slider.addEventListener('input', display);
+      previous.addEventListener('click', () => { slider.stepDown(); display(); });
+      next.addEventListener('click', () => { slider.stepUp(); display(); });
       byId('workspace').hidden = false;
     }
 

@@ -296,6 +296,20 @@ uv run python scripts/evaluate_replay.py validation \
   --explain-entry-at 2026-01-30T10:35:00-05:00 --format html > /path/to/private/entry.html
 ```
 
+Use `--explain-entry-between START END` to browse an inclusive range of
+completed minutes from one approved New York session. The verifier
+checks the scenario matrix once and builds a frame for each requested
+minute. All frames share a source catalog, and each frame identifies
+only the evidence available at its cutoff. The HTML slider retains the
+selected scenario and variant as you change minutes.
+
+```sh
+uv run python scripts/evaluate_replay.py validation \
+  --verify-evidence /path/to/replay.json --verify-sources \
+  --explain-entry-between 2026-01-30T09:31:00-05:00 2026-01-30T16:00:00-05:00 \
+  --format html > /path/to/private/entry-timeline.html
+```
+
 Use a `fill_id` from a scenario's `execution_evidence.fills` to trace a
 specific trade. Either the buy or sell ID locates the same entry and exit
 chain. The audit verifies the full saved report and its approved sources

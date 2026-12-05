@@ -1241,8 +1241,11 @@ def test_policy_rejects_a_later_stop_even_if_its_approved_bar_breaches(saved_exe
 
 
 def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
-    from tradingbuddy.evaluation import load_approved_replay_inputs, replay_fill_row
-    from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
+    from tradingbuddy.evaluation import EntrySources, load_approved_replay_inputs, replay_fill_row
+    from tradingbuddy.research.replay_decision_evidence import (
+        EntryExplanation,
+        verify_decision_policy,
+    )
     from tradingbuddy.research.replay_evidence import (
         SavedEvent,
         SavedReport,
@@ -1285,8 +1288,21 @@ def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
 
     prior = scenario.events[:]
     scenario.events = [*prior, failed, unresolved]
-    exits, _, _, events = verify_decision_policy(scenario, hours, bars)
+    sources = EntrySources()
+    frames = {
+        cutoff: EntryExplanation(sources)
+        for cutoff in (exit_.at, sale.checked_at, sale.checked_at + timedelta(minutes=1))
+    }
+    exits, _, _, events = verify_decision_policy(scenario, hours, bars, explanations=frames)
     assert (exits, events) == (1, len(scenario.events))
+    first, failure, after = (frame.result for frame in frames.values())
+    assert first["reason"] == "order_pending" and "terminal_reason" not in first
+    assert failure["reason"] == "exit_unfilled"
+    assert after == {
+        "reason": "replay_ended_before_cutoff",
+        "stopped_at_utc": sale.checked_at.isoformat(),
+        "terminal_reason": "exit_unfilled",
+    }
 
     evidence.rejections = [check for check in evidence.rejections if check.at < exit_.at]
     (buy,) = evidence.fills
@@ -1557,6 +1573,89 @@ def test_entry_html_shows_only_the_requested_verified_explanation(
         run([*query, *trace_args, "--format", "html"])
     assert failure.value.code == 2
     assert "requires exactly one fill trace or entry explanation" in capsys.readouterr().err
+
+
+def test_entry_range_verifies_once_and_keeps_each_cutoff_independent(
+    saved_execution_reports, monkeypatch, capsys
+):
+    from tradingbuddy.evaluation import observation_digest
+    from tradingbuddy.research import replay_evidence
+
+    _, saved, _ = saved_execution_reports
+    raw = saved.read_bytes()
+    report = replay_evidence.SavedReport.model_validate_json(raw)
+    scenario = next(
+        row for row in report.scenarios if row.identity() == ("H1", "strategy", False, 5)
+    )
+    intent = scenario.execution_evidence.attempts[0].intent
+    cutoff = intent.available_at
+    start, end = cutoff - timedelta(minutes=1), cutoff + timedelta(minutes=1)
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+    args = [str(command), "exploration", "--verify-evidence", str(saved)]
+    query = ["--explain-entry-between", start.isoformat(), end.isoformat()]
+
+    monkeypatch.setattr(sys, "argv", [*args, *query])
+    with pytest.raises(SystemExit) as failure:
+        runpy.run_path(str(command), run_name="__main__")
+    assert failure.value.code == 2
+    assert "--explain-entry-between requires --verify-sources" in capsys.readouterr().err
+
+    verified = []
+    original = replay_evidence.verify_decision_policy
+
+    def count(scenario, *args, **kwargs):
+        verified.append(scenario.identity())
+        return original(scenario, *args, **kwargs)
+
+    monkeypatch.setattr(replay_evidence, "verify_decision_policy", count)
+    monkeypatch.setattr(sys, "argv", [*args, *query, "--verify-sources", "--format", "html"])
+    runpy.run_path(str(command), run_name="__main__")
+    html = capsys.readouterr().out
+    payload = json.loads(html.split('id="trace-data">', 1)[1].split("</script>", 1)[0])["trace"]
+    assert verified == [row.identity() for row in report.scenarios]
+    assert [frame["cutoff_at_utc"] for frame in payload["cutoffs"]] == [
+        stamp.isoformat() for stamp in (start, cutoff, end)
+    ]
+    index = verified.index(scenario.identity())
+    first, proposed, pending = (frame["decisions"][index] for frame in payload["cutoffs"])
+    assert first["reason"] == "entry_rule_not_satisfied" and "order_id" not in first
+    assert proposed["reason"] == "buy_proposed" and proposed["order_id"] == intent.client_order_id
+    assert pending["reason"] == "order_pending" and pending["order_id"] == intent.client_order_id
+
+    sources = payload["observations"]
+    rules = payload["entry_rules"]
+    references = []
+    for frame in payload["cutoffs"]:
+        when = datetime.fromisoformat(frame["cutoff_at_utc"])
+        for row in frame["decisions"]:
+            rule_id = row.get("entry_rule_id")
+            ids = list(rules[rule_id]["observation_ids"]) if rule_id else []
+            if rule_id:
+                references.append(rule_id)
+                assert rule_id == observation_digest(rules[rule_id])
+            if row.get("current_observation_id"):
+                ids.append(row["current_observation_id"])
+            assert all(datetime.fromisoformat(sources[key]["available_at"]) <= when for key in ids)
+    assert set(references) == rules.keys() and len(references) > len(rules)
+
+    single = replay_evidence.verify_execution_evidence(
+        raw, split="exploration", verify_sources=True, explain_entry_at=cutoff
+    )["source_verification"]["entry_explanations"]
+    rule_id = proposed["entry_rule_id"]
+    reconstructed = {**payload["scenarios"][index], **proposed, "entry_rule": rules[rule_id]}
+    del reconstructed["entry_rule_id"]
+    assert reconstructed == single["scenarios"][index]
+
+    for bounds, message in (
+        ((end, start), "within one New York session date"),
+        ((start, end + timedelta(days=1)), "within one New York session date"),
+        ((start, end + timedelta(seconds=1)), "completed regular-session minute cutoffs"),
+        ((start, start + timedelta(hours=10)), "completed regular-session minute cutoff"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            replay_evidence.verify_execution_evidence(
+                raw, split="exploration", verify_sources=True, explain_entry_between=bounds
+            )
 
 
 def test_wash_sale_screen_waits_for_replacement_and_full_simulated_window(saved_execution_reports):

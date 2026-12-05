@@ -6731,3 +6731,35 @@ has SHA-256 `13321195d301c9452add7b757bed9fc139471d379720fcfc18ac9a18c01b0439`.
 The validation export has SHA-256
 `c86a9dbead5abd46f0de18aca0e2c46bc84059f7074cb3379d420392a7b235d3`.
 [HTML export command](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E411. Step through a verified session one minute at a time
+
+The entry viewer now accepts a range of completed minutes from one
+approved New York session. The verifier evaluates each scenario once
+and records what the scenario knew at every requested cutoff. The
+slider and minute controls keep the selected scenario and variant.
+The export shares source observations and rule evidence across frames.
+
+| Approved export | Minute cutoffs | Scenarios per cutoff | Source observations |
+| --- | ---: | ---: | ---: |
+| Exploration on September 30, 2024, 09:59–10:06 Eastern | 8 | 32 | 36 |
+| Validation on January 30, 2026, 09:31–16:00 Eastern | 390 | 32 | 390 |
+
+Each matching frame reproduced its prior single-cutoff explanation.
+The audit checked the source hashes and availability times at every
+frame. A synthetic failed exit was visible at its execution check and
+subsequent frames showed the replay had stopped. The previous frame
+still showed the pending order.
+
+Chrome exercised forward and backward steps, keyboard endpoints,
+scenario persistence, and source disclosures at 320, 390, 768 and
+1,440 px with networking disabled. A test export with a future bar
+attached to the opening frame failed to load. The full-session HTML
+is 5.8 MB. A fresh verified run reproduced each HTML file byte for byte.
+
+The exports and screenshots are retained in the private directory
+`phase2-entry-timeline-20261205.J4XdE18g`. The exploration HTML has
+SHA-256 `e0bf836174b98ac00886f8bee03c0c5350a263016cb3f8e8a41eb7be2053657b`.
+The validation HTML has SHA-256
+`a27606e97f3e76ea5e86b96e92cac548c52d1aacc79add5e54d67ab242a77d89`.
+[Range export command](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

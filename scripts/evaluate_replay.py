@@ -58,10 +58,18 @@ def main() -> None:
         type=datetime.fromisoformat,
         help="add simulated purchase-review flags at an offset-aware ISO cutoff",
     )
-    parser.add_argument(
+    entry = parser.add_mutually_exclusive_group()
+    entry.add_argument(
         "--explain-entry-at",
         type=datetime.fromisoformat,
         help="explain the saved entry decision at an offset-aware ISO minute cutoff",
+    )
+    entry.add_argument(
+        "--explain-entry-between",
+        type=datetime.fromisoformat,
+        nargs=2,
+        metavar=("START", "END"),
+        help="explain every minute in one approved session between two offset-aware ISO cutoffs",
     )
     parser.add_argument("--trace-fill-id", help="trace both legs linked to a saved fill ID")
     parser.add_argument(
@@ -92,11 +100,14 @@ def main() -> None:
         parser.error("--wash-sale-as-of requires --verify-sources")
     if args.explain_entry_at is not None and not args.verify_sources:
         parser.error("--explain-entry-at requires --verify-sources")
+    if args.explain_entry_between is not None and not args.verify_sources:
+        parser.error("--explain-entry-between requires --verify-sources")
     if (args.trace_fill_id is None) != (args.trace_fill_as_of is None):
         parser.error("--trace-fill-id and --trace-fill-as-of must be used together")
     if args.trace_fill_id is not None and not args.verify_sources:
         parser.error("fill trace requires --verify-sources")
-    if args.format == "html" and (args.trace_fill_id is None) == (args.explain_entry_at is None):
+    entry_requested = args.explain_entry_at is not None or args.explain_entry_between is not None
+    if args.format == "html" and (args.trace_fill_id is not None) == entry_requested:
         parser.error("--format html requires exactly one fill trace or entry explanation")
     try:
         if args.verify_evidence is not None:
@@ -107,6 +118,11 @@ def main() -> None:
                 verify_sources=args.verify_sources,
                 wash_sale_as_of=args.wash_sale_as_of,
                 explain_entry_at=args.explain_entry_at,
+                explain_entry_between=(
+                    tuple(args.explain_entry_between)
+                    if args.explain_entry_between is not None
+                    else None
+                ),
                 fill_trace=(
                     FillTraceRequest(fill_id=args.trace_fill_id, as_of=args.trace_fill_as_of)
                     if args.trace_fill_id is not None

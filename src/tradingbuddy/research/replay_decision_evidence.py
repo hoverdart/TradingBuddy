@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 
 @dataclass
 class EntryExplanation:
-    cutoff: datetime
     sources: EntrySources
     result: dict = field(default_factory=lambda: {"reason": "replay_ended_before_cutoff"})
 
@@ -116,7 +115,7 @@ def verify_decision_policy(
     session_hours: dict[date, tuple[datetime, datetime]],
     bars_by_close: dict[date, dict[datetime, MarketObservation]],
     *,
-    explanation: EntryExplanation | None = None,
+    explanations: dict[datetime, EntryExplanation] | None = None,
 ) -> tuple[int, int, int, int]:
     evidence = scenario.execution_evidence
     assert evidence.entries is not None
@@ -151,8 +150,10 @@ def verify_decision_policy(
     events: list[tuple[datetime, str]] = []
     sessions_processed = entry_cutoffs = risk_halts = 0
     terminal_reason = None
-    if explanation is not None and scenario.arm == "cash":
-        explanation.result = {"reason": "cash_control"}
+    explanations = explanations or {}
+    if scenario.arm == "cash":
+        for explanation in explanations.values():
+            explanation.result = {"reason": "cash_control"}
     for day, (opening, close) in session_hours.items():
         sessions_processed += 1
         account = account.advance(day)
@@ -165,7 +166,8 @@ def verify_decision_policy(
         hold_attempted = False
         cutoff = opening + MINUTE
         while cutoff <= close:
-            explain_here = explanation is not None and cutoff == explanation.cutoff
+            explanation = explanations.get(cutoff)
+            explain_here = explanation is not None
             fill = day_fills.get(cutoff)
             if (
                 pending is not None
@@ -322,10 +324,11 @@ def verify_decision_policy(
             halted = True
         if halted:
             stopped_at = min(cutoff, close)
-            if explanation is not None and explanation.cutoff > stopped_at:
-                explanation.result.update(
-                    terminal_reason=terminal_reason, stopped_at_utc=stopped_at.isoformat()
-                )
+            for requested_at, detail in explanations.items():
+                if requested_at > stopped_at:
+                    detail.result.update(
+                        terminal_reason=terminal_reason, stopped_at_utc=stopped_at.isoformat()
+                    )
             break
 
     if applied != {fill.fill_id for fill in evidence.fills} or checked != exits.keys():

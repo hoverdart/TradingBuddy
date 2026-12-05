@@ -514,17 +514,18 @@ def _check_approved_sources(
     report: SavedReport,
     *,
     wash_sale_as_of: datetime | None = None,
-    explain_entry_at: datetime | None = None,
+    entry_query: tuple[datetime, ...] = (),
+    entry_timeline: bool = False,
 ) -> dict:
     inputs = load_approved_replay_inputs(report.split)
-    explanation_day = explain_entry_at.astimezone(EASTERN).date() if explain_entry_at else None
+    explanation_day = entry_query[0].astimezone(EASTERN).date() if entry_query else None
     if explanation_day is not None:
         if explanation_day not in inputs.days:
             raise ValueError("entry explanation is outside the approved split")
         opening, closing = _session_times(explanation_day)
         if (
-            not opening + MINUTE <= explain_entry_at <= closing
-            or (explain_entry_at - opening) % MINUTE
+            not opening + MINUTE <= entry_query[0] <= entry_query[-1] <= closing
+            or (entry_query[0] - opening) % MINUTE
         ):
             raise ValueError("entry explanation requires a completed regular-session minute cutoff")
     bindings = (
@@ -631,17 +632,17 @@ def _check_approved_sources(
     if check_decision_policy:
         hours = {day: _session_times(day) for day in inputs.days}
         first_exits = risk_halts = entry_cutoffs = events = 0
-        explanations = []
+        decisions = {cutoff: [] for cutoff in entry_query}
+        identities = []
+        rules = {}
         explanation_sources = EntrySources()
         for scenario in report.scenarios:
-            explanation = (
-                EntryExplanation(explain_entry_at, explanation_sources)
-                if explain_entry_at
-                else None
-            )
+            explanations = {cutoff: EntryExplanation(explanation_sources) for cutoff in entry_query}
             try:
                 exits_verified, halts_verified, entries_checked, events_verified = (
-                    verify_decision_policy(scenario, hours, bars_by_close, explanation=explanation)
+                    verify_decision_policy(
+                        scenario, hours, bars_by_close, explanations=explanations
+                    )
                 )
             except ValueError as error:
                 raise ValueError(f"scenario {scenario.identity()}: {error}") from error
@@ -649,16 +650,23 @@ def _check_approved_sources(
             risk_halts += halts_verified
             entry_cutoffs += entries_checked
             events += events_verified
-            if explanation is not None:
-                explanations.append(
+            if entry_query:
+                identities.append(
                     {
                         "arm": scenario.arm,
                         "hypothesis": scenario.hypothesis,
                         "profit_stop": scenario.profit_stop,
                         "slippage_bps_per_side": scenario.slippage_bps_per_side,
-                        **explanation.result,
                     }
                 )
+            for cutoff, explanation in explanations.items():
+                result = explanation.result
+                if entry_timeline and "entry_rule" in result:
+                    rule = result.pop("entry_rule")
+                    digest = observation_digest(rule)
+                    rules.setdefault(digest, rule)
+                    result["entry_rule_id"] = digest
+                decisions[cutoff].append(result)
         receipt["first_exit_cutoffs_verified"] = first_exits
         receipt["risk_halt_transitions_verified"] = risk_halts
         receipt["entry_cutoffs_checked_for_omissions"] = entry_cutoffs
@@ -666,18 +674,48 @@ def _check_approved_sources(
         receipt["unresolved_position_flags_verified"] = sum(
             scenario.unresolved_position is not None for scenario in report.scenarios
         )
-        if explain_entry_at is not None:
+        if entry_timeline:
             receipt["entry_explanations"] = {
-                "cutoff_at_utc": explain_entry_at.isoformat(),
                 "session_date_et": explanation_day.isoformat(),
                 "observations": explanation_sources.observations,
-                "scenarios": explanations,
+                "entry_rules": rules,
+                "scenarios": identities,
+                "cutoffs": [
+                    {"cutoff_at_utc": cutoff.isoformat(), "decisions": rows}
+                    for cutoff, rows in decisions.items()
+                ],
+            }
+        elif entry_query:
+            (cutoff,) = entry_query
+            receipt["entry_explanations"] = {
+                "cutoff_at_utc": cutoff.isoformat(),
+                "session_date_et": explanation_day.isoformat(),
+                "observations": explanation_sources.observations,
+                "scenarios": [
+                    {**identity, **result}
+                    for identity, result in zip(identities, decisions[cutoff], strict=True)
+                ],
             }
     if wash_sale_as_of is not None:
         receipt["wash_sale_flags"] = replay_wash_sale_flags(
             report.scenarios, inputs.days, wash_sale_as_of
         )
     return receipt
+
+
+def _entry_query(
+    at: datetime | None, between: tuple[datetime, datetime] | None
+) -> tuple[datetime, ...]:
+    if between is None:
+        return (utc(at),) if at is not None else ()
+    if at is not None:
+        raise ValueError("choose either one entry cutoff or an entry range")
+    start, end = map(utc, between)
+    if start > end or start.astimezone(EASTERN).date() != end.astimezone(EASTERN).date():
+        raise ValueError("entry range must be ordered and fall within one New York session date")
+    if (end - start) % MINUTE:
+        raise ValueError("entry range requires completed regular-session minute cutoffs")
+    return tuple(start + index * MINUTE for index in range((end - start) // MINUTE + 1))
 
 
 def verify_execution_evidence(
@@ -687,6 +725,7 @@ def verify_execution_evidence(
     verify_sources: bool = False,
     wash_sale_as_of: datetime | None = None,
     explain_entry_at: datetime | None = None,
+    explain_entry_between: tuple[datetime, datetime] | None = None,
     fill_trace: FillTraceRequest | None = None,
 ) -> dict:
     """Verify saved execution evidence and optionally inspect approved replay cutoffs."""
@@ -711,10 +750,10 @@ def verify_execution_evidence(
     if report.infrastructure_baseline_usd != 0:
         raise ValueError("saved replay baseline data cost must be zero")
     sources = report.entry_observations if schema != EXECUTION_EVIDENCE_SCHEMA else None
-    if explain_entry_at is not None:
+    if explain_entry_at is not None or explain_entry_between is not None:
         if not verify_sources or sources is None:
             raise ValueError("entry explanation requires source-verified entry evidence")
-        explain_entry_at = utc(explain_entry_at)
+    entry_query = _entry_query(explain_entry_at, explain_entry_between)
     if fill_trace is not None and (not verify_sources or sources is None):
         raise ValueError("fill trace requires source-verified entry evidence")
     if schema != EXECUTION_EVIDENCE_SCHEMA:
@@ -780,7 +819,10 @@ def verify_execution_evidence(
             receipt["rejected_entries_verified"] = len(rejected)
     if verify_sources:
         receipt["source_verification"] = _check_approved_sources(
-            report, wash_sale_as_of=wash_sale_as_of, explain_entry_at=explain_entry_at
+            report,
+            wash_sale_as_of=wash_sale_as_of,
+            entry_query=entry_query,
+            entry_timeline=explain_entry_between is not None,
         )
         if fill_trace is not None:
             assert sources is not None
