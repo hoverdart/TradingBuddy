@@ -2,16 +2,6 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": [
-      {
-        "rule": "cramped-padding",
-        "value": "*",
-        "files": [
-          "scripts/synthetic_order_timeline.html"
-        ],
-        "createdAt": "2026-12-05T04:42:47.232Z",
-        "reason": "Agent measured the flagged top bar in Chrome at 320, 390, and 1440px: the nested .shell gives the labels at least 16px horizontally and 13.6px vertically."
-      }
-    ]
+    "ignoreValues": []
   }
 }

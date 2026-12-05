@@ -31,8 +31,8 @@
     button { cursor: pointer; }
     button:disabled { cursor: default; }
     .shell { max-width: 81rem; margin-inline: auto; padding-inline: 2rem; }
-    .top { border-bottom: 1px solid var(--line); background: var(--paper); }
-    .top .shell { display: flex; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; padding-block: .85rem; }
+    .top { border-bottom: 1px solid var(--line); background: var(--paper); padding: .85rem 2rem; }
+    .top .shell { display: flex; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; max-width: 77rem; padding: 0; }
     .brand { color: var(--accent); font-weight: 750; letter-spacing: -.02em; }
     .quiet, dt { color: var(--muted); font-size: .875rem; }
     .head { padding-block: 2.2rem 1.5rem; }
@@ -44,18 +44,18 @@
     .steps li + li { margin-top: .25rem; }
     .step {
       display: grid; width: 100%; text-align: left; gap: .1rem; border: 1px solid transparent;
-      border-radius: .45rem; background: transparent; padding: .55rem .65rem; color: var(--ink);
+      border-radius: .45rem; background: transparent; padding: .55rem .75rem; color: var(--ink);
     }
     .step:hover { border-color: var(--line); background: var(--paper); }
     .step[aria-current="step"] { border-color: #9dbfaf; background: var(--selected); color: var(--accent); }
     .step-name { font-size: .875rem; font-weight: 650; }
     .time, .num, code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-variant-numeric: tabular-nums; }
-    .step .time { color: var(--muted); font-size: .8rem; }
+    .step .time { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
     .view { min-width: 0; border: 1px solid var(--line); background: var(--paper); padding: 1.5rem; }
     .view-head { display: flex; justify-content: space-between; gap: .75rem 1rem; align-items: start; flex-wrap: wrap; }
     #selection-time { margin-top: .3rem; }
     .pager { display: flex; gap: .35rem; }
-    .pager button { background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: .45rem .7rem; border-radius: .4rem; font-size: .875rem; }
+    .pager button { background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: .625rem .75rem; border-radius: .4rem; font-size: .875rem; }
     .pager button:hover:not(:disabled) { background: var(--selected); border-color: #9dbfaf; }
     .pager button:disabled { background: var(--page); color: var(--muted); }
     .screen-reader { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -92,6 +92,7 @@
     footer .proof { display: block; margin-top: .4rem; }
     @media (max-width: 46rem) {
       .shell { padding-inline: 1rem; }
+      .top { padding-inline: 1rem; }
       .head { padding-block: 1.45rem 1rem; }
       .layout { grid-template-columns: minmax(0, 1fr); }
       nav { border-right: 1px solid var(--line); border-bottom: 0; padding: .8rem; }
@@ -262,7 +263,10 @@
       const button = node('button', null, 'step');
       button.type = 'button';
       button.setAttribute('aria-controls', 'checkpoint');
-      button.append(node('span', checkpointLabel(point), 'step-name'), node('span', utc(point.as_of_utc).split(' ')[1], 'time'));
+      const [clock, fraction] = utc(point.as_of_utc).split(' ')[1].split('.');
+      const time = node('span', clock, 'time');
+      if (fraction) time.append(node('wbr'), `.${fraction}`);
+      button.append(node('span', checkpointLabel(point), 'step-name'), time);
       button.addEventListener('click', () => show(index));
       item.append(button);
       get('steps').append(item);
