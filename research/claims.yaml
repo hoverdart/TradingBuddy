@@ -343,12 +343,14 @@ entries:
     session of the month as the entry reference. The comparison uses the close five
     exchange sessions after that entry. Keep both windows in one admissible split.'
   exit_pseudocode: 'Use the third exchange close of the next month for the candidate
-    and the close four sessions after the comparison entry. Broker eligibility, order
-    cutoff, permitted close evidence, and fill assumptions remain unresolved.'
+    and the close four sessions after the comparison entry. Broker account eligibility,
+    the shortened-session deadline, permitted close evidence, and fill assumptions
+    remain unresolved.'
   conditions:
   - Separate from the intraday v0 and existing registrations
   - Keep the fixed calendar and control lag independent of market outcomes
   - Preserve regular-session early closes, gaps in close evidence, and actual elapsed time
+  - Keep the published regular-session broker boundary separate from the venue freeze
   - Keep the pre-T+1 diagnostic separate from the modern calendar
   - Freeze execution, costs, settlement and distributions before evaluation
   expected_failure_modes:

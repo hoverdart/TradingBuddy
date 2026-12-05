@@ -5191,3 +5191,45 @@ The single-page `approved-auctions.json` has SHA-256
 The separate `control-gap-2025-09-05.json` has SHA-256
 `6d570b2201f7b7aac7db22a86e7760b1f0e9c070813b3e6fd57af95e8047babf`.
 [Calendar and close-coverage audit](../scripts/audit_spy_month_turn_coverage.py)
+
+### E345. SPY month-turn quotes before the broker boundary and venue freeze
+
+Alpaca documents a 3:50 p.m. Eastern boundary for regular-session
+closing orders. NYSE Arca's freeze starts one minute before the
+scheduled auction. On a regular session, the two clocks are nine
+minutes apart. The July 3, 2025 endpoint closed at 1:00 p.m. Eastern.
+The audit sampled 12:50 p.m. as a diagnostic on that shortened day
+and left the Alpaca early-close boundary unresolved. The venue freeze
+reference for that day is 12:59 p.m.
+[Alpaca closing-order documentation](https://docs.alpaca.markets/us/docs/orders-at-alpaca) · [NYSE Arca closing auction freeze rule](https://www.sec.gov/files/rules/sro/nysearca/2025/34-103938.pdf#page=10)
+
+The collector retained the five seconds before each clock for every
+eligible calendar endpoint. The historical API includes its requested
+end time, so each request ended one nanosecond before the boundary.
+All 144 windows returned one page. Every endpoint had a usable latest
+two-sided event in both windows. These clocks describe historical quote
+events. Original local receipt times remain unknown.
+[Alpaca historical quotes API](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+| Clock | Two-sided endpoints | Endpoints with a documented clock | Median spread | Oldest latest event |
+|---|---:|---:|---:|---:|
+| Broker reference | 72 | 71 | 0.225 bps | 656.496 ms |
+| Venue freeze | 72 | 72 | 0.161 bps | 191.541 ms |
+
+Joining the archived quote and auction evidence left 13 of 15
+exploration pairs and all three validation pairs with events before
+the documented broker boundary and an Arca closing-trade record at
+each of the four marks. The June 2025 pair contains the shortened
+July 3 endpoint. The August 2025 pair contains the September 5
+control entry with an official-close event and zero closing-trade
+records. Broker account acceptance and auction participation still
+need separate evidence.
+
+```sh
+uv run --no-sync python scripts/audit_spy_month_turn_quote_clocks.py
+```
+
+The retained `spy-month-turn-quote-clocks-v1/coverage.json` reproduced
+from the saved responses. SHA-256
+`166609575a4eb2083ba7139e0ad67d7b030a498c3ca71ceec8d3d7c4b10828bf`.
+[Historical quote-clock audit](../scripts/audit_spy_month_turn_quote_clocks.py)

@@ -5,6 +5,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_spy_month_turn_coverage as month_turn  # noqa: E402
+import audit_spy_month_turn_quote_clocks as quote_clocks  # noqa: E402
 
 
 def test_month_turn_uses_complete_calendar_before_checking_split_bounds():
@@ -61,3 +62,64 @@ def test_final_minute_requires_a_unique_completed_bar_at_the_scheduled_close():
         [{**row, "event_time": start - month_turn.MINUTE}],
     ):
         assert month_turn.final_minutes(pd.DataFrame(invalid), {day: close}) == {day: False}
+
+
+def test_quote_clocks_keep_the_broker_reference_earlier_and_flag_early_close():
+    regular = quote_clocks.clock_windows(pd.Timestamp("2025-07-02T20:00:00Z"))
+    assert regular == {
+        "broker_reference": (pd.Timestamp("2025-07-02T19:50:00Z"), "published_clock"),
+        "venue_freeze": (pd.Timestamp("2025-07-02T19:59:00Z"), "published_clock"),
+    }
+    early = quote_clocks.clock_windows(pd.Timestamp("2025-07-03T17:00:00Z"))
+    assert early == {
+        "broker_reference": (pd.Timestamp("2025-07-03T16:50:00Z"), "shortened_session_unverified"),
+        "venue_freeze": (pd.Timestamp("2025-07-03T16:59:00Z"), "published_clock"),
+    }
+
+
+def test_historical_request_excludes_the_exact_cutoff(tmp_path, monkeypatch):
+    cutoff = pd.Timestamp("2025-07-02T19:50:00Z")
+    stamp = cutoff - pd.Timedelta(nanoseconds=13)
+    archive = tmp_path / "window.json"
+
+    def history(path, symbols, end, feed, client, *, lookback):
+        assert path == archive and symbols == ("SPY",) and feed == "sip"
+        assert end == cutoff - pd.Timedelta(nanoseconds=1)
+        assert end - lookback == cutoff - pd.Timedelta(seconds=5)
+        return {"SPY": [(stamp, {"bp": "500", "ap": "500.01"})]}, {
+            "receipt_sha256": "digest",
+            "page_count": 1,
+            "retrieved_at_utc": [cutoff + pd.Timedelta(days=1)],
+            "statuses": {
+                "SPY": {
+                    "status": "two_sided",
+                    "events": 1,
+                    "latest_event_at_utc": stamp.isoformat(),
+                }
+            },
+        }
+
+    monkeypatch.setattr(quote_clocks, "quote_history", history)
+    result = quote_clocks.window_quotes(archive, cutoff, "published_clock", None)
+    assert result["event_age_ns"] == 13
+    assert result["spread_bps"] == 0.199998
+
+
+def test_pair_with_shortened_clock_can_have_quotes_and_an_unresolved_broker_cutoff():
+    pairs = {
+        "month": {"turn_entry": "a", "turn_exit": "b", "control_entry": "c", "control_exit": "d"}
+    }
+    sessions = {
+        day: {
+            clock: {"status": "two_sided", "cutoff_basis": "published_clock"}
+            for clock in quote_clocks.CLOCKS
+        }
+        for day in "abcd"
+    }
+    sessions["c"]["broker_reference"]["cutoff_basis"] = "shortened_session_unverified"
+    assert quote_clocks.pair_counts(pairs, sessions) == {
+        "calendar_pairs": 1,
+        "two_sided_at_broker_reference": 1,
+        "two_sided_at_venue_freeze": 1,
+        "two_sided_at_published_venue_freeze": 1,
+    }
