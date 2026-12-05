@@ -41,7 +41,7 @@ from tradingbuddy.evaluation import (
     replay_fill_row,
 )
 from tradingbuddy.features import MINUTE, TracedMinutes
-from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
+from tradingbuddy.research.replay_decision_evidence import EntryExplanation, verify_decision_policy
 from tradingbuddy.research.replay_wash_sale_evidence import replay_wash_sale_flags
 from tradingbuddy.strategies.mandate import (
     CENT,
@@ -498,9 +498,22 @@ def _verify_scenario(
 
 
 def _check_approved_sources(
-    report: SavedReport, *, wash_sale_as_of: datetime | None = None
+    report: SavedReport,
+    *,
+    wash_sale_as_of: datetime | None = None,
+    explain_entry_at: datetime | None = None,
 ) -> dict:
     inputs = load_approved_replay_inputs(report.split)
+    explanation_day = explain_entry_at.astimezone(EASTERN).date() if explain_entry_at else None
+    if explanation_day is not None:
+        if explanation_day not in inputs.days:
+            raise ValueError("entry explanation is outside the approved split")
+        opening, closing = _session_times(explanation_day)
+        if (
+            not opening + MINUTE <= explain_entry_at <= closing
+            or (explain_entry_at - opening) % MINUTE
+        ):
+            raise ValueError("entry explanation requires a completed regular-session minute cutoff")
     bindings = (
         (
             "implementation",
@@ -605,10 +618,12 @@ def _check_approved_sources(
     if check_decision_policy:
         hours = {day: _session_times(day) for day in inputs.days}
         first_exits = risk_halts = entry_cutoffs = events = 0
+        explanations = []
         for scenario in report.scenarios:
+            explanation = EntryExplanation(explain_entry_at) if explain_entry_at else None
             try:
                 exits_verified, halts_verified, entries_checked, events_verified = (
-                    verify_decision_policy(scenario, hours, bars_by_close)
+                    verify_decision_policy(scenario, hours, bars_by_close, explanation=explanation)
                 )
             except ValueError as error:
                 raise ValueError(f"scenario {scenario.identity()}: {error}") from error
@@ -616,6 +631,16 @@ def _check_approved_sources(
             risk_halts += halts_verified
             entry_cutoffs += entries_checked
             events += events_verified
+            if explanation is not None:
+                explanations.append(
+                    {
+                        "arm": scenario.arm,
+                        "hypothesis": scenario.hypothesis,
+                        "profit_stop": scenario.profit_stop,
+                        "slippage_bps_per_side": scenario.slippage_bps_per_side,
+                        **explanation.result,
+                    }
+                )
         receipt["first_exit_cutoffs_verified"] = first_exits
         receipt["risk_halt_transitions_verified"] = risk_halts
         receipt["entry_cutoffs_checked_for_omissions"] = entry_cutoffs
@@ -623,6 +648,12 @@ def _check_approved_sources(
         receipt["unresolved_position_flags_verified"] = sum(
             scenario.unresolved_position is not None for scenario in report.scenarios
         )
+        if explain_entry_at is not None:
+            receipt["entry_explanations"] = {
+                "cutoff_at_utc": explain_entry_at.isoformat(),
+                "session_date_et": explanation_day.isoformat(),
+                "scenarios": explanations,
+            }
     if wash_sale_as_of is not None:
         receipt["wash_sale_flags"] = replay_wash_sale_flags(
             report.scenarios, inputs.days, wash_sale_as_of
@@ -631,7 +662,12 @@ def _check_approved_sources(
 
 
 def verify_execution_evidence(
-    raw: bytes, *, split: str, verify_sources: bool = False, wash_sale_as_of: datetime | None = None
+    raw: bytes,
+    *,
+    split: str,
+    verify_sources: bool = False,
+    wash_sale_as_of: datetime | None = None,
+    explain_entry_at: datetime | None = None,
 ) -> dict:
     """Verify saved execution evidence and optionally audit the approved decision cutoffs."""
     try:
@@ -655,6 +691,10 @@ def verify_execution_evidence(
     if report.infrastructure_baseline_usd != 0:
         raise ValueError("saved replay baseline data cost must be zero")
     sources = report.entry_observations if schema != EXECUTION_EVIDENCE_SCHEMA else None
+    if explain_entry_at is not None:
+        if not verify_sources or sources is None:
+            raise ValueError("entry explanation requires source-verified entry evidence")
+        explain_entry_at = utc(explain_entry_at)
     if schema != EXECUTION_EVIDENCE_SCHEMA:
         if sources is None or any(
             digest != observation_digest(source.model_dump(mode="json"))
@@ -718,6 +758,6 @@ def verify_execution_evidence(
             receipt["rejected_entries_verified"] = len(rejected)
     if verify_sources:
         receipt["source_verification"] = _check_approved_sources(
-            report, wash_sale_as_of=wash_sale_as_of
+            report, wash_sale_as_of=wash_sale_as_of, explain_entry_at=explain_entry_at
         )
     return receipt

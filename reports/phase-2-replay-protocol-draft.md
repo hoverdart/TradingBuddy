@@ -251,6 +251,21 @@ eligibility, the signal and whole-share sizing, then checks that every
 required buy or rejection appears at the correct cutoff. Open positions,
 pending orders, and risk restrictions still prevent new entries.
 
+To inspect a specific completed minute, add `--explain-entry-at` to
+the source verification command. The receipt reports the entry outcome
+or the first applicable blocker for each scenario. It links proposed
+or pending orders to their saved IDs, identifies open positions by
+entry fill ID, and shows the current bar's availability clock when the
+bar was visible. Minutes after a terminal halt carry the earlier stop
+time and reason. The query uses a minute in the approved split and
+requires a timezone offset.
+
+```sh
+uv run python scripts/evaluate_replay.py validation \
+  --verify-evidence /path/to/replay.json --verify-sources \
+  --explain-entry-at 2026-01-30T10:00:00-05:00
+```
+
 The approved-source check also reconstructs the ordered event stream.
 It verifies entry expirations, sizing rejections, exit decisions, risk
 halts, failed exits and unresolved positions at their recorded cutoffs.

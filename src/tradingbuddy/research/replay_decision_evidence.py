@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -23,6 +24,37 @@ from tradingbuddy.strategies.replay_sizing import (
 
 if TYPE_CHECKING:
     from tradingbuddy.research.replay_evidence import SavedAttempt, SavedScenario
+
+
+@dataclass
+class EntryExplanation:
+    cutoff: datetime
+    result: dict[str, str | int | bool | None] = field(
+        default_factory=lambda: {"reason": "replay_ended_before_cutoff"}
+    )
+
+
+def _entry_blocker(
+    pending: SavedAttempt | None,
+    entry: Fill | None,
+    current: Bar | None,
+    risk: SessionRisk,
+    cutoff: datetime,
+    hold_attempted: bool,
+) -> str | None:
+    if pending is not None:
+        return "order_pending"
+    if entry is not None:
+        return "position_open"
+    if current is None:
+        return "current_minute_unavailable"
+    if not current.volume:
+        return "current_minute_has_no_volume"
+    if not risk.entry_allowed(cutoff):
+        return "risk_gate"
+    if hold_attempted:
+        return "control_entry_already_attempted"
+    return None
 
 
 def _check_entry_decision(
@@ -58,6 +90,8 @@ def verify_decision_policy(
     scenario: SavedScenario,
     session_hours: dict[date, tuple[datetime, datetime]],
     bars_by_close: dict[date, dict[datetime, MarketObservation]],
+    *,
+    explanation: EntryExplanation | None = None,
 ) -> tuple[int, int, int, int]:
     evidence = scenario.execution_evidence
     assert evidence.entries is not None
@@ -91,6 +125,9 @@ def verify_decision_policy(
     applied, checked = set(), set()
     events: list[tuple[datetime, str]] = []
     sessions_processed = entry_cutoffs = risk_halts = 0
+    terminal_reason = None
+    if explanation is not None and scenario.arm == "cash":
+        explanation.result = {"reason": "cash_control"}
     for day, (opening, close) in session_hours.items():
         sessions_processed += 1
         account = account.advance(day)
@@ -103,6 +140,7 @@ def verify_decision_policy(
         hold_attempted = False
         cutoff = opening + MINUTE
         while cutoff <= close:
+            explain_here = explanation is not None and cutoff == explanation.cutoff
             fill = day_fills.get(cutoff)
             if (
                 pending is not None
@@ -114,6 +152,12 @@ def verify_decision_policy(
                 if fill is None:
                     if pending.intent.side == "sell":
                         events.append((cutoff, "exit_unfilled"))
+                        terminal_reason = "exit_unfilled"
+                        if explain_here:
+                            explanation.result = {
+                                "reason": "exit_unfilled",
+                                "order_id": pending.intent.client_order_id,
+                            }
                         halted = True
                         break
                     events.append((cutoff, "entry_expired"))
@@ -147,6 +191,9 @@ def verify_decision_policy(
                 risk_halts += 1
                 events.append((cutoff, risk.halt))
             if entry is None and risk.halt in {"weekly_halt", "drawdown_halt"}:
+                terminal_reason = risk.halt
+                if explain_here:
+                    explanation.result = {"reason": "risk_gate", "risk_halt": risk.halt}
                 halted = True
                 break
             if entry is not None and pending is None:
@@ -175,16 +222,11 @@ def verify_decision_policy(
                     pending = attempts[recorded.exit_order_id]
                     checked.add(entry.fill_id)
                     events.append((cutoff, decision.reason))
+            reason = "cash_control" if scenario.arm == "cash" else "outside_entry_window"
             if scenario.arm != "cash" and entry_minute(opening, close, cutoff):
                 entry_cutoffs += 1
-                if (
-                    pending is None
-                    and entry is None
-                    and current is not None
-                    and current.volume
-                    and risk.entry_allowed(cutoff)
-                    and not hold_attempted
-                ):
+                reason = _entry_blocker(pending, entry, current, risk, cutoff, hold_attempted)
+                if reason is None:
                     stop = replay_entry_stop(
                         scenario.arm,
                         scenario.hypothesis or "H1",
@@ -193,17 +235,42 @@ def verify_decision_policy(
                         closing=close,
                         cutoff=cutoff,
                     )
-                    if stop is not None:
+                    if stop is None:
+                        reason = "entry_rule_not_satisfied"
+                    else:
                         hold_attempted = scenario.arm == "buy_and_hold"
                         cap = entry_price_cap(current.close)
+                        reason = "purchase_cap_below_tick"
                         if cap > 0:
                             result = _check_entry_decision(
                                 account, risk, limits, cap, stop, cutoff, buys, rejections, stops
                             )
                             if isinstance(result, str):
                                 events.append((cutoff, result))
+                                reason = result
                             else:
                                 pending = result
+                                reason = "buy_proposed"
+            if explain_here:
+                explanation.result = {"reason": reason}
+                if reason in {"buy_proposed", "order_pending"}:
+                    explanation.result["order_id"] = pending.intent.client_order_id
+                elif reason == "position_open":
+                    explanation.result["entry_fill_id"] = entry.fill_id
+                elif reason == "risk_gate":
+                    explanation.result.update(
+                        risk_halt=risk.halt,
+                        profit_stop_reached=risk.profit_reached,
+                        prior_entry_attempts=risk.attempts,
+                        last_entry_attempt_at_utc=risk.last_attempt.isoformat()
+                        if risk.last_attempt is not None
+                        else None,
+                    )
+                if current is not None:
+                    explanation.result["current_minute_start_utc"] = current.start.isoformat()
+                    explanation.result["current_minute_available_at_utc"] = (
+                        observation.available_at.isoformat()
+                    )
             if scenario.arm == "cash":
                 # While flat, intraday marks cannot change without a fill.
                 break
@@ -211,8 +278,14 @@ def verify_decision_policy(
         carry = risk.carry
         if entry is not None:
             events.append((cutoff if halted else close, "unresolved_position"))
+            terminal_reason = terminal_reason or "unresolved_position"
             halted = True
         if halted:
+            stopped_at = min(cutoff, close)
+            if explanation is not None and explanation.cutoff > stopped_at:
+                explanation.result.update(
+                    terminal_reason=terminal_reason, stopped_at_utc=stopped_at.isoformat()
+                )
             break
 
     if applied != {fill.fill_id for fill in evidence.fills} or checked != exits.keys():

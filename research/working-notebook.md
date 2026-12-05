@@ -6016,3 +6016,22 @@ report reproduced all four decision checkpoints and still showed
 The private combined receipt has SHA-256
 `e004fbc681fe0d2a8ccb6eaba221fc35eddb6b3647c5836c24b4b9073c3ba87f`.
 [Opening verification publication recovery](../reports/v1-forward-observer-operations.md#recovering-the-first-weeks-verification-publication-clocks)
+
+### E381. Explain the entry decision at a saved replay cutoff
+
+The approved-source verifier can explain one completed minute for
+every scenario in a saved report. It uses the current bar at its
+verified availability clock and the reconstructed execution and risk
+state. The fixture followed the same H1 scenario from an unmet
+entry rule to a proposed buy and then to a pending order. Both order
+states pointed to the original intent. The verifier scopes the query
+to an exact minute in the approved split.
+
+At 10:00 a.m. Eastern on January 30, the first approved validation
+session, the receipt explained all 32 scenarios. The four buy-and-hold
+scenarios proposed a buy. The four cash scenarios stayed in cash.
+The other 24 scenarios did not meet their entry rules. The audit
+reproduced the prior source verification and used the same saved
+report hash. The private `entry-explanation-20260130T150000Z.json`
+receipt has SHA-256 `935fd895fda73585cb04681077d207b1b5cad62f64e3a582eb2b2dabfce36fb9`.
+[Replay verification commands](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

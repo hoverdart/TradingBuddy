@@ -31,6 +31,11 @@ def main() -> None:
         type=datetime.fromisoformat,
         help="add simulated purchase-review flags at an offset-aware ISO cutoff",
     )
+    parser.add_argument(
+        "--explain-entry-at",
+        type=datetime.fromisoformat,
+        help="explain the saved entry decision at an offset-aware ISO minute cutoff",
+    )
     parser.add_argument("--trend-challenger", action="store_true")
     parser.add_argument(
         "--include-execution-evidence",
@@ -46,6 +51,8 @@ def main() -> None:
         parser.error("--verify-sources requires --verify-evidence")
     if args.wash_sale_as_of is not None and not args.verify_sources:
         parser.error("--wash-sale-as-of requires --verify-sources")
+    if args.explain_entry_at is not None and not args.verify_sources:
+        parser.error("--explain-entry-at requires --verify-sources")
     try:
         if args.verify_evidence is not None:
             saved = _check(args.verify_evidence, collection=True)
@@ -54,6 +61,7 @@ def main() -> None:
                 split=args.split,
                 verify_sources=args.verify_sources,
                 wash_sale_as_of=args.wash_sale_as_of,
+                explain_entry_at=args.explain_entry_at,
             )
             print(json.dumps(receipt, indent=2))
             return

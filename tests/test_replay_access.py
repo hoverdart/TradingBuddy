@@ -754,6 +754,66 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     assert_rejected(tampered, "source observation is incompatible with the intent or cutoff")
 
 
+def test_saved_opening_explanation_follows_the_same_verified_entry_policy(
+    saved_execution_reports, monkeypatch, capsys
+):
+    _, saved, _ = saved_execution_reports
+    raw = json.loads(saved.read_bytes())
+    report_row = next(
+        row
+        for row in raw["scenarios"]
+        if row["arm"] == "strategy"
+        and row["hypothesis"] == "H1"
+        and row["primary"]
+        and not row["profit_stop"]
+    )
+    order = report_row["execution_evidence"]["attempts"][0]["intent"]
+    cutoff = datetime.fromisoformat(order["available_at"])
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+    base = [str(command), "exploration", "--verify-evidence", str(saved)]
+
+    def run(when):
+        monkeypatch.setattr(
+            sys, "argv", [*base, "--verify-sources", "--explain-entry-at", when.isoformat()]
+        )
+        runpy.run_path(str(command), run_name="__main__")
+        explanation = json.loads(capsys.readouterr().out)["source_verification"][
+            "entry_explanations"
+        ]
+        assert explanation["cutoff_at_utc"] == when.isoformat()
+        assert explanation["session_date_et"] == order["session_date"]
+        assert len(explanation["scenarios"]) == 32
+        assert {row["reason"] for row in explanation["scenarios"] if row["arm"] == "cash"} == {
+            "cash_control"
+        }
+        return next(
+            row
+            for row in explanation["scenarios"]
+            if row["arm"] == "strategy"
+            and row["hypothesis"] == "H1"
+            and row["slippage_bps_per_side"] == 5
+            and not row["profit_stop"]
+        )
+
+    first = run(cutoff - timedelta(minutes=1))
+    assert first["reason"] == "entry_rule_not_satisfied"
+    assert first["current_minute_available_at_utc"] == (cutoff - timedelta(minutes=1)).isoformat()
+    proposed = run(cutoff)
+    assert (proposed["reason"], proposed["order_id"]) == ("buy_proposed", order["client_order_id"])
+    pending = run(cutoff + timedelta(minutes=1))
+    assert (pending["reason"], pending["order_id"]) == ("order_pending", order["client_order_id"])
+
+    monkeypatch.setattr(sys, "argv", [*base, "--explain-entry-at", cutoff.isoformat()])
+    with pytest.raises(SystemExit) as missing:
+        runpy.run_path(str(command), run_name="__main__")
+    assert missing.value.code == 2
+    assert "requires --verify-sources" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as invalid:
+        run(cutoff + timedelta(microseconds=1))
+    assert invalid.value.code == 2
+    assert "requires a completed regular-session minute cutoff" in capsys.readouterr().err
+
+
 def test_saved_execution_checks_intent_metadata_and_unfilled_attempt_order(saved_execution_reports):
     from tradingbuddy.research.replay_evidence import verify_execution_evidence
 
