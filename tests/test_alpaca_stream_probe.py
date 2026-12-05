@@ -1859,6 +1859,8 @@ def test_saved_decision_audit_reconstructs_recovered_and_blocked_sessions(tmp_pa
 
     verified = decision_audit.verify_receipt(tmp_path, path, expected_sha256=fingerprint)
     assert verified["status"] == "reproduced"
+    assert verified["reporter_source_binding"] == "verified"
+    assert report["reporter_sources"]["buddycore.clock"]
     assert verified["decision_checkpoints"] == 6
     assert verified["sessions"][str(session)]["availability_clocks"] == ["local_frame_receipt"]
     assert verified["sessions"][str(next_session)]["availability_clocks"] == ["no_verified_input"]
@@ -1869,4 +1871,31 @@ def test_saved_decision_audit_reconstructs_recovered_and_blocked_sessions(tmp_pa
     with pytest.raises(ValueError, match="expected SHA-256"):
         decision_audit.verify_receipt(tmp_path, path, expected_sha256=fingerprint)
     with pytest.raises(ValueError, match="does not reproduce.*offline_no_trade_trace"):
+        decision_audit.verify_receipt(tmp_path, path)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_saved_decision_source_drift_fails_before_opening_capture(tmp_path, monkeypatch, legacy):
+    session = date(2026, 12, 1)
+    opening, _ = probe.opening_bounds(session, minutes=probe.MODEL_MINUTES)
+    report, _ = opening_batch.audit(
+        tmp_path, session, session, opening + opening_batch.VERIFY_OFFSET
+    )
+    path = tmp_path / "saved-status.json"
+    if legacy:
+        report.pop("reporter_sources")
+        report["sessions"][str(session)]["offline_no_trade_trace"][0]["decision"][
+            "code_version"
+        ] = "0" * 64
+        error = "decision fingerprint differs"
+    else:
+        report["reporter_sources"]["buddycore.clock"] = "0" * 64
+        error = r"reporter source mismatch: buddycore\.clock"
+    path.write_text(json.dumps(report))
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("reporter mismatch must fail before entering the capture archive")
+
+    monkeypatch.setattr(decision_audit, "session_status", unexpected)
+    with pytest.raises(ValueError, match=error):
         decision_audit.verify_receipt(tmp_path, path)

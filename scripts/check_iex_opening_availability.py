@@ -11,6 +11,7 @@ from uuid import uuid4
 from check_forward_coverage import DEFAULT_ROOT
 from opening_decision_trace import trace_opening
 from opening_receipt_publication import marker_for, publish_timed_report
+from opening_report_sources import module_source_sha256, reporter_sources
 from probe_alpaca_stream import (
     FEED,
     MINUTE,
@@ -123,7 +124,7 @@ def opening_trace(
 def stamp_audit_trace(trace, session, checked_at, *, blocker=None):
     """Expose the reconstructed trace only once the archive audit has run."""
     source = Path(__file__)
-    version = file_sha256(source) + ":" + file_sha256(source.with_name("verify_alpaca_stream.py"))
+    version = file_sha256(source) + ":" + module_source_sha256("verify_alpaca_stream")
     evidence_state = blocker or "verified"
     run = f"iex-full-opening-audit:{session.isoformat()}:{checked_at.isoformat()}:{evidence_state}"
     for row in trace:
@@ -295,6 +296,8 @@ def audit(root, start, end, now, *, recover=False, audit_clock=None):
         raise ValueError("IEX opening archive root does not exist")
     if calendar.empty:
         raise ValueError("No regular exchange sessions in the requested range")
+    source = Path(__file__)
+    sources = reporter_sources(source)
     results = {
         day.date().isoformat(): session_status(
             root, day.date(), now, recover=recover, audit_clock=audit_clock
@@ -312,9 +315,12 @@ def audit(root, start, end, now, *, recover=False, audit_clock=None):
         or row.get("verification", {}).get("status") in {"missing", "invalid"}
         for row in results.values()
     )
+    if reporter_sources(source) != sources:
+        raise ValueError("Opening reporter sources changed during the audit")
     return {
         "scope": "iex_full_opening_receipt_availability",
         "checked_at_utc": now.isoformat(),
+        "reporter_sources": sources,
         "sessions": results,
         "counts": dict(counts),
         "abstentions_by_reason": dict(abstentions),

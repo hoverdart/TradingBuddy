@@ -7,8 +7,10 @@ from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
 
+import check_iex_opening_availability as reporter
 from check_forward_coverage import DEFAULT_ROOT
 from check_iex_opening_availability import checked_path, session_status
+from opening_report_sources import decision_code_version, reporter_sources
 from verify_alpaca_stream import parse_utc, safe_read
 
 from buddycore.contracts import Decision
@@ -19,12 +21,14 @@ SCOPE = "iex_full_opening_receipt_availability"
 TRACE_VERSION = "iex-full-opening-audit-v2"
 
 
-def decision_clock(trace, checked, now):
+def decision_clock(trace, checked, now, expected_code_version):
     if not trace:
         return checked
     decisions = [Decision.model_validate(row["decision"]) for row in trace]
     if any(decision.config_version != TRACE_VERSION for decision in decisions):
         raise ValueError("Opening trace was recorded by an unsupported audit version")
+    if any(decision.code_version != expected_code_version for decision in decisions):
+        raise ValueError("Saved opening decision fingerprint differs from the selected reporter")
     times = {decision.available_at for decision in decisions}
     if len(times) != 1:
         raise ValueError("Opening decisions disagree on their reconstruction time")
@@ -54,6 +58,20 @@ def verify_receipt(root, path, *, expected_sha256=None):
     record = json.loads(raw)
     if record["scope"] != SCOPE:
         raise ValueError("Expected an IEX opening-availability status receipt")
+    sources = reporter_sources(Path(reporter.__file__))
+    if "reporter_sources" in record:
+        saved_sources = record["reporter_sources"]
+        if not isinstance(saved_sources, dict):
+            raise ValueError("Invalid reporter source fingerprints in saved opening receipt")
+        absent = object()
+        differences = sorted(
+            name
+            for name in sources.keys() | saved_sources.keys()
+            if sources.get(name, absent) != saved_sources.get(name, absent)
+        )
+        if differences:
+            raise ValueError(f"Opening reporter source mismatch: {', '.join(differences)}")
+    expected_code_version = decision_code_version(sources)
     now = datetime.now(UTC)
     checked = parse_utc(record["checked_at_utc"])
     if checked > now:
@@ -66,6 +84,12 @@ def verify_receipt(root, path, *, expected_sha256=None):
     if list(calendar.index.strftime("%Y-%m-%d")) != days:
         raise ValueError("Saved opening report does not follow the exchange calendar")
 
+    checked_times = {
+        day: decision_clock(
+            saved[day].get("offline_no_trade_trace", []), checked, now, expected_code_version
+        )
+        for day in days
+    }
     verified = {}
     capture_counts = Counter()
     abstentions = Counter()
@@ -73,7 +97,7 @@ def verify_receipt(root, path, *, expected_sha256=None):
     for day in days:
         stored = saved[day]
         trace = stored.get("offline_no_trade_trace", [])
-        reconstructed_at = decision_clock(trace, checked, now)
+        reconstructed_at = checked_times[day]
         rebuilt = session_status(
             root, date.fromisoformat(day), checked, audit_clock=lambda at=reconstructed_at: at
         )
@@ -117,6 +141,7 @@ def verify_receipt(root, path, *, expected_sha256=None):
         "status": "reproduced",
         "decision_checkpoints": sum(item["checkpoint_count"] for item in verified.values()),
         "sessions": verified,
+        **({"reporter_source_binding": "verified"} if "reporter_sources" in record else {}),
     }
 
 

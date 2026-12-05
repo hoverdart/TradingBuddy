@@ -678,6 +678,33 @@ in the December 4 receipt. The current reporter produces a different
 fingerprint. The four decision checkpoints reproduced with the
 staged reporter and the current replay clock.
 
+New status receipts carry `reporter_sources` with SHA-256
+fingerprints for the reporter, transport decoder, replay clock,
+and the other project files used in the reconstruction. The
+verifier names any mismatched files before reading capture frames.
+It also checks the combined fingerprint carried by each decision.
+The earlier receipt above reproduced with its original reporter
+files and the current verifier.
+
+The scheduled checker now uses the retained
+`scripts/opening-decision-provenance-v1` deployment bundle.
+Its December 5 recheck of the December 4 capture recorded 17
+source fingerprints and reproduced all four checkpoints. Use the
+matching bundle's source path to verify that receipt from the
+private deployment.
+
+```sh
+cd "$HOME/Library/Application Support/TradingBuddy-forward"
+bundle="$PWD/scripts/opening-decision-provenance-v1"
+receipt="data/quarantine/iex-opening-availability-status/2026-12-04--2026-12-04/b8c17d2e179c47fd834e6c11c236da83.json"
+PYTHONPATH="$bundle/src" .venv/bin/python \
+  "$bundle/scripts/verify_iex_opening_decision_trace.py" "$receipt" \
+  --expect-sha256 e8de28430d2905db04bd7516ba1826dd3a26ddb8b997aafa3fec4e1a19dd39cc
+```
+
+The private preflight receipt with source fingerprints has
+SHA-256 `e8de28430d2905db04bd7516ba1826dd3a26ddb8b997aafa3fec4e1a19dd39cc`.
+
 The private `iex-opening-decision-reconstruction-v2/december-4-status.json`
 has SHA-256 `653b09b93e62fdc88373ce56c7a7d1c782e29cbaba0d8da581b78d94a52dc66c`.
 

@@ -4617,3 +4617,19 @@ four checkpoints with its original reporter files and the current
 clock. The current reporter had a different code fingerprint,
 so the runbook now gives the matching revision and commands.
 [Approved replay checks](../reports/phase-1-approved-replay-clock.md#minute-alignment-and-feed-identity) · [IEX receipt reproduction](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)
+
+### E320. Opening receipts record the reporter's source fingerprints
+
+The IEX opening status receipt now records the source hashes that
+underlie its decisions. The verifier checks those hashes and each
+decision's combined reporter fingerprint before opening the archived
+capture. The rehearsal rejected a mismatched clock hash and an
+earlier-format receipt with a changed combined fingerprint at
+that boundary.
+
+The deployed December 4 recheck reproduced all four checkpoints
+from the receipt with 17 fingerprints. The earlier receipt also
+reproduced with its original reporter files. The local 7:08 a.m.
+Pacific scheduled status job now points to the new reporter
+bundle for the remaining opening sessions.
+[Opening receipt verification](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)
