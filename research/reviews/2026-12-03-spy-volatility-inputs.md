@@ -59,6 +59,44 @@ availability time. The minute bar and quote attest to coverage of different
 inputs. Any eventual fill model needs its own policy and evidence, including
 costs and available size. [Alpaca bar aggregation](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated) · [Related primary-close provenance audit](2026-12-03-sector-close-auctions.md)
 
+## Historical exchange close evidence
+
+The January 2019 prospectus names NYSE Arca as SPY's primary U.S. listing
+exchange. The SIP distinguishes the closing trade (`6`) from the
+exchange's official closing price (`M`). The audit keeps those fields
+separate and queries the same 251 scheduled sessions used for the
+daily-bar audit. The first-minute check is relative to each scheduled
+close, including early closes.
+[SPY 2019 prospectus](https://www.sec.gov/Archives/edgar/data/884394/000119312519012847/d678760d497.htm) · [NYSE Arca SIP condition filing](https://public-inspection.federalregister.gov/2016-32036.pdf?1483623938=#page=3) · [Alpaca historical auctions](https://docs.alpaca.markets/us/reference/stockauctions-1)
+
+The auction response had one qualifying Arca `6` record in every session.
+Its price matched the raw daily bar on **22 of 251** sessions. The
+other 229 differed. There were **zero** Arca `M` records in the first
+minute after the scheduled close. The sole `M` record in the auction
+archive had an event timestamp of `00:08:12.113789Z` on August 13, for
+the August 12 session. Its price differed from the daily bar. A NYSE
+filing identifies August 12 as the date of a CTA SIP processing issue.
+[NYSE filing on the August 12 SIP issue](https://www.sec.gov/rules/sro/nyse/2019/34-86930.pdf#page=2)
+
+The separately paginated SIP trade requests covered all twelve predefined
+month-end first minutes and returned 32,123 trades. Each window contained
+two Arca `6` records, both at the price in the corresponding auction
+archive. None contained an Arca `M`. An additional request for the
+minute containing the late August 12 `M` event returned two Arca `6`
+records and no `M`. The two historical endpoints both use SIP. Their
+comparison leaves the historical official-close series and original
+delivery times unverified. It also leaves the close definition for the
+proposed strategy open.
+[Historical coverage audit](../../scripts/audit_spy_official_close_coverage.py)
+
+```sh
+uv run --no-sync python scripts/audit_spy_official_close_coverage.py
+shasum -a 256 data/quarantine/spy-official-close-coverage-v1/coverage-v2.json
+```
+
+The private report has SHA-256
+`80bddd4b1f128040527073dce8a6f25bcdbee50a07e437c66270ece3576c8e95`.
+
 ## Reproduction
 
 ```bash

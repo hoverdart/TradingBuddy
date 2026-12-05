@@ -1,7 +1,6 @@
 """Reconcile Arca closing auction records with SIP prints on the C10 dates."""
 
 import argparse
-import base64
 import json
 from datetime import date, timedelta
 from decimal import Decimal
@@ -21,12 +20,11 @@ from check_sector_data_pilot import (
 )
 from compare_delayed_sip_trades import SipTradeHistory
 from observe_expiration_close_quotes import SESSIONS
-from observe_opening_auction_receipt import auction_request
-from observe_opening_auction_receipt import fetch as fetch_auctions
+from observe_opening_auction_receipt import auction_request, historical_auction_pages
 from opening_quote_clock import MINUTE
 
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.alpaca import Credentials, Page
+from tradingbuddy.data.alpaca import Credentials
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/expiration-close-auctions-v1")
@@ -49,15 +47,7 @@ class ClosingHistory(SipTradeHistory):
         start = pd.Timestamp(parameters["start"])
         if parameters != auction_request(start, symbols=self.symbols):
             raise ValueError("Expected a one-minute SIP auction request")
-        pages, error = fetch_auctions(start, self.credentials, symbols=self.symbols)
-        if error is not None:
-            status = pages[-1]["http_status"] if pages else None
-            raise ValueError(f"SIP auction history failed ({error}, HTTP status {status})")
-        for page in pages:
-            body = base64.b64decode(page["body"], validate=True)
-            if page["http_status"] != 200 or sha256(body).hexdigest() != page["sha256"]:
-                raise ValueError("SIP auction response status or checksum disagrees")
-            yield Page(body, json.loads(body), page["request"], page["received_at_utc"])
+        yield from historical_auction_pages(parameters, self.credentials)
 
 
 def request_bounds(session):

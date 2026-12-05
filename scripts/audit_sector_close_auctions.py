@@ -52,13 +52,13 @@ def auction_request():
     }
 
 
-def closing_rows(payloads, calendar):
+def closing_rows(payloads, calendar, *, symbols=SYMBOLS):
     by_symbol = defaultdict(dict)
     for payload in payloads:
         batch = payload["auctions"]
         if batch is None:
             continue
-        if not isinstance(batch, dict) or set(batch) - set(SYMBOLS):
+        if not isinstance(batch, dict) or set(batch) - set(symbols):
             raise ValueError("Unexpected auction batch or symbol")
         for symbol, rows in batch.items():
             for row in rows:

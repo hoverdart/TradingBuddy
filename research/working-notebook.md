@@ -3101,3 +3101,14 @@ separate New York Fed archive. All twelve previously downloaded monthly
 vintages agreed across their full lookbacks. The data supports a daily
 coverage check. Cash terms and a maximum usable age remain open.
 [Daily EFFR input coverage](reviews/2026-12-03-spy-cash-rate-coverage.md#every-calendar-day-between-the-monthly-openings)
+
+### E244. Daily bar coverage leaves the SPY close definition unresolved
+
+All 251 sessions had an Arca closing trade in the SIP auction archive.
+The raw daily bar matched that trade on 22 dates. Twelve first-minute
+checks from the separate trade endpoint reproduced the closing-trade
+prices and returned zero official-close messages. The auction archive
+had one official-close message, with an event time more than four hours
+after the August 12 close. The corresponding minute in trade history
+also lacked that message.
+[SPY close provenance](reviews/2026-12-03-spy-volatility-inputs.md#historical-exchange-close-evidence)

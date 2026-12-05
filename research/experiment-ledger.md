@@ -180,6 +180,13 @@ checks. The newest effective dates were two to five days old. All
 twelve separate monthly downloads reproduced the corresponding bulk
 vintages. [Daily EFFR coverage](reviews/2026-12-03-spy-cash-rate-coverage.md#every-calendar-day-between-the-monthly-openings)
 
+The historical SIP auction archive supplied an Arca closing trade on
+all 251 SPY formation sessions. Only 22 prices matched the daily bar.
+The separate trade archive agreed with the closing-trade prices on all
+twelve month-end samples and had no official-close messages in those
+first-minute windows. Historical official-close coverage remains open.
+[SPY close provenance](reviews/2026-12-03-spy-volatility-inputs.md#historical-exchange-close-evidence)
+
 ## December 4, 2026 SPY accounting feasibility
 
 A synthetic ex-date sale preserved the distribution entitlement. At the

@@ -1,6 +1,7 @@
 import json
 import sys
 from datetime import UTC, date, datetime, timedelta
+from fractions import Fraction
 from pathlib import Path
 
 import pandas as pd
@@ -10,6 +11,7 @@ from tradingbuddy.data.alpaca import Page
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_spy_arca_after_close_trades as late_close  # noqa: E402
+import audit_spy_official_close_coverage as official  # noqa: E402
 
 
 def test_audit_keeps_late_arca_corrections_within_the_terminal_receipt_clock(tmp_path):
@@ -90,3 +92,24 @@ def test_audit_excludes_the_8_pm_boundary():
     )
     with pytest.raises(ValueError, match="trade time or listing tape"):
         late_close.sale_condition_records([(end, trade)], start, end)
+
+
+def test_official_close_coverage_keeps_late_and_conflicting_messages_separate():
+    close = pd.Timestamp("2019-11-29T18:00:00Z")
+    closing_trade = {"x": "P", "c": "6", "t": close.isoformat(), "p": 100.12}
+    late = {**closing_trade, "c": "M", "t": (close + official.MINUTE).isoformat()}
+    daily_bar = Fraction("100.12")
+
+    report = official.official_close_evidence([closing_trade, late], close, daily_bar)
+    assert report["official_close_first_minute_events_utc"] == []
+    assert report["raw_bar_matches_first_minute_official_close"] is None
+    assert report["raw_bar_matches_later_official_close"] is True
+
+    first = {**closing_trade, "c": "M"}
+    assert official.official_close_evidence([first], close, daily_bar)[
+        "raw_bar_matches_first_minute_official_close"
+    ]
+    conflicting = {**first, "t": (close + pd.Timedelta(seconds=1)).isoformat(), "p": 100.13}
+    report = official.official_close_evidence([first, conflicting], close, daily_bar)
+    assert len(report["official_close_first_minute_events_utc"]) == 2
+    assert report["raw_bar_matches_first_minute_official_close"] is None

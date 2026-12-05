@@ -16,7 +16,7 @@ from probe_delayed_sip_trades import SYMBOLS, opening_time
 from verify_alpaca_stream import parse_utc, safe_read
 
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.alpaca import Credentials, MissingCredentials
+from tradingbuddy.data.alpaca import Credentials, MissingCredentials, Page
 from tradingbuddy.research.alpaca_trade_window import trade_amounts, utc_timestamp
 from tradingbuddy.research.registration import publish
 
@@ -53,7 +53,10 @@ def auction_request(opened, *, symbols=SYMBOLS):
 
 
 def fetch(opened, credentials, *, symbols=SYMBOLS):
-    base = auction_request(opened, symbols=symbols)
+    return fetch_auction_pages(auction_request(opened, symbols=symbols), credentials)
+
+
+def fetch_auction_pages(base, credentials):
     headers = {
         "APCA-API-KEY-ID": credentials.key,
         "APCA-API-SECRET-KEY": credentials.secret,
@@ -88,6 +91,18 @@ def fetch(opened, credentials, *, symbols=SYMBOLS):
                 params = {**base, "page_token": token}
     except (requests.RequestException, KeyError, TypeError, ValueError) as error:
         return pages, type(error).__name__
+
+
+def historical_auction_pages(parameters, credentials):
+    pages, error = fetch_auction_pages(parameters, credentials)
+    if error is not None:
+        status = pages[-1]["http_status"] if pages else None
+        raise ValueError(f"SIP auction history failed ({error}, HTTP status {status})")
+    for page in pages:
+        body = base64.b64decode(page["body"], validate=True)
+        if page["http_status"] != 200 or sha256(body).hexdigest() != page["sha256"]:
+            raise ValueError("SIP auction response status or checksum disagrees")
+        yield Page(body, json.loads(body), page["request"], page["received_at_utc"])
 
 
 def verify(receipt, *, include_trade_terms=False):
