@@ -17,6 +17,7 @@ import audit_overnight_quote_venues as venues  # noqa: E402
 import audit_overnight_trade_dates as trade_dates  # noqa: E402
 import compare_overnight_delayed_quotes as compare  # noqa: E402
 import observe_overnight_delayed_quotes as delayed  # noqa: E402
+import opening_receipt_publication as timed  # noqa: E402
 
 
 def quote(timestamp):
@@ -424,8 +425,37 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
 
     args = ["compare_overnight_delayed_quotes.py", "--root", str(tmp_path), "--phase", phase]
     monkeypatch.setattr(sys, "argv", args)
+    available = now + tick
+    monkeypatch.setattr(timed, "now_utc", lambda: available)
     assert compare.main() == 0
-    assert json.loads((attempt.parent / "comparison.json").read_bytes()) == reconciliation
+    comparison_path = attempt.parent / "comparison.json"
+    assert json.loads(comparison_path.read_bytes()) == reconciliation
+    publication = timed.marker_for(comparison_path)
+    original_publication = publication.read_bytes()
+    assert (
+        compare.verify_retained(tmp_path, available - tick, phase=phase)["status"] == "not_observed"
+    )
+    audit = compare.verify_retained(tmp_path, available, phase=phase)
+    assert audit == {
+        "status": "verified",
+        "phase": phase,
+        "available_at_utc": available.isoformat(),
+        "comparison_sha256": sha256(comparison_path.read_bytes()).hexdigest(),
+        "comparison": reconciliation,
+    }
+    now = available
+    monkeypatch.setattr(sys, "argv", [*args, "--verify", "--as-of", available.isoformat()])
+    assert compare.main() == 0
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr(timed, "now_utc", lambda: available + tick)
+    assert compare.main() == 0
+    assert publication.read_bytes() == original_publication
+
+    backdated = {**json.loads(original_publication), "available_at_utc": deadline.isoformat()}
+    publication.write_text(json.dumps(backdated))
+    with pytest.raises(ValueError, match="disagrees with replay at publication"):
+        compare.verify_retained(tmp_path, available, phase=phase)
+    publication.write_bytes(original_publication)
 
     history_path = historical / f"{window}-sip.json"
     inspect_window = rollout.inspect_window

@@ -297,3 +297,28 @@ remains pending.
 ```sh
 uv run --no-sync python scripts/compare_overnight_delayed_quotes.py --wait-for-history 900
 ```
+
+### Publication of the comparison result
+
+Each completed comparison writes a separate receipt with the local
+publication time and the exact comparison hash. The archive reader
+withholds the result before that clock. At publication it reconstructs
+the result from the stream frames and the historical pages visible at
+that time. An unchanged retry preserves the first publication clock.
+
+```sh
+uv run --no-sync python scripts/compare_overnight_delayed_quotes.py --verify
+uv run --no-sync python scripts/compare_overnight_delayed_quotes.py --phase early-session --verify
+```
+
+The installed runner passed both synthetic cases at the exact
+publication instant and withheld both one microsecond earlier. A
+fixture also rejected a publication clock that preceded the
+historical page receipt. The two comparison jobs were reloaded at
+their original December 7 times, 1:20 and 6:53 a.m. Pacific. The
+market comparisons are pending.
+
+The private runtime fixture receipt has SHA-256
+`038d7de628f3d5da0f29fe3792a01ffec68f9a70fc14d355c827a6d8dedaced8`.
+The launchd verification receipt has SHA-256
+`780defe0e0e74bbdaa9fae28c5c6f5df1d60c12c905430a7b99b574dcec3b302`.

@@ -15,11 +15,11 @@ import observe_overnight_delayed_quotes as delayed
 from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import decode_archived_pages, market_rows
+from opening_receipt_publication import publish_timed_report, read_timed_report
 from quote_record_identity import compare_quote_records, quote_key
 
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
-from tradingbuddy.research.registration import publish
 
 POLL_SECONDS = 15
 
@@ -123,10 +123,34 @@ def compare_when_history_available(root, wait_seconds, *, phase=delayed.PHASES[0
         sleep(min(POLL_SECONDS, remaining))
 
 
+def verify_retained(root, at, *, phase=delayed.PHASES[0]):
+    path = safe_path(delayed.capture_parent(root, phase) / "comparison.json")
+    published = read_timed_report(path, at)
+    if published is None:
+        return {
+            "status": "not_observed",
+            "phase": phase,
+            "reason": "comparison_publication_not_observed",
+        }
+    raw, available = published
+    retained = json.loads(raw)
+    if retained["status"] != "compared" or compare(root, available, phase=phase) != retained:
+        raise ValueError("Retained overnight quote comparison disagrees with replay at publication")
+    return {
+        "status": "verified",
+        "phase": phase,
+        "available_at_utc": available.isoformat(),
+        "comparison_sha256": sha256(raw).hexdigest(),
+        "comparison": retained,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--phase", choices=delayed.PHASES, default=delayed.PHASES[0])
+    parser.add_argument("--verify", action="store_true", help="Replay a published comparison")
+    parser.add_argument("--as-of", type=datetime.fromisoformat, help="Audit cutoff for --verify")
     parser.add_argument(
         "--wait-for-history",
         metavar="SECONDS",
@@ -137,18 +161,27 @@ def main():
     args = parser.parse_args()
     if args.wait_for_history < 0:
         parser.error("--wait-for-history must be nonnegative")
+    if (args.verify and args.wait_for_history) or (args.as_of is not None and not args.verify):
+        parser.error("Verification accepts --as-of in place of --wait-for-history")
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        report = compare_when_history_available(root, args.wait_for_history, phase=args.phase)
-        if report["status"] == "compared":
-            target = safe_path(delayed.capture_parent(root, args.phase) / "comparison.json")
-            publish(target, report)
+        if args.verify:
+            now = datetime.now(UTC)
+            checked_at = utc(args.as_of) if args.as_of is not None else now
+            if checked_at > now:
+                raise ValueError("Verification cutoff cannot be in the future")
+            report = verify_retained(root, checked_at, phase=args.phase)
+        else:
+            report = compare_when_history_available(root, args.wait_for_history, phase=args.phase)
+            if report["status"] == "compared":
+                target = safe_path(delayed.capture_parent(root, args.phase) / "comparison.json")
+                publish_timed_report(target, report)
     except INCOMPLETE as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
-    return 0 if report["status"] == "compared" else 3
+    return 0 if report["status"] in {"compared", "verified"} else 3
 
 
 if __name__ == "__main__":

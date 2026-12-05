@@ -6153,3 +6153,14 @@ cutoff. A fresh independent snapshot confirmed a held position and
 zero open orders, so the operator alert remained active. These were
 synthetic journal and command-line rehearsals.
 [Offline shutdown rehearsal](../reports/v1-forward-observer-operations.md#a-pre-cancellation-fill-reported-after-shutdown)
+
+### E387. Record publication of the overnight SIP comparisons
+
+The delayed SIP stream receipts, historical page handoffs and derived
+quote comparison now have separate clocks. The installed reader
+withheld both the overnight and 4:00 a.m. transition comparisons
+one microsecond before their synthetic publication receipts. At
+publication it reconstructed both reports, including their fixed
+stream receipt cutoffs. The two Mac comparison jobs kept their
+December 7 schedule. The market observations are pending.
+[Overnight comparison publication](reviews/2026-12-04-overnight-quote-rollout.md#publication-of-the-comparison-result)
