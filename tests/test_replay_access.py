@@ -774,6 +774,8 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
         "distinct_source_minutes_verified": len(starts),
         "attempts_checked_against_snapshot": receipt["attempts_verified"],
         "first_exit_cutoffs_verified": receipt["exits_verified"],
+        "scenario_events_verified": sum(len(row["events"]) for row in report["scenarios"]),
+        "unresolved_position_flags_verified": len(report["scenarios"]),
         "risk_halt_transitions_verified": sum(
             event["reason"] in {"daily_halt", "weekly_halt", "drawdown_halt"}
             for row in report["scenarios"]
@@ -805,6 +807,22 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
         result = capsys.readouterr()
         assert result.out == ""
         assert message in result.err
+
+    modified = json.loads(raw)
+    row = next(
+        row
+        for row in modified["scenarios"]
+        if any(e["reason"] == "entry_expired" for e in row["events"])
+    )
+    expired = next(event for event in row["events"] if event["reason"] == "entry_expired")
+    row["events"].remove(expired)
+    rejects_rewritten(modified, "saved event stream disagrees with the reconstructed lifecycle")
+
+    modified = json.loads(raw)
+    modified["scenarios"][0]["unresolved_position"] = True
+    rejects_rewritten(
+        modified, "unresolved position flag disagrees with the reconstructed lifecycle"
+    )
 
     for omission in ("unfilled_buy", "rejection", "all_decisions"):
         modified = json.loads(raw)
@@ -982,6 +1000,53 @@ def test_policy_rejects_a_later_stop_even_if_its_approved_bar_breaches(saved_exe
     )
     with pytest.raises(ValueError, match="disagrees with the first policy trigger"):
         verify_decision_policy(scenario, {day: _session_times(day)}, {day: bars})
+
+
+def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
+    from tradingbuddy.evaluation import load_approved_replay_inputs
+    from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
+    from tradingbuddy.research.replay_evidence import SavedEvent, SavedReport, _session_times
+
+    _, enriched_path, _ = saved_execution_reports
+    report = SavedReport.model_validate_json(enriched_path.read_bytes())
+    scenario = next(
+        row
+        for row in report.scenarios
+        if row.primary and row.hypothesis == "H1" and row.arm == "strategy"
+    )
+    evidence = scenario.execution_evidence
+    (exit_,) = evidence.exits
+    sale = next(a for a in evidence.attempts if a.intent.client_order_id == exit_.exit_order_id)
+    assert sale.fill_id is not None
+    evidence.attempts = [a for a in evidence.attempts if a.intent.available_at < exit_.at]
+    evidence.attempts.append(
+        sale.model_copy(
+            update={"observation": None, "fill_id": None, "status": "execution_bar_unavailable"}
+        )
+    )
+    evidence.fills = [fill for fill in evidence.fills if fill.available_at < sale.checked_at]
+    scenario.events = [event for event in scenario.events if event.at <= exit_.at]
+    failed = SavedEvent(at=sale.checked_at, reason="exit_unfilled")
+    unresolved = SavedEvent(at=sale.checked_at, reason="unresolved_position")
+    scenario.halted = scenario.unresolved_position = True
+    day = sale.intent.session_date
+    hours = {day: _session_times(day)}
+    bars = {
+        day: {
+            row.bar.end: row
+            for row in load_approved_replay_inputs("exploration").session_bars(day)
+            if row.bar is not None and row.bar.end != sale.checked_at
+        }
+    }
+
+    prior = scenario.events[:]
+    scenario.events = [*prior, failed, unresolved]
+    exits, _, _, events = verify_decision_policy(scenario, hours, bars)
+    assert (exits, events) == (1, len(scenario.events))
+    for suffix in ([failed], [unresolved], [unresolved, failed]):
+        scenario.events = [*prior, *suffix]
+        with pytest.raises(ValueError, match="saved event stream disagrees"):
+            verify_decision_policy(scenario, hours, bars)
 
 
 def test_saved_sizing_releases_sale_credits_at_the_next_exchange_session():

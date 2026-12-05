@@ -5720,3 +5720,25 @@ unverified. The synthetic test exercised the transition and the Mac
 replay preserved all four December 4 abstention checkpoints. The three
 opening jobs use the updated bundle with their original schedules.
 [Observed connection interruptions](../reports/v1-forward-observer-operations.md#observed-connection-interruptions)
+
+### E366. Verify the full saved Phase 2 event sequence
+
+The source verifier previously accepted a saved report after an expired
+entry alert was removed. It now reconstructs the ordered event stream
+from the approved minutes and verified execution evidence. It also
+checks the terminal unresolved-position flag against the account state.
+The synthetic failed-exit check rejected either missing alert and a
+reversal of the two alerts at the same cutoff.
+
+| Approved split | Scenarios | Ordered events verified | Terminal position flags verified |
+| --- | ---: | ---: | ---: |
+| Exploration | 32 | 3,983 | 32 |
+| Validation | 32 | 3,061 | 32 |
+
+The `lifecycle-verification.json` receipts bind the same report bytes
+and approved sources as the earlier decision-policy receipts. The
+exploration receipt SHA-256 is
+`45c5ffcacfabe76959197a353fbd9e240f81ff111766714b9059d89acae0f1a3`.
+The validation receipt SHA-256 is
+`b53031946c3fff735ebfb8af23229d2d076a008c62c429127d096fe0a6d4acb0`.
+[Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

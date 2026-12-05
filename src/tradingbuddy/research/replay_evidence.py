@@ -120,6 +120,7 @@ class SavedScenario(BaseModel):
     primary: bool
     sessions_processed: int | None = Field(default=None, gt=0)
     halted: bool | None = None
+    unresolved_position: bool | None = None
     events: list[SavedEvent]
     fills: list[dict]
     execution_evidence: ScenarioEvidence
@@ -517,20 +518,25 @@ def _check_approved_sources(report: SavedReport) -> dict:
     }
     if check_decision_policy:
         hours = {day: _session_times(day) for day in inputs.days}
-        first_exits = risk_halts = entry_cutoffs = 0
+        first_exits = risk_halts = entry_cutoffs = events = 0
         for scenario in report.scenarios:
             try:
-                exits_verified, halts_verified, entries_checked = verify_decision_policy(
-                    scenario, hours, bars_by_close
+                exits_verified, halts_verified, entries_checked, events_verified = (
+                    verify_decision_policy(scenario, hours, bars_by_close)
                 )
             except ValueError as error:
                 raise ValueError(f"scenario {scenario.identity()}: {error}") from error
             first_exits += exits_verified
             risk_halts += halts_verified
             entry_cutoffs += entries_checked
+            events += events_verified
         receipt["first_exit_cutoffs_verified"] = first_exits
         receipt["risk_halt_transitions_verified"] = risk_halts
         receipt["entry_cutoffs_checked_for_omissions"] = entry_cutoffs
+        receipt["scenario_events_verified"] = events
+        receipt["unresolved_position_flags_verified"] = sum(
+            scenario.unresolved_position is not None for scenario in report.scenarios
+        )
     return receipt
 
 

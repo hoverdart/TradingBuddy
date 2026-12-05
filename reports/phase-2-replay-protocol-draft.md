@@ -235,6 +235,13 @@ eligibility, the signal and whole-share sizing, then checks that every
 required buy or rejection appears at the correct cutoff. Open positions,
 pending orders, and risk restrictions still prevent new entries.
 
+The approved-source check also reconstructs the ordered event stream.
+It verifies entry expirations, sizing rejections, exit decisions, risk
+halts, failed exits and unresolved positions at their recorded cutoffs.
+It checks the terminal unresolved-position flag when present. On a
+synthetic failed exit the audit requires both the failure and unresolved
+position events, in the order the replay emits them at that cutoff.
+
 On December 1, the approved exploration and validation splits ran again in
 fresh output directories. All 32 scenarios in each split matched their
 archived results, including event and fill traces. The regenerated artifacts

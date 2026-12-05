@@ -24,8 +24,6 @@ from tradingbuddy.strategies.replay_sizing import (
 if TYPE_CHECKING:
     from tradingbuddy.research.replay_evidence import SavedAttempt, SavedScenario
 
-HALT_REASONS = {"daily_halt", "weekly_halt", "drawdown_halt"}
-
 
 def _check_entry_decision(
     account: CashAccount,
@@ -37,12 +35,12 @@ def _check_entry_decision(
     buys: dict[datetime, SavedAttempt],
     rejections: dict[datetime, str],
     stops: dict[str, Decimal],
-) -> SavedAttempt | None:
+) -> SavedAttempt | str:
     sizing = size_entry(account, replay_entry_request(account, cap, stop), limits)
     if not sizing.shares:
         if rejections.pop(cutoff, None) != sizing.reason:
             raise ValueError(f"missing or incorrect sizing rejection at {cutoff.isoformat()}")
-        return None
+        return sizing.reason
     buy = buys.pop(cutoff, None)
     if (
         buy is None
@@ -60,7 +58,7 @@ def verify_decision_policy(
     scenario: SavedScenario,
     session_hours: dict[date, tuple[datetime, datetime]],
     bars_by_close: dict[date, dict[datetime, MarketObservation]],
-) -> tuple[int, int, int]:
+) -> tuple[int, int, int, int]:
     evidence = scenario.execution_evidence
     assert evidence.entries is not None
     stops = {entry.order_id: entry.stop_price for entry in evidence.entries}
@@ -90,8 +88,9 @@ def verify_decision_policy(
     entry: Fill | None = None
     pending: SavedAttempt | None = None
     halted = False
-    applied, checked, risk_halts = set(), set(), []
-    sessions_processed = entry_cutoffs = 0
+    applied, checked = set(), set()
+    events: list[tuple[datetime, str]] = []
+    sessions_processed = entry_cutoffs = risk_halts = 0
     for day, (opening, close) in session_hours.items():
         sessions_processed += 1
         account = account.advance(day)
@@ -112,9 +111,12 @@ def verify_decision_policy(
             ):
                 if pending.fill_id != (fill.fill_id if fill is not None else None):
                     raise ValueError("execution does not match the pending replay order")
-                if pending.intent.side == "sell" and fill is None:
-                    halted = True
-                    break
+                if fill is None:
+                    if pending.intent.side == "sell":
+                        events.append((cutoff, "exit_unfilled"))
+                        halted = True
+                        break
+                    events.append((cutoff, "entry_expired"))
                 finished, pending = pending, None
             else:
                 finished = None
@@ -141,8 +143,9 @@ def verify_decision_policy(
                 equity += entry.quantity * current.close
             prior_halt = risk.halt
             risk.mark(equity)
-            if risk.halt != prior_halt:
-                risk_halts.append((cutoff, risk.halt))
+            if risk.halt is not None and risk.halt != prior_halt:
+                risk_halts += 1
+                events.append((cutoff, risk.halt))
             if entry is None and risk.halt in {"weekly_halt", "drawdown_halt"}:
                 halted = True
                 break
@@ -171,6 +174,7 @@ def verify_decision_policy(
                         )
                     pending = attempts[recorded.exit_order_id]
                     checked.add(entry.fill_id)
+                    events.append((cutoff, decision.reason))
             if scenario.arm != "cash" and entry_minute(opening, close, cutoff):
                 entry_cutoffs += 1
                 if (
@@ -193,16 +197,22 @@ def verify_decision_policy(
                         hold_attempted = scenario.arm == "buy_and_hold"
                         cap = entry_price_cap(current.close)
                         if cap > 0:
-                            pending = _check_entry_decision(
+                            result = _check_entry_decision(
                                 account, risk, limits, cap, stop, cutoff, buys, rejections, stops
                             )
+                            if isinstance(result, str):
+                                events.append((cutoff, result))
+                            else:
+                                pending = result
             if scenario.arm == "cash":
                 # While flat, intraday marks cannot change without a fill.
                 break
             cutoff += MINUTE
         carry = risk.carry
-        if halted or entry is not None:
+        if entry is not None:
+            events.append((cutoff if halted else close, "unresolved_position"))
             halted = True
+        if halted:
             break
 
     if applied != {fill.fill_id for fill in evidence.fills} or checked != exits.keys():
@@ -214,8 +224,12 @@ def verify_decision_policy(
         raise ValueError("saved session count disagrees with the reconstructed exit policy")
     if scenario.halted is not None and halted != scenario.halted:
         raise ValueError("saved halt flag disagrees with the reconstructed exit policy")
-    if risk_halts != [
-        (event.at, event.reason) for event in scenario.events if event.reason in HALT_REASONS
-    ]:
-        raise ValueError("saved risk halts disagree with the reconstructed marks")
-    return len(checked), len(risk_halts), entry_cutoffs
+    if scenario.unresolved_position is not None and scenario.unresolved_position != (
+        entry is not None
+    ):
+        raise ValueError(
+            "saved unresolved position flag disagrees with the reconstructed lifecycle"
+        )
+    if events != [(event.at, event.reason) for event in scenario.events]:
+        raise ValueError("saved event stream disagrees with the reconstructed lifecycle")
+    return len(checked), risk_halts, entry_cutoffs, len(events)
