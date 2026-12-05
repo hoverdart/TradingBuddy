@@ -4486,3 +4486,21 @@ separate funding job is loaded and its out-of-window run exited
 zero. The scheduled captures will supply the first joint receipt
 evidence for this opening.
 [December 9 observation schedule](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+### E314. Restart decisions retain their committed order receipts
+
+A synthetic restart check saw an activation and a partial fill,
+then blocked because the order was still open. The cancellation
+committed after that check with an availability timestamp equal
+to its cutoff. The next check at the same timestamp saw the
+cancellation and verified the account with no open orders. The
+old audit could replay only the later view because it used the
+timestamp to rebuild the earlier input set.
+
+New readiness receipts retain the count and hash of the order
+records used by the check. Fresh audit processes reproduced the
+blocked decision from two records and the ready decision from
+three. A changed count with the original hash failed verification.
+Earlier receipts still use their original timestamp and hash, so
+they have no record of the commit boundary if the histories diverge.
+[Offline restart audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

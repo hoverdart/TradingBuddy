@@ -5,6 +5,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -137,6 +138,23 @@ def _evidence_hash(fixture: SyntheticLimitFixture, visible: Sequence[Receipt]) -
         "receipts": [receipt.model_dump(mode="json") for receipt in visible],
     }
     return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+
+
+@dataclass(frozen=True)
+class OrderJournalEvidence:
+    run_id: str
+    cutoff: datetime
+    fixture: SyntheticLimitFixture
+    receipts: tuple[Receipt, ...]
+
+    @property
+    def sha256(self) -> str:
+        return _evidence_hash(self.fixture, self.receipts)
+
+    def replay_at(self, *cutoffs: datetime):
+        if any(utc(cutoff) > self.cutoff for cutoff in cutoffs):
+            raise ValueError("Replay exceeds the order evidence cutoff")
+        return tuple(self.fixture.replay(self.receipts, cutoff) for cutoff in cutoffs)
 
 
 class SyntheticOrderJournal:
@@ -274,11 +292,21 @@ class SyntheticOrderJournal:
 
     def evidence_digest(self, as_of: datetime) -> str:
         """Bind a verification to the opening fixture and receipts visible at its cutoff."""
+        return self.evidence_at(as_of).sha256
+
+    def evidence_at(
+        self, as_of: datetime, *, receipt_count: int | None = None
+    ) -> OrderJournalEvidence:
+        """Read the visible receipts, optionally bounded by a previously retained prefix."""
         cutoff = utc(as_of)
         fixture, receipts = self._snapshot()
-        return _evidence_hash(
-            fixture, [receipt for receipt in receipts if receipt.available_at <= cutoff]
-        )
+        if receipt_count is None:
+            visible = tuple(receipt for receipt in receipts if receipt.available_at <= cutoff)
+        else:
+            visible = receipts[:receipt_count]
+            if len(visible) != receipt_count or any(row.available_at > cutoff for row in visible):
+                raise ValueError("Retained receipt count disagrees with the order journal cutoff")
+        return OrderJournalEvidence(self.run_id, cutoff, fixture, visible)
 
     def timeline(
         self, as_of: datetime, *, quote_tape: Iterable[MarketObservation] | None = None

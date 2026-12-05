@@ -21,7 +21,10 @@ from tradingbuddy.research.alpaca_status_projection import (
 )
 from tradingbuddy.research.alpaca_trade_window import utc_timestamp
 from tradingbuddy.research.distribution_rehearsal import EASTERN
-from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+from tradingbuddy.research.synthetic_order_journal import (
+    OrderJournalEvidence,
+    SyntheticOrderJournal,
+)
 from tradingbuddy.research.synthetic_order_reconciliation import (
     SyntheticAccountSnapshot,
     reconcile_recovered_order,
@@ -60,6 +63,9 @@ class SyntheticResumeEvidence(BaseModel):
     snapshot: SyntheticAccountSnapshot | None
     max_snapshot_age: timedelta = Field(gt=timedelta(0))
     order_journal_sha256: str | None = None
+    order_receipt_count: int | None = Field(
+        default=None, ge=0, exclude_if=lambda count: count is None
+    )
     reconciled_cash_sha256: str | None = None
     calendar: SyntheticCalendarEvidence | None = Field(
         default=None, exclude_if=lambda evidence: evidence is None
@@ -69,6 +75,8 @@ class SyntheticResumeEvidence(BaseModel):
     def require_entry_calendar(self) -> "SyntheticResumeEvidence":
         if (self.kind == "synthetic_entry_v1") != (self.calendar is not None):
             raise ValueError("Session-scoped readiness requires calendar evidence")
+        if self.order_receipt_count is not None and self.order_journal_sha256 is None:
+            raise ValueError("Retained receipt count requires an order journal digest")
         return self
 
 
@@ -126,14 +134,14 @@ def _exchange_status(evidence: SyntheticResumeEvidence, cutoff: datetime) -> Tra
 
 
 def _account_readiness(
-    order_journal: SyntheticOrderJournal,
+    order_evidence: OrderJournalEvidence,
     evidence: SyntheticResumeEvidence,
     cutoff: datetime,
     status: TradingStatus,
 ) -> tuple[tuple[str, ...], CashAccount | None]:
     snapshot = evidence.snapshot
     account = reconcile_recovered_order(
-        order_journal, snapshot, as_of=cutoff, max_snapshot_age=evidence.max_snapshot_age
+        order_evidence, snapshot, as_of=cutoff, max_snapshot_age=evidence.max_snapshot_age
     )
     if not account.ready_for_new_decision:
         return account.reasons, None
@@ -187,19 +195,18 @@ def verify_synthetic_resume_sources(
         raise ValueError("Unscoped restart evidence contains a session blocker")
     if evidence.order_journal_sha256 is None:
         return False
-    if order_journal.evidence_digest(cutoff) != evidence.order_journal_sha256:
+    orders = order_journal.evidence_at(cutoff, receipt_count=evidence.order_receipt_count)
+    if orders.sha256 != evidence.order_journal_sha256:
         raise ValueError("Readiness source evidence disagrees with the order journal")
     status = _exchange_status(evidence, cutoff)
     exchange_blocker = None if status.state == "resumed" else status.state
-    blockers, cash = _account_readiness(order_journal, evidence, cutoff, status)
+    blockers, cash = _account_readiness(orders, evidence, cutoff, status)
     if (
         exchange_blocker != inputs.exchange_blocker
         or blockers != inputs.account_blockers
         or _cash_digest(cash) != evidence.reconciled_cash_sha256
     ):
         raise ValueError("Readiness source evidence does not reproduce the recorded check")
-    if order_journal.evidence_digest(cutoff) != evidence.order_journal_sha256:
-        raise ValueError("Order journal evidence changed during readiness verification")
     return True
 
 
@@ -271,11 +278,12 @@ def check_synthetic_resume(
 
     try:
         with order_journal.hold_receipts():
-            order_digest = order_journal.evidence_digest(cutoff)
-            blockers, cash = _account_readiness(order_journal, evidence, cutoff, status)
+            orders = order_journal.evidence_at(cutoff)
+            blockers, cash = _account_readiness(orders, evidence, cutoff, status)
             retained = evidence.model_copy(
                 update={
-                    "order_journal_sha256": order_digest,
+                    "order_journal_sha256": orders.sha256,
+                    "order_receipt_count": len(orders.receipts),
                     "reconciled_cash_sha256": _cash_digest(cash),
                 }
             )

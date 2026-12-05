@@ -13,7 +13,10 @@ from buddycore.accounting import CashAccount, CashCredit, WholeShares
 from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import NonnegativeDecimal, PositiveDecimal, Record, utc
 from tradingbuddy.research.distribution_rehearsal import EASTERN
-from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+from tradingbuddy.research.synthetic_order_journal import (
+    OrderJournalEvidence,
+    SyntheticOrderJournal,
+)
 
 
 class SyntheticOpenOrder(BaseModel):
@@ -100,7 +103,7 @@ def snapshot_differences(snapshot, cash, orders):
 
 
 def reconcile_recovered_order(
-    journal: SyntheticOrderJournal,
+    journal: SyntheticOrderJournal | OrderJournalEvidence,
     snapshot: SyntheticAccountSnapshot | None,
     *,
     as_of: datetime,

@@ -1053,6 +1053,73 @@ def test_receipts_stay_fixed_through_the_durable_readiness_write(tmp_path, openi
     assert orders.append(update("activate", 100, 100))
 
 
+def test_readiness_audit_keeps_the_committed_prefix_when_a_later_receipt_shares_the_cutoff(
+    tmp_path, opening, partial_fill
+):
+    orders_path = tmp_path / "orders.sqlite3"
+    halt_path = tmp_path / "halts.sqlite3"
+    orders = SyntheticOrderJournal.initialize(orders_path, RUN, opening)
+    halts = HaltJournal.initialize(halt_path, RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    cancellation = update("cancel", 1500, 1600)
+    cutoff = cancellation.available_at
+    statuses = [exchange_status("3", 100, 120)]
+    open_snapshot = independent_snapshot(cutoff - timedelta(milliseconds=10))
+    blocked = resume_check(
+        orders, halts, "before-commit", at=cutoff, statuses=statuses, snapshot=open_snapshot
+    )
+    assert blocked.reasons == ("open_order_present",)
+    (first,) = halts.audit("before-commit")
+    assert verify_synthetic_resume_sources(first, orders)
+    assert first.inputs is not None and first.inputs.source_evidence is not None
+    legacy_evidence = first.inputs.source_evidence.copy()
+    assert legacy_evidence.pop("order_receipt_count") == 2
+    legacy = replace(
+        first, inputs=first.inputs.model_copy(update={"source_evidence": legacy_evidence})
+    )
+    assert verify_synthetic_resume_sources(legacy, orders)
+
+    assert orders.append(cancellation)
+    changed_evidence = {**legacy_evidence, "order_receipt_count": 3}
+    changed = replace(
+        first, inputs=first.inputs.model_copy(update={"source_evidence": changed_evidence})
+    )
+    with pytest.raises(ValueError, match="disagrees with the order journal"):
+        verify_synthetic_resume_sources(changed, orders)
+    flat_orders = independent_snapshot(cutoff, reserved=0, orders=()).model_copy(
+        update={"available_at": cutoff}
+    )
+    ready = resume_check(
+        orders, halts, "after-commit", at=cutoff, statuses=statuses, snapshot=flat_orders
+    )
+    assert ready.allowed
+
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "scripts/audit_synthetic_readiness.py"),
+        "--halt-journal",
+        str(halt_path),
+        "--order-journal",
+        str(orders_path),
+        "--run-id",
+        RUN,
+    ]
+    for identifier, outcome, count in (
+        ("before-commit", "blocked", 2),
+        ("after-commit", "ready", 3),
+    ):
+        result = subprocess.run(
+            [*command, "--decision-id", identifier], text=True, capture_output=True, timeout=10
+        )
+        assert result.returncode == 0, result.stdout
+        report = json.loads(result.stdout)
+        assert report["status"] == report["source_status"] == "verified"
+        (attempt,) = report["attempts"]
+        assert attempt["outcome"] == outcome
+        assert attempt["inputs"]["source_evidence"]["order_receipt_count"] == count
+
+
 def test_session_scoped_restart_records_one_verdict_across_the_entry_cutoffs(
     tmp_path, opening, partial_fill
 ):

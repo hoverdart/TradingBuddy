@@ -1410,9 +1410,14 @@ For either restart audit, supply the order journal as well.
 The command replays the exchange status and account reconciliation at
 the original cutoff. It uses exchange messages and the account
 snapshot visible then, the recorded snapshot age limit, and a hash of
-the committed order history through that cutoff. It also checks the
-cash projection. `source_status` reports whether this evidence could
-be verified.
+the committed order history through that cutoff. New attempts also
+retain the number of receipts used. The audit reads that prefix and
+replays the cash projection from the same database snapshot. A
+cancellation committed after a check may carry the same receipt time
+as that check. It belongs to the next check's input and leaves the
+earlier recorded decision reproducible. Older attempts follow their
+original timestamp and hash rules. `source_status` reports whether
+the available evidence verified.
 
 ```sh
 uv run python scripts/audit_synthetic_readiness.py \
