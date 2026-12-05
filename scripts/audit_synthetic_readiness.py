@@ -24,10 +24,10 @@ def _source_status(attempts, journal, orders):
             verified.append(False)
             continue
         kind = evidence.get("kind")
-        if kind == "synthetic_resume_v1":
+        if kind in ("synthetic_resume_v1", "synthetic_entry_v1"):
             if orders is None:
                 return "order_journal_required"
-            verified.append(verify_synthetic_resume_sources(attempt, orders))
+            verified.append(verify_synthetic_resume_sources(attempt, orders, halt_journal=journal))
         elif kind in ("synthetic_session_v1", "synthetic_scheduled_shutdown_v1"):
             verified.append(verify_synthetic_session_sources(attempt, journal))
         else:

@@ -899,7 +899,7 @@ def exchange_status(code, event_ms, receipt_ms):
     )
 
 
-def resume_check(orders, halts, decision, *, at, statuses, snapshot):
+def resume_check(orders, halts, decision, *, at, statuses, snapshot, session_date=None):
     sample = HealthSample(at, True, at, at, at)
     return check_synthetic_resume(
         orders,
@@ -913,6 +913,7 @@ def resume_check(orders, halts, decision, *, at, statuses, snapshot):
         max_data_age=timedelta(seconds=2),
         max_heartbeat_age=timedelta(seconds=2),
         max_snapshot_age=timedelta(seconds=2),
+        session_date=session_date,
     )
 
 
@@ -1050,6 +1051,140 @@ def test_receipts_stay_fixed_through_the_durable_readiness_write(tmp_path, openi
     assert attempt.inputs.source_evidence["snapshot"] is None
     assert verify_synthetic_resume_sources(attempt, orders)
     assert orders.append(update("activate", 100, 100))
+
+
+def test_session_scoped_restart_records_one_verdict_across_the_entry_cutoffs(
+    tmp_path, opening, partial_fill
+):
+    orders_path = tmp_path / "orders.sqlite3"
+    halt_path = tmp_path / "readiness.sqlite3"
+    orders = SyntheticOrderJournal.initialize(orders_path, RUN, opening)
+    halts = HaltJournal.initialize(halt_path, RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    day = DECISION.date()
+
+    def check(decision_id, at, snapshot):
+        received = at - timedelta(seconds=1)
+        status = StatusReceipt(
+            "sip",
+            pd.Timestamp(received),
+            {"T": "s", "S": "SPY", "z": "B", "sc": "3", "t": received.isoformat()},
+        )
+        return resume_check(
+            orders,
+            halts,
+            decision_id,
+            at=at,
+            statuses=[status],
+            snapshot=snapshot,
+            session_date=day,
+        )
+
+    before = DECISION.replace(hour=14, minute=59)
+    pending = independent_snapshot(before - timedelta(milliseconds=10))
+    blocked = check("before-entry", before, pending)
+    assert blocked.reasons == ("outside_entry_minute", "open_order_present")
+    assert blocked.decision_cash is None
+
+    cancelled_at = before + timedelta(seconds=20)
+    assert orders.append(
+        update("cancel", 1500, 1600).model_copy(
+            update={"event_time": cancelled_at, "available_at": cancelled_at}
+        )
+    )
+    first = DECISION.replace(hour=15, minute=0)
+    fresh = independent_snapshot(first - timedelta(milliseconds=10), reserved=0, orders=())
+    ready = check("first-entry", first, fresh)
+    assert ready.allowed and ready.decision_cash is not None
+    assert ready.decision_cash.settled_cash == 405
+
+    cutoff = DECISION.replace(hour=20, minute=30)
+    refreshed = independent_snapshot(cutoff - timedelta(milliseconds=10), reserved=0, orders=())
+    closed = check("entry-cutoff", cutoff, refreshed)
+    assert closed.reasons == ("outside_entry_minute",)
+    assert closed.decision_cash is None
+
+    late = DECISION.replace(hour=20, minute=54)
+    stopped = check("after-deadline", late, None)
+    assert stopped.reasons == ("halt_latched",) and stopped.decision_cash is None
+    shutdown_id = f"scheduled-{day}"
+    assert halts.shutdown_evidence(shutdown_id) == (late, ("session_shutdown",))
+
+    script = Path(__file__).resolve().parents[1] / "scripts/audit_synthetic_readiness.py"
+    command = [
+        sys.executable,
+        str(script),
+        "--halt-journal",
+        str(halt_path),
+        "--order-journal",
+        str(orders_path),
+        "--run-id",
+        RUN,
+    ]
+    for decision_id, outcome, reasons in (
+        ("before-entry", "blocked", blocked.reasons),
+        ("first-entry", "ready", ready.reasons),
+        ("entry-cutoff", "blocked", closed.reasons),
+        ("after-deadline", "blocked", stopped.reasons),
+    ):
+        audit = subprocess.run(
+            [*command, "--decision-id", decision_id],
+            check=True,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+        report = json.loads(audit.stdout)
+        assert report["status"] == report["source_status"] == "verified"
+        (attempt,) = report["attempts"]
+        assert attempt["outcome"] == outcome and tuple(attempt["reasons"]) == reasons
+        proof = attempt["inputs"]["source_evidence"]
+        assert proof["kind"] == "synthetic_entry_v1"
+        assert proof["calendar"]["session_date_et"] == day.isoformat()
+
+    (record,) = halts.audit("first-entry")
+    with closing(sqlite3.connect(halt_path)) as connection, connection:
+        (raw,) = connection.execute(
+            "SELECT payload FROM readiness_evidence WHERE sequence = ?", (record.sequence,)
+        ).fetchone()
+        inputs = json.loads(raw)
+        inputs["source_evidence"]["calendar"]["clock"]["opening"] = "2027-02-01T14:31:00Z"
+        payload = json.dumps(inputs)
+        digest = _evidence_digest(
+            RUN, record.sequence, "first-entry", first.isoformat(), "ready", (), payload
+        )
+        connection.execute(
+            "UPDATE readiness_evidence SET payload = ?, sha256 = ? WHERE sequence = ?",
+            (payload, digest, record.sequence),
+        )
+    changed = subprocess.run(
+        [*command, "--decision-id", "first-entry"], text=True, capture_output=True, timeout=10
+    )
+    assert changed.returncode == 3
+    assert "disagrees with the XNYS calendar" in json.loads(changed.stdout)["detail"]
+
+
+def test_session_scoped_restart_latches_before_reading_an_unavailable_order_journal(tmp_path):
+    orders = SyntheticOrderJournal(tmp_path / "absent.sqlite3", RUN)
+    halts = HaltJournal.initialize(tmp_path / "readiness.sqlite3", RUN)
+    late = DECISION.replace(hour=20, minute=54)
+    result = resume_check(
+        orders,
+        halts,
+        "missing-orders",
+        at=late,
+        statuses=[],
+        snapshot=None,
+        session_date=DECISION.date(),
+    )
+    assert result.reasons == ("halt_latched",) and result.decision_cash is None
+    assert not orders.path.exists()
+    assert halts.shutdown_evidence(f"scheduled-{DECISION.date()}") == (late, ("session_shutdown",))
+    (attempt,) = halts.audit("missing-orders")
+    assert attempt.inputs is not None
+    assert attempt.inputs.account_blockers == ("order_journal_unavailable",)
+    assert not verify_synthetic_resume_sources(attempt, orders, halt_journal=halts)
 
 
 def test_readiness_cli_replays_source_records_and_rejects_rehashed_inputs(

@@ -4333,3 +4333,17 @@ both failed verification. A decision one nanosecond after the first
 eligible minute stayed outside the entry grid. A legacy timer still
 blocked entries and reported incomplete source evidence.
 [Session and timer audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E309. A session-scoped restart produces one entry decision
+
+At 15:30 Eastern, the reconciliation-only check allowed a fresh
+account while the session gate blocked the entry. The session-scoped
+check now applies both gates and exchange status at the same cutoff.
+Its receipt keeps all three sources and one verdict per attempt.
+
+The drill reproduced a pre-window block with an open order, a ready
+decision at 10:00 Eastern after cancellation, and a block at the
+15:30 cutoff despite fresh account evidence. A restart at 15:54
+latched first, including when the order journal was unavailable.
+The reader rejected a rehashed change to the nested calendar row.
+[Session-scoped restart audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

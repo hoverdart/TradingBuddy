@@ -1382,7 +1382,15 @@ upgrade can still record new attempts. The command identifies older
 attempts with missing inputs and later attempts that depend on that
 history.
 
-For the combined restart check, supply the order journal as well.
+For a synthetic entry decision, call `check_synthetic_resume` with the
+run's Eastern `session_date`. This form applies the calendar window,
+exchange status, and account reconciliation at one cutoff and writes
+one entry verdict. A due shutdown commits first, even if the order
+journal or account snapshot is unavailable. The reconciliation-only
+form remains available for drills that exercise the exchange and
+account gates independently.
+
+For either restart audit, supply the order journal as well.
 The command replays the exchange status and account reconciliation at
 the original cutoff. It uses exchange messages and the account
 snapshot visible then, the recorded snapshot age limit, and a hash of
@@ -1396,7 +1404,7 @@ uv run python scripts/audit_synthetic_readiness.py \
   --run-id synthetic-restart --decision-id fresh-account-state
 ```
 
-The separate session gate retains the XNYS calendar version, Eastern
+The session gate retains the XNYS calendar version, Eastern
 session date, UTC open and close, and scheduled shutdown deadline.
 The due timer stores the same calendar evidence with the original
 latch. The audit recomputes entry eligibility with the saved calendar
@@ -1404,7 +1412,8 @@ version and checks that a due decision has a matching preceding latch.
 For a timer recovered after a missed deadline, it reports the actual
 latch time and the original deadline. The source status is incomplete
 when the original calendar evidence is missing or its software version
-is unavailable.
+is unavailable. The entry audit verifies this calendar evidence together
+with the exchange and account evidence for session-scoped decisions.
 
 ```sh
 uv run python scripts/audit_synthetic_readiness.py \

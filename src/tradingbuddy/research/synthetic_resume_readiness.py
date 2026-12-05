@@ -9,7 +9,7 @@ from hashlib import sha256
 from typing import Literal
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from buddycore.accounting import CashAccount
 from buddycore.contracts import utc
@@ -25,6 +25,11 @@ from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
 from tradingbuddy.research.synthetic_order_reconciliation import (
     SyntheticAccountSnapshot,
     reconcile_recovered_order,
+)
+from tradingbuddy.research.synthetic_session_control import (
+    SyntheticCalendarEvidence,
+    prepare_synthetic_session,
+    verify_synthetic_session_sources,
 )
 
 
@@ -46,7 +51,7 @@ class RetainedExchangeStatus(BaseModel):
 class SyntheticResumeEvidence(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    kind: Literal["synthetic_resume_v1"]
+    kind: Literal["synthetic_resume_v1", "synthetic_entry_v1"]
     run_id: str
     feed: str
     subscribed_at_utc: str | None
@@ -56,6 +61,15 @@ class SyntheticResumeEvidence(BaseModel):
     max_snapshot_age: timedelta = Field(gt=timedelta(0))
     order_journal_sha256: str | None = None
     reconciled_cash_sha256: str | None = None
+    calendar: SyntheticCalendarEvidence | None = Field(
+        default=None, exclude_if=lambda evidence: evidence is None
+    )
+
+    @model_validator(mode="after")
+    def require_entry_calendar(self) -> "SyntheticResumeEvidence":
+        if (self.kind == "synthetic_entry_v1") != (self.calendar is not None):
+            raise ValueError("Session-scoped readiness requires calendar evidence")
+        return self
 
 
 def _clock_text(value) -> str | None:
@@ -141,7 +155,10 @@ def _cash_digest(cash: CashAccount | None) -> str | None:
 
 
 def verify_synthetic_resume_sources(
-    attempt: ReadinessAudit, order_journal: SyntheticOrderJournal
+    attempt: ReadinessAudit,
+    order_journal: SyntheticOrderJournal,
+    *,
+    halt_journal: HaltJournal | None = None,
 ) -> bool:
     """Rebuild the upstream blockers and candidate cash at the recorded cutoff."""
     inputs = attempt.inputs
@@ -161,6 +178,13 @@ def verify_synthetic_resume_sources(
         )
     ):
         raise ValueError("Readiness source evidence scope disagrees")
+    if evidence.calendar is not None:
+        if halt_journal is None or halt_journal.run_id != evidence.run_id:
+            return False
+        if not verify_synthetic_session_sources(attempt, halt_journal, source=evidence.calendar):
+            return False
+    elif inputs.session_blocker is not None:
+        raise ValueError("Unscoped restart evidence contains a session blocker")
     if evidence.order_journal_sha256 is None:
         return False
     if order_journal.evidence_digest(cutoff) != evidence.order_journal_sha256:
@@ -193,18 +217,30 @@ def check_synthetic_resume(
     max_heartbeat_age: timedelta,
     max_snapshot_age: timedelta,
     operator_halt: bool = False,
+    session_date: date | None = None,
 ) -> SyntheticResumeReadiness:
-    if order_journal.run_id != halt_journal.run_id or order_journal.path == halt_journal.path:
-        return SyntheticResumeReadiness(False, ("recovery_journal_scope_mismatch",))
+    """Check restart reconciliation and apply the entry clock when a session date is supplied."""
     try:
         cutoff = utc(sample.at)
     except ValueError:
         return SyntheticResumeReadiness(False, ("invalid_check_time",))
+    try:
+        session = (
+            prepare_synthetic_session(halt_journal, session_date, cutoff)
+            if session_date is not None
+            else None
+        )
+    except ValueError:
+        return SyntheticResumeReadiness(False, ("invalid_session_check",))
+    if session is not None and session.blocker == "scheduled_shutdown_unverified":
+        return SyntheticResumeReadiness(False, (session.blocker,))
+    if order_journal.run_id != halt_journal.run_id or order_journal.path == halt_journal.path:
+        return SyntheticResumeReadiness(False, ("recovery_journal_scope_mismatch",))
     if max_snapshot_age <= timedelta(0):
         raise ValueError("The synthetic snapshot age limit must be positive")
     subscription = _clock_text(subscribed_at)
     evidence = SyntheticResumeEvidence(
-        kind="synthetic_resume_v1",
+        kind="synthetic_entry_v1" if session is not None else "synthetic_resume_v1",
         run_id=halt_journal.run_id,
         feed=feed,
         subscribed_at_utc=subscription,
@@ -212,6 +248,7 @@ def check_synthetic_resume(
         exchange_receipts=_visible_exchange_receipts(exchange_receipts, subscription, cutoff),
         snapshot=snapshot if snapshot is not None and snapshot.available_at <= cutoff else None,
         max_snapshot_age=max_snapshot_age,
+        calendar=session.evidence if session is not None else None,
     )
     status = _exchange_status(evidence, cutoff)
     exchange_blocker = None if status.state == "resumed" else status.state
@@ -223,6 +260,7 @@ def check_synthetic_resume(
             max_data_age=max_data_age,
             max_heartbeat_age=max_heartbeat_age,
             operator_halt=operator_halt,
+            session_blocker=session.blocker if session is not None else None,
             exchange_blocker=exchange_blocker,
             account_blockers=account_blockers,
             source_evidence=source.model_dump(mode="json"),

@@ -62,7 +62,9 @@ class SyntheticSessionClock:
             return None
         _check(journal.path, collection=True)
         source = _calendar_evidence("synthetic_scheduled_shutdown_v1", self.session_date, self)
-        return journal.record_shutdown(self.shutdown_id, at=now, source_evidence=source)
+        return journal.record_shutdown(
+            self.shutdown_id, at=now, source_evidence=source.model_dump(mode="json")
+        )
 
 
 class SyntheticCalendarEvidence(BaseModel):
@@ -88,15 +90,21 @@ def _calendar_evidence(kind, session_date, clock, *, lookup_available=True, halt
         clock=clock,
         shutdown_due_at_utc=clock.shutdown_due_at.isoformat() if clock is not None else None,
         halted_at_utc=halted_at.isoformat() if halted_at is not None else None,
-    ).model_dump(mode="json")
+    )
 
 
-def verify_synthetic_session_sources(attempt: ReadinessAudit, journal: HaltJournal) -> bool:
+def verify_synthetic_session_sources(
+    attempt: ReadinessAudit,
+    journal: HaltJournal,
+    *,
+    source: SyntheticCalendarEvidence | None = None,
+) -> bool:
     """Rebuild the session gate and any preceding timer latch from saved calendar inputs."""
-    raw = attempt.source_evidence
-    if raw is None:
-        return False
-    source = SyntheticCalendarEvidence.model_validate_json(json.dumps(raw), strict=True)
+    if source is None:
+        raw = attempt.source_evidence
+        if raw is None:
+            return False
+        source = SyntheticCalendarEvidence.model_validate_json(json.dumps(raw), strict=True)
     if not source.lookup_available or source.calendar_version != CALENDAR_VERSION:
         return False
     clock = SyntheticSessionClock.for_date(source.session_date_et)
@@ -138,21 +146,19 @@ class SyntheticSessionReadiness:
     readiness: Readiness
 
 
-def check_synthetic_session(
-    journal: HaltJournal,
-    session_date: date,
-    decision_id: str,
-    sample: HealthSample,
-    *,
-    max_data_age: timedelta,
-    max_heartbeat_age: timedelta,
-) -> SyntheticSessionReadiness:
-    """Check entries on the run's session clock and commit a due shutdown first."""
-    try:
-        _check(journal.path, collection=True)
-        now = utc(sample.at)
-    except ValueError:
-        return SyntheticSessionReadiness(None, None, Readiness(False, ("invalid_session_check",)))
+@dataclass(frozen=True)
+class PreparedSyntheticSession:
+    evidence: SyntheticCalendarEvidence
+    halted_at: datetime | None
+    blocker: str | None
+
+
+def prepare_synthetic_session(
+    journal: HaltJournal, session_date: date, cutoff: datetime
+) -> PreparedSyntheticSession:
+    """Resolve the session rules and commit any due latch before checking an entry."""
+    _check(journal.path, collection=True)
+    now = utc(cutoff)
     lookup_available = True
     try:
         clock = SyntheticSessionClock.for_date(session_date)
@@ -164,21 +170,42 @@ def check_synthetic_session(
     try:
         halted_at = clock.latch_if_due(journal, at=now) if clock else None
     except (OSError, ValueError, sqlite3.Error):
+        halted_at = None
+        blocker = "scheduled_shutdown_unverified"
+    source = _calendar_evidence(
+        "synthetic_session_v1",
+        session_date,
+        clock,
+        lookup_available=lookup_available,
+        halted_at=halted_at,
+    )
+    return PreparedSyntheticSession(source, halted_at, blocker)
+
+
+def check_synthetic_session(
+    journal: HaltJournal,
+    session_date: date,
+    decision_id: str,
+    sample: HealthSample,
+    *,
+    max_data_age: timedelta,
+    max_heartbeat_age: timedelta,
+) -> SyntheticSessionReadiness:
+    """Check entries on the run's session clock and commit a due shutdown first."""
+    try:
+        session = prepare_synthetic_session(journal, session_date, sample.at)
+    except ValueError:
+        return SyntheticSessionReadiness(None, None, Readiness(False, ("invalid_session_check",)))
+    if session.blocker == "scheduled_shutdown_unverified":
         return SyntheticSessionReadiness(
-            clock, None, Readiness(False, ("scheduled_shutdown_unverified",))
+            session.evidence.clock, None, Readiness(False, (session.blocker,))
         )
     readiness = journal.check(
         decision_id,
         sample,
         max_data_age=max_data_age,
         max_heartbeat_age=max_heartbeat_age,
-        session_blocker=blocker,
-        source_evidence=_calendar_evidence(
-            "synthetic_session_v1",
-            session_date,
-            clock,
-            lookup_available=lookup_available,
-            halted_at=halted_at,
-        ),
+        session_blocker=session.blocker,
+        source_evidence=session.evidence.model_dump(mode="json"),
     )
-    return SyntheticSessionReadiness(clock, halted_at, readiness)
+    return SyntheticSessionReadiness(session.evidence.clock, session.halted_at, readiness)
