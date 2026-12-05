@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from buddycore.accounting import CashAccount, Position
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, utc
 from buddycore.execution.sim import SubsequentQuoteSimulator
+from buddycore.quotes import observed_raw_quote
 from tradingbuddy.data.calendar import schedule
 
 SYMBOLS = tuple("ABCDEFGHIJK")
@@ -125,10 +126,10 @@ def quote_failures(
             continue
         latest_time = max(row.event_time for row in visible[symbol])
         latest = [row for row in visible[symbol] if row.event_time == latest_time]
-        quote = latest[0].quote
-        if any(not synthetic_quote(row, session) for row in latest):
+        quote, *other_quotes = map(observed_raw_quote, latest)
+        if quote is None or any(other is None for other in other_quotes):
             failures[symbol] = "unusable"
-        elif any(row.quote != quote for row in latest[1:]):
+        elif any(other != quote for other in other_quotes):
             failures[symbol] = "ambiguous"
         elif latest_time < opened or cutoff - latest_time > MAX_AGE:
             failures[symbol] = "stale"

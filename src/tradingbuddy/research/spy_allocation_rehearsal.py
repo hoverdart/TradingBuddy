@@ -13,6 +13,7 @@ from buddycore.accounting import CashAccount, Position
 from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, Record, utc
 from buddycore.execution.sim import SubsequentQuoteSimulator
+from buddycore.quotes import observed_raw_quote
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.distribution_rehearsal import (
     EASTERN,
@@ -110,13 +111,10 @@ def visible_quote(row, *, session, opened, cutoff, max_age):
         return None
     if row.feed != "synthetic" or row.symbol != SYMBOL:
         raise ValueError("Allocation rehearsal accepts synthetic SPY observations only")
-    quote = row.quote
+    quote = observed_raw_quote(row)
     if (
         quote is None
         or row.session_date != session
-        or row.availability_basis != "observed_receipt"
-        or row.adjustment != "raw"
-        or quote.timestamp != row.event_time
         or quote.bid > quote.ask
         or not opened <= quote.timestamp <= cutoff
         or cutoff - quote.timestamp > max_age

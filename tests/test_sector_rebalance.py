@@ -155,6 +155,27 @@ def test_conflicting_and_unusable_latest_quotes_block_every_arm():
     assert result.arms["equal"].wallet.holdings == starting["equal"].holdings
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [{"received_time": JUNE - timedelta(seconds=1)}, {"adjustment": "split"}],
+    ids=["receipt-before-event", "adjusted-quote"],
+)
+def test_invalid_latest_decision_quote_blocks_sector_plan_without_fallback(changes):
+    starting = {"equal": wallet(100, [])}
+    quotes = [observation(symbol, JUNE) for symbol in SYMBOLS]
+    latest = observation("B", JUNE, event_offset=-0.5)
+    invalid = MarketObservation.model_validate(latest.model_dump() | changes)
+    plans = {"equal": [intent("equal", "B", "buy", 1, JUNE)]}
+    fill_quotes = {"B": observation("B", JUNE, event_offset=0.5, receipt_offset=0.6)}
+
+    result = exercise(starting, JUNE, [*quotes, invalid], plans=plans, fill_quotes=fill_quotes)
+
+    assert result.status == "quotes_blocked"
+    assert result.quote_failures == {"B": "unusable"}
+    assert result.arms["equal"].wallet == starting["equal"].advance(JUNE.date())
+    assert not result.arms["equal"].fills
+
+
 def test_simulator_rejects_same_time_fill_and_settles_weekend_sale():
     cutoff = datetime(2025, 8, 1, 13, 32, tzinfo=UTC)
     starting = {"ranked": wallet(0, [("A", 1)], on=date(2025, 7, 31))}

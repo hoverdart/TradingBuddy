@@ -221,6 +221,30 @@ def test_late_target_and_unmatched_distribution_each_block_both_arms():
     assert all(row.account.cash.settled_cash == 400 for row in rejected.values())
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [{"received_time": RECEIPT}, {"exchange_timestamp": RECEIPT}],
+    ids=["receipt-before-event", "exchange-clock-mismatch"],
+)
+def test_invalid_decision_quote_blocks_spy_sizing_and_fills(changes):
+    arms = {"variable": arm(0, 400, "0.8"), "fixed": arm(0, 400, "0.5")}
+    decision = observation(OPENING - timedelta(seconds=1), OPENING)
+    invalid = MarketObservation.model_validate(decision.model_dump() | changes)
+
+    results = rehearse_spy_allocations(
+        arms,
+        decision_at=OPENING,
+        decision_quote=invalid,
+        fill_quote=observation(AFTER_MARK, AFTER_MARK),
+        as_of=AFTER_MARK,
+        expires_at=EXPIRY,
+        max_quote_age=timedelta(seconds=2),
+    )
+
+    assert {result.status for result in results.values()} == {"decision_inputs_unavailable"}
+    assert all(result.target_shares is None and result.fill is None for result in results.values())
+
+
 def order_update(name, action, event_ms, receipt_ms, *, opening=OPENING):
     return OrderUpdate(
         event_id=f"{name}-{action}",

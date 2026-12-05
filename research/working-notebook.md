@@ -6412,3 +6412,24 @@ SPY allocation and sector rebalance rehearsal suites passed against the
 stricter simulator.
 
 [Quote simulator](../src/buddycore/execution/sim.py) · [Synthetic regression tests](../tests/test_offline_foundations.py)
+
+### E399. Apply the same quote checks before rehearsal sizing
+
+A valid later execution quote still let both rehearsals act on invalid
+decision evidence. The sector rehearsal accepted a newer quote with
+an early receipt or a price adjustment. The SPY allocation rehearsal
+sized and filled both test arms after accepting a quote with an early
+receipt or a conflicting exchange timestamp.
+
+The decision and execution paths now share the raw-quote validation.
+In the sector fixture, an unusable latest quote blocks every arm even
+when an older eligible quote exists. In the SPY fixture, both arms stop
+before sizing. The four cases now pass at the rehearsal entry points.
+
+The installed `buddycore` wheel imported independently of TradingBuddy
+in a clean Python 3.12 environment. It rejected all three malformed
+execution fixtures and respected both sides of the availability cutoff.
+The scratch wheel's SHA-256 was
+`603b34aa089c6fe24c3ca6749877c07835cb727f68d8f93a4d921e07acfd74b2`.
+
+[Shared quote validation](../src/buddycore/quotes.py) · [Sector tests](../tests/test_sector_rebalance.py) · [SPY allocation tests](../tests/test_spy_allocation_rehearsal.py)
