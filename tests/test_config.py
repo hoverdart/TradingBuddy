@@ -2,7 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from tradingbuddy.config import read_config, require_strategy_execution_ready, unresolved_fields
+from tradingbuddy.config import (
+    parse_config,
+    read_config,
+    require_strategy_execution_ready,
+    unresolved_fields,
+)
 from tradingbuddy.execution.paper import PaperExecution
 
 
@@ -43,3 +48,32 @@ def test_resolved_inventory_never_enables_execution():
     assert unresolved_fields(config) == []
     with pytest.raises(RuntimeError):
         require_strategy_execution_ready(config)
+
+
+@pytest.mark.parametrize(
+    ("raw", "key", "line"),
+    [
+        ("live_enabled: false\nlive_enabled: true\n", "live_enabled", 2),
+        (b"hypotheses:\n  H1:\n    horizon: null\n    horizon: 5\n", "horizon", 4),
+        ("variants:\n  - {seed: null, seed: 5}\n", "seed", 2),
+        ("h1:\n  <<: {horizon: null, horizon: 5}\n", "horizon", 2),
+    ],
+)
+def test_config_rejects_duplicate_explicit_keys(raw, key, line):
+    with pytest.raises(ValueError, match=rf"Duplicate configuration key '{key}' at line {line}"):
+        parse_config(raw)
+
+
+def test_config_accepts_an_explicit_override_of_yaml_merge_defaults():
+    config = parse_config(
+        "defaults: &defaults {horizon: null, frozen: false}\n"
+        "h1: &h1 {<<: *defaults, horizon: 5}\n"
+        "h2: {<<: *h1, horizon: 10}\n"
+    )
+    assert config["h2"] == {"horizon": 10, "frozen": False}
+    assert unresolved_fields(config) == [
+        "defaults.horizon",
+        "defaults.frozen",
+        "h1.frozen",
+        "h2.frozen",
+    ]

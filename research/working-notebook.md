@@ -2603,3 +2603,11 @@ and 1.762580 basis points. SPY's was 5 cents and 0.684397 basis points
 on the same receipt grid. C12 records a future comparison using the
 effective tick for each symbol and date. That input remains unresolved.
 [Spread-unit receipt pilot](reviews/2026-12-04-iex-spread-units.md)
+
+### E192. A repeated configuration key can hide an open decision
+
+A synthetic configuration set the same hypothesis horizon to `null` and
+then `5`. The YAML reader kept `5`, so the review listed no open decision.
+Configuration loading now rejects repeated explicit keys and points to
+the repeated definition. Explicit overrides of inherited YAML defaults
+still work. [Configuration checks](../tests/test_config.py)
