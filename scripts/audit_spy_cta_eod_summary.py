@@ -152,10 +152,12 @@ def read_summary(body, session, close):
         raise ValueError("Unexpected CTA EOD summary banner")
     created = datetime.strptime(" ".join([*words[:4], words[5]]), "%a %b %d %H:%M:%S %Y")
     created = created.replace(tzinfo=EASTERN)
-    if created.date() != session or created.tzname() != words[4]:
-        raise ValueError("CTA EOD summary banner disagrees with the session date or zone")
     header = next(rows, [])
     legacy = tuple(header) == LEGACY_COLUMNS
+    # The legacy exporter prints EST even when its Eastern clocks are on daylight time.
+    accepted_zones = {"EST", created.tzname()} if legacy else {created.tzname()}
+    if created.date() != session or words[4] not in accepted_zones:
+        raise ValueError("CTA EOD summary banner disagrees with the session date or zone")
     if not legacy and (not set(COLUMNS).issubset(header) or len(header) != len(set(header))):
         raise ValueError("Unexpected CTA EOD summary columns")
     kind_index = header.index("MsgType" if legacy else "Msg Cat/Type")

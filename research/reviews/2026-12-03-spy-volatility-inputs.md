@@ -209,7 +209,11 @@ by session and writes `coverage-full.json` once every date passes. The
 earlier CTA export uses separate Equity, Tape B, and participant fields. Its
 Arca participant row can cross an output-clock tick after the consolidated
 row. The parser checks the file order and keeps both transmission clocks
-when they differ. [CTA legacy summary format](https://www.ctaplan.com/publicdocs/ctaplan/notifications/trader-update/cts%20output%20spec%20v%2076a_042215.pdf#page=51)
+when they differ. The legacy banner continued to display `EST` after the
+March 2019 daylight-saving change. On March 11 the banner read 8:48:17 p.m.,
+and the file's HTTP modification time was 00:52:01 UTC on March 12. The
+audit treats those legacy clock readings as New York local time.
+[CTA legacy summary format](https://www.ctaplan.com/publicdocs/ctaplan/notifications/trader-update/cts%20output%20spec%20v%2076a_042215.pdf#page=51)
 
 ```bash
 uv run --no-sync python scripts/audit_spy_cta_eod_summary.py --full-grid --fetch
@@ -221,6 +225,12 @@ were verified, and 185 sessions were still awaiting collection. Both CTA
 fields agreed with the Arca closing trade in all 260 iterations. The
 checkpoint is `checkpoints/coverage-66.json` in the private CTA archive.
 Its SHA-256 is `da08cc21692ea3f522d1976e32c27b9416dfd7b7325be373038050bbd4fea3d9`.
+
+After checking the legacy clock across the March change, the next checkpoint
+verified 87 sessions and 344 iterations. Both CTA fields still agreed with
+the Arca closing trade in every verified iteration. The checkpoint is
+`checkpoints/coverage-87.json` with SHA-256
+`17d7886208d3c421226e6223f5fce08ef8c76e9ef439f113619002da6582c31c`.
 
 ### SIP trade records behind the sample differences
 

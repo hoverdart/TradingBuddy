@@ -53,11 +53,11 @@ def test_cta_close_summary_keeps_iterations_and_market_centers_separate():
             cta_summary.read_summary("\n".join(malformed).encode(), session, close)
 
 
-def test_cta_legacy_summary_checks_tape_b_and_accepts_the_short_participant_row():
-    session = date(2018, 11, 30)
-    close = datetime(2018, 11, 30, 21, tzinfo=UTC)
+def test_cta_legacy_summary_checks_tape_b_and_uses_eastern_daylight_time():
+    session = date(2019, 3, 11)
+    close = datetime(2019, 3, 11, 20, tzinfo=UTC)
     rows = [
-        "Fri Nov 30 20:25:08 EST 2018 prod",
+        "Mon Mar 11 20:48:17 EST 2019 prod",
         ",".join(cta_summary.LEGACY_COLUMNS),
         "Equity,Con_EOD,B,000536647,_16:15:05.444,SPY,,NSDQ,,_276.28,_273.45,_275.66,"
         "92210510, , ,Not_Bkrpt,,",
@@ -67,11 +67,12 @@ def test_cta_legacy_summary_checks_tape_b_and_accepts_the_short_participant_row(
     ]
     result = cta_summary.read_summary("\n".join(rows).encode(), session, close)
     (entry,) = result["iterations"]
-    assert entry["transmitted_at_utc"] == "2018-11-30T21:15:05.444000+00:00"
+    assert result["summary_file_created_at_utc"] == "2019-03-12T00:48:17+00:00"
+    assert entry["transmitted_at_utc"] == "2019-03-11T20:15:05.444000+00:00"
     assert entry["consolidated"]["last_participant"] == "NSDQ"
     assert entry["consolidated"]["price_usd"] == "275.66"
     assert entry["arca_participant"]["last_participant"] == "NYSE-ARCA"
-    assert entry["arca_participant"]["transmitted_at_utc"] == "2018-11-30T21:15:05.445000+00:00"
+    assert entry["arca_participant"]["transmitted_at_utc"] == "2019-03-11T20:15:05.445000+00:00"
     assert entry["arca_participant"]["price_usd"] == "275.65"
     rows[2] = rows[2].replace(",Con_EOD,B,", ",Con_EOD,A,")
     with pytest.raises(ValueError, match="SPY tape or asset class disagrees"):
