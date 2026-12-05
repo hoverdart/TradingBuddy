@@ -32,7 +32,7 @@ EASTERN = ZoneInfo("America/New_York")
 H15 = "H.15 - Selected Interest Rates"
 
 
-def release_slots(body, month):
+def release_slots(body, month, *, release_name=H15):
     page = BeautifulSoup(body, "html.parser")
     if (
         not page.title
@@ -42,29 +42,31 @@ def release_slots(body, month):
     slots = {}
     for row in page.select(".row"):
         name = row.select_one(":scope > .col-xs-7 > p")
-        if name is None or name.get_text(" ", strip=True) != H15:
+        if name is None or name.get_text(" ", strip=True) != release_name:
             continue
         clock = row.select_one(":scope > .col-xs-2 > p")
         dates = row.select_one(":scope > .col-xs-3 > p")
         if clock is None or dates is None:
-            raise ValueError(f"Missing H.15 schedule cells in {month:%B %Y}")
+            raise ValueError(f"Missing {release_name} schedule cells in {month:%B %Y}")
         at = datetime.strptime(clock.get_text(" ", strip=True).replace(".", ""), "%I:%M %p").time()
         for value in dates.get_text(" ", strip=True).split(","):
             day = month.replace(day=int(value))
             if day in slots or day.weekday() >= 5:
-                raise ValueError(f"Unexpected or duplicate H.15 slot on {day}")
+                raise ValueError(f"Unexpected or duplicate {release_name} slot on {day}")
             slots[day] = datetime.combine(day, at, EASTERN).astimezone(UTC)
     if not slots:
-        raise ValueError(f"Fed calendar has no H.15 slots in {month:%B %Y}")
+        raise ValueError(f"Fed calendar has no {release_name} slots in {month:%B %Y}")
     return slots
 
 
-def monthly_archive(archive, month, *, fetch):
+def monthly_archive(archive, month, *, fetch, release_name=H15):
     path = checked_path(archive / f"fed-{month:%Y-%m}.json")
     urls = (f"{FED}/{month:%Y}-{month:%B}.htm".lower(), f"{FED}/{month:%Y-%m}.htm")
     if path.is_file():
-        records = json.loads(path.read_bytes())
+        raw = path.read_bytes()
+        records = json.loads(raw)
     else:
+        raw = None
         if not fetch:
             raise ValueError(f"Missing {path.name}. Use --fetch to archive Fed release calendars.")
         records = [request(urls[0])]
@@ -87,12 +89,13 @@ def monthly_archive(archive, month, *, fetch):
     body, received = verify_response(response, urls[len(records) - 1], now)
     if body is None or response["http_status"] != 200 or response["error"] is not None:
         raise ValueError(f"Could not verify the Fed calendar for {month:%B %Y}")
-    slots = release_slots(body, month)
-    if not path.exists():
+    slots = release_slots(body, month, release_name=release_name)
+    if raw is None:
         publish(path, records)
+        raw = path.read_bytes()
     return slots, {
         "url": response["url"],
-        "archive_sha256": sha256(path.read_bytes()).hexdigest(),
+        "archive_sha256": sha256(raw).hexdigest(),
         "retrieved_at_utc": received.isoformat(),
         "scheduled_releases": len(slots),
     }

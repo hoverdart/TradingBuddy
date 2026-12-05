@@ -1,5 +1,5 @@
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -9,6 +9,7 @@ from tradingbuddy.data.calendar import schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_opening_sloos as sloos  # noqa: E402
+import audit_opening_sloos_release_clock as clock  # noqa: E402
 
 
 def test_response_count_table_requires_matching_denominator():
@@ -108,3 +109,95 @@ def test_opening_coverage_excludes_same_day_edition_and_exposes_conflicts():
     assert second["prior_dated_edition"] == "2026-05-04"
     assert not second["prior_dated_edition_verified"]
     assert third["prior_dated_edition_verified"]
+
+
+@pytest.mark.parametrize(
+    ("survey", "release_day", "expected"),
+    [
+        (date(2024, 7, 1), "August 5, 2024", datetime(2024, 8, 5, 18, tzinfo=UTC)),
+        (date(2026, 1, 1), "February 2, 2026", datetime(2026, 2, 2, 19, tzinfo=UTC)),
+    ],
+)
+def test_sloos_board_cover_and_calendar_bind_the_correct_edition_and_utc_clock(
+    tmp_path, monkeypatch, survey, release_day, expected
+):
+    text = f"For release at 2:00 p.m. ET\n{release_day}\n{survey:%B %Y} {clock.SURVEY}"
+    cover = clock.cover_clock(text, survey)
+    assert cover == expected
+    with pytest.raises(ValueError, match="no unique release clock"):
+        clock.cover_clock(text + text, survey)
+    with pytest.raises(ValueError, match="no unique release clock"):
+        clock.cover_clock(text, date(2025, 1, 1))
+
+    day = datetime.strptime(release_day, "%B %d, %Y").date()
+
+    def slots(*args, release_name, **kwargs):
+        assert release_name == f"{clock.SURVEY} (SLOOS)"
+        html = (
+            f"<title>Federal Reserve Board - Calendar: {day:%B %Y}</title>"
+            '<div class="row"><div class="col-xs-2"><p>2:01 p.m.</p></div>'
+            f'<div class="col-xs-7"><p>{release_name}</p></div>'
+            f'<div class="col-xs-3"><p>{day.day}</p></div></div>'
+        )
+        return clock.fed_calendar.release_slots(
+            html.encode(), day.replace(day=1), release_name=release_name
+        ), {}
+
+    monkeypatch.setattr(clock, "cover_evidence", lambda *args, **kwargs: (cover, {}))
+    monkeypatch.setattr(clock.fed_calendar, "monthly_archive", slots)
+    edition = {
+        "survey_label_month": survey.isoformat(),
+        "board_table_update_date_et": day.isoformat(),
+        "board_chart_update_date_et": day.isoformat(),
+        "board_receipts_sha256": {},
+        "crosschecked_date_et": day.isoformat(),
+    }
+    with pytest.raises(ValueError, match="Board PDF, calendar and survey pages disagree"):
+        clock.edition_evidence(
+            tmp_path.resolve(), tmp_path.resolve(), edition, edition, fetch=False
+        )
+
+
+def test_sloos_opening_keeps_the_dated_vintage_and_exact_release_as_separate_clocks():
+    editions = [
+        {
+            "survey_label_month": "2025-10-01",
+            "scheduled_release_date_et": "2025-11-03",
+            "scheduled_release_at_utc": "2025-11-03T19:00:00+00:00",
+            "first_date_with_both_series_et": "2025-11-03",
+        },
+        {
+            "survey_label_month": "2026-01-01",
+            "scheduled_release_date_et": "2026-02-02",
+            "scheduled_release_at_utc": "2026-02-02T19:00:00+00:00",
+            "first_date_with_both_series_et": "2026-02-03",
+        },
+    ]
+    rows = clock.opening_rows(schedule("2025-11-03", "2026-02-04"), editions)
+    assert rows["2025-11-03"]["same_day_release_after_cutoff"]
+    assert rows["2025-11-03"]["same_day_edition_pair_in_dated_vintage"]
+    assert rows["2025-11-03"]["latest_scheduled_edition"] is None
+    assert rows["2026-02-02"]["latest_scheduled_edition"] == "2025-10-01"
+    assert rows["2026-02-02"]["latest_scheduled_edition_prior_date_pair"]
+    assert rows["2026-02-03"]["latest_scheduled_edition"] == "2026-01-01"
+    assert not rows["2026-02-03"]["latest_scheduled_edition_prior_date_pair"]
+    assert rows["2026-02-04"]["latest_scheduled_edition_prior_date_pair"]
+
+
+def test_sloos_pair_requires_both_matching_readings_in_the_same_date_vintage():
+    standards = {
+        "board_chart_percent": "5.3",
+        "alfred_on_board_date": "5.3",
+        "alfred_day_after": "5.4",
+        "crosschecked_date_et": "2026-02-02",
+    }
+    demand = {
+        "board_chart_percent": "16.1",
+        "alfred_on_board_date": None,
+        "alfred_day_after": "16.1",
+        "crosschecked_date_et": "2026-02-03",
+    }
+    day = date(2026, 2, 2)
+    assert clock.first_paired_vintage(day, (standards, demand)) is None
+    unchanged = {**standards, "alfred_day_after": "5.30"}
+    assert clock.first_paired_vintage(day, (unchanged, demand)) == "2026-02-03"

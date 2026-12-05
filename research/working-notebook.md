@@ -6278,3 +6278,37 @@ report reproduced at SHA-256
 `43d98783a6ea2b31ad6be89d49384488ee9d100569bd79660404fa9b411930a3`.
 The standards report also reproduced byte for byte.
 [Coverage audit](../scripts/audit_opening_sloos.py) · [Candidate ledger](claims.yaml)
+
+### E394. Check the scheduled SLOOS release against the opening cutoff
+
+All eight Board survey covers and monthly calendars agreed on the
+release date and 2:00 p.m. Eastern time. The audit recorded 18:00 UTC
+during daylight time and 19:00 UTC during standard time. The first
+edition supplies context before exploration. Seven releases fell on the
+approved exchange calendar, all after the 10:00 a.m. Eastern cutoff.
+ALFRED's same-day columns contained both readings on six of those
+release dates. Those columns record a date and leave the intraday clock
+unresolved. The scheduled release gives a separate time reference.
+[August 2024 Board cover](https://www.federalreserve.gov/data/documents/sloos-202407.pdf#page=1) · [November 2024 Board calendar](https://www.federalreserve.gov/newsevents/2024-november.htm) · [ALFRED demand series](https://alfred.stlouisfed.org/series?seid=DRSDCILM)
+
+On February 2, 2026, the 10:00 a.m. cutoff preceded the January edition's
+scheduled release by four hours. The November edition was still the
+latest scheduled source at that opening. The January edition had passed
+its scheduled release by the February 3 opening, and both series first
+matched in the February 3 ALFRED vintage. The prior-date rule therefore
+admitted the January pair on February 4. The audit confirmed prior-date
+coverage for 334 of 334 exploration openings and 82 of 83 validation
+openings. Original local receipt times remain unknown.
+[February 2026 Board calendar](https://www.federalreserve.gov/newsevents/2026-february.htm) · [January 2026 Board cover](https://www.federalreserve.gov/data/documents/sloos-202601.pdf#page=1)
+
+```sh
+uv run --no-sync python scripts/audit_opening_sloos_release_clock.py --fetch
+uv run --no-sync python scripts/audit_opening_sloos_release_clock.py
+```
+
+The private `opening-sloos-release-clock-v1/coverage.json` receipt
+reproduced at SHA-256
+`8147ffa7d8eae1f13a9b392c16c41d9f6e14067a78e6aed061b9982c86be1b06`.
+It binds both earlier ALFRED coverage reports and the eight Board cover
+and calendar receipts.
+[Release-clock audit](../scripts/audit_opening_sloos_release_clock.py)
