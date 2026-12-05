@@ -477,6 +477,40 @@ uv run --no-sync python scripts/audit_iex_gap_session_quote_grid.py
 The retained `opening-gap-quote-boundaries.json` has SHA-256
 `22e12650a913dec2a6fc9a120a6cafe4105572ea41be05b3420505d62587e879`.
 
+### IEX minute coverage across Eastern clock changes
+
+The approved exploration and validation calendar contains four changes
+to the UTC offset at the Eastern open. The audit takes the exchange
+session before each change, the first session with the new offset and
+the session after it. It checks Eastern-calendar-day one-minute bars
+and daily bars for the same seven frozen screen and context ETFs,
+keeping IEX and SIP requests separate. It reuses the three original
+March diagnostic dates and retains 36 new date-bounded responses for
+the remaining controls.
+[Clock-transition audit](../scripts/audit_iex_dst_bar_coverage.py) · [NYSE trading hours](https://www.nyse.com/trade/trading-information) · [Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+
+| First session with new offset | Open UTC | IEX symbols with any minute bars | SIP symbols with all 390 positive-volume regular minutes | IEX symbols with a daily bar |
+| --- | --- | ---: | ---: | ---: |
+| November 4, 2024 | 14:30 | 7 / 7 | 6 / 7 | 7 / 7 |
+| March 10, 2025 | 13:30 | 0 / 7 | 7 / 7 | 7 / 7 |
+| November 3, 2025 | 14:30 | 7 / 7 | 7 / 7 | 7 / 7 |
+| March 9, 2026 | 13:30 | 7 / 7 | 7 / 7 | 7 / 7 |
+
+All seven symbols had some IEX minute bars on each of the eight
+neighboring sessions. XLF and SPY each had the full regular SIP grid
+on all twelve dates. SOXX had 387, 377 and 380 positive-volume SIP
+minutes on November 1, 4 and 5, 2024, respectively. The March 2026
+control had the same shift to a 13:30 UTC open with IEX minute bars
+present across the screen. March 10, 2025 is the only full-day IEX
+minute gap in the twelve-session comparison. Its cause remains unknown.
+
+```sh
+uv run --no-sync python scripts/audit_iex_dst_bar_coverage.py
+```
+
+The retained `opening-gap-clock-transition-v1/coverage.json` has
+SHA-256 `d43bc3385efbd62b395babe4fe0ede4b248f207b350a0b79d6b694b90c62e1c0`.
+
 ## Independent SIP retrieval on the approved replay dates
 
 The December 4 recheck requested raw one-minute SIP bars for XLF

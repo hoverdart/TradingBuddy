@@ -3475,3 +3475,13 @@ audit reports the normalized receipt's own digest and availability
 clock. Live capture, the recorder's provenance and a genuine market
 receipt by the cutoff still need verification.
 [Receipt contract](../src/tradingbuddy/research/vix1d_opening_input.py) · [Cutoff audit](../scripts/audit_vix1d_opening_input.py)
+
+### E276. The March 2025 IEX gap stands out across four clock changes
+
+The twelve-session check followed the same seven ETFs around all four
+Eastern clock changes on the approved calendar. Only March 10, 2025
+returned zero IEX minute bars for the full Eastern day across all
+seven. The March 2026 shift to 13:30 UTC had IEX minute bars for all
+seven. XLF and SPY had complete regular SIP grids on all twelve
+dates. The isolated IEX gap still has no confirmed cause.
+[Clock-transition audit](../reports/phase-1-approved-replay-clock.md#iex-minute-coverage-across-eastern-clock-changes)

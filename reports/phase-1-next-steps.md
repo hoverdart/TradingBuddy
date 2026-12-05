@@ -59,6 +59,12 @@ the separate SIP queries supplied the complete regular intraday
 grids. The diagnostic binds the original screen and comparison dates.
 [Frozen screen timeframe comparison](phase-1-approved-replay-clock.md#the-intraday-gap-across-the-frozen-etf-screen)
 
+The March 10, 2025 gap was the only full-day absence of IEX
+minute bars across the twelve sessions around all four Eastern
+clock changes. The March 2026 shift to the same UTC opening time
+returned IEX minutes for all seven symbols.
+[Clock-transition review](phase-1-approved-replay-clock.md#iex-minute-coverage-across-eastern-clock-changes)
+
 The separately archived IEX and SIP trade responses matched all
 560 IEX-venue trades in the opening minute across the seven symbols.
 Each symbol had records carrying the regular-sale code without an

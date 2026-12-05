@@ -12,6 +12,7 @@ from tradingbuddy.data.calendar import expected_minutes, schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_feed_coverage as audit  # noqa: E402
+import audit_iex_dst_bar_coverage as dst  # noqa: E402
 import audit_iex_gap_bar_timeframes as timeframes  # noqa: E402
 import audit_iex_gap_screen_trades as screen_trades  # noqa: E402
 import audit_iex_gap_session_quote_grid as gap_grid  # noqa: E402
@@ -308,6 +309,22 @@ def test_daily_bars_use_eastern_midnight_and_five_minute_bars_use_regular_sessio
         timeframes.bar_coverage([(start, bar)], five_minute)
     with pytest.raises(ValueError, match="duplicate"):
         timeframes.bar_coverage([(start, bar), (start, bar)], daily)
+
+
+def test_clock_transition_cases_use_approved_sessions_on_both_sides():
+    repo = Path(__file__).resolve().parents[1]
+    calendar, _ = dst.approved_calendar(repo)
+    cases = dst.transition_cases(calendar)
+    assert list(cases) == ["2024-11-04", "2025-03-10", "2025-11-03", "2026-03-09"]
+    march = cases["2025-03-10"]
+    assert [row.Index.date().isoformat() for row in march.values()] == [
+        "2025-03-07",
+        "2025-03-10",
+        "2025-03-11",
+    ]
+    assert [row.open.hour for row in march.values()] == [14, 13, 13]
+    truncated = dst.transition_cases(schedule("2025-03-07", "2025-03-10"))
+    assert list(truncated["2025-03-10"]) == ["before", "first_with_new_offset"]
 
 
 def test_eastern_calendar_day_preserves_the_three_minute_bar_segments():
