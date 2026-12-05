@@ -12,7 +12,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import positive, timestamp, usable_quote
+from check_sector_data_pilot import timestamp
+from market_quote_fields import positive, usable_quote
 from opening_receipt_publication import publish_timed_report, read_timed_report
 from probe_sector_quote_clock import checked_path
 from public_http_receipt import now_utc, request, stamp, verify_response

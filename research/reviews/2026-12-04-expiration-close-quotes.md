@@ -157,14 +157,14 @@ uv run --no-sync python scripts/audit_expiration_open_interest.py
 
 ## December comparison
 
-December 18 and December 11 are the corresponding prospective
-Friday pair. December 18 is a compound observation. The standard
-monthly expiration coincides with the scheduled SPY ex-date and
-the quarterly Select Sector index reweighting after the equity
-close. Keep these calendar facts with any quote receipts. A
-future comparison that seeks to identify a monthly-expiration
-effect needs separate observations in non-quarterly months.
-[OCC expiration calendar](https://www.optionseducation.org/getcontentasset/78d096fb-a61e-4120-b84a-35b631b58c4b/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/2026-expiration-calendar-12-16-final.pdf) · [State Street SPY schedule](https://www.ssga.com/library-content/products/fund-data/etfs/us/distribution/SPDR_Dividend_Distribution_Schedule.pdf#page=3) · [S&P Select Sector methodology](https://www.spglobal.com/spdji/en/documents/methodologies/methodology-sp-us-indices.pdf#page=13)
+December 18 and December 11 are the fixed prospective Friday pair.
+The December 18 monthly expiration coincides with the scheduled SPY
+ex-date and quarterly Select Sector index reweighting. The Russell US
+Indexes reconstitution takes effect after the December 11 equity close.
+The pair compares two distinct sets of scheduled events. A study of the
+monthly-expiration effect needs a reference without a coincident
+reconstitution and observations in non-quarterly months.
+[OCC expiration calendar](https://www.optionseducation.org/getcontentasset/78d096fb-a61e-4120-b84a-35b631b58c4b/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/2026-expiration-calendar-12-16-final.pdf) · [State Street SPY schedule](https://www.ssga.com/library-content/products/fund-data/etfs/us/distribution/SPDR_Dividend_Distribution_Schedule.pdf#page=3) · [S&P Select Sector methodology](https://www.spglobal.com/spdji/en/documents/methodologies/methodology-sp-us-indices.pdf#page=13) · [FTSE Russell schedule](https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-announces-december-2026-russell-us-indexes-reconstitution-schedule)
 
 ### Listed option series
 

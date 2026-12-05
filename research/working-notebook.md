@@ -5574,3 +5574,59 @@ The exploration receipt SHA-256 is
 The validation receipt SHA-256 is
 `2c2332550e05425230551432ca84af6ce0aa543eb711cd7c6fb793b5f88d53ed`.
 [Saved replay source verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E357. Observe IWM around the December Russell reconstitution
+
+C17 asks whether a scheduled Russell reconstitution warrants a different
+pre-close liquidity check for IWM. The fund tracks the Russell 2000 and
+lists on NYSE Arca. SPY is the broad-market reference. Research on
+Russell index membership motivates the event choice. The adjacent
+December 10 session gives the December 11 observation a reference at
+the same clock. Decision thresholds and any execution rules remain
+unresolved.
+[iShares fund mandate](https://www.ishares.com/us/products/239710/ishares-russell-2000-etf) · [Chang, Hong and Liskovich](https://www.nber.org/papers/w19290)
+
+FTSE Russell schedules implementation after the December 11 equity
+close and the first session with the recalibrated indexes for December
+14. The publisher receipts verify the December 4 links for the public
+Russell 3000 additions and deletions. The documents cover broad-index
+additions and deletions. Russell 2000 migrations within the Russell 3000
+require separate evidence. December 11 is also the fixed comparison
+Friday for C10, so its closing observations include the reconstitution.
+[FTSE Russell schedule](https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-announces-december-2026-russell-us-indexes-reconstitution-schedule) · [Publisher lists](https://www.lseg.com/en/ftse-russell/russell-reconstitution) · [C10 calendar overlap](reviews/2026-12-04-expiration-close-quotes.md#december-comparison)
+
+The December 10 and 11 IEX jobs each request one joint IWM/SPY
+snapshot at 3:49:45 and 3:59:45 p.m. Eastern. A report must be available
+before the respective 3:50 or 4:00 cutoff. The second snapshot is inside
+the Arca closing freeze. The separate 4:20 p.m. Eastern SIP request
+covers the first minute beginning at the equity close. It keeps Arca
+closing trades and official-close events separate.
+[NYSE Arca auction schedule](https://www.nyse.com/trade/auctions) · [Alpaca latest quotes](https://docs.alpaca.markets/us/reference/stocklatestquotes-1) · [Alpaca auctions](https://docs.alpaca.markets/us/reference/stockauctions-1)
+
+The Saturday transport check returned both IEX symbols. The historical
+SIP endpoint returned one Arca closing trade and one distinct official
+close per ETF on June 26 and December 4. These checks establish endpoint
+coverage. The six December 10 and 11 observations are loaded and
+pending. The Mac needs to be awake and signed in for each capture.
+
+An installed-runtime fixture exposed an older price validator that
+rejected decimal-preserving quotes. The Russell and SPY month-turn
+recorders now use the same decimal-aware validation. Both installed
+runners accepted and retained a two-sided synthetic decimal quote and
+reused it on retry. Their calendar triggers still matched the recorded
+plans.
+
+```sh
+uv run --no-sync python scripts/observe_russell_reconstitution_close.py status
+```
+
+The private receipts are under `russell-reconstitution-close-v1`.
+
+| Receipt | SHA-256 |
+| --- | --- |
+| `publisher/summary.json` | `fccd872965cbe907f621b762b862226cbece7d7417dcd5916ac6c63977fdd35c` |
+| `transport-preflight-v2/summary.json` | `5af9793af922c88f5b19a3b2540b8509eaa0c0b5f6d5ef7f8603abdb09572939` |
+| `launch-preflight-20261205T160052144098Z.json` | `45e37c6ed227f2f46b5ffbd2fdc88225ad9b0c93c303ac8a739e658a2e60788b` |
+| `decimal-runtime-preflight-20261205T160338014214Z.json` | `08f83c2a4dd9197c406a42bb4a58da737e5c9dca0b091675fa5caa809ac973ca` |
+
+[Russell close recorder](../scripts/observe_russell_reconstitution_close.py)

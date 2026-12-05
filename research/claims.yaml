@@ -387,3 +387,29 @@ entries:
   - Treating an archived HTTP response as evidence of the first public release
   - Reading inventory facilitation as directional demand
   forward_evidence_shown: false
+- source_url: https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-announces-december-2026-russell-us-indexes-reconstitution-schedule
+  date: '2026-12-05'
+  creator: FTSE Russell; C17 close-liquidity question adapted by TradingBuddy
+  claim: 'C17 asks whether the final minutes before a scheduled Russell reconstitution
+    call for different liquidity checks on IWM. SPY is the broad-market reference.
+    The source supplies the official index calendar. IWM was chosen because it tracks
+    the Russell 2000.'
+  entry_pseudocode: 'Candidate only. Read the retained official calendar and compare
+    the two ETFs on separate observation clocks around the broker boundary and the
+    Arca freeze. Use December 10 as the preceding-session reference for December 11.
+    Spread and quote age are source observations. Decision thresholds and any order
+    eligibility rules remain unresolved.'
+  exit_pseudocode: 'Keep delayed SIP auction evidence separate from IEX quotes.
+    Compare recorded Arca closing trades and official-close events independently.
+    Broker route, exit rule and execution assumptions remain unresolved.'
+  conditions:
+  - Separate from intraday v0 and from C10 monthly expiration
+  - Compare identical clocks and the same feed for each ETF across the two sessions
+  - Preserve original publication and effective dates as separate observations
+  - Treat June and December reconstitutions as different regimes until compared
+  expected_failure_modes:
+  - Treating Russell 3000 additions and deletions as a complete Russell 2000 constituent change list
+  - Attributing a broad-market spread change to the IWM reconstitution
+  - Treating a delayed auction record as available at the pre-close quote cutoff
+  - Treating a single adjacent-session comparison as causal evidence
+  forward_evidence_shown: false
