@@ -147,6 +147,54 @@ def test_scheduled_observer_retains_a_separate_clock_for_active_tape_verificatio
     assert observer.audit(tmp_path, SESSION, available) == report
 
 
+def test_independent_active_verification_can_bind_tape_without_original_receipts(
+    tmp_path, due, monkeypatch
+):
+    active.collect(tmp_path, due, History)
+    folder = tmp_path / active.ARCHIVE / str(SESSION)
+    manifest = (folder / "manifest.json").read_bytes()
+    tape = folder / "pages.gz"
+    original = tape.read_bytes()
+    started = observer.scheduled_check(SESSION) + timedelta(days=1)
+    available = started + timedelta(seconds=1)
+    monkeypatch.setattr(observer, "now_utc", lambda: available)
+    monkeypatch.setattr(timed, "now_utc", lambda: available)
+
+    report = observer.record(tmp_path, SESSION, "manual", started, verify_active_archive=True)
+    (observation,) = report["observations"].values()
+    assert observation["active_tape_publication"] == {"status": "unrecorded"}
+    (verified,) = report["verified_snapshot_versions"]["active_tape_integrity"].values()
+    assert verified == {
+        "status": "verified",
+        "manifest_sha256": receipts.sha256(manifest).hexdigest(),
+        "tape_sha256": receipts.sha256(original).hexdigest(),
+        "page_count": 2,
+        "quote_count_before_expiry": 1,
+        "first_verification_available_at_utc": available.isoformat(),
+        "verification_available_by_scheduled_check": False,
+        "verification_observation": observer.receipt_name("manual", started),
+    }
+    assert report["verified_snapshot_versions"]["active_tape"] == {}
+    assert (
+        observer.audit(tmp_path, SESSION, available - timedelta(microseconds=1))["observations"]
+        == {}
+    )
+    assert observer.audit(tmp_path, SESSION, available) == report
+    assert tape.read_bytes() == original
+    assert (folder / "manifest.json").read_bytes() == manifest
+    assert receipts.audit(tmp_path, SESSION)["status"] == "retrieval_receipts_unknown"
+
+    tape.write_bytes(original + b"changed")
+    retry = available + timedelta(seconds=1)
+    available = retry + timedelta(seconds=1)
+    failed = observer.record(tmp_path, SESSION, "manual", retry, verify_active_archive=True)
+    attempt = failed["observations"][observer.receipt_name("manual", retry)]
+    assert attempt["active_tape_integrity"]["status"] == "invalid"
+    assert (verified,) == tuple(
+        failed["verified_snapshot_versions"]["active_tape_integrity"].values()
+    )
+
+
 def test_interrupted_receipts_remain_distinct_from_the_completed_retry(tmp_path, due):
     with pytest.raises(OSError, match="network interrupted"):
         receipts.collect(tmp_path, due, lambda: History(interrupted=True))

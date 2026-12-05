@@ -6082,3 +6082,15 @@ official price. All 12 scheduled observations remain loaded. The
 private `close-mark-deployment-20261205T183005123367Z.json` receipt has
 SHA-256 `f16393295b4d59edb2ee34a6d81d05cedca0929c50ffd3c29245ac80ad97c98a`.
 [Paired forward readout](../scripts/audit_spy_month_turn_forward.py)
+
+### E384. Retain independent checks of the first four active XLF tapes
+
+The first four active XLF SIP archives had complete page sequences and
+273,588 quotes before their scheduled expiry times. On December 5,
+each tape and manifest received a separate local verification receipt.
+The status reader withheld those results until their actual publication
+times. The source hashes matched before and after verification. The
+collector's original HTTP receipt and publication times remain unknown.
+The broader health check also verified all 10 due bar snapshots and 15
+due quote windows through December 4.
+[Active tape verification receipts](../reports/v1-forward-observer-operations.md#independent-verification-of-the-first-four-active-xlf-tapes)

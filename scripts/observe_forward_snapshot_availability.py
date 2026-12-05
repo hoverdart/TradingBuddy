@@ -8,7 +8,9 @@ from hashlib import sha256
 from pathlib import Path
 
 import audit_forward_retrieval_cutoffs as retrieval
+import audit_huber_active_quote_clock as active_quotes
 import check_forward_health as health
+from collect_huber_active import ARCHIVE as ACTIVE_ARCHIVE
 from opening_receipt_publication import publish_timed_report, read_timed_report
 from public_http_receipt import now_utc, stamp
 
@@ -90,10 +92,17 @@ def inspect(raw, name, day, available):
                 or "manifest_sha256" in evidence
             ):
                 raise ValueError("Unverified snapshot availability includes a terminal receipt")
-    if "active_tape_publication" in record:
+    if {"active_tape_publication", "active_tape_integrity"} & record.keys():
         if not full or day == due.index[0].date():
             raise ValueError("No active tape is due for this snapshot observation")
+    if "active_tape_publication" in record:
         check_active_publication(record["active_tape_publication"], scheduled, started)
+    if "active_tape_integrity" in record:
+        if slot != "manual":
+            raise ValueError(
+                "Independent active tape integrity checks require a manual observation"
+            )
+        check_active_integrity(record["active_tape_integrity"])
     return record
 
 
@@ -118,6 +127,45 @@ def check_active_publication(evidence, scheduled, started):
         )
     ):
         raise ValueError("Active tape verification disagrees with its publication evidence")
+
+
+def check_active_integrity(evidence):
+    status = evidence["status"]
+    if status == "invalid" and evidence.keys() == {"status", "reason"}:
+        return
+    if status in {"missing_manifest", "exceeds_limit"} and evidence.keys() == {"status"}:
+        return
+    hashes = {"manifest_sha256", "tape_sha256"}
+    count = evidence.get("quote_count_before_expiry")
+    if (
+        status not in {"verified", "empty"}
+        or evidence.keys() != hashes | {"status", "page_count", "quote_count_before_expiry"}
+        or any(not re.fullmatch(r"[0-9a-f]{64}", evidence[key]) for key in hashes)
+        or type(evidence["page_count"]) is not int
+        or evidence["page_count"] <= 0
+        or type(count) is not int
+        or count < 0
+        or (count > 0) != (status == "verified")
+    ):
+        raise ValueError("Invalid independent active tape integrity evidence")
+
+
+def active_integrity_evidence(root, timing):
+    try:
+        folder = retrieval.checked(root / ACTIVE_ARCHIVE / str(timing.Index.date()))
+        evidence = active_quotes.audit_session(folder, timing)
+    except retrieval.UNREADABLE as error:
+        return {"status": "invalid", "reason": str(error)}
+    status = evidence["status"]
+    if status not in {"verified", "empty"}:
+        return {"status": status}
+    return {
+        "status": status,
+        "manifest_sha256": evidence["manifest_sha256"],
+        "tape_sha256": evidence["tape_sha256"],
+        "page_count": evidence["page_count"],
+        "quote_count_before_expiry": evidence["active_records"],
+    }
 
 
 def audit(root, day, as_of):
@@ -152,6 +200,19 @@ def audit(root, day, as_of):
                         "verification_observation": name,
                     },
                 )
+        if "active_tape_integrity" in record:
+            integrity = record["active_tape_integrity"]
+            verified_tapes = versions.setdefault("active_tape_integrity", {})
+            if integrity["status"] in {"verified", "empty"}:
+                verified_tapes.setdefault(
+                    integrity["manifest_sha256"],
+                    {
+                        **integrity,
+                        "first_verification_available_at_utc": available.isoformat(),
+                        "verification_available_by_scheduled_check": available <= scheduled,
+                        "verification_observation": name,
+                    },
+                )
         for kind, items in record["snapshots"].items():
             for label, row in items.items():
                 if row["status"] not in VERIFIED:
@@ -175,7 +236,7 @@ def audit(root, day, as_of):
     }
 
 
-def record(root, day, slot, started):
+def record(root, day, slot, started, *, verify_active_archive=False):
     due = health.due_sessions(started)
     session = due.loc[day.isoformat() : day.isoformat()]
     if session.empty:
@@ -200,6 +261,10 @@ def record(root, day, slot, started):
                 result["active_tape_publication"] = retrieval.active_publication_evidence(
                     root, timing, scheduled, started
                 )
+                if verify_active_archive:
+                    result["active_tape_integrity"] = active_integrity_evidence(root, timing)
+            elif verify_active_archive:
+                raise ValueError("The selected session has no registered active tape")
         inspect(json.dumps(result), name, day, now_utc())
         publish_timed_report(path, result)
     return audit(root, day, now_utc())
@@ -211,6 +276,11 @@ def main():
     parser.add_argument("--root", type=Path, default=health.DEFAULT_ROOT)
     parser.add_argument("--session", type=date.fromisoformat)
     parser.add_argument("--as-of", type=stamp)
+    parser.add_argument(
+        "--verify-active-archive",
+        action="store_true",
+        help="verify an archived XLF tape independently of its original receipt clocks",
+    )
     args = parser.parse_args()
     now = now_utc()
     if args.mode == "run-due" and (args.session is not None or args.as_of is not None):
@@ -219,12 +289,16 @@ def main():
         parser.error("--session is required for a manual observation or status check")
     if args.as_of is not None and (args.mode != "status" or args.as_of > now):
         parser.error("Only status accepts a past --as-of clock")
+    if args.verify_active_archive and args.mode != "record":
+        parser.error("Only manual record accepts --verify-active-archive")
     try:
         root = _check(args.root, collection=True)
         if args.mode == "status":
             result = audit(root, args.session, args.as_of or now)
         elif args.mode == "record":
-            result = record(root, args.session, "manual", now)
+            result = record(
+                root, args.session, "manual", now, verify_active_archive=args.verify_active_archive
+            )
         elif slot := due_slot(now):
             result = record(root, now.astimezone(retrieval.PACIFIC).date(), slot, now)
         else:

@@ -379,6 +379,34 @@ uv run --no-sync python scripts/observe_forward_snapshot_availability.py \
 The private `forward-snapshot-availability-v1/deployment-20261205T134457822762Z.json`
 receipt has SHA-256
 `a87b972a365ff4969edd702f4fdbe5d005b0119d4d70f09053950da667461138`.
+
+#### Independent verification of the first four active XLF tapes
+
+The December 5 manual observation verified the archived SIP requests,
+page sequence, timestamps, and compressed bytes against each manifest.
+It retained the local verification time and exact tape and manifest
+hashes. The original HTTP receipt and archive publication times remain
+unknown for all four sessions.
+
+| Session (ET) | Pages | Quotes before expiry | Verification available (UTC) | Observation SHA-256 |
+| --- | ---: | ---: | --- | --- |
+| Dec 1 | 7 | 67,995 | `2026-12-05T18:37:03.654641Z` | `1b3b41416acc64b110d4801f779956c68adfde6350ad655e676d85bc0248f06e` |
+| Dec 2 | 7 | 65,245 | `2026-12-05T18:37:06.291112Z` | `ef7e88f7850ec80b7ba5b74658a1b06102cd094ca4f7f2ccabf87a2cfa289974` |
+| Dec 3 | 7 | 65,433 | `2026-12-05T18:37:08.955405Z` | `3c858145dbf28490fadeab115e4444d00020aa1f21047fdc4a2e04a9c8b19469` |
+| Dec 4 | 8 | 74,915 | `2026-12-05T18:37:11.808785Z` | `d09e78117e2690faf8db309e9fd359936f46f742da53d5b52e10216070fe64c8` |
+
+For each receipt, the readout withheld the observation one microsecond
+before its recorded availability and admitted the observation at that
+instant. All eight original tape and manifest hashes matched before
+and after verification. The December 4 drill's independent HTTP
+receipts still apply to that later drill.
+
+```sh
+uv run --no-sync python scripts/observe_forward_snapshot_availability.py \
+  record --session 2026-12-04 --verify-active-archive
+uv run --no-sync python scripts/observe_forward_snapshot_availability.py \
+  status --session 2026-12-04
+```
 The December 4 observation has SHA-256
 `59a02afc9ddd45732704e705a2b36ccc7aa51eba18072e36dab0dececf35e812`.
 
