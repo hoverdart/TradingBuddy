@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_delayed_sip_revision_coverage as coverage  # noqa: E402
 import probe_delayed_sip_close_revisions as close  # noqa: E402
 
 SESSION = date(2026, 12, 7)
@@ -90,3 +91,46 @@ def test_close_revision_probe_rejects_an_unterminated_frame(tmp_path):
     _, deadline = saved_capture(tmp_path, truncated=True)
     with pytest.raises(ValueError, match="frames disagreed"):
         close.verify(tmp_path, as_of=deadline)
+
+
+def test_revision_comparison_preserves_receipt_boundaries_and_source_counts(tmp_path, monkeypatch):
+    attempt = tmp_path / close.ARCHIVE / str(SESSION) / "attempt"
+    attempt.mkdir(parents=True)
+    cutoff, deadline = saved_capture(attempt)
+    rows = {
+        "SPY": [
+            {"revision": "cancel", "reported_transmission_time": "_16:04:00."},
+            {"revision": "correction", "reported_transmission_time": "_16:18:00.000"},
+        ],
+        "XLF": [{"revision": "cancel", "reported_transmission_time": "_16:15:00.89"}],
+    }
+
+    def cta_report(root, session, as_of):
+        assert (root, session) == (tmp_path, SESSION)
+        if as_of < cutoff:
+            return {"status": "receipt_pending"}
+        return {
+            "status": "verified",
+            "symbols": rows,
+            "archive_received_at_utc": cutoff.isoformat(),
+        }
+
+    monkeypatch.setattr(coverage.cta, "audit", cta_report)
+    pending = coverage.audit(tmp_path, SESSION, cutoff - timedelta(microseconds=1))
+    assert pending["cta"]["revision_rows_by_symbol_and_type"] is None
+    assert pending["stream_attempts"] == []
+    between_sources = coverage.audit(tmp_path, SESSION, deadline - timedelta(microseconds=1))
+    assert between_sources["cta"]["status"] == "verified"
+    assert between_sources["status"] == "comparison_unavailable"
+    assert between_sources["stream_attempts"] == []
+
+    ready = coverage.audit(tmp_path, SESSION, deadline)
+    assert ready["status"] == "verified_comparison"
+    (source,) = ready["stream_attempts"]
+    spy, xlf = (source["comparison"][symbol] for symbol in ("SPY", "XLF"))
+    assert spy["cta_revision_rows_by_type"] == {"cancel": 1, "correction": 0, "error": 0}
+    assert spy["stream_revision_messages_by_type"] == {"cancel": 0, "correction": 1, "error": 0}
+    assert spy["cta_types_with_no_stream_receipt"] == ["cancel"]
+    assert spy["stream_types_with_no_cta_row"] == ["correction"]
+    assert xlf["stream_revision_messages_by_type"] == {"cancel": 0, "correction": 0, "error": 0}
+    assert xlf["cta_types_with_no_stream_receipt"] == ["cancel"]

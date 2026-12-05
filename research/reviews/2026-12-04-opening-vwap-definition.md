@@ -252,6 +252,24 @@ at 10:50 p.m. Eastern. Both jobs exited 0 when tested outside their
 scheduled dates. The first market capture and retrospective comparison
 remain pending.
 
+The retrospective report counts CTA transmission-time rows in
+`[4:04, 4:18)` and actual delayed-SIP receipts in `[4:19, 4:33]`,
+Eastern. It lists each source separately by symbol and revision type,
+including counts of ordinary trade messages received through the cutoff.
+It compares each verified stream attempt independently. A CTA row shows
+that the tape reported a revision in the window. Linking it to an
+Alpaca message requires separate identity evidence.
+
+On December 3 the CTA window contained two SPY cancellations and one
+XLF cancellation. On December 4 it also contained one SPY correction.
+Both sources are required for each dated comparison. No delayed-SIP
+capture was available for either of those December 3–4 windows.
+
+```sh
+uv run --no-sync python scripts/audit_delayed_sip_revision_coverage.py \
+  --session 2026-12-07 --retain
+```
+
 ### Trade subscription receipts
 
 At 08:39 UTC on December 4, Alpaca's `v2/test` endpoint acknowledged
