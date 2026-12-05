@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "kind": "fdic_margin_source_feasibility",
+  "proposal_id": "c19-fdic-margin-opening-v1",
+  "lead_id": "C19",
+  "authored_at": "2026-12-05T20:54:16.277168+00:00",
+  "hypothesis": "Test whether a published quarterly decline in FDIC-insured institutions’ net interest margin provides incremental context for a fixed XLF opening-range setup at the first exchange opening after the release date.",
+  "comparator": "Use the same fixed setup and report dates without conditioning on the margin. Keep SPY on a separate series for broad-market context.",
+  "limitations": [
+    "The aggregate for FDIC-insured institutions differs from XLF’s fund exposures.",
+    "The covered editions have few independent release dates and can overlap other announcements.",
+    "The Q2 2025 overview conflicts with the dated press release and briefing. Retain the disagreement."
+  ],
+  "unresolved": [
+    "Historical local receipt and publisher intraday publication timestamps.",
+    "Prospective observation window and minimum independent release count.",
+    "Opening-range execution settings, sizing, costs, exits and evaluation protocol."
+  ],
+  "editions": [
+    {
+      "year": 2024,
+      "quarter": 4,
+      "publisher_release_date": "2025-02-25",
+      "industry_margin_percent": "3.28",
+      "published_qoq_basis_points": 5,
+      "overview_disagrees": false,
+      "receipt_sha256": {
+        "overview": "65c8dff2d761305fa361aeb75d9c5c68d1e4fc0a293c7399136e44f451975740",
+        "press": "c5176a8937d0ef4431c5249f7df09d589a8534e5b0b17b426120d543f35a8a3b",
+        "briefing": "386b96f8e5361b5259c7737b0934394e9ad2b1017f2860907ae28b3e0d8de97e"
+      }
+    },
+    {
+      "year": 2025,
+      "quarter": 1,
+      "publisher_release_date": "2025-05-28",
+      "industry_margin_percent": "3.25",
+      "published_qoq_basis_points": -2,
+      "overview_disagrees": false,
+      "receipt_sha256": {
+        "overview": "9668221fc2eef965400707ef4b66378f0bad90f1119440504172fa4d33e81de0",
+        "press": "dd8f4202e643759f90446773872247d7e0b260b1ed5af64dff92ca70e62b94cd",
+        "briefing": "1988fe8ed95738e49a1399d17643461b816d9fc68c1a08f99eee716dbd7f3235"
+      }
+    },
+    {
+      "year": 2025,
+      "quarter": 2,
+      "publisher_release_date": "2025-08-26",
+      "industry_margin_percent": "3.26",
+      "published_qoq_basis_points": 1,
+      "overview_disagrees": true,
+      "receipt_sha256": {
+        "overview": "5b50d460fb3a6e7784ae1eeef862a27aed65654cccb89051fdfe19fd219e87be",
+        "press": "11aca0610d689897ad73ff3ea200fbd23c08a41fdfe2df05dcb8138b621b4381",
+        "briefing": "8ceb09c785e2d109f0b777e32ae18d45cb16387fe2183fd957bcbf1ab4bd8175"
+      }
+    },
+    {
+      "year": 2025,
+      "quarter": 3,
+      "publisher_release_date": "2025-11-24",
+      "industry_margin_percent": "3.34",
+      "published_qoq_basis_points": 9,
+      "overview_disagrees": false,
+      "receipt_sha256": {
+        "overview": "428415c7411f7753a1161ce3b1790dfcff49b875c5a1452c95b2185339ab6847",
+        "press": "fbf15fbec2642e3fc8d794d45ccdf4b2030d850c1b18b67d981cda3930ea6d9a",
+        "briefing": "ca9eed45ed63788fc83e07035c98027caf421644b6fc8d857a23ec0d1a57f92c"
+      }
+    },
+    {
+      "year": 2025,
+      "quarter": 4,
+      "publisher_release_date": "2026-02-24",
+      "industry_margin_percent": "3.39",
+      "published_qoq_basis_points": 5,
+      "overview_disagrees": false,
+      "receipt_sha256": {
+        "overview": "409e234b3c52e7d44ee4e8568afe08a4501bcc49ab36c55eae09863cbd436e6e",
+        "press": "66643767b18cab65551a4d184084fe599a9f567d7ee2bfaf8a8cbe80e26457cd",
+        "briefing": "ae8dab219b8150ce1e329860e417cef18ca0319a2cff127a391ccc4da2163795"
+      }
+    },
+    {
+      "year": 2026,
+      "quarter": 1,
+      "publisher_release_date": "2026-05-27",
+      "industry_margin_percent": "3.31",
+      "published_qoq_basis_points": -8,
+      "overview_disagrees": false,
+      "receipt_sha256": {
+        "overview": "f790b859ea34188653e9439550f26c79ae9e22ec83dbbe11222c939179430edd",
+        "press": "a6f3b9b9c8e1d4b593e03649cc25bbeb23910fe4dcdebfcf4cf80bfffbd68a34",
+        "briefing": "4209a6d25935887d94e331e33e3629b8db28e58544681ee65c5df5f310f86ef2"
+      }
+    },
+    {
+      "year": 2026,
+      "quarter": 2,
+      "publisher_release_date": "2026-08-25",
+      "industry_margin_percent": "3.32",
+      "published_qoq_basis_points": 1,
+      "overview_disagrees": false,
+      "receipt_sha256": {
+        "overview": "8d920e45e5f381c002630620ef7443c38628813e57d54852227a348da6d3029e",
+        "press": "265af9960be63d0f5d15b8ffae4727aea90a8007d2cb05339841fc480a38b856",
+        "briefing": "3f57d023d064fb944b1668e4f59b4edce2c987bae279ac8ab0fe5bdd725fcc20"
+      }
+    },
+    {
+      "year": 2026,
+      "quarter": 3,
+      "publisher_release_date": "2026-11-24",
+      "industry_margin_percent": "3.39",
+      "published_qoq_basis_points": 7,
+      "overview_disagrees": false,
+      "receipt_sha256": {
+        "overview": "33c5ff049f37f4c5f51f8d64450743afeeb4e4e33f1fc61cc3832708a8304e54",
+        "press": "8fda7a508c6991b19073918b9c6fa773dd4a94921f4a8a73ae0e77015a4e1fdf",
+        "briefing": "0d830059f09862482e34b96bf3d870d401efde0b6c02fb965263347920de71d4"
+      }
+    }
+  ]
+}

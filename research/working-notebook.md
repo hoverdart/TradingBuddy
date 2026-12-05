@@ -6618,3 +6618,32 @@ byte. The response SHA-256 is
 `5a53c89382c9f30564e7c8a63c1a14d5d1fce7724349d2f5a815e340a5659500`.
 [Frozen protocol](registrations/source-review-synthetic-v1/protocol.md)
 and [retained responses](../reports/source-review-synthetic-v1-responses.json).
+
+### E407. Sign the FDIC margin proposal and check what was available
+
+The C19 draft binds the dates, margin levels, reported quarterly
+changes and overview discrepancies for eight FDIC editions. The
+reviewer verifies the exact signed bytes, then reconstructs the claims
+from all 24 bound HTTP receipts. The fixed comparator uses the same
+opening setup and release dates without the margin condition. The
+entry and exit settings, costs and prospective window remain open.
+
+| Source cutoff (UTC) | Verified editions | Missing or late | Dated sources received by the first opening |
+| --- | ---: | ---: | ---: |
+| 2026-11-25 14:30:00, latest opening covered | 0 | 8 | 0 |
+| 2026-12-05 20:04:55.069895, before final receipt | 7 | 1 | 0 |
+| 2026-12-05 20:04:55.069896, final receipt | 8 | 0 | 0 |
+
+For Q2 2025 the dated sources report 3.26% and an increase of one
+basis point. The overview reports a decline of one basis point. The
+review keeps the discrepancy visible. These copies establish what the
+pages said when captured. Historical receipt and source availability
+at the intended openings remain unverified.
+[FDIC Q2 overview](https://www.fdic.gov/quarterly-banking-profile/quarterly-banking-profile-q2-2025) · [FDIC Q2 statement](https://www.fdic.gov/qbp-2q25-statement.pdf#page=6)
+
+A throwaway OpenSSH key signed the real draft for the rehearsal. The
+verifier rejected a changed signed claim. Repeating the final run
+returned byte-identical output. Its receipt is retained in the private
+forward archive as
+`e47eb429ff5c5332fd4bbe1167fd6f581691117bc83203f944d72efa00c19782.json`.
+[C19 proposal](proposals/c19-fdic-margin-opening-v1.json) · [Review workflow](proposals/README.md)

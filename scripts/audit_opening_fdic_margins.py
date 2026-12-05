@@ -52,14 +52,19 @@ def original(folder, name, url, *, fetch):
     path = checked(folder / f"{name}.json")
     capture = fetch and not path.exists()
     record = request(url) if capture else json.loads(path.read_bytes())
-    body, received = verify_response(record, url, now_utc())
-    if body is None or record["http_status"] != 200 or record["error"] is not None:
-        raise ValueError(f"FDIC HTML response unavailable for {name}")
-    main = BeautifulSoup(body, "html.parser").select_one("main")
-    if main is None:
-        raise ValueError(f"FDIC main content missing for {name}")
+    main, receipt = source_document(record, url, now_utc())
     if capture:
         publish(path, record)
+    return main, receipt
+
+
+def source_document(record, url, cutoff):
+    body, received = verify_response(record, url, cutoff)
+    if body is None or record["http_status"] != 200 or record["error"] is not None:
+        raise ValueError(f"FDIC HTML response unavailable for {url}")
+    main = BeautifulSoup(body, "html.parser").select_one("main")
+    if main is None:
+        raise ValueError(f"FDIC main content missing for {url}")
     return main, {
         "url": url,
         "received_at_utc": received.isoformat(),
