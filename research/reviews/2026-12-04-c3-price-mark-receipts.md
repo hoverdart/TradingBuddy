@@ -388,6 +388,19 @@ trade still agreed using the original historical SIP response. The
 issuer match remains pending. The version audit receipt has SHA-256
 `68747c38be3853c45c41ddde4bc3aa5686c83c96bd09b51f54850c8924645df9`.
 
+The CTA Symbol File for the next SIP session arrived at
+`01:17:40.618081 UTC`. Its SPY primary market previous close and
+consolidated close both agreed with the December 4 Arca official-close
+record. The separate State Street receipt was still pending. The CTA
+comparison receipt has SHA-256
+`9b7c2e3c4d33eda5e230c56d0e8aa9df70318a8daabab2b26558e2d0ef0f0943`.
+[CTA dated reference](2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
+
+```sh
+uv run --no-sync python scripts/audit_spy_arca_close.py --session 2026-12-04 \
+  --as-of 2026-12-05T01:17:41.024069Z --compare-cta --retain
+```
+
 ### Exchange close messages and the issuer field
 
 NYSE says Arca sends its official closing price with sale condition

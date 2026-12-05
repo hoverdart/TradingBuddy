@@ -60,6 +60,11 @@ by that increment makes a one-cent width one tick under a penny assignment
 and two ticks under a half-cent assignment. The thresholds and observation
 schedule for that comparison remain unresolved.
 
+The dated CTA Symbol File for December 7 reported a one-cent increment
+for both XLF and SPY. TradingBuddy first received that edition on
+December 4 at 8:17 p.m. Eastern. The December 4 pilot above remains a
+measurement of observed cent widths. [Dated CTA symbol assignments](2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
+
 ## December 7 to 10 opening study
 
 The next study uses the existing 9:30–10:00 a.m. Eastern IEX captures on

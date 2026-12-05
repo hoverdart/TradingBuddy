@@ -192,7 +192,7 @@ def test_spy_publication_preserves_price_versions_and_orders_page_regressions(tm
         publication.audit(tmp_path, session, parse("2026-12-04T21:00:04Z"), include_versions=True)
 
 
-def test_spy_arca_official_close_waits_for_all_pages_and_the_issuer(tmp_path):
+def test_spy_arca_official_close_waits_for_all_pages_and_the_issuer(tmp_path, monkeypatch):
     parse = closing.parse_time
     session = date(2026, 12, 3)
     close = "2026-12-03T21:00:00+00:00"
@@ -229,3 +229,28 @@ def test_spy_arca_official_close_waits_for_all_pages_and_the_issuer(tmp_path):
     assert before_issuer["auction_evidence_available_at_utc"] == "2026-12-03T21:20:02+00:00"
     after_issuer = arca.audit(tmp_path, session, parse("2026-12-04T13:00:00Z"))
     assert after_issuer["official_close_matches_issuer"] is True
+
+    cta_receipt = parse("2026-12-03T23:00:00Z")
+
+    def cta_reference(root, file_date, cutoff, *, include_close):
+        assert (root, file_date, include_close) == (tmp_path, session, True)
+        if cutoff < cta_receipt:
+            return {"status": "latest_file_unobserved"}
+        return {
+            "status": "verified",
+            "available_at_utc": cta_receipt.isoformat(),
+            "intended_next_session_date_et": "2026-12-04",
+            "selected_filename": "test-cta.csv",
+            "file_body_sha256": "fixture-body",
+            "file_receipt_sha256": "fixture-receipt",
+            "symbols": {"SPY": {"primary_previous_close": "110.57", "consolidated_close": None}},
+        }
+
+    monkeypatch.setattr(arca, "audit_cta", cta_reference)
+    before_cta = arca.audit(tmp_path, session, parse("2026-12-03T22:59:59Z"), compare_cta=True)
+    assert before_cta["cta_symbol_reference"] == {"status": "latest_file_unobserved"}
+    with_cta = arca.audit(tmp_path, session, cta_receipt, compare_cta=True)
+    early_cta = with_cta["cta_symbol_reference"]
+    assert early_cta["primary_previous_close_matches_arca_official_close"] is True
+    assert "consolidated_close_matches_arca_official_close" not in early_cta
+    assert "official_close_matches_issuer" not in with_cta

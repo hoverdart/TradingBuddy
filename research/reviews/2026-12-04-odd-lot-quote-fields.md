@@ -119,3 +119,39 @@ uv run --no-sync python scripts/audit_odd_lot_quote_fields.py \
 uv run --no-sync python scripts/audit_odd_lot_quote_fields.py \
   --nyse-prefix --nyse-channel 24 --decode-cta --retain
 ```
+
+## Dated lot sizes and quote increments
+
+The CTA Symbol File contains the primary listing venue, round-lot shares,
+and minimum price increment indicator. CTA's current timestamped format
+describes the next SIP session and can be regenerated after the first
+evening release. The audit records the generation time from the filename,
+the first locally observed listing, and the first verified body receipt.
+When a newer file is listed, its fields become available after its own
+body arrives. [CTA Symbol File specification](https://www.ctaplan.com/publicdocs/ctaplan/CTA_Symbol_File_Specification_ETH.pdf#page=3)
+
+Six dated snapshots from April 29 through December 3 reported the same
+assignments. SPY had 40 shares per round lot and XLF had 100. Both listed
+NYSE Arca and a one-cent minimum quote increment. The two timestamped
+December 3 editions had identical bodies. The local archive acquired
+both editions on December 4 after the market closed. The earlier daily
+files carry their dates without a generation clock in the name. These
+retrospective receipts leave pre-open local availability unresolved.
+
+On December 4, the 8:13:43 p.m. Eastern directory receipt still had no
+December 4 file. At 8:17:40.021579 p.m. Eastern, the listing showed
+`CTA.Symbol.File.20261204.201325.csv`. TradingBuddy received its body at
+8:17:40.618081 p.m. Eastern. The first edition for the December 7 session
+again reported 40 shares for SPY, 100 for XLF, and one-cent increments
+for both. These are CTA share assignments. The Alpaca stream's size
+units still need their own evidence.
+
+The 8:42 p.m. Eastern follow-up is loaded to check for a regenerated
+edition. The deployed auditor reproduced the 8:17 receipt, and a manual
+launch outside the capture window exited 0. The initial audit receipt
+has SHA-256 `de2876a5be282b3da2be148027451d776ae3df05abcf99a4d46135e91b1531be`.
+
+```sh
+uv run --no-sync python scripts/observe_cta_symbol_file.py \
+  --file-date 2026-12-04 --audit --as-of 2026-12-05T01:17:41.024069Z --retain
+```

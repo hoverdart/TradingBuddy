@@ -3,7 +3,7 @@
 import argparse
 import json
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 import observe_sector_closes as issuer
@@ -11,6 +11,7 @@ from audit_expiration_close_auctions import ClosingHistory, read_pages
 from audit_sector_close_auctions import ARCA, CLOSING_TRADE
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import positive, timestamp
+from observe_cta_symbol_file import audit as audit_cta
 from observe_opening_auction_receipt import auction_request
 from observe_sector_distributions import parse_time
 from probe_sector_quote_clock import checked_path
@@ -56,7 +57,7 @@ def arca_records(pages, session, close, end):
     return records
 
 
-def audit(root, session, at, client=None):
+def audit(root, session, at, client=None, *, compare_cta=False):
     day = session.isoformat()
     at = utc(at)
     calendar = schedule(day, day)
@@ -114,6 +115,27 @@ def audit(root, session, at, client=None):
         report["official_close_matches_closing_trade"] = official[0]["p"] == closing_trade[0]["p"]
     if issuer_close and len(official) == 1:
         report["official_close_matches_issuer"] = official[0]["p"] == Decimal(issuer_close["price"])
+    if compare_cta:
+        reference = audit_cta(root, session, at, include_close=True)
+        cta = {"status": reference["status"]}
+        if reference.get("intended_next_session_date_et") is not None:
+            prices = reference["symbols"][SYMBOL]
+            cta.update(
+                available_at_utc=reference["available_at_utc"],
+                intended_next_session_date_et=reference["intended_next_session_date_et"],
+                filename=reference["selected_filename"],
+                body_sha256=reference["file_body_sha256"],
+                receipt_sha256=reference["file_receipt_sha256"],
+            )
+            if len(official) == 1:
+                for name in ("primary_previous_close", "consolidated_close"):
+                    if prices[name] is not None:
+                        cta[f"{name}_matches_arca_official_close"] = official[0]["p"] == Decimal(
+                            prices[name]
+                        )
+        elif reference["status"] == "verified":
+            cta["status"] = "unconfirmed_session_mapping"
+        report["cta_symbol_reference"] = cta
     return report
 
 
@@ -124,6 +146,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--as-of", type=parse_time)
     mode.add_argument("--fetch", action="store_true")
+    parser.add_argument("--compare-cta", action="store_true")
     parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
     try:
@@ -138,12 +161,15 @@ def main():
             if args.fetch
             else None
         )
-        report = audit(root, args.session, args.as_of or now, client)
+        report = audit(root, args.session, args.as_of or now, client, compare_cta=args.compare_cta)
         if args.retain:
             at = parse_time(report["evidence_as_of_utc"])
-            save = root / ARCHIVE / str(args.session) / f"{at:%Y%m%dT%H%M%S.%fZ}.json"
+            archive = root / ARCHIVE / str(args.session)
+            if args.compare_cta:
+                archive /= "cta-comparisons"
+            save = archive / f"{at:%Y%m%dT%H%M%S.%fZ}.json"
             publish(checked_path(save), report)
-    except (OSError, KeyError, RuntimeError, TypeError, ValueError) as error:
+    except (InvalidOperation, OSError, KeyError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
 

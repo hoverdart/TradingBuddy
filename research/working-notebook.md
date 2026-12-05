@@ -2665,3 +2665,11 @@ between an unchanged side, a clear and a replacement. It reconstructed
 Targeted follow-ups confirmed SPY on channel 20 and XLF on channel 24.
 Matching national best offers and original local receipt times remain open.
 [CTA book reconstruction](reviews/2026-12-04-odd-lot-quote-fields.md#reconstructing-cta-updates-in-publication-order)
+
+### E199. The CTA reference file distinguishes a share count from its receipt clock
+
+The first CTA file observed for December 7 assigned a 40-share round lot
+to SPY, 100 shares to XLF, and a one-cent quote increment to each. The
+filename time and local body receipt differed by more than four minutes.
+The file's SPY closing-price fields both agreed with the December 4 Arca
+record. [Dated CTA symbol reference](reviews/2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)
