@@ -2579,3 +2579,11 @@ historical comparison waits for that ETF's last page. The December 4
 opening capture had a bar subscription, so the audit recorded a missing
 quote subscription for that session.
 [Full opening receipt study](reviews/2026-12-04-iex-displayed-size.md#december-7-to-10-opening-observations)
+
+### E189. A historical bar download needs a plausible retrieval clock
+
+A synthetic approved page carried a retrieval clock before the first
+bar ended. The Phase 1 replay loader now rejects that page before
+constructing observations. The observed historical API retrieval clock
+and the assumed bar-end replay clock remain separate fields.
+[Historical bar retrieval check](../reports/phase-1-approved-replay-clock.md#historical-bar-retrieval-can-only-follow-completion)

@@ -35,6 +35,7 @@ def test_normalized_fields_preserve_assumed_availability_and_new_york_session():
             "available_at": end,
             "availability_basis": "historical_bar_end_assumption",
             "received_time": None,
+            "retrieval_time": end,
             "regular_session": True,
             "session_date": "2024-11-29",
         }
@@ -138,6 +139,7 @@ def test_sip_recheck_keeps_missing_minutes_and_field_changes_separate():
             "regular_session": True,
             "availability_basis": "historical_bar_end_assumption",
             "received_time": None,
+            "retrieval_time": starts[-1] + audit.MINUTE,
             "open": 10,
             "high": 11,
             "low": 9,

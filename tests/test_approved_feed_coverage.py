@@ -32,6 +32,7 @@ def test_feed_coverage_keeps_opening_and_closing_gaps_separate():
             "available_at": end,
             "availability_basis": "historical_bar_end_assumption",
             "received_time": None,
+            "retrieval_time": end.max(),
             "regular_session": True,
             "session_date": day,
             "open": 100,

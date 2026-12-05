@@ -78,6 +78,7 @@ def check_historical_bar_clock(frame: pd.DataFrame) -> None:
         *timestamps,
         "availability_basis",
         "received_time",
+        "retrieval_time",
         "regular_session",
         "session_date",
     }
@@ -103,6 +104,20 @@ def check_historical_bar_clock(frame: pd.DataFrame) -> None:
     ):
         raise ValueError(
             "Approved replay must preserve the historical bar-end availability assumption"
+        )
+    retrieval = frame.retrieval_time
+    if isinstance(retrieval.dtype, pd.DatetimeTZDtype) and str(retrieval.dtype.tz) == "UTC":
+        retrieved_at = retrieval
+    else:
+        values = retrieval.astype("string")
+        if not values.str.endswith(("Z", "+00:00")).fillna(False).all():
+            raise ValueError("Approved replay retrieval time must contain explicit UTC timestamps")
+        retrieved_at = pd.to_datetime(values, format="ISO8601", utc=True, errors="coerce")
+    if retrieved_at.isna().any():
+        raise ValueError("Approved replay retrieval time must contain explicit UTC timestamps")
+    if not (frame.bar_end.le(retrieved_at) & retrieved_at.le(pd.Timestamp.now(tz="UTC"))).all():
+        raise ValueError(
+            "Approved replay retrieval time is outside bar completion and verification"
         )
     if not frame.regular_session.eq(True).fillna(False).all():
         raise ValueError("Approved replay snapshot has rows outside the regular session")

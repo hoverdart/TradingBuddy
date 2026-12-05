@@ -79,6 +79,25 @@ receipt across all 417 sessions and 161,730 minute pairs. A complete
 timestamp grid and usable market values are both required.
 [Quality checks](../tests/test_quality_screen.py) · [Replay access checks](../tests/test_replay_access.py)
 
+### Historical bar retrieval can only follow completion
+
+A complete synthetic Parquet session previously opened in replay with
+a recorded retrieval clock one microsecond before its first bar ended.
+The approved loader now requires explicit UTC retrieval timestamps at
+or after bar completion and at or before verification. It rejects missing
+clocks and preserves nanosecond precision when comparing string values.
+Fixtures exercised a one-nanosecond early retrieval, a future retrieval,
+a missing clock, a timezone-free value and a non-UTC offset.
+
+This checks when the historical API response was recorded. The separate
+bar-end `available_at` remains the assumption used by historical replay.
+Original market-time bar receipt remains unknown.
+[Replay loader](../src/tradingbuddy/data/approved_replay.py) · [Retrieval chronology tests](../tests/test_replay_access.py)
+
+The paired clock audit reproduced its existing receipt across all 417
+approved sessions. The historical IEX/SIP coverage comparison and the
+independent SIP recheck also reproduced their retained receipts.
+
 ## Binding the bytes used in replay
 
 The approval hashes now cover the exact experiment and risk bytes

@@ -81,6 +81,26 @@ def test_approved_replay_rejects_nullable_volume_before_constructing_observation
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
 
+@pytest.mark.parametrize(
+    ("retrieval", "diagnostic"),
+    [
+        (None, "must contain explicit UTC timestamps"),
+        ("2026-09-25T20:00:00", "must contain explicit UTC timestamps"),
+        ("2026-09-25T20:00:00-04:00", "must contain explicit UTC timestamps"),
+        ("2026-09-25T13:30:59.999999999Z", "outside bar completion and verification"),
+        ("2200-01-01T00:00:00+00:00", "outside bar completion and verification"),
+    ],
+)
+def test_approved_replay_rejects_invalid_retrieval_evidence(tmp_path, retrieval, diagnostic):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    frame = session_frame()
+    frame["retrieval_time"] = frame.retrieval_time.map(lambda stamp: stamp.isoformat())
+    frame.loc[0, "retrieval_time"] = retrieval
+    write_approved_snapshot(snapshot, frame)
+    with pytest.raises(ValueError, match=diagnostic):
+        load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
+
+
 def test_replay_rejects_holdout_before_read(tmp_path, monkeypatch):
     snapshot = tmp_path / "approved" / "holdout" / "bars-TEST"
     snapshot.mkdir(parents=True)
