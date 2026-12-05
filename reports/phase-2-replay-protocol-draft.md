@@ -104,6 +104,33 @@ session and requests a protective exit if invested. The weekly and drawdown
 halts stop the run after any protective exit and require the already declared
 review. A missing mark blocks new entries. The primary has no profit stop.
 
+### December 4 check of the published fee schedule
+
+Alpaca's public schedule, revised September 17, 2026, lists a sell-side
+SEC fee of $0.00002060 per dollar and a sell-side TAF of $0.000195 per
+share with a $9.79 per-trade cap. It also lists a Consolidated Audit
+Trail (CAT) fee of $0.000003 per executed NMS equity share on buys and
+sells. Alpaca says it aggregates each fee separately for the account
+day, rounds each total up to a cent, and posts the charges at day's end.
+[Fee rates](https://files.alpaca.markets/disclosures/BrokFeeSched.pdf#page=3)
+· [Aggregation and rounding](https://files.alpaca.markets/disclosures/BrokFeeSched.pdf#page=4)
+
+The examples use synthetic one-share executions at $100 in one account
+day. The published-schedule column applies the stated fee arithmetic
+to those examples. The frozen column calls the registered per-sale
+calculator. None of the examples reaches the TAF cap.
+
+| Synthetic executions | Frozen scenario | September schedule arithmetic |
+| --- | ---: | ---: |
+| One buy | $0.00 | $0.01 |
+| One buy and one sell | $0.02 | $0.03 |
+| Two buys and two sells | $0.04 | $0.03 |
+
+The CAT fee and daily rounding can move the total in either direction
+relative to the fixed replay assumption. Account-specific rates, the
+trade unit used for capping multiple fills, and statement posting
+remain open until verified against broker evidence.
+
 ## Approval and verification
 
 The user approved the offline mandate, the first XLF exploration run, and

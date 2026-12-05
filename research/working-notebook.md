@@ -2611,3 +2611,12 @@ then `5`. The YAML reader kept `5`, so the review listed no open decision.
 Configuration loading now rejects repeated explicit keys and points to
 the repeated definition. Explicit overrides of inherited YAML defaults
 still work. [Configuration checks](../tests/test_config.py)
+
+### E193. A per-sale cost assumption and a daily broker fee can differ
+
+Alpaca's September schedule adds a buy- and sell-side CAT fee and rounds
+each fee type once per account day. Buying and selling one share in the
+synthetic check produced 3 cents under the published schedule and 2 cents
+under the frozen replay rules. Two buys and two sells on the same day
+produced 3 cents and 4 cents respectively. Actual statement charges remain open.
+[Fee arithmetic and broker source](../reports/phase-2-replay-protocol-draft.md#december-4-check-of-the-published-fee-schedule)
