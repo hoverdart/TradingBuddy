@@ -6991,3 +6991,15 @@ kept the December 2 petroleum release comparison and added December 1
 as a session without either EIA release. Receipt timing during the
 gas release remains open.
 [Natural gas storage source review](reviews/2026-12-05-eia-natural-gas-storage.md)
+
+### E423. Schedule the December 10 natural gas publisher capture
+
+The Mac has two source polls for the December 10 EIA storage report,
+at 10:31 and 10:36 a.m. Eastern. Each poll keeps its own CSV and JSON
+receipts and requires the expected edition before it can publish a
+verified result. A rehearsal rejected the stale first poll, exposed
+the second only after publication, and preserved the actual recovery
+time for an interrupted attempt. The deployed preflight verified the
+December 3 edition. Launchd loaded both triggers and the off-window
+worker exited normally. Both December 10 polls are pending.
+[Source observation and deployment evidence](reviews/2026-12-05-eia-natural-gas-storage.md#scheduled-natural-gas-source-observation)

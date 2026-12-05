@@ -85,3 +85,33 @@ receipt times are unknown. Filters and quote windows for a prospective
 study remain open. The private `quotes-extended.json` report in the same
 archive reproduced byte for byte and has SHA-256
 `82b9e632955a0111eea7f96ed28ad2b99a39dddc9e2f0fda1a2296a504247ab7`.
+
+## Scheduled natural gas source observation
+
+The private Mac worker is set to request the December 10 edition at
+10:31 and 10:36 a.m. Eastern. The two requests in each poll use the
+public CSV and JSON endpoints and are paced separately. Each launch
+can begin in its scheduled minute and keeps its own receipt archive.
+The worker expects the week ending December 4 and the publisher's
+10:30 a.m. Eastern release label. A stale edition stays with the poll
+that returned it. The status command uses the locally published
+report's timestamp and verifies its contents against the retained
+HTTP receipts. Recovery can publish a complete pair left on disk by
+an interruption. The recovery time is the first time that result
+can appear in the report.
+[EIA schedule](https://ir.eia.gov/ngs/schedule.html)
+
+The deployed worker verified the December 3 control edition. A separate
+launchd run outside the release window exited normally, and launchd
+showed both December 10 triggers loaded at 7:31 and 7:36 a.m. Pacific.
+Both scheduled source attempts were pending at verification. The
+worker covers the publisher files. Prospective FCG market observation
+remains separate work.
+
+```sh
+uv run python scripts/observe_eia_natural_gas_storage.py plan
+uv run python scripts/observe_eia_natural_gas_storage.py status
+```
+
+The private deployment-check report has SHA-256
+`c97fadea8986ed8493d16aaee213556f2a4d272f65c31d456aade7231d5214e0`.

@@ -148,6 +148,13 @@ def audit(archive, release, week, *, as_of=None):
     }
 
 
+def fetch_receipts(archive):
+    for index, name in enumerate(FILES):
+        if index:
+            sleep(2)
+        publish(checked(archive / f"{name}.receipt.json"), request_file(name, product=PRODUCT))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, required=True)
@@ -160,12 +167,7 @@ def main():
         archive = _check(args.archive, collection=True)
         if args.fetch:
             archive.mkdir(mode=0o700)
-            for index, name in enumerate(FILES):
-                if index:
-                    sleep(2)
-                publish(
-                    checked(archive / f"{name}.receipt.json"), request_file(name, product=PRODUCT)
-                )
+            fetch_receipts(archive)
         report = audit(archive, args.release_date, args.week_ending, as_of=args.as_of)
         print(json.dumps(report, indent=2, allow_nan=False))
     except (OSError, IndexError, KeyError, TypeError, ValueError) as error:
