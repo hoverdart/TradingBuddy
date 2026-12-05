@@ -47,6 +47,36 @@ ledger integration. Broker rounding, withholding, due bills, multiple
 payments for one entitlement, and discretionary allocation rules remain
 outside this standard cash-distribution fixture.
 
+## Broker booking and balance confirmation
+
+Alpaca says dividend credits can come after the issuer's payable date while
+the broker waits on DTC. Its activity stream reports ledger bookings, and
+the balance endpoint can reflect the booking later. The legacy non-trade
+activity example gives a calendar `date` for the record. Establishing local
+availability would require the actual receipt clock. Alpaca's paper trading
+product omits dividends, and the Broker API sandbox processes them without
+waiting for DTC. [Alpaca dividend processing](https://docs.alpaca.markets/us/docs/daily-processes-and-reconcilations#dividends) · [Activity stream and balance propagation](https://docs.alpaca.markets/us/docs/activity-sse#sse-delivery-vs-balance-and-position-queries) · [Account activity fields](https://docs.alpaca.markets/us/docs/account-activities#the-nontradeactivity-nta-object) · [Paper trading assumptions](https://docs.alpaca.markets/us/docs/paper-trading#rules-and-assumptions)
+
+For separately observed synthetic evidence, the account requires a booking
+and a matching balance confirmation. The receipt must identify the booking
+and agree on the amount, and its balance event must occur after or at the
+booking event. The credit becomes eligible only once both receipts and the
+matching entitlement are visible. The rehearsal keeps one credit per
+booking when a later confirmation repeats the amount.
+
+In the allocation fixture, a $20 booking was visible at the 9:32 opening
+cutoff. With confirmation one microsecond later, the $81 already settled
+could not fund a $101 share. With confirmation exactly at the cutoff, the
+same allocation could fund it. In a separate fixture, the balance response
+arrived first and the credit remained pending until the booking receipt
+arrived. A wrong booking ID, differing amount, or balance event predating
+the booking left the payment unreconciled. The test uses synthetic receipts.
+Actual SPY account booking, balance confirmation, and corrections remain
+unverified. An account check would have to reconcile the balance change
+with the identified dividend and any other intervening cash activity. The
+pinned paper account check exposed no separate settled-cash field.
+[Account balance evidence](2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)
+
 ```bash
-uv run pytest tests/test_distribution_rehearsal.py tests/test_sector_rebalance.py tests/test_minute_replay_protocol.py
+uv run pytest tests/test_distribution_rehearsal.py tests/test_spy_allocation_rehearsal.py
 ```

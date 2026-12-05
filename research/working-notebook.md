@@ -3179,3 +3179,13 @@ history is empty. In a fixture, an amount received exactly at the opening
 cutoff was visible and its withdrawal a microsecond later was excluded.
 The December 18 and 31 observations are still pending.
 [December distribution receipt coverage](reviews/2026-12-03-spy-issuer-availability.md#december-distribution-receipts-at-the-ex-date-cutoffs)
+
+### E252. A booked dividend still needs balance confirmation
+
+Alpaca documents that activity delivery can precede the balance update.
+A $20 booking in the synthetic allocation was visible by the opening
+cutoff. Confirmation a microsecond later kept spendable cash at $81.
+Confirmation at the cutoff funded the $101 share, and a repeated
+confirmation left the account unchanged. The actual broker cash clock
+remains unverified.
+[Broker booking and balance confirmation](reviews/2026-12-04-spy-distribution-rehearsal.md#broker-booking-and-balance-confirmation)

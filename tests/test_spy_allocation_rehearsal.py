@@ -8,6 +8,7 @@ from buddycore.accounting import CashAccount, CashCredit, Position
 from buddycore.contracts import Fill, MarketObservation, Quote
 from tradingbuddy.research.distribution_rehearsal import (
     ClosingHolding,
+    DistributionBooking,
     DistributionNotice,
     DistributionPayment,
 )
@@ -130,6 +131,43 @@ def test_both_arms_use_the_same_cash_constraints_and_a_late_credit_cannot_fund_t
     assert variable.account.apply_credit(variable.account.credits[0]) == variable.account
     assert timely["fixed"] == result["fixed"]
     assert exercise(arms, later_quote=later) == timely
+
+
+def test_a_visible_dividend_booking_cannot_fund_a_buy_until_the_balance_confirms_it():
+    original = distribution(received=OPENING)
+    booking = DistributionBooking(
+        event_time=RECEIPT - timedelta(seconds=1),
+        available_at=RECEIPT,
+        distribution_id=original.payment.distribution_id,
+        booking_id="recorded-dividend",
+        amount=20,
+    )
+    timely = original.payment.model_copy(update={"booking_id": booking.booking_id})
+    late = timely.model_copy(update={"available_at": OPENING + timedelta(microseconds=1)})
+    pending = (CashCredit(amount=100, settles_on=SETTLEMENT),)
+    fixed = arm(2, 300, "0.5")
+    later_quote = observation(AFTER_MARK, AFTER_MARK)
+
+    def compare(confirmation):
+        evidence = replace(original, booking=booking, payment=confirmation)
+        variable = arm(2, 81, "0.8", pending=pending, distribution=evidence)
+        return exercise({"variable": variable, "fixed": fixed}, later_quote=later_quote)
+
+    assert compare(None) == compare(late)
+    unconfirmed = compare(late)["variable"]
+    assert unconfirmed.status == "no_fundable_change"
+    assert unconfirmed.target_shares == 3 and unconfirmed.account.cash.settled_cash == 81
+
+    confirmed = compare(timely)["variable"]
+    assert confirmed.status == "filled" and confirmed.account.shares == 3
+    assert confirmed.account.cash.settled_cash == 0 and confirmed.account.cash.pending == pending
+    (credit,) = confirmed.account.credits
+    assert credit.booking_id == booking.booking_id and credit.available_at == OPENING
+
+    retry = replace(credit, receipt_id="later-balance-receipt", available_at=AFTER_MARK)
+    assert confirmed.account.apply_credit(retry) == confirmed.account
+    with pytest.raises(ValueError, match="Conflicting synthetic distribution booking amount"):
+        confirmed.account.apply_credit(replace(retry, amount=Decimal(1)))
 
 
 def test_different_sale_targets_can_collapse_to_the_same_fill_and_survive_expiry_replay():

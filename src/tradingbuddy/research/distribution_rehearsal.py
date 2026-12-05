@@ -36,6 +36,13 @@ class DistributionPayment(SyntheticDistributionRecord):
     distribution_id: str
     receipt_id: str
     amount: PositiveDecimal
+    booking_id: Annotated[str, Field(min_length=1)] | None = None
+
+
+class DistributionBooking(SyntheticDistributionRecord):
+    distribution_id: str
+    booking_id: Annotated[str, Field(min_length=1)]
+    amount: PositiveDecimal
 
 
 @dataclass(frozen=True)
@@ -43,6 +50,7 @@ class MatchedCredit:
     receipt_id: str
     available_at: datetime
     amount: Decimal
+    booking_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,15 +83,14 @@ def visible_terms(notices, as_of):
     return observed
 
 
-def matching_credit(terms, payment, quantity, entitlement_at):
-    paid_on = payment.event_time.astimezone(EASTERN).date()
-    earliest = max(payment.available_at, entitlement_at)
+def matching_time(terms, receipt, quantity, earliest):
+    recorded_on = receipt.event_time.astimezone(EASTERN).date()
     for index, notice in enumerate(terms):
-        available = max(earliest, notice.available_at)
+        available = max(earliest, receipt.available_at, notice.available_at)
         if index + 1 < len(terms) and terms[index + 1].available_at <= available:
             continue
-        if paid_on >= notice.payable_on and payment.amount == quantity * notice.cash_per_share:
-            return MatchedCredit(payment.receipt_id, available, payment.amount)
+        if recorded_on >= notice.payable_on and receipt.amount == quantity * notice.cash_per_share:
+            return available
     return None
 
 
@@ -93,6 +100,7 @@ def rehearse_distribution(
     closing_holding: ClosingHolding | None,
     notices: Sequence[DistributionNotice],
     payment: DistributionPayment | None = None,
+    booking: DistributionBooking | None = None,
 ) -> DistributionState:
     """Project one distribution from immutable inputs at an explicit observation cutoff."""
     cutoff = utc(cutoff)
@@ -109,16 +117,42 @@ def rehearse_distribution(
         raise ValueError("Distribution requires the holding at the preceding exchange close")
     quantity = closing_holding.shares
     expected = quantity * latest.cash_per_share
-    if payment is None or payment.available_at > cutoff:
+    earliest = max(ex_open, closing_holding.available_at)
+    visible_payment = payment if payment is not None and payment.available_at <= cutoff else None
+    visible_booking = booking if booking is not None and booking.available_at <= cutoff else None
+    if any(
+        receipt is not None and receipt.distribution_id != latest.distribution_id
+        for receipt in (visible_payment, visible_booking)
+    ):
+        raise ValueError("Broker receipt refers to a different distribution")
+    if visible_booking is not None:
+        matched = matching_time(terms, visible_booking, quantity, earliest)
+        if matched is None:
+            return DistributionState("payment_unreconciled", quantity, expected)
+        if visible_payment is None:
+            return DistributionState("awaiting_balance_confirmation", quantity, expected)
+        if (
+            visible_payment.booking_id != visible_booking.booking_id
+            or visible_payment.amount != visible_booking.amount
+            or visible_payment.event_time < visible_booking.event_time
+        ):
+            return DistributionState("payment_unreconciled", quantity, expected)
+        earliest = matched
+    elif visible_payment is None:
         return DistributionState(
             "awaiting_payment" if expected else "no_entitlement", quantity, expected
         )
-    if payment.distribution_id != latest.distribution_id:
-        raise ValueError("Payment refers to a different distribution")
-    credit = matching_credit(terms, payment, quantity, max(ex_open, closing_holding.available_at))
-    if credit is None:
+    elif visible_payment.booking_id is not None:
+        return DistributionState("awaiting_booking", quantity, expected)
+
+    available = matching_time(terms, visible_payment, quantity, earliest)
+    if available is None:
         return DistributionState("payment_unreconciled", quantity, expected)
-    paid_on = payment.event_time.astimezone(EASTERN).date()
+    credit = MatchedCredit(
+        visible_payment.receipt_id, available, visible_payment.amount, visible_payment.booking_id
+    )
+    payout = visible_booking or visible_payment
+    paid_on = payout.event_time.astimezone(EASTERN).date()
     status = (
         "credited"
         if expected == credit.amount and paid_on >= latest.payable_on

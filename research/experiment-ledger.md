@@ -231,6 +231,12 @@ could not fund a $25 purchase. The matching dividend receipt funded the
 purchase later that morning. The sale proceeds settled on their own date.
 [Cash distribution rehearsal](reviews/2026-12-04-spy-distribution-rehearsal.md)
 
+Alpaca documents a lag between an activity booking and its appearance in
+the balance endpoint. The synthetic opening now waits for both receipts.
+A $20 booking only funded the $101 share when its matching balance
+confirmation reached the $81 cash account by the 9:32 cutoff.
+[Broker booking and balance confirmation](reviews/2026-12-04-spy-distribution-rehearsal.md#broker-booking-and-balance-confirmation)
+
 The synthetic variable and fixed arms now share a quote cutoff and
 settled-cash constraints. An observed distribution receipt changed what
 the variable arm could buy. In a separate sale, two different targets

@@ -16,6 +16,7 @@ from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.distribution_rehearsal import (
     EASTERN,
     ClosingHolding,
+    DistributionBooking,
     DistributionNotice,
     DistributionPayment,
     DistributionState,
@@ -37,6 +38,7 @@ class DistributionEvidence:
     closing_holding: ClosingHolding | None
     notices: tuple[DistributionNotice, ...]
     payment: DistributionPayment | None = None
+    booking: DistributionBooking | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,14 @@ class AllocationAccount:
             if prior != credit:
                 raise ValueError("Conflicting synthetic distribution credit receipt")
             return self
+        if credit.booking_id is not None:
+            booked = next(
+                (item for item in self.credits if item.booking_id == credit.booking_id), None
+            )
+            if booked is not None:
+                if booked.amount != credit.amount:
+                    raise ValueError("Conflicting synthetic distribution booking amount")
+                return self
         cash = self.cash.model_copy(update={"settled_cash": self.cash.settled_cash + credit.amount})
         return AllocationAccount(cash, (*self.credits, credit))
 
@@ -119,6 +129,7 @@ def projected_distribution(evidence, cutoff):
         closing_holding=evidence.closing_holding,
         notices=evidence.notices,
         payment=evidence.payment,
+        booking=evidence.booking,
     )
 
 

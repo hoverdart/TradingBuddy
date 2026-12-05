@@ -6,6 +6,7 @@ import pytest
 from buddycore.accounting import CashAccount, Position
 from tradingbuddy.research.distribution_rehearsal import (
     ClosingHolding,
+    DistributionBooking,
     DistributionNotice,
     DistributionPayment,
     rehearse_distribution,
@@ -41,13 +42,20 @@ def notice(available=PRIOR_CLOSE, *, cash_per_share="1.25", payable_on=PAYABLE):
     )
 
 
-def payment(event=PAYMENT_SEEN - timedelta(minutes=1), received=PAYMENT_SEEN, amount="5.00"):
+def payment(
+    event=PAYMENT_SEEN - timedelta(minutes=1),
+    received=PAYMENT_SEEN,
+    amount="5.00",
+    *,
+    booking_id=None,
+):
     return DistributionPayment(
         event_time=event,
         available_at=received,
         distribution_id="cash-fixture-1",
         receipt_id="synthetic-credit-1",
         amount=amount,
+        booking_id=booking_id,
     )
 
 
@@ -131,3 +139,36 @@ def test_equal_time_corrections_and_premature_payment_are_not_spendable():
         PAYMENT_SEEN, closing_holding=holding(), notices=[notice()], payment=payment(event=early)
     )
     assert result.status == "payment_unreconciled" and result.credit is None
+
+
+def test_confirmation_can_arrive_ahead_of_its_booking_receipt():
+    booking_seen = PAYMENT_SEEN + timedelta(microseconds=1)
+    booking = DistributionBooking(
+        event_time=OPENING_CHECK,
+        available_at=booking_seen,
+        distribution_id="cash-fixture-1",
+        booking_id="fixture-active-dividend",
+        amount="5.00",
+    )
+    inputs = {
+        "closing_holding": holding(),
+        "notices": [notice()],
+        "payment": payment(booking_id=booking.booking_id),
+        "booking": booking,
+    }
+    before = rehearse_distribution(PAYMENT_SEEN, **inputs)
+    assert before.status == "awaiting_booking"
+    assert before.credit is None and before.receivable == 5
+    after = rehearse_distribution(booking_seen, **inputs)
+    assert after.status == "credited"
+    assert after.credit.available_at == booking_seen
+    assert after.credit.booking_id == booking.booking_id
+
+    for unrelated in (
+        payment(booking_id="different-booking"),
+        payment(amount="4.99", booking_id=booking.booking_id),
+        payment(event=OPENING_CHECK - timedelta(microseconds=1), booking_id=booking.booking_id),
+    ):
+        wrong = rehearse_distribution(booking_seen, **{**inputs, "payment": unrelated})
+        assert wrong.status == "payment_unreconciled"
+        assert wrong.credit is None and wrong.receivable == 5
