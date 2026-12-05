@@ -4468,3 +4468,21 @@ uv run --no-sync python scripts/audit_opening_candidate_vintage_overlap.py
 
 The private `opening-candidate-vintage-overlap-v1/coverage.json` has
 SHA-256 `674ed801e021c70dc1c5bfd7c3aa2264d1a4241249059e0455a00aaed5c5e910`.
+
+### E313. One prospective cutoff for the four XLF context inputs
+
+The December 9 opening now has a funding capture alongside the
+scheduled Cboe, Treasury and NFCI captures. The funding observer
+requires December 8 SOFR and EFFR. NFCI requires the Chicago Fed's
+December 4 reference week. The report can establish joint coverage
+only when all four archived inputs were available by 10:00 a.m.
+Eastern. It records the latest of their four local availability
+times. A rehearsal accepted the last receipt at exactly the cutoff
+and marked coverage incomplete when it arrived one microsecond later.
+
+The deployed reader reproduced both the original December 9
+preflight and the new preflight with four pending inputs. The
+separate funding job is loaded and its out-of-window run exited
+zero. The scheduled captures will supply the first joint receipt
+evidence for this opening.
+[December 9 observation schedule](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)

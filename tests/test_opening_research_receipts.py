@@ -97,6 +97,82 @@ def test_opening_context_distinguishes_pending_missing_and_unscheduled(tmp_path)
     assert extended["nyfed_sofr_effr"] == {"status": "not_scheduled"}
 
 
+def test_joint_opening_keeps_older_report_scope_and_requires_all_four_cutoff_clocks(
+    tmp_path, monkeypatch
+):
+    context = context_receipts
+    session = context.funding.JOINT.session
+    cutoff = context.funding.JOINT.cutoff
+    original_check = context.JOINT_SCHEDULE_START - timedelta(microseconds=1)
+    original = context.opening_context_status(tmp_path, session, original_check)
+    assert original["nyfed_sofr_effr"] == {"status": "not_scheduled"}
+    assert "joint_cutoff_coverage" not in original
+    pending = context.opening_context_status(tmp_path, session, context.JOINT_SCHEDULE_START)
+    assert pending["nyfed_sofr_effr"]["status"] == "pending"
+    assert pending["joint_cutoff_coverage"]["status"] == "pending"
+
+    evidence = {"opening_session_et": session.isoformat(), "opening_cutoff_utc": cutoff.isoformat()}
+    earlier = (cutoff - timedelta(minutes=8)).isoformat()
+    monkeypatch.setattr(
+        context.cboe,
+        "audit",
+        lambda *_: {**evidence, "pair_available_by_cutoff": True, "pair_available_at_utc": earlier},
+    )
+    monkeypatch.setattr(
+        context.treasury,
+        "audit",
+        lambda *_: {
+            **evidence,
+            "expected_pair_visible_by_cutoff": True,
+            "first_verified_pair_at_utc": earlier,
+        },
+    )
+    monkeypatch.setattr(
+        context.nfci,
+        "audit",
+        lambda *_: {
+            **evidence,
+            "sources": {
+                "chicago_fed": {
+                    "expected_week_visible_by_cutoff": True,
+                    "first_expected_week_at_utc": earlier,
+                },
+                "alfred": {
+                    "expected_week_visible_by_cutoff": False,
+                    "first_expected_week_at_utc": None,
+                },
+            },
+        },
+    )
+    funding_clock = cutoff
+
+    def funding_audit(folder, checked_at, pilot):
+        assert folder == tmp_path / pilot.archive
+        assert pilot == context.funding.JOINT
+        assert checked_at >= funding_clock
+        return {
+            **evidence,
+            "expected_pair_visible_by_cutoff": funding_clock <= cutoff,
+            "expected_pair_available_at_utc": funding_clock.isoformat(),
+            "first_late_pair_at_utc": funding_clock.isoformat(),
+        }
+
+    monkeypatch.setattr(context.funding, "audit", funding_audit)
+    current = context.opening_context_status(tmp_path, session, cutoff)
+    assert current["joint_cutoff_coverage"] == {
+        "status": "verified_by_cutoff",
+        "available_at_utc": cutoff.isoformat(),
+        "sources_without_verified_cutoff_receipts": [],
+    }
+    funding_clock += timedelta(microseconds=1)
+    late = context.opening_context_status(tmp_path, session, funding_clock)
+    assert late["joint_cutoff_coverage"] == {
+        "status": "incomplete_at_cutoff",
+        "available_at_utc": None,
+        "sources_without_verified_cutoff_receipts": ["nyfed_sofr_effr"],
+    }
+
+
 def test_opening_context_keeps_verified_late_and_corrupt_sources_separate(tmp_path, monkeypatch):
     session = receipts.SESSIONS[0]
     cutoff = datetime(2026, 12, 7, 15, tzinfo=UTC)

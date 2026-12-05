@@ -1014,7 +1014,7 @@ archive.
 
 The `opening_context` section verifies the archived Cboe VIX9D and
 VIX pair and Treasury 2-year and 10-year pair for December 7–11.
-It also verifies the New York Fed SOFR and EFFR pilot for December 7.
+It also verifies the New York Fed SOFR and EFFR pilots for December 7 and 9.
 All three use the 10:00 a.m. Eastern decision cutoff, including on
 December 11 when the separate IEX quote archive spans 45 minutes.
 Read each candidate's status alongside its source evidence. The
@@ -1028,6 +1028,22 @@ pilot. The Chicago Fed publisher drives the candidate's status.
 The report gives ALFRED its own status and keeps both receipt clocks.
 If both sources provide the December 4 reference week, their
 first locally observed values are compared for agreement.
+
+The December 9 funding observer requests the December 8 effective
+date. Its local scheduler has 9:40 and 9:57 a.m. Eastern captures
+and a 10:08 review if the expected pair missed the cutoff. The
+10:45 a.m. report adds a joint coverage result for Cboe, Treasury,
+NY Fed funding and the Chicago Fed NFCI risk release. All four
+must have verified local receipts by the inclusive 10:00 cutoff.
+The joint clock is the latest of those four availability times.
+[New York Fed reference rates](https://www.newyorkfed.org/markets/reference-rates) · [Chicago Fed release calendar](https://www.chicagofed.org/research/data/data-release-calendar)
+
+The December 5 preflight started the funding job outside the
+observation window and exited zero. The deployed reader reproduced
+the earlier December 9 preflight with its original funding scope
+and the new one with all four sources pending. The new private
+report has SHA-256
+`bc4bcf428424d1c635ba04d855896e904c9d9a92e4d29d510e59d3a8b18d09e7`.
 
 For the December 8 opening, the Treasury observer also samples
 the direct publication on December 7 at 3:24, 3:40, 3:55,

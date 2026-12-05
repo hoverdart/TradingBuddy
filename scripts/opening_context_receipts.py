@@ -1,7 +1,7 @@
 """Summarize the archived candidate inputs on the shared 10 a.m. Eastern cutoff."""
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from functools import partial
 from hashlib import sha256
 
@@ -13,6 +13,8 @@ from probe_sector_quote_clock import checked_path
 from public_http_receipt import stamp
 
 UNREADABLE = (OSError, KeyError, TypeError, ValueError, RuntimeError, OverflowError)
+# Earlier retained reports replay the funding scope that was scheduled at their check time.
+JOINT_SCHEDULE_START = datetime(2026, 12, 5, 11, 35, tzinfo=UTC)
 
 
 def availability_status(ready, clock, cutoff, checked_at):
@@ -67,8 +69,33 @@ def weekly_risk_status(root, session, cutoff, checked_at):
     return {"status": publisher, "source_statuses": statuses, "evidence": evidence}
 
 
+def joint_cutoff_coverage(context, cutoff, checked_at):
+    pairs = ("cboe_vix9d_vix", "treasury_curve", "nyfed_sofr_effr")
+    required = (*pairs, "nfci_risk")
+    missing = [source for source in required if context[source]["status"] != "verified_by_cutoff"]
+    available = None
+    if any(context[source]["status"] == "unverified" for source in missing):
+        status = "unverified"
+    elif missing:
+        status = "pending" if checked_at < cutoff else "incomplete_at_cutoff"
+    else:
+        publisher = context["nfci_risk"]["evidence"]["sources"]["chicago_fed"]
+        available = max(
+            *(stamp(context[source]["pair_available_at_utc"]) for source in pairs),
+            stamp(publisher["first_expected_week_at_utc"]),
+        ).isoformat()
+        status = "verified_by_cutoff"
+    return {
+        "status": status,
+        "available_at_utc": available,
+        "sources_without_verified_cutoff_receipts": missing,
+    }
+
+
 def opening_context_status(root, session, checked_at):
     cutoff = treasury.opening_cutoff(session)
+    joint_scheduled = session == funding.JOINT.session and checked_at >= JOINT_SCHEDULE_START
+    funding_pilot = funding.PILOTS.get(session)
 
     def session_folder(archive):
         return checked_path(root / archive / session.isoformat())
@@ -94,16 +121,20 @@ def opening_context_status(root, session, checked_at):
             late_clock="first_verified_pair_at_utc",
         ),
         "nyfed_sofr_effr": summarize(
-            lambda: funding.audit(checked_path(root / funding.ARCHIVE), checked_at),
+            lambda: funding.audit(
+                checked_path(root / funding_pilot.archive), checked_at, funding_pilot
+            ),
             ready_field="expected_pair_visible_by_cutoff",
             timely_clock="expected_pair_available_at_utc",
             late_clock="first_late_pair_at_utc",
         )
-        if session == funding.SESSION
+        if session == funding.DEFAULT.session or joint_scheduled
         else {"status": "not_scheduled"},
     }
     if session == nfci.OPENING:
         report["nfci_risk"] = weekly_risk_status(root, session, cutoff, checked_at)
+    if joint_scheduled:
+        report["joint_cutoff_coverage"] = joint_cutoff_coverage(report, cutoff, checked_at)
     return report
 
 
