@@ -205,6 +205,34 @@ The private `20261204T094636172205Z-weight-denominator.json` comparison
 records both December 4 receipt times, inputs and calculations. Its
 SHA-256 is `a508e68a39b73f52a18e327d571653a58bf427a50ba50c366169194761752d94`.
 
+### Daily transaction NAV source check
+
+State Street's public Select Class workbook identifies `GVSXX` and
+CUSIP `857492185`. Its December 3 row reports transaction NAV `$1.00`
+and market-based NAV `$1.0` in separate columns. The file was received
+on December 5 at `16:23:36.428860 UTC`. The analogous issuer URL for
+Class G (`SSOXX`, CUSIP `857492466`) returned HTTP 404 at
+`16:23:36.342541 UTC`. The check covers that URL. The Class G NAV and
+the link between Class G and the XLF holdings identifier remain open.
+[Select Class daily workbook](https://www.ssga.com/library-content/products/fund-data/cash/us/navhist-us-en-gvsxx.xlsx) · [Class G prospectus](https://www.sec.gov/Archives/edgar/data/1107414/000119312526191857/d135660d497k.htm)
+
+The audit checks the ticker and CUSIP in the workbook, the two NAV
+columns, the required prior exchange session and the HTTP receipt
+clock. In fixtures, a Select Class workbook could not clear the Class
+G input. A Class G file received one microsecond after the cutoff also
+left it open. A matching Class G row received at the cutoff cleared the
+NAV source check.
+
+```sh
+uv run --no-sync python scripts/audit_xlf_money_market_nav.py verify \
+  --session 2026-12-04 --attempt 20261205T162335530103Z
+```
+
+The archived and replayed reports matched. Exit `3` records the unmet
+NAV source requirement. The private report under
+`xlf-money-market-nav-v1/2026-12-04/20261205T162335530103Z` has SHA-256
+`247723a0abf76d9c6dbfa44351bb0078191f306f90c19e7f357b6c18c42e5325`.
+
 ## Creation-unit files and fund balances
 
 State Street directs authorized participants to a credentialed SFTP

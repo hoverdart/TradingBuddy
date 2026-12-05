@@ -5652,3 +5652,13 @@ matched one quote at the first cutoff and both at the second. Launchd
 confirmed the 4:18 a.m. Eastern historical collection and the 4:20 a.m.
 comparison. The live handoff evidence is pending.
 [Early-session comparison](reviews/2026-12-04-overnight-quote-rollout.md#the-400-am-eastern-transition) · [CTA overnight price-band schedule](https://www.ctaplan.com/publicdocs/ctaplan/CTA_Extended_Trading_Hours_FAQ.pdf#page=5)
+
+### E360. Check the money-market NAV source for the XLF basket
+
+State Street's Select Class daily file supplied the December 3
+transaction NAV and market-based NAV in separate columns. The analogous
+Class G workbook URL returned HTTP 404. Both receipts were on December
+5, after the December 4 research cutoff. The replay now checks the
+share-class identity, date and receipt clock. The Class G mark and the
+mapping to the XLF holdings identifier remain unresolved.
+[Daily transaction NAV source check](reviews/2026-12-04-xlf-basket-source.md#daily-transaction-nav-source-check)

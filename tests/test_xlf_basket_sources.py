@@ -17,6 +17,7 @@ import audit_xlf_basket_quotes as quote_audit  # noqa: E402
 import audit_xlf_basket_sources as audit  # noqa: E402
 import audit_xlf_cutoff_inputs as cutoff_audit  # noqa: E402
 import audit_xlf_equity_quote_timeline as quote_timeline  # noqa: E402
+import audit_xlf_money_market_nav as money_market  # noqa: E402
 import audit_xlf_non_equity_units as non_equity  # noqa: E402
 import observe_xlf_equity_quotes as equity_observer  # noqa: E402
 
@@ -38,7 +39,7 @@ def workbook(rows):
     sheet_rows = []
     for index, row in enumerate(rows, 1):
         cells = []
-        for column, value in zip("ABCDEFGH", row, strict=False):
+        for column, value in zip("ABCDEFGHIJ", row, strict=False):
             cells.append(
                 f'<c r="{column}{index}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
             )
@@ -51,6 +52,63 @@ def workbook(rows):
     with ZipFile(body, "w") as archive:
         archive.writestr("xl/worksheets/sheet1.xml", sheet)
     return body.getvalue()
+
+
+def test_money_market_replay_requires_the_exact_class_and_timed_transaction_nav(tmp_path):
+    def daily_nav(ticker):
+        return workbook(
+            [
+                ["Ticker Symbol:", ticker],
+                ["Cusip", money_market.CLASSES[ticker]],
+                ["Fund Name:", money_market.FUND_NAME],
+                ["BUSINESS_DATE", "", "", "", "", "", "", "", "MTM NAV", "Transaction NAV"],
+                ["20261203", "", "", "", "", "", "", "", "1.0004", "1.00"],
+            ]
+        )
+
+    def retain(ticker, body, received, status=200):
+        (tmp_path / f"{ticker.lower()}.json").write_text(
+            json.dumps(
+                {
+                    "url": money_market.source_url(ticker),
+                    "requested_at_utc": (received - timedelta(seconds=1)).isoformat(),
+                    "received_at_utc": received.isoformat(),
+                    "http_status": status,
+                    "error": None,
+                    "headers": {"Content-Type": audit.WORKBOOK_TYPE},
+                    "body_sha256": sha256(body).hexdigest(),
+                    "body": base64.b64encode(body).decode("ascii"),
+                }
+            )
+        )
+
+    control = daily_nav("GVSXX")
+    retain("GVSXX", control, CUTOFF)
+    retain("SSOXX", b"Missing workbook", CUTOFF, status=404)
+    checked_at = CUTOFF + timedelta(minutes=1)
+    missing = money_market.audit(tmp_path, SESSION, checked_at)
+    assert missing["required_nav_date_et"] == "2026-12-03"
+    assert not missing["exact_class_transaction_nav_known_by_cutoff"]
+    assert missing["sources"]["SSOXX"]["status"] == "workbook_unavailable"
+    assert missing["sources"]["GVSXX"]["dated_nav"] == {
+        "market_based_nav": "1.0004",
+        "transaction_nav": "1.00",
+    }
+
+    retain("SSOXX", control, CUTOFF)
+    with pytest.raises(ValueError, match="identity disagrees"):
+        money_market.audit(tmp_path, SESSION, checked_at)
+
+    relevant = daily_nav("SSOXX")
+    retain("SSOXX", relevant, CUTOFF + timedelta(microseconds=1))
+    late = money_market.audit(tmp_path, SESSION, checked_at)
+    assert late["sources"]["SSOXX"]["status"] == "dated_nav_observed"
+    assert not late["exact_class_transaction_nav_known_by_cutoff"]
+
+    retain("SSOXX", relevant, CUTOFF)
+    assert money_market.audit(tmp_path, SESSION, checked_at)[
+        "exact_class_transaction_nav_known_by_cutoff"
+    ]
 
 
 def test_equity_quote_capture_binds_the_visible_issuer_cohort_and_complete_body(

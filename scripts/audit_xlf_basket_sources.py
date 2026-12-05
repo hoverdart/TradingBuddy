@@ -42,8 +42,8 @@ def safe_path(path):
     return path
 
 
-def issuer_rows(raw):
-    """Read only the issuer's first worksheet and its stored string cells."""
+def worksheet_rows(raw):
+    """Read the first issuer worksheet using the workbook's stored cell values."""
     with ZipFile(BytesIO(raw)) as workbook:
         sheet = xml.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
         try:
@@ -71,6 +71,11 @@ def issuer_rows(raw):
                 values[column] = value.strip()
         if values:
             rows.append(values)
+    return rows
+
+
+def issuer_rows(raw):
+    rows = worksheet_rows(raw)
     if len(rows) < 5 or rows[1] != {"A": "Ticker Symbol:", "B": "XLF"}:
         raise ValueError("Issuer workbook is missing the XLF identity")
     return rows
