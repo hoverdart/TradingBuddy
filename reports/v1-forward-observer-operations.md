@@ -870,6 +870,32 @@ PYTHONPATH="$bundle/src" .venv/bin/python \
 The private `preflight-20261205T164544128796Z.json` inside that bundle
 has SHA-256 `b0ddd96dbd1ac5db56597480e11e598fd38f6daac804f2a6c3959de75672e0ca`.
 
+#### Recovering the first week's verification publication clocks
+
+The retained verification JSON for three first-week IEX captures
+reproduced byte for byte with the installed verifier. The recovery
+published a marker at each actual recovery time on December 5. A
+cutoff one microsecond before each marker withheld the corresponding
+verification. A cutoff at the marker admitted it. The recovery
+preserved the checksums of the original manifests, frame logs,
+verification reports and existing readiness receipts.
+
+| Capture | Window | Recovery publication on December 5 (UTC) |
+| --- | --- | --- |
+| December 1 | 2 minutes | 18:15:46.611947 |
+| December 2 | 30 minutes | 18:15:47.300230 |
+| December 4 | 30 minutes | 18:14:42.107922 |
+
+The December 2 and December 4 opening grids both missed the original
+10:00 a.m. Eastern cutoff. The earlier December 4 receipt and the new
+recovery receipt each reproduced all four decision checkpoints with
+their bound reporter and runtime. The December 4 grid had 29 of 30
+bars per symbol at the original cutoff.
+
+The private `first-week-verification-publications-20261205T181547342543Z.json`
+receipt has SHA-256
+`e004fbc681fe0d2a8ccb6eaba221fc35eddb6b3647c5836c24b4b9073c3ba87f`.
+
 ### Full-opening abstentions when evidence is missing
 
 The batch audit now records abstentions at the model cutoff and capture

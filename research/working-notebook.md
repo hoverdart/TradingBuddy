@@ -6001,3 +6001,18 @@ binds both receipts to the original saved report hashes, the approved
 snapshots and the verifier source. Its SHA-256 is
 `9ba99a397f6071931df4515e462605716a149e90ea1a1e5a7f6503a30cd99e1c`.
 [Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E380. Recover publication evidence for the first three IEX captures
+
+The December 1, 2 and 4 verification reports reproduced from their
+original frame archives. The installed verifier recorded a publication
+marker for each at its actual recovery time on December 5. The reader
+withheld each verification one microsecond before its marker and
+admitted it at the marker. The December 2 and 4 opening grids still
+missed their 10:00 a.m. Eastern cutoffs. The recovered December 4
+report reproduced all four decision checkpoints and still showed
+29 of 30 bars for both symbols at the original cutoff.
+
+The private combined receipt has SHA-256
+`e004fbc681fe0d2a8ccb6eaba221fc35eddb6b3647c5836c24b4b9073c3ba87f`.
+[Opening verification publication recovery](../reports/v1-forward-observer-operations.md#recovering-the-first-weeks-verification-publication-clocks)
