@@ -148,7 +148,16 @@ def verify_forward_bar_snapshot(path, checksum, params, day, close):
     quality = validate_bars(frame, day, day)
     if not quality["quality_pass"] or quality["missing_minutes"]:
         raise ValueError("bar data failed the regular-session quality check")
-    return len(frame)
+    return len(frame), previous_receipt
+
+
+def forward_bar_snapshot(root, day, symbol):
+    folder = root / BAR_ARCHIVE / day / symbol
+    marker = json.loads((folder / "snapshot.json").read_bytes())
+    path = _check(root / marker["path"], collection=True)
+    if path.parent != folder:
+        raise ValueError("snapshot outside session directory")
+    return path, marker["checksum"]
 
 
 def check_bar_archive(root, now, due):
@@ -158,19 +167,16 @@ def check_bar_archive(root, now, due):
     for session, timing in due.iterrows():
         day = session.date().isoformat()
         for symbol in ("XLF", "SPY"):
-            folder = root / BAR_ARCHIVE / day / symbol
             try:
-                marker = json.loads((folder / "snapshot.json").read_bytes())
-                path = _check(root / marker["path"], collection=True)
-                if path.parent != folder:
-                    raise ValueError("snapshot outside session directory")
-                rows += verify_forward_bar_snapshot(
+                path, checksum = forward_bar_snapshot(root, day, symbol)
+                verified_rows, _ = verify_forward_bar_snapshot(
                     path,
-                    marker["checksum"],
+                    checksum,
                     bar_parameters(symbol, "sip", day, day),
                     day,
                     timing.close,
                 )
+                rows += verified_rows
             except (OSError, ValueError, KeyError, TypeError) as error:
                 print(f"{day} {symbol} bar field verification failed: {error}")
             else:
@@ -281,34 +287,43 @@ def verify_calendar_quote_snapshot(path, params, day):
     return previous_receipt
 
 
+def calendar_quote_snapshot(archive, day, role):
+    snapshots = []
+    for path in sorted((archive / day / role).glob("quotes-XLF-*")):
+        marker = path / "manifest.json"
+        if marker.is_file():
+            manifest = json.loads(marker.read_bytes())
+            if manifest["status"] == "complete" and manifest["record_count"] > 0:
+                snapshots.append(path)
+    if len(snapshots) != 1:
+        raise ValueError(f"expected one complete nonempty snapshot, found {len(snapshots)}")
+    return snapshots[0]
+
+
+def calendar_quote_parameters(timing, role):
+    offset, duration = WINDOWS[role]
+    start = timing.open + offset
+    return {
+        "symbols": "XLF",
+        "feed": "sip",
+        "start": start.isoformat(),
+        "end": (start + duration).isoformat(),
+        "sort": "asc",
+        "limit": 10000,
+    }
+
+
 def check_calendar_quotes(archive, due):
     full = due[due.close - due.open == timedelta(minutes=390)]
     verified = 0
     for session, timing in full.iterrows():
         day = session.date().isoformat()
-        for role, (offset, duration) in WINDOWS.items():
-            start = timing.open + offset
-            params = {
-                "symbols": "XLF",
-                "feed": "sip",
-                "start": start.isoformat(),
-                "end": (start + duration).isoformat(),
-                "sort": "asc",
-                "limit": 10000,
-            }
+        for role in WINDOWS:
+            params = calendar_quote_parameters(timing, role)
             try:
-                snapshots = []
-                for path in sorted((archive / day / role).glob("quotes-XLF-*")):
-                    marker = path / "manifest.json"
-                    if marker.is_file():
-                        record = json.loads(marker.read_bytes())
-                        if record["status"] == "complete" and record["record_count"] > 0:
-                            snapshots.append(path)
-                if len(snapshots) != 1:
-                    raise ValueError(
-                        f"expected one complete nonempty snapshot, found {len(snapshots)}"
-                    )
-                verify_calendar_quote_snapshot(snapshots[0], params, day)
+                verify_calendar_quote_snapshot(
+                    calendar_quote_snapshot(archive, day, role), params, day
+                )
             except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error) as error:
                 print(f"{day} {role} quote window unverified: {error}")
                 continue

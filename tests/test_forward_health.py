@@ -14,6 +14,7 @@ from tradingbuddy.data.collect import bar_parameters
 from tradingbuddy.data.snapshots import fetch_snapshot, sha256, verify_snapshot, write_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_forward_retrieval_cutoffs as retrieval  # noqa: E402
 import audit_huber_active_quote_clock as active_clock  # noqa: E402
 import check_forward_health as health  # noqa: E402
 import collect_forward_quotes as quotes  # noqa: E402
@@ -66,6 +67,49 @@ def test_recovery_receipt_preserves_initial_and_final_archive_checks(
     ]
     assert receipt["checker_sha256"] == sha256(Path(health.__file__))
     assert str(path) in capsys.readouterr().out
+
+
+def test_terminal_receipt_uses_the_inclusive_scheduled_check_and_hides_future_clock(tmp_path):
+    scheduled = datetime(2026, 12, 4, 23, 30, tzinfo=UTC)
+    just_after = scheduled + timedelta(microseconds=1)
+    (tmp_path / "manifest.json").write_text("{}")
+
+    exact = retrieval.snapshot_evidence(tmp_path, lambda: scheduled, scheduled, just_after)
+    assert exact["status"] == "by_scheduled_check"
+    assert exact["terminal_page_received_at_utc"] == scheduled.isoformat()
+    assert exact["manifest_sha256"] == hash_bytes(b"{}").hexdigest()
+
+    late = retrieval.snapshot_evidence(tmp_path, lambda: just_after, scheduled, just_after)
+    assert late["status"] == "after_scheduled_check"
+    assert late["terminal_page_received_at_utc"] == just_after.isoformat()
+
+    hidden = retrieval.snapshot_evidence(tmp_path, lambda: just_after, scheduled, scheduled)
+    assert hidden == {"status": "after_audit_clock", "terminal_page_received_at_utc": None}
+
+
+def test_first_retained_coverage_uses_completion_clock_and_keeps_the_retry(tmp_path):
+    due_at = datetime(2026, 12, 4, 21, 20, tzinfo=UTC)
+    started = due_at + timedelta(hours=2)
+    finished = started + timedelta(minutes=1)
+    ready = dict.fromkeys(health.COLLECTORS, True)
+    initial = dict.fromkeys(health.COLLECTORS, False)
+    receipt = {
+        "scope": "forward_collection_coverage",
+        "session_date_et": "2026-12-04",
+        "coverage_cutoff_at_utc": started.isoformat(),
+        "completed_at_utc": finished.isoformat(),
+        "due_sessions": 5,
+        "initial_archive_checks": initial,
+        "final_archive_checks": ready,
+    }
+    path = tmp_path / "coverage.json"
+    path.write_text(json.dumps(receipt))
+    assert retrieval.earliest_archived_coverage(tmp_path, "2026-12-04", 5, due_at, started) is None
+
+    result = retrieval.earliest_archived_coverage(tmp_path, "2026-12-04", 5, due_at, finished)
+    assert result["completed_at_utc"] == finished.isoformat()
+    assert result["initial_archive_checks"] == initial
+    assert result["receipt_sha256"] == sha256(path)
 
 
 @pytest.fixture

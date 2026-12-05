@@ -1,0 +1,180 @@
+"""Audit forward HTTP page reception against the scheduled archive coverage check."""
+
+import argparse
+import json
+import zlib
+from collections import Counter
+from datetime import UTC, date, datetime, time, timedelta
+from hashlib import sha256
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import check_forward_health as health
+
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.collect import bar_parameters
+from tradingbuddy.research.registration import publish
+
+ARCHIVE = Path("data/quarantine/forward-retrieval-cutoffs-v1")
+PACIFIC = ZoneInfo("America/Los_Angeles")
+COVERAGE_CHECK = time(15, 30)
+
+
+def checked(path):
+    if _check(path, collection=True) != path:
+        raise ValueError("Unexpected symlink in forward retrieval evidence")
+    return path
+
+
+def terminal_status(received, scheduled, as_of):
+    if received > as_of:
+        return {"status": "after_audit_clock", "terminal_page_received_at_utc": None}
+    return {
+        "status": "by_scheduled_check" if received <= scheduled else "after_scheduled_check",
+        "terminal_page_received_at_utc": received.isoformat(),
+    }
+
+
+def snapshot_evidence(path, verify, scheduled, as_of):
+    manifest = checked(path / "manifest.json")
+    raw = manifest.read_bytes()
+    terminal = verify()
+    if raw != manifest.read_bytes():
+        raise ValueError("Snapshot manifest changed during the receipt-clock audit")
+    result = terminal_status(terminal, scheduled, as_of)
+    if terminal <= as_of:
+        result["manifest_sha256"] = sha256(raw).hexdigest()
+    return result
+
+
+def bar_evidence(root, day, symbol, timing, scheduled, as_of):
+    path, checksum = health.forward_bar_snapshot(root, day, symbol)
+    params = bar_parameters(symbol, "sip", day, day)
+    return snapshot_evidence(
+        path,
+        lambda: health.verify_forward_bar_snapshot(path, checksum, params, day, timing.close)[1],
+        scheduled,
+        as_of,
+    )
+
+
+def quote_evidence(archive, day, role, timing, scheduled, as_of):
+    path = health.calendar_quote_snapshot(archive, day, role)
+    params = health.calendar_quote_parameters(timing, role)
+    return snapshot_evidence(
+        path, lambda: health.verify_calendar_quote_snapshot(path, params, day), scheduled, as_of
+    )
+
+
+def earliest_archived_coverage(folder, day, due_count, due_at, as_of):
+    verified = []
+    for path in sorted(folder.glob("*.json")):
+        raw = checked(path).read_bytes()
+        receipt = json.loads(raw)
+        finished = health.archive_clock(receipt["completed_at_utc"])
+        if finished > as_of:
+            continue
+        cutoff = health.archive_clock(receipt["coverage_cutoff_at_utc"])
+        initial = receipt["initial_archive_checks"]
+        final = receipt["final_archive_checks"]
+        if (
+            receipt["scope"] != "forward_collection_coverage"
+            or receipt["session_date_et"] != day
+            or receipt["due_sessions"] != due_count
+            or not due_at <= cutoff <= finished
+            or any(
+                not isinstance(checks, dict)
+                or checks.keys() != set(health.COLLECTORS)
+                or any(value is not None and type(value) is not bool for value in checks.values())
+                for checks in (initial, final)
+            )
+        ):
+            raise ValueError(f"Invalid retained forward health receipt for {day}")
+        if all(final.values()):
+            verified.append(
+                (
+                    finished,
+                    path.name,
+                    {
+                        "completed_at_utc": finished.isoformat(),
+                        "coverage_cutoff_at_utc": cutoff.isoformat(),
+                        "initial_archive_checks": initial,
+                        "receipt_sha256": sha256(raw).hexdigest(),
+                    },
+                )
+            )
+    return min(verified)[2] if verified else None
+
+
+def audit(root, through, as_of):
+    due = health.due_sessions(as_of)
+    if through not in due.index.date:
+        raise ValueError("The ending date must be a due exchange session in the registered window")
+    due = due.loc[: through.isoformat()]
+    quote_archive = health.archive_path(root, health.QUOTE_ARCHIVE)
+    health.archive_path(root, health.BAR_ARCHIVE)
+    receipt_archive = health.archive_path(root, health.RECEIPTS)
+    sessions = {}
+    totals = {"bars": Counter(), "calendar_quotes": Counter()}
+    for count, timing in enumerate(due.itertuples(), start=1):
+        day = timing.Index.date()
+        scheduled = datetime.combine(day, COVERAGE_CHECK, PACIFIC).astimezone(UTC)
+        if as_of < scheduled:
+            raise ValueError("The audit clock precedes the ending session's scheduled check")
+        date_text = day.isoformat()
+        bars = {
+            symbol: bar_evidence(root, date_text, symbol, timing, scheduled, as_of)
+            for symbol in ("XLF", "SPY")
+        }
+        quotes = {}
+        if timing.close - timing.open == timedelta(minutes=390):
+            quotes = {
+                role: quote_evidence(quote_archive, date_text, role, timing, scheduled, as_of)
+                for role in health.WINDOWS
+            }
+        totals["bars"].update(row["status"] for row in bars.values())
+        totals["calendar_quotes"].update(row["status"] for row in quotes.values())
+        sessions[date_text] = {
+            "scheduled_coverage_check_at_utc": scheduled.isoformat(),
+            "bars": bars,
+            "calendar_quotes": quotes,
+            "first_retained_all_archives_verified": earliest_archived_coverage(
+                receipt_archive / date_text,
+                date_text,
+                count,
+                timing.close + timedelta(minutes=20),
+                as_of,
+            ),
+        }
+    return {
+        "scope": "forward_sip_terminal_http_receipts_and_retained_coverage_checks",
+        "as_of_utc": as_of.isoformat(),
+        "original_market_receipt_times": "unknown",
+        "terminal_receipt_establishes_archive_publication": False,
+        "summary": {kind: dict(counts) for kind, counts in totals.items()},
+        "sessions": sessions,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=health.DEFAULT_ROOT)
+    parser.add_argument("--through", type=date.fromisoformat, required=True)
+    parser.add_argument("--as-of", type=health.archive_clock, required=True)
+    parser.add_argument("--retain", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.as_of > datetime.now(UTC):
+            raise ValueError("The audit clock is in the future")
+        root = _check(args.root, collection=True)
+        report = audit(root, args.through, args.as_of)
+        if args.retain:
+            filename = f"{args.through}-{args.as_of.isoformat().replace(':', '')}.json"
+            publish(checked(root / ARCHIVE / filename), report)
+    except (OSError, EOFError, KeyError, TypeError, ValueError, zlib.error) as error:
+        parser.error(str(error))
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

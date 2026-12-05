@@ -286,6 +286,36 @@ The stricter checker passed all 15 retained quote windows, and all
 22 Huber registration hashes matched in the checkout and private
 deployment. [Calendar quote verifier](../scripts/check_forward_health.py) · [Receipt-clock tests](../tests/test_forward_health.py)
 
+#### First-week retrieval cutoffs
+
+The retrieval audit reverified the raw and normalized SIP pages
+for November 30 through December 4. It compared the last HTTP
+page for each snapshot with the scheduled 3:30 p.m. Pacific
+coverage check. Eight of ten minute-bar snapshots and 12 of 15
+calendar quote windows finished downloading by that time.
+All five late snapshots belonged to December 4. Their last
+pages arrived between 4:05:34 and 4:05:37 p.m. Pacific.
+The first retained all-archive verification for that session
+completed at 4:05:46 p.m. Pacific after all three initial
+checks failed.
+
+The report retains each verified manifest hash and independently
+identifies the first saved successful archive check for each
+date. The November 30 snapshot clocks are present. Its initial
+scheduled result is documented above, and the retained
+health-receipt directory has no receipt for that date. Individual
+active-tape retrieval clocks and original market receipt times
+remain unknown for the initial captures. The HTTP page times give
+the earliest possible archive publication time.
+
+```sh
+uv run --no-sync python scripts/audit_forward_retrieval_cutoffs.py \
+  --through 2026-12-04 --as-of 2026-12-05T11:44:00Z --retain
+```
+
+The private first-week retrieval report has SHA-256
+`01450c00594745c9f85ea49bcd78b412440a3e7a1bf5ca3de7ef63b116ae3a25`.
+
 #### Calendar quote fields checked against the original response
 
 The calendar quote checker now hashes the original response and Parquet

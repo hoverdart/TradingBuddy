@@ -4504,3 +4504,20 @@ three. A changed count with the original hash failed verification.
 Earlier receipts still use their original timestamp and hash, so
 they have no record of the commit boundary if the histories diverge.
 [Offline restart audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E315. First-week archive retrieval at the scheduled coverage check
+
+The audit verified all ten archived SIP bar snapshots and all 15
+calendar quote windows from November 30 through December 4. At
+the scheduled 3:30 p.m. Pacific check, the last HTTP page had
+arrived for eight bar snapshots and 12 quote windows. The five
+remaining snapshots all belonged to December 4 and finished
+downloading about 35 minutes later. The first retained successful
+archive check for that day records that all three initial archive
+checks failed and that all three passed after the recovery.
+
+The report retains the page clock and verified manifest hash
+for each snapshot. The daily health receipts separately show
+when a completed check first recorded the archives as verified.
+The report leaves original market receipt times unknown.
+[First-week retrieval audit](../reports/v1-forward-observer-operations.md#first-week-retrieval-cutoffs)
