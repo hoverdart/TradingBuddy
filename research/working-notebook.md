@@ -4924,3 +4924,14 @@ The paired XLF and SPY clock audit reproduced its retained receipt
 across 417 sessions and 161,730 matched minutes. Both frozen XLF
 splits passed the evaluator's input-only check.
 [Replay byte binding](../reports/phase-1-approved-replay-clock.md#binding-the-bytes-used-in-replay)
+
+### E333. Reproduce unresolved shutdown exposure after restart
+
+The offline operator check now verifies both flat and unresolved
+results against the retained account snapshot and order history.
+In the rehearsal, editing the unresolved one-share count or
+removing its account evidence made both account quantities unknown.
+The original snapshot restored the historical one-share result.
+Later synthetic exit receipts left that cutoff reproducible. A
+separate post-exit snapshot was needed to confirm zero exposure.
+[Shutdown rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)

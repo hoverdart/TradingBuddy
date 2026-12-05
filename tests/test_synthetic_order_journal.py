@@ -1721,6 +1721,44 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
     assert alert["operator_attention_required"] is True
     assert alert["reasons"] == ["position_still_held"]
     assert (alert["held_shares"], alert["open_order_count"]) == (1, 0)
+
+    unresolved_path = receipts / _receipt_name(RUN, "daily", after_cancel.available_at)
+    unresolved_account = receipts / f"account-evidence-{unresolved_path.name}"
+    retained_unresolved = unresolved_path.read_bytes()
+    retained_unresolved_account = unresolved_account.read_bytes()
+    altered = json.loads(retained_unresolved)
+    unresolved_path.write_text(json.dumps({**altered, "held_shares": 5}))
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stderr
+    alert = json.loads(status.stdout)
+    assert alert["state"] == "account_unverified"
+    assert alert["held_shares"] is None and alert["open_order_count"] is None
+    assert "does not match the retained check" in alert["detail"]
+    unresolved_path.write_bytes(retained_unresolved)
+
+    # An older unresolved check needs its original account evidence to expose quantities.
+    unresolved_account.unlink()
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stderr
+    alert = json.loads(status.stdout)
+    assert alert["state"] == "account_unverified"
+    assert alert["held_shares"] is None and alert["open_order_count"] is None
+    assert "snapshot and age limit were not retained" in alert["detail"]
+    assert (
+        check_synthetic_shutdown(
+            halt,
+            orders,
+            "daily",
+            after_cancel,
+            as_of=after_cancel.available_at,
+            max_snapshot_age=timedelta(seconds=2),
+            receipt_directory=receipts,
+        )
+        == unresolved
+    )
+    assert unresolved_path.read_bytes() == retained_unresolved
+    assert unresolved_account.read_bytes() == retained_unresolved_account
+
     premature = check_synthetic_shutdown(
         halt,
         orders,
@@ -1758,6 +1796,11 @@ def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
     assert reopened.append(exit_activation)
     assert reopened.append(exit_fill)
     assert not reopened.append(exit_fill)
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stderr
+    assert json.loads(status.stdout) == json.loads(
+        json.dumps({**asdict(unresolved), "operator_attention_required": True}, default=str)
+    )
     snapshot = independent_snapshot(
         exit_fill.available_at, held=0, reserved=0, orders=()
     ).model_copy(
@@ -1856,9 +1899,9 @@ assert latest_synthetic_shutdown_check(halt, 'daily', receipts) == report
         moved_orders.rename(orders_path)
 
     # A legacy order-only receipt needs its original account evidence before it clears.
-    (proof,) = receipts.glob("order-evidence-*.json")
-    (account_proof,) = receipts.glob("account-evidence-*.json")
     newest = max(receipts.glob("shutdown-*.json"))
+    proof = receipts / f"order-evidence-{newest.name}"
+    account_proof = receipts / f"account-evidence-{newest.name}"
     retained_confirmation = newest.read_bytes()
     retained_account_proof = account_proof.read_bytes()
     payload = json.loads(retained_account_proof)
@@ -1876,7 +1919,7 @@ assert latest_synthetic_shutdown_check(halt, 'daily', receipts) == report
     )
     status = subprocess.run(command, text=True, capture_output=True, timeout=10)
     assert status.returncode == 3, status.stdout
-    assert "does not reproduce a flat account" in json.loads(status.stdout)["detail"]
+    assert "does not reproduce the retained account state" in json.loads(status.stdout)["detail"]
 
     account_proof.unlink()
     status = subprocess.run(command, text=True, capture_output=True, timeout=10)
@@ -1968,7 +2011,7 @@ def test_operator_replays_account_evidence_before_clearing_flat_claim(
     assert result["state"] == "account_unverified"
     assert result["operator_attention_required"] is True
     assert result["held_shares"] is None and result["open_order_count"] is None
-    assert "does not reproduce a flat account" in result["detail"]
+    assert "does not reproduce the retained account state" in result["detail"]
 
 
 def test_exit_rejects_cancellation_received_after_its_decision(

@@ -270,25 +270,31 @@ uv run python scripts/check_synthetic_shutdown_status.py \
 ```
 
 Exit status 3 flags missing or unverifiable evidence, an unverified
-account, or unresolved exposure. Unknown quantities appear as null.
-Exit status 0 requires the operator command to reproduce the flat result
-at the recorded cutoff. Two companion records retain the order-journal
-digest and the exact post-halt account snapshot with its snapshot-age
-limit. The command checks these records against the receipt and replays
-the order history to reconcile holdings, open orders and cash. For an
-older receipt, rerun the reconciliation with the original snapshot,
-cutoff and age limit to attach the missing evidence and preserve the
-original receipt byte for byte.
+account, or unresolved exposure. Exit status 0 requires the operator
+command to reproduce the flat result at the recorded cutoff. The
+command also reproduces unresolved results before reporting holdings
+or open-order counts. Unknown quantities appear as null.
 
-In the fixture, a fresh process saw one held share with zero open
-orders. Only the reconciled exit cleared the flag. A subsequent check
-filed under an older cutoff preserved the newer result, and a corrupted
-flat receipt raised the flag again. Replacing the order journal with an
-empty journal carrying the same run ID also raised the flag. A flat
-claim with matching evidence digests raised the flag when its snapshot
-disagreed with the one-share position and open order in the journal.
-Restoring the original journal and reproducing the evidence cleared the flag.
-The entry halt persisted through every check. Broker-side alerts and
+Two companion records retain the order-journal digest and the exact
+post-halt account snapshot with its snapshot-age limit. The command
+checks both records and replays the order history at the recorded
+cutoff to reconcile holdings, open orders and cash. For an older
+receipt, rerun the reconciliation with the original snapshot, cutoff
+and age limit to attach the missing evidence and preserve the original
+receipt byte for byte.
+
+In the fixture, a fresh process reproduced one held share and zero
+open orders. It withheld both quantities after the unresolved
+receipt was edited or its account evidence was removed. Reattaching
+the original account evidence reproduced the unresolved result.
+Later exit receipts preserved that historical result until a new
+snapshot supported a flat account at a later cutoff.
+
+A subsequent check filed under an older cutoff preserved the newer
+result. A corrupted flat receipt, a replacement order journal with
+the same run ID, and a snapshot that disagreed with the journal each
+raised the flag. Restoring the original evidence cleared it. The
+entry halt persisted through every check. Broker-side alerts and
 shutdown remain unverified.
 [Status command](../../scripts/check_synthetic_shutdown_status.py)
 

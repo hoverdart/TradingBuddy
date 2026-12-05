@@ -37,6 +37,7 @@ class SyntheticShutdownCheck:
 
 
 MICROSECOND = timedelta(microseconds=1)
+RECONCILED_STATES = {"exposure_unresolved", "confirmed_flat"}
 
 
 class ShutdownAccountEvidence(BaseModel):
@@ -87,6 +88,13 @@ def _retain_receipt(path: Path, payload: dict, *, sync_directory: bool) -> None:
         raise ValueError("Could not retain the synthetic shutdown receipt") from error
 
 
+def _reconciled_outcome(check, snapshot):
+    reasons = check.reasons
+    if snapshot.held_shares:
+        reasons += ("position_still_held",)
+    return "exposure_unresolved" if reasons else "confirmed_flat", reasons
+
+
 def latest_synthetic_shutdown_check(
     halt_journal: HaltJournal, shutdown_id: str, receipt_directory: Path
 ) -> SyntheticShutdownCheck | None:
@@ -110,7 +118,7 @@ def latest_synthetic_shutdown_check(
         or path.name != _receipt_name(report.run_id, report.shutdown_id, report.checked_at)
     ):
         raise ValueError("Shutdown receipt identity disagrees")
-    if report.state == "confirmed_flat":
+    if report.state in RECONCILED_STATES:
         _check(halt_journal.path, collection=True)
         halt = halt_journal.shutdown_evidence(shutdown_id)
         if (
@@ -118,26 +126,30 @@ def latest_synthetic_shutdown_check(
             or report.halted_at != halt[0]
             or halt[0] >= report.checked_at
             or "clock_regressed" in halt[1]
-            or report.reasons
-            or report.held_shares != 0
-            or report.open_order_count != 0
         ):
-            raise ValueError("Flat-account receipt disagrees with shutdown evidence")
+            raise ValueError("Account receipt disagrees with shutdown evidence")
+        if report.state == "confirmed_flat" and (
+            report.reasons or report.held_shares != 0 or report.open_order_count != 0
+        ):
+            raise ValueError("Flat-account receipt reports unresolved exposure")
+    elif report.held_shares is not None or report.open_order_count is not None:
+        raise ValueError("Unverified shutdown receipt reports account quantities")
     return report
 
 
 def verify_shutdown_order_evidence(
     report: SyntheticShutdownCheck, order_journal: SyntheticOrderJournal, receipt_directory: Path
 ) -> None:
-    """Reconstruct a retained flat-account check from its journal and account snapshot."""
-    if report.state != "confirmed_flat" or order_journal.run_id != report.run_id:
+    """Reconstruct a retained account check from its journal and account snapshot."""
+    if report.state not in RECONCILED_STATES or order_journal.run_id != report.run_id:
         raise ValueError("Shutdown order evidence scope disagrees")
     root = _check(receipt_directory, collection=True)
     receipt = root / _receipt_name(report.run_id, report.shutdown_id, report.checked_at)
     order_path = _evidence_path(receipt, "order")
     if not order_path.is_file():
         raise ValueError("Shutdown order evidence was not retained")
-    order_digest = order_journal.evidence_digest(report.checked_at)
+    orders = order_journal.evidence_at(report.checked_at)
+    order_digest = orders.sha256
     if json.loads(order_path.read_bytes()) != {"order_journal_sha256": order_digest}:
         raise ValueError("Shutdown order evidence disagrees with the journal")
 
@@ -156,13 +168,19 @@ def verify_shutdown_order_evidence(
     if report.halted_at is None or snapshot.event_time <= report.halted_at:
         raise ValueError("Shutdown account snapshot precedes the recorded halt")
     check = reconcile_recovered_order(
-        order_journal,
+        orders,
         snapshot,
         as_of=report.checked_at,
         max_snapshot_age=timedelta(microseconds=evidence.snapshot_age_limit_microseconds),
     )
-    if not check.ready_for_new_decision or snapshot.held_shares or snapshot.open_orders:
-        raise ValueError("Shutdown account evidence does not reproduce a flat account")
+    state, reasons = _reconciled_outcome(check, snapshot)
+    if not check.reconciled or (
+        report.state,
+        report.reasons,
+        report.held_shares,
+        report.open_order_count,
+    ) != (state, reasons, snapshot.held_shares, len(snapshot.open_orders)):
+        raise ValueError("Shutdown account evidence does not reproduce the retained account state")
     if order_journal.evidence_digest(report.checked_at) != order_digest:
         raise ValueError("Shutdown order evidence changed during account verification")
 
@@ -196,7 +214,9 @@ def check_synthetic_shutdown(
         if receipt in (order_journal.path, halt_path):
             raise ValueError("Shutdown receipt requires a separate evidence path")
 
-    def result(state, reasons=(), *, halted_at=None, held_shares=None, open_order_count=None):
+    def result(
+        state, reasons=(), *, halted_at=None, account: SyntheticAccountSnapshot | None = None
+    ):
         report = SyntheticShutdownCheck(
             halt_journal.run_id,
             shutdown_id,
@@ -204,12 +224,11 @@ def check_synthetic_shutdown(
             halted_at,
             state,
             reasons,
-            held_shares,
-            open_order_count,
+            account.held_shares if account is not None else None,
+            len(account.open_orders) if account is not None else None,
         )
         if receipt is not None:
-            if state == "confirmed_flat" and receipt_directory is not None:
-                assert snapshot is not None
+            if account is not None and receipt_directory is not None:
                 order_digest = order_journal.evidence_digest(cutoff)
                 _retain_receipt(
                     _evidence_path(receipt, "order"),
@@ -220,7 +239,7 @@ def check_synthetic_shutdown(
                     "shutdown_receipt_sha256": _payload_sha256(asdict(report)),
                     "order_journal_sha256": order_digest,
                     "snapshot_age_limit_microseconds": max_snapshot_age // MICROSECOND,
-                    "snapshot": snapshot.model_dump(mode="json"),
+                    "snapshot": account.model_dump(mode="json"),
                 }
                 _retain_receipt(
                     _evidence_path(receipt, "account"),
@@ -255,15 +274,7 @@ def check_synthetic_shutdown(
             )
             if not check.reconciled or snapshot is None:
                 return result("account_unverified", check.reasons, halted_at=halted_at)
-            reasons = check.reasons
-            if snapshot.held_shares:
-                reasons += ("position_still_held",)
-            return result(
-                "exposure_unresolved" if reasons else "confirmed_flat",
-                reasons,
-                halted_at=halted_at,
-                held_shares=snapshot.held_shares,
-                open_order_count=len(snapshot.open_orders),
-            )
+            state, reasons = _reconciled_outcome(check, snapshot)
+            return result(state, reasons, halted_at=halted_at, account=snapshot)
     except (OSError, sqlite3.Error):
         return result("account_unverified", ("order_journal_unavailable",), halted_at=halted_at)

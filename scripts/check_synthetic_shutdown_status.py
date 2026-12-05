@@ -9,6 +9,7 @@ from pathlib import Path
 from buddycore.halt import HaltJournal
 from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
 from tradingbuddy.research.synthetic_shutdown import (
+    RECONCILED_STATES,
     latest_synthetic_shutdown_check,
     verify_shutdown_order_evidence,
 )
@@ -34,10 +35,10 @@ def main() -> int:
         reasons = ["shutdown_receipt_missing"]
         detail = None
 
-    if report is not None and report.state == "confirmed_flat":
+    if report is not None and report.state in RECONCILED_STATES:
         try:
             if args.order_journal is None:
-                raise ValueError("The order journal is required to verify a flat-account receipt")
+                raise ValueError("The order journal is required to verify the account receipt")
             verify_shutdown_order_evidence(
                 report,
                 SyntheticOrderJournal(args.order_journal, args.run_id),
