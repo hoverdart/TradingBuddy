@@ -4,6 +4,7 @@ import zlib
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
+from struct import pack
 
 import pytest
 
@@ -11,8 +12,43 @@ from tradingbuddy.research.cta_odd_lots import publication_batches
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_alpaca_cta_quote_clock as clocks  # noqa: E402
+import audit_cta_odd_lot_playback as playback  # noqa: E402
 import audit_cta_offer_reference as offers  # noqa: E402
 import audit_odd_lot_quote_fields as audit  # noqa: E402
+
+
+def test_cta_playback_reports_checksum_failure_separately_from_quote_fields():
+    odd_lot_header = pack(">11sccBB", b"TEST       ", b"F", b" ", 1, 1)
+    bid = pack(">cQB", b"P", 101_001_000, 3)
+    offer = pack(">cQB", b"P", 101_004_000, 2)
+    body = odd_lot_header + bid + offer
+    message = pack(">HcccIIBIq", 26 + len(body), b"Q", b"M", b"P", 1, 2, 1, 0, 0) + body
+    header = pack(">BHccIBII", 2, 20 + len(message), b"Q", b"O", 42, 1, 1, 3)
+    checksum = sum(header) + sum(message)
+    good = header + pack(">H", checksum) + message
+    bad = header + pack(">H", checksum + 1) + message
+
+    assert playback.inspect_fixture(good)["checksum_mismatches"] == []
+    result = playback.inspect_fixture(bad)
+    assert result["checksum_mismatches"] == [
+        {
+            "block_sequence": 42,
+            "message_types": ["QM"],
+            "stored_checksum": checksum + 1,
+            "computed_checksum": checksum,
+        }
+    ]
+    assert result["quotes_with_both_odd_lot_sides"] == [
+        {
+            "symbol": "TEST",
+            "message_sequence": 42,
+            "bolo_indicator": "F",
+            "bid": {"participant": "P", "price_usd": "101.001", "shares": 3},
+            "offer": {"participant": "P", "price_usd": "101.004", "shares": 2},
+        }
+    ]
+    with pytest.raises(ValueError, match="Incomplete CQS block payload"):
+        playback.inspect_fixture(good[:-1])
 
 
 def test_bolo_prefix_omits_partial_line_and_distinguishes_blank_zero_and_positive(monkeypatch):

@@ -203,3 +203,30 @@ The retained native control receipt has SHA-256
 `aee7eaf03a84eb99232382c539c7a1e0cbfa025f0a1e697f89f458a31de76d29`.
 The historical clock comparison receipt has SHA-256
 `f412199486d37688981596c8fcd3e535055723dee1a06980e0f41a6e2e257213`.
+
+## Public CQS wire playback
+
+CTA publishes two small CQS playback files. The legacy control passed
+the published block checksum on all seven blocks. Five of seven blocks
+passed in the odd-lot fixture. The two mismatches were the four-message
+round-lot block at sequence 533 (stored 12,325, computed 12,385) and the
+odd-lot block at sequence 22 (stored 14,345, computed 4,181).
+[CTA playback files and notes](https://ftp.nyse.com/cta_playback_test_data/)
+· [CQS block checksum specification](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=18)
+
+The second block contains a single test quote for ABJO with BOLO
+indicator `F`. The bid and offer are both carried in the originating
+participant quote. Their share counts are 33 and 20, respectively. The
+first mismatched block contains four `QK` messages with BOLO indicator
+`L`, which marks both odd-lot sides absent. These files exercise field
+layout. The failing checksums and the playback boundary leave
+production packet integrity and live receipt timing unverified.
+[CQS odd-lot message layout](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=43)
+· [CQS BOLO indicator table](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=53)
+
+```sh
+uv run --no-sync python scripts/audit_cta_odd_lot_playback.py --retain
+```
+
+The report receipt has SHA-256
+`0ff7bc168d8b24e48aeab0920982c1c6509b49a2020fe5ada35cd15173c6d067`.

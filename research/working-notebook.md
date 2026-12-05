@@ -2682,3 +2682,12 @@ national offer and bid fields. In the same six-second premarket window,
 unique two-sided Alpaca SIP quote. The raw ETF national messages and
 original local receipt times remain unverified.
 [Historical offer clock comparison](reviews/2026-12-04-odd-lot-quote-fields.md#matching-historical-offer-clocks)
+
+### E201. CTA's odd-lot playback fixture has two checksum mismatches
+
+All seven blocks in the legacy CQS fixture passed CTA's checksum. Two
+blocks in the odd-lot fixture failed. The test still locates the two
+positive odd-lot sides inside the participant quote and the explicit
+absence markers in the round-lot block. Production capture remains a
+separate evidence requirement.
+[Public CQS wire playback](reviews/2026-12-04-odd-lot-quote-fields.md#public-cqs-wire-playback)
