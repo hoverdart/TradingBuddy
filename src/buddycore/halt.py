@@ -290,9 +290,9 @@ class HaltJournal:
             self._require_identity(connection)
             return self._shutdown_record(connection, shutdown_id)
 
-    def audit(self, decision_id: str) -> tuple[ReadinessAudit, ...]:
-        """Recompute the decision attempts from their committed journal prefix."""
-        if not decision_id.strip() or decision_id == "shutdown:":
+    def audit(self, decision_id: str | None = None) -> tuple[ReadinessAudit, ...]:
+        """Recompute all committed attempts or those for one decision identifier."""
+        if decision_id is not None and (not decision_id.strip() or decision_id == "shutdown:"):
             raise ValueError("A journal decision identifier is required")
         with committed_snapshot(self._connect) as connection:
             self._require_identity(connection)
@@ -301,14 +301,21 @@ class HaltJournal:
             ).fetchone()
             evidence = "e.payload, e.sha256" if has_evidence else "NULL, NULL"
             join = "LEFT JOIN readiness_evidence e USING (sequence)" if has_evidence else ""
+            prefix_filter = ""
+            parameters = ()
+            if decision_id is not None:
+                prefix_filter = (
+                    "WHERE c.sequence <= (SELECT MAX(sequence) FROM checks WHERE decision_id = ?)"
+                )
+                parameters = (decision_id,)
             rows = connection.execute(
                 f"""
                 SELECT c.sequence, c.decision_id, c.checked_at, c.outcome, c.reasons, {evidence}
                 FROM checks c {join}
-                WHERE c.sequence <= (SELECT MAX(sequence) FROM checks WHERE decision_id = ?)
+                {prefix_filter}
                 ORDER BY c.sequence
                 """,
-                (decision_id,),
+                parameters,
             ).fetchall()
 
         previous, latched, seen = None, False, set()
@@ -340,7 +347,7 @@ class HaltJournal:
                     inputs, previous=previous, halt_latched=latched, duplicate=name in seen
                 ):
                     raise ValueError(f"Readiness evidence does not reproduce sequence {sequence}")
-            if name == decision_id:
+            if decision_id is None or name == decision_id:
                 attempts.append(
                     ReadinessAudit(
                         sequence,

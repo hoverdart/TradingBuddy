@@ -5893,3 +5893,15 @@ subscription. The test also blocked an interruption with an invalid
 clock and an acknowledgement still in the future. The results cover
 the offline synthetic gate.
 [Offline halt rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E374. Verify every readiness decision in one run
+
+The whole-run audit reproduced readiness before the disconnect, the
+disconnect halt, and the blocked decision after reconnect. A separate
+case reproduced a scheduled shutdown and retained retries in journal
+order. Moving the interruption receipt one microsecond past its original
+cutoff and recalculating the journal checksum left the later decision's
+individual audit valid. The whole-run audit rejected the earlier source
+and identified its sequence. This tests why a halt occurred as well as
+whether it remained latched after restart.
+[Run audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

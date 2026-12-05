@@ -969,27 +969,6 @@ def test_status_disconnect_latches_across_restart_and_only_enters_evidence_at_it
     with pytest.raises(ValueError, match="does not reproduce"):
         verify_synthetic_resume_sources(changed, orders)
 
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(Path(__file__).resolve().parents[1] / "scripts/audit_synthetic_readiness.py"),
-            "--halt-journal",
-            str(halt_path),
-            "--order-journal",
-            str(orders_path),
-            "--run-id",
-            RUN,
-            "--decision-id",
-            "at-disconnect",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
-    report = json.loads(result.stdout)
-    assert report["status"] == report["source_status"] == "verified"
-
     after = resume_check(
         orders,
         reopened,
@@ -1002,6 +981,64 @@ def test_status_disconnect_latches_across_restart_and_only_enters_evidence_at_it
         subscribed_at=disconnect + timedelta(milliseconds=100),
     )
     assert after.reasons == ("halt_latched",) and after.decision_cash is None
+
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "scripts/audit_synthetic_readiness.py"),
+        "--halt-journal",
+        str(halt_path),
+        "--order-journal",
+        str(orders_path),
+        "--run-id",
+        RUN,
+    ]
+    run_audit = subprocess.run(
+        [*command, "--all-decisions"], check=True, capture_output=True, text=True, timeout=10
+    )
+    report = json.loads(run_audit.stdout)
+    assert report["status"] == report["source_status"] == "verified"
+    assert report["scope"] == "run"
+    assert [
+        (row["sequence"], row["decision_id"], row["outcome"]) for row in report["attempts"]
+    ] == [
+        (1, "before-disconnect", "ready"),
+        (2, "at-disconnect", "halted"),
+        (3, "after-reconnect", "blocked"),
+    ]
+
+    # Preserve the halt inputs while moving their upstream receipt past the check.
+    source = dict(attempt.source_evidence)
+    source["status_interruptions_at_utc"] = [(disconnect + timedelta(microseconds=1)).isoformat()]
+    payload = attempt.inputs.model_copy(update={"source_evidence": source}).model_dump_json()
+    digest = _evidence_digest(
+        RUN,
+        2,
+        attempt.decision_id,
+        attempt.checked_at_utc,
+        attempt.outcome,
+        attempt.reasons,
+        payload,
+    )
+    with closing(sqlite3.connect(halt_path)) as connection, connection:
+        connection.execute(
+            "UPDATE readiness_evidence SET payload = ?, sha256 = ? WHERE sequence = 2",
+            (payload, digest),
+        )
+    targeted = subprocess.run(
+        [*command, "--decision-id", "after-reconnect"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert json.loads(targeted.stdout)["source_status"] == "verified"
+    rejected = subprocess.run(
+        [*command, "--all-decisions"], capture_output=True, text=True, timeout=10
+    )
+    assert rejected.returncode == 3
+    rejection = json.loads(rejected.stdout)
+    assert rejection["status"] == "unverifiable"
+    assert "sequence 2" in rejection["detail"]
 
 
 @pytest.mark.parametrize(

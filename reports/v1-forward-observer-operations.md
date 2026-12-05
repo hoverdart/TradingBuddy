@@ -1942,6 +1942,10 @@ operator action and the blockers supplied by other gates in the same
 transaction as the outcome. The audit command replays the decision
 against the preceding journal events, including duplicate IDs and a
 latched shutdown. It reports every attempt for the requested ID.
+Use `--all-decisions` to audit a run in committed sequence, including
+attempts with repeated IDs and scheduled shutdowns. This replays the
+retained upstream evidence for every recorded decision. The report
+identifies the journal sequence when a retained source disagrees.
 
 The synthetic restart gate also accepts locally observed interruptions
 for the selected exchange-status stream. An interruption becomes
@@ -1960,12 +1964,18 @@ uv run python scripts/audit_synthetic_readiness.py \
   --decision-id fault
 ```
 
+```sh
+uv run python scripts/audit_synthetic_readiness.py \
+  --halt-journal /path/to/halt.sqlite3 --order-journal /path/to/orders.sqlite3 \
+  --run-id drill --all-decisions
+```
+
 Exit status 0 means the archived gate result reproduced. A reproduced
 block or halt also exits 0. Exit status 3 covers missing inputs,
-missing decisions, and inconsistent receipts. Journals from before the
-upgrade can still record new attempts. The command identifies older
-attempts with missing inputs and later attempts that depend on that
-history.
+missing decisions, an empty run, and inconsistent receipts. Journals
+from before the upgrade can still record new attempts. The command
+identifies older attempts with missing inputs and later attempts that
+depend on that history.
 
 For a synthetic entry decision, call `check_synthetic_resume` with the
 run's Eastern `session_date`. This form applies the calendar window,

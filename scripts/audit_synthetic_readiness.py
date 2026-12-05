@@ -1,4 +1,4 @@
-"""Reproduce an offline readiness decision from the committed halt journal."""
+"""Reproduce one offline readiness decision or a run's committed decision history."""
 
 import argparse
 import json
@@ -24,14 +24,21 @@ def _source_status(attempts, journal, orders):
             verified.append(False)
             continue
         kind = evidence.get("kind")
-        if kind in ("synthetic_resume_v1", "synthetic_entry_v1"):
-            if orders is None:
-                return "order_journal_required"
-            verified.append(verify_synthetic_resume_sources(attempt, orders, halt_journal=journal))
-        elif kind in ("synthetic_session_v1", "synthetic_scheduled_shutdown_v1"):
-            verified.append(verify_synthetic_session_sources(attempt, journal))
-        else:
-            raise ValueError("Unrecognized readiness source evidence")
+        try:
+            if kind in ("synthetic_resume_v1", "synthetic_entry_v1"):
+                if orders is None:
+                    return "order_journal_required"
+                verified.append(
+                    verify_synthetic_resume_sources(attempt, orders, halt_journal=journal)
+                )
+            elif kind in ("synthetic_session_v1", "synthetic_scheduled_shutdown_v1"):
+                verified.append(verify_synthetic_session_sources(attempt, journal))
+            else:
+                raise ValueError("Unrecognized readiness source evidence")
+        except (OSError, TypeError, ValueError, sqlite3.Error) as error:
+            raise ValueError(
+                f"Readiness sources at sequence {attempt.sequence}: {error}"
+            ) from error
     return "verified" if verified and all(verified) else "incomplete_inputs"
 
 
@@ -40,10 +47,14 @@ def main() -> int:
     parser.add_argument("--halt-journal", type=Path, required=True)
     parser.add_argument("--order-journal", type=Path, help="Verify retained restart evidence")
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--decision-id", required=True, help="Entry ID or shutdown:<shutdown ID>")
+    scope = parser.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--decision-id", help="Entry ID or shutdown:<shutdown ID>")
+    scope.add_argument("--all-decisions", action="store_true", help="Audit the whole committed run")
     args = parser.parse_args()
 
     report = {"run_id": args.run_id, "decision_id": args.decision_id, "attempts": []}
+    if args.all_decisions:
+        report["scope"] = "run"
     try:
         journal = HaltJournal(_check(args.halt_journal, collection=True), args.run_id)
         attempts = journal.audit(args.decision_id)
@@ -63,7 +74,7 @@ def main() -> int:
         report["detail"] = str(error)
     else:
         if not attempts:
-            status = "decision_not_found"
+            status = "no_decisions" if args.all_decisions else "decision_not_found"
         elif any(
             (attempt.inputs is None and attempt.shutdown_source_evidence is None)
             or not attempt.preceding_inputs_complete

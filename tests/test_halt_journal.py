@@ -199,6 +199,14 @@ def test_audit_preserves_blockers_and_attempt_order_and_rejects_a_rehashed_claim
         ("halt_latched",),
     ]
     assert all(item.inputs is not None and item.preceding_inputs_complete for item in attempts)
+    run_attempts = journal.audit()
+    assert [(item.sequence, item.decision_id) for item in run_attempts] == [
+        (1, "entry"),
+        (2, "entry"),
+        (3, "shutdown:daily"),
+        (4, "entry"),
+    ]
+    assert tuple(item for item in run_attempts if item.decision_id == "entry") == attempts
 
     with closing(sqlite3.connect(path)) as connection, connection:
         (payload,) = connection.execute(
@@ -211,6 +219,8 @@ def test_audit_preserves_blockers_and_attempt_order_and_rejects_a_rehashed_claim
         )
     with pytest.raises(ValueError, match="does not reproduce sequence 2"):
         journal.audit("entry")
+    with pytest.raises(ValueError, match="does not reproduce sequence 2"):
+        journal.audit()
 
 
 def test_readiness_outcome_cannot_commit_without_its_inputs(tmp_path):
@@ -250,6 +260,7 @@ def test_legacy_records_remain_visible_with_incomplete_audit_history(tmp_path):
     assert reopened.check("new", healthy, **LIMITS).allowed
     (new,) = reopened.audit("new")
     assert new.inputs is not None and not new.preceding_inputs_complete
+    assert reopened.audit() == (old, new)
 
 
 def test_readiness_audit_replays_nanosecond_health_and_journal_clocks(tmp_path):

@@ -166,6 +166,18 @@ print(json.dumps({'reasons': result.readiness.reasons, 'halted_at': result.halte
                 attempt["shutdown_source_evidence"]["shutdown_due_at_utc"]
                 == clock.shutdown_due_at.isoformat()
             )
+    before_audit = halt_path.read_bytes()
+    whole = subprocess.run(
+        [*command, "--all-decisions"], capture_output=True, text=True, check=True, timeout=10
+    )
+    report = json.loads(whole.stdout)
+    assert report["status"] == report["source_status"] == "verified"
+    assert [row["decision_id"] for row in report["attempts"]] == [
+        "opening-window",
+        f"shutdown:{clock.shutdown_id}",
+        "first-restart",
+    ]
+    assert halt_path.read_bytes() == before_audit
 
 
 def test_session_audit_rejects_a_rehashed_calendar_row_and_a_premature_timer(tmp_path):
