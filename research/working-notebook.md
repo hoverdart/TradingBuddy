@@ -2830,3 +2830,13 @@ after the original. The end-of-day CXE row corroborated the revision
 clock and terms and carried different identifiers. The December 4
 CXE file later supplied six SPY revisions and one XLF cancellation.
 [Native CTS revision evidence](reviews/2026-12-04-opening-vwap-definition.md#native-cts-cancellation-with-its-earlier-trade)
+
+### E217. A post-close capture will check whether Alpaca delivers trade revisions
+
+The December 3 and 4 CTA files put ETF cancellations shortly after
+4:15 p.m. Eastern. The December 7–10 delayed-SIP observations use a
+fixed 4:04–4:18 p.m. exchange-time window and a separate nightly CTA
+file. The live preflight acknowledged both trade symbols and omitted
+both revision channel fields. The capture will record the messages
+that actually arrive and match any earlier trade it received.
+[Prospective post-close revision observation](reviews/2026-12-04-opening-vwap-definition.md#prospective-delayed-sip-revision-observation-after-the-close)

@@ -240,6 +240,18 @@ capture, the revision receipt can still be verified and its original
 stays unresolved. Channel acknowledgements and actual revision
 delivery are recorded separately.
 
+The deployed Alpaca preflight received a trade acknowledgement for
+SPY and XLF at `02:54:54.065433 UTC` on December 5. The acknowledgement
+omitted both revision channel fields. Its retained SHA-256 is
+`4be8951ead25cdab69e7b9694ff2e0d41532ba01151bd6e6a5ab214f5ab2e3c2`.
+The deployed CTA command also reproduced the December 4 archive audit.
+
+Two local LaunchAgents are loaded for December 7–10. The delayed-SIP
+probe starts at 4:18 p.m. Eastern and the CTA CXE collector checks
+at 10:50 p.m. Eastern. Both jobs exited 0 when tested outside their
+scheduled dates. The first market capture and retrospective comparison
+remain pending.
+
 ### Trade subscription receipts
 
 At 08:39 UTC on December 4, Alpaca's `v2/test` endpoint acknowledged
