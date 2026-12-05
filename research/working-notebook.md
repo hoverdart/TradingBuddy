@@ -3599,3 +3599,29 @@ uv run --no-sync python scripts/observe_cboe_term_closes.py audit \
 
 The private `cboe-term-close-observations-v1/2026-12-07/coverage-at-first-commit.json`
 has SHA-256 `3d725ef7294fe3604989480979492b63a4db81ad9bfd37afb4d94ebcc9201348`.
+
+### E282. Five-opening pilot for the prior-session close pair
+
+The local pilot covers the December 7–11, 2026 exchange sessions.
+It captures the public Cboe histories at 9:35 and 9:55 a.m.
+Eastern to sample availability after the open and near the
+10:00 cutoff. At 10:05 it audits what was locally committed by
+10:00. If either close was missing then, it makes one more
+request to distinguish late availability from a still-missing
+input. The pilot keeps the before-cutoff result fixed when
+later evidence arrives. The exact date guard limits collection
+to these five sessions.
+[Pilot command](../scripts/observe_cboe_term_close_week.py)
+
+The private LaunchAgent loaded with all 15 calendar slots.
+Its December 5 preflight exited successfully outside the pilot
+window. The deployed status reader recovered the December 7
+pair from the earlier manual capture. The other four openings
+are pending, and the first scheduled capture remains unverified.
+
+```sh
+uv run --no-sync python scripts/observe_cboe_term_close_week.py status
+```
+
+The private `cboe-term-close-observations-v1/pilot-deployment-2026-12-05.json`
+has SHA-256 `1c1f2937ae38432ecc54ee06929a6aaef5873c6afa053209ffb19ca8e79ea595`.

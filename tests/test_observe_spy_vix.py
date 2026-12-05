@@ -9,6 +9,7 @@ import pytest
 from tradingbuddy.research.registration import publish
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import observe_cboe_term_close_week as pilot  # noqa: E402
 import observe_cboe_term_closes as term  # noqa: E402
 import observe_spy_vix as observer  # noqa: E402
 
@@ -158,3 +159,61 @@ def test_term_close_response_received_before_cutoff_but_committed_after_is_late(
     complete.write_text("tampered")
     with pytest.raises(ValueError, match="archive checksum mismatch"):
         term.audit(tmp_path, day, term.stamp(late))
+
+
+def test_term_week_pilot_runs_each_preopening_slot_once_and_skips_ready_late_fetch(
+    tmp_path, monkeypatch
+):
+    day = date(2026, 12, 7)
+    now = term.stamp("2026-12-07T14:35:00Z")
+    captures = []
+
+    def save(folder, prior, eligible_from):
+        captures.append(now)
+        assert prior == date(2026, 12, 4) and eligible_from < now
+        capture_term(tmp_path / str(day), day, now.isoformat(), TARGET, TARGET, monkeypatch)
+
+    monkeypatch.setattr(pilot, "now_utc", lambda: now)
+    monkeypatch.setattr(pilot, "capture", save)
+
+    early = pilot.run_due(tmp_path, now)
+    assert early["slot"] == "early" and early["capture_attempted"]
+    assert pilot.run_due(tmp_path, now) == early
+    now = term.stamp("2026-12-07T14:55:00Z")
+    assert pilot.run_due(tmp_path, now)["slot"] == "near_cutoff"
+    now = term.stamp("2026-12-07T15:05:00Z")
+    review = pilot.run_due(tmp_path, now)
+    assert review["slot"] == "review" and not review["capture_attempted"]
+    assert len(captures) == 2
+    statuses = pilot.status(tmp_path, now)["openings"]
+    assert statuses[str(day)]["status"] == "pair_observed_by_cutoff"
+    assert statuses["2026-12-08"]["status"] == "pending"
+
+
+def test_term_week_pilot_only_checks_a_missed_cutoff_as_late_within_the_pilot(
+    tmp_path, monkeypatch
+):
+    day = date(2026, 12, 11)
+    now = term.stamp("2026-12-11T15:05:00Z")
+
+    def save(folder, prior, eligible_from):
+        assert prior == date(2026, 12, 10) and eligible_from < now
+        required = TARGET.replace("12/04/2026", "12/10/2026")
+        capture_term(folder, day, now.isoformat(), required, required, monkeypatch)
+
+    monkeypatch.setattr(pilot, "now_utc", lambda: now)
+    monkeypatch.setattr(pilot, "capture", save)
+    for value in (
+        "2026-12-05T14:55:00Z",
+        "2026-12-07T14:34:59.999999Z",
+        "2026-12-07T15:00:00Z",
+        "2026-12-14T14:55:00Z",
+        "2027-12-07T14:55:00Z",
+    ):
+        assert pilot.run_due(tmp_path, term.stamp(value))["status"] == "outside_pilot_window"
+    result = pilot.run_due(tmp_path, now)
+    assert result["capture_attempted"] and result["slot"] == "review"
+    assert not result["opening_audit"]["pair_available_by_cutoff"]
+    statuses = pilot.status(tmp_path, now)["openings"]
+    assert statuses["2026-12-10"]["status"] == "pair_missing_at_cutoff"
+    assert statuses[str(day)]["status"] == "pair_observed_late"
