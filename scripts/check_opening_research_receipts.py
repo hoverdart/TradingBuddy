@@ -13,6 +13,7 @@ import compare_iex_opening_quotes as quote_history
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
+from opening_reference_windows import MINUTE, OPENING_RANGE_MINUTES, reference_windows
 from probe_alpaca_stream import MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
 from probe_alpaca_stream import opening_archive as opening_archive
 from verify_alpaca_stream import opening_capture
@@ -43,6 +44,52 @@ def scheduled(check, scheduled_at, checked_at):
     return {"scheduled_at_utc": scheduled_at.isoformat(), **result}
 
 
+def opening_reference_receipts(verified, observations, opening, minutes, *, missing_bars_only):
+    checked_separately = {"missing_duplicate_or_early_bar"}
+    if missing_bars_only:
+        checked_separately.add("capture_incomplete_or_interrupted")
+    blockers = [item for item in verified["blockers"] if item not in checked_separately]
+    if blockers:
+        return {"status": "unverified", "capture_blockers": blockers}
+
+    commits = verified.get("frame_commit_receipts")
+    by_frame = {}
+    for item in commits or ():
+        key = item["frame_sha256"], opening_stream.parse_utc(item["received_at_utc"])
+        by_frame.setdefault(key, opening_stream.parse_utc(item["committed_at_utc"]))
+
+    received, committed = ({symbol: {} for symbol in SYMBOLS} for _ in range(2))
+    for item in observations:
+        symbol, stamp = item.symbol, item.bar.start
+        if stamp in received[symbol] or item.received_time < item.bar.end:
+            return {"status": "unverified", "reason": "duplicate_or_early_initial_bar"}
+        received[symbol][stamp] = item.available_at
+        if commits is not None:
+            key = item.vendor_response_hash, item.received_time
+            if key not in by_frame:
+                return {"status": "unverified", "reason": "missing_initial_bar_commit"}
+            committed[symbol][stamp] = max(item.available_at, by_frame[key])
+
+    expected = [opening + offset * MINUTE for offset in range(minutes)]
+    cutoffs = range(OPENING_RANGE_MINUTES + 1, minutes + 1)
+
+    def coverage(by_symbol):
+        xlf, spy = by_symbol["XLF"], by_symbol["SPY"]
+        paired = {stamp: max(xlf[stamp], spy[stamp]) for stamp in xlf.keys() & spy.keys()}
+        return {
+            label: reference_windows(expected, clocks, cutoffs)
+            for label, clocks in {**by_symbol, "paired": paired}.items()
+        }
+
+    return {
+        "status": "verified",
+        "bar_version": "first_published",
+        "at_local_receipt": coverage(received),
+        "frame_commit_evidence": "not_observed" if commits is None else "verified",
+        **({"at_disk_commit": coverage(committed)} if commits is not None else {}),
+    }
+
+
 def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINUTES):
     attempt, manifest, blocker = opening_capture(root, session, checked_at, minutes)
     if blocker:
@@ -52,15 +99,16 @@ def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINU
         raw = opening_stream.safe_read(attempt / "verification.json")
     except FileNotFoundError:
         return {"status": "not_observed", "reason": "verification_not_observed"}
-    verified = opening_stream.verify_attempt(attempt, session, opening, deadline, minutes=minutes)
+    verified, observations = opening_stream.read_attempt(
+        attempt, session, opening, deadline, minutes=minutes
+    )
     if json.loads(raw) != verified or sha256(manifest).hexdigest() != verified["manifest_sha256"]:
         raise ValueError("Retained IEX verification disagrees with capture replay")
+    source = json.loads(manifest)
     quotes = verified.get("quote_observations", {"status": "not_observed"})
     result = {
         "status": quotes["status"],
-        "capture_finished_at_utc": opening_stream.parse_utc(
-            json.loads(manifest)["finished_at"]
-        ).isoformat(),
+        "capture_finished_at_utc": opening_stream.parse_utc(source["finished_at"]).isoformat(),
         "manifest_sha256": verified["manifest_sha256"],
         "verification_sha256": sha256(raw).hexdigest(),
     }
@@ -68,6 +116,13 @@ def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINU
         result["bar_cutoff_outcome"], _ = opening_stream.cutoff_outcome(verified)
     else:
         result["bar_capture_status"] = verified["status"]
+        result["opening_reference_coverage"] = opening_reference_receipts(
+            verified,
+            observations,
+            opening,
+            minutes,
+            missing_bars_only=bool(source["missing"]) and not source["interruptions"],
+        )
         if quotes["status"] == "verified":
             result["quote_boundary_coverage"] = verified["quote_boundary_coverage"]
     if quotes["status"] == "verified":

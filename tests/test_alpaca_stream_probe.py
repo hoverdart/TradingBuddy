@@ -503,6 +503,28 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
                 received += timedelta(microseconds=1)
             quotes.append((received, [book(symbol, stamp)]))
 
+    bars = []
+    for offset in (29, 30, 31):
+        start = opening + (offset - 1) * probe.MINUTE
+        bars.append(
+            (
+                start + probe.MINUTE,
+                [
+                    {
+                        "T": "b",
+                        "S": symbol,
+                        "t": start.isoformat(),
+                        "o": 1,
+                        "h": 1,
+                        "l": 1,
+                        "c": 1,
+                        "v": 1,
+                    }
+                    for symbol in probe.SYMBOLS
+                ],
+            )
+        )
+
     class Clock(datetime):
         current = before_open
 
@@ -519,7 +541,7 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
                     opening,
                     [{"T": "subscription", **probe.requested_channels(False, include_quotes=True)}],
                 ),
-                *quotes,
+                *sorted([*quotes, *bars], key=lambda frame: frame[0]),
                 (deadline + timedelta(microseconds=1), [book("XLF", deadline)]),
             ]
         )
@@ -549,6 +571,7 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
                 Credentials("key", "secret"),
                 minutes=minutes,
                 include_quotes=True,
+                record_frame_commits=True,
             )
         )
         == 0
@@ -604,6 +627,16 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
     assert stream["status"] == "verified"
     assert stream["bar_capture_status"] == "incomplete"
     assert stream["quote_boundary_coverage"] == report["quote_boundary_coverage"]
+    reference = stream["opening_reference_coverage"]
+    assert reference["status"] == "verified"
+    assert reference["frame_commit_evidence"] == "verified"
+    assert len(reference["at_local_receipt"]["paired"]) == 15
+    assert reference["at_local_receipt"]["paired"]["31"] == {
+        "cutoff_utc": (opening + 31 * probe.MINUTE).isoformat(),
+        "opening_range_and_test_pair_complete": False,
+        "max_complete_trailing_lookback_minutes": 1,
+    }
+    assert reference["at_disk_commit"] == reference["at_local_receipt"]
     reconciled = research_receipts.iex_history(
         tmp_path, session, reviewed_at, opening, deadline, stream, minutes
     )

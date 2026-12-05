@@ -602,6 +602,7 @@ def read_attempt(
         deadline,
         minutes=minutes,
         compare_price_agreement=compare_price_agreement,
+        include_commit_receipts=minutes == RESEARCH_MINUTES,
     )
     return result, observations
 

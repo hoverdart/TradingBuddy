@@ -971,6 +971,31 @@ arrival. The deployed scripts also reproduced the real December 4
 30-minute verification and transport comparison exactly.
 [C2 observation window](../research/reviews/2026-12-04-failed-breakout-path.md#post-range-quote-observation)
 
+#### Post-range H1 and C5 bar coverage on December 11
+
+The same 45-minute capture records the first-published IEX bars and
+the disk sync for each frame. At 10:53 a.m. Eastern, the existing
+research receipt job will report H1's opening range and test-pair
+coverage and C5's maximum contiguous lookback from 10:01 through
+10:15. It reports XLF, SPY and their common minute grid, each at the
+local receipt clock and at the verified disk commit clock. A missing
+minute remains a gap. The audit uses the same window logic as the
+historical coverage check.
+[Historical H1 and C5 input coverage](../research/reviews/2026-12-04-trailing-average-crossing.md#input-coverage-on-the-approved-exploration-and-validation-dates)
+
+The loaded 10:18 verifier pointed to an earlier deployed copy that
+omitted the frame commit proofs. The verifier, quote-history
+reconciliation and research status check now use matching copies
+of the verification and quote replay code. A synthetic capture run
+through the deployed scripts verified six bars in three committed
+frames and all 45 quote boundaries. It recorded an unsupported H1
+range and a one-minute C5 capacity at the first post-range boundary.
+The deployed history check reproduced the single late SPY quote. A
+separate fixture kept a bar visible at its exact receive cutoff and
+out of the disk view when the sync finished one microsecond later.
+The December 11 market observation is still pending.
+[Scheduled receipt checker](../scripts/check_opening_research_receipts.py)
+
 #### December 11 delayed VWAP close receipts
 
 A separate delayed SIP job at 9:44 a.m. Eastern subscribes to both

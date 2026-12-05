@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import check_opening_research_receipts as receipts  # noqa: E402
+import probe_alpaca_stream as probe  # noqa: E402
 
 
 def test_check_keeps_each_schedule_and_unfinished_capture_separate(tmp_path):
@@ -154,6 +155,75 @@ def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):
     assert status["c2_iex_opening_quotes"]["status"] == "not_observed"
     assert status["c1_delayed_sip_candles"]["status"] == "not_observed"
     assert status["c1_delayed_sip_historical_bars"]["status"] == "not_observed"
+
+
+def test_opening_reference_coverage_uses_receive_and_committed_clocks_independently():
+    session, minutes = receipts.EXTENDED_SESSION, receipts.RESEARCH_MINUTES
+    opening, _ = receipts.opening_bounds(session, minutes=minutes)
+    tick = timedelta(microseconds=1)
+    observations, commits = [], []
+    for offset in range(minutes):
+        start = opening + offset * probe.MINUTE
+        end = start + probe.MINUTE
+        for symbol in receipts.SYMBOLS:
+            row = {
+                "T": "b",
+                "S": symbol,
+                "t": start.isoformat(),
+                "o": 1,
+                "h": 1,
+                "l": 1,
+                "c": 1,
+                "v": 1,
+            }
+            received = end + tick if offset == 31 and symbol == "SPY" else end
+            committed = received + tick if offset == 30 and symbol == "XLF" else received
+            ((_, observation),) = probe.opening_bar_events(
+                json.dumps([row]), [row], received, opening, session, minutes=minutes
+            )
+            observations.append(observation)
+            commits.append(
+                {
+                    "frame_sha256": observation.vendor_response_hash,
+                    "received_at_utc": received.isoformat(),
+                    "committed_at_utc": committed.isoformat(),
+                }
+            )
+
+    verified = {"blockers": [], "frame_commit_receipts": commits}
+    result = receipts.opening_reference_receipts(
+        verified, observations, opening, minutes, missing_bars_only=False
+    )
+    assert result["frame_commit_evidence"] == "verified"
+    assert (
+        result["at_local_receipt"]["paired"]["31"]["max_complete_trailing_lookback_minutes"] == 29
+    )
+    assert not result["at_disk_commit"]["paired"]["31"]["opening_range_and_test_pair_complete"]
+    assert result["at_disk_commit"]["paired"]["31"]["max_complete_trailing_lookback_minutes"] == 0
+    assert result["at_disk_commit"]["XLF"]["32"]["max_complete_trailing_lookback_minutes"] == 30
+    assert result["at_local_receipt"]["paired"]["32"]["max_complete_trailing_lookback_minutes"] == 0
+    assert result["at_disk_commit"]["paired"]["33"]["max_complete_trailing_lookback_minutes"] == 31
+    assert result["at_disk_commit"]["paired"]["45"]["opening_range_and_test_pair_complete"]
+
+    removed = receipts.opening_reference_receipts(
+        {**verified, "frame_commit_receipts": commits[1:]},
+        observations,
+        opening,
+        minutes,
+        missing_bars_only=False,
+    )
+    assert removed == {"status": "unverified", "reason": "missing_initial_bar_commit"}
+    interrupted = receipts.opening_reference_receipts(
+        {**verified, "blockers": ["capture_incomplete_or_interrupted"]},
+        observations,
+        opening,
+        minutes,
+        missing_bars_only=False,
+    )
+    assert interrupted == {
+        "status": "unverified",
+        "capture_blockers": ["capture_incomplete_or_interrupted"],
+    }
 
 
 def test_late_candles_bind_to_the_reference_capture_without_reclassifying_original_close(

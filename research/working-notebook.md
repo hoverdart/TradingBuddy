@@ -2897,3 +2897,13 @@ first five post-range cutoffs. A future comparison can use the
 recorded common cohort for its chosen lookback. The historical
 bars use their bar-end availability assumption.
 [C5 common-cohort coverage](reviews/2026-12-04-trailing-average-crossing.md#input-coverage-on-the-approved-exploration-and-validation-dates)
+
+### E223. A received bar can still be missing from the committed view
+
+The December 11 IEX follow-up now reports H1 and C5 input coverage
+at each minute boundary from 10:01 to 10:15 a.m. Eastern, using both
+local receipt and disk commit times. A fixture kept a bar out of the
+committed view when its sync finished one microsecond after the
+cutoff. The deployed verification and reconciliation scripts replayed
+the synthetic capture. The market observation is still pending.
+[December 11 bar coverage](../reports/v1-forward-observer-operations.md#post-range-h1-and-c5-bar-coverage-on-december-11)

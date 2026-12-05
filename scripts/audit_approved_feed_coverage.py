@@ -8,6 +8,7 @@ from pathlib import Path
 import pandas as pd
 from audit_approved_replay_clock import SPLITS, check_context_grid, context_snapshot
 from check_forward_coverage import DEFAULT_ROOT
+from opening_reference_windows import MINUTE, reference_windows
 
 from tradingbuddy.data.access import _check, load_collection
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
@@ -71,19 +72,6 @@ def read_iex(path, request, *, bound_checksum=None):
     }
 
 
-def opening_reference_windows(expected, missing, *, opening_range_complete):
-    windows, contiguous = {}, 0
-    for offset, minute in enumerate(expected[: REFERENCE_CUTOFFS.stop - 1], start=1):
-        contiguous = 0 if minute in missing else contiguous + 1
-        if offset in REFERENCE_CUTOFFS:
-            windows[str(offset)] = {
-                "cutoff_utc": (minute + pd.Timedelta(minutes=1)).isoformat(),
-                "opening_range_and_test_pair_complete": opening_range_complete and contiguous >= 2,
-                "max_complete_trailing_lookback_minutes": max(0, contiguous - 2),
-            }
-    return windows
-
-
 def day_coverage(expected, available, *, opening_references=False):
     missing = expected.difference(available)
     result = {
@@ -95,8 +83,13 @@ def day_coverage(expected, available, *, opening_references=False):
         "complete_session": len(missing) == 0,
     }
     if opening_references:
-        result["opening_reference_windows"] = opening_reference_windows(
-            expected, missing, opening_range_complete=result["first_30"]
+        available_at = {
+            stamp: stamp + MINUTE
+            for stamp in expected[: REFERENCE_CUTOFFS.stop - 1]
+            if stamp not in missing
+        }
+        result["opening_reference_windows"] = reference_windows(
+            expected, available_at, REFERENCE_CUTOFFS
         )
     return result
 
