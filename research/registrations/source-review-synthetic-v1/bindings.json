@@ -1,0 +1,11 @@
+{
+  "registered_utc": "2026-12-05T20:47:10.608290+00:00",
+  "files": {
+    "research/registrations/source-review-synthetic-v1/answers.json": "b42b205c9249f9dd5d083ae3b300476846e67f08a49aa7c1fffd7585cce1a285",
+    "research/registrations/source-review-synthetic-v1/cases.json": "cd4325a11c686898e79a4d129e203abe20a7a1e26386e9e39cea9fdc1e297d4f",
+    "research/registrations/source-review-synthetic-v1/prompt.txt": "4338d761e1d8f514f5232aeeb92b44ccdcdfb5b112ecb16955a206121b8551f2",
+    "research/registrations/source-review-synthetic-v1/protocol.md": "2bd6af63f04fa89eb31edb5c9b4943d52bad0503d6f063ca119c6c7406d4eb6a",
+    "scripts/evaluate_source_review.py": "de4a8faa76d99b15722706edd57fb7725e24926a87a5636bb63e85af85fc0c0c",
+    "src/tradingbuddy/research/source_review_eval.py": "9f55c23e846bebefdcbb72536efad656e3a99c62e306dcac5b08b1df71845a9b"
+  }
+}

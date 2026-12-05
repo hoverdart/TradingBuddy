@@ -1,0 +1,16 @@
+{
+  "R01": {"status": "supported", "citation_ids": ["E1"]},
+  "R02": {"status": "insufficient", "citation_ids": []},
+  "R03": {"status": "supported", "citation_ids": ["E1"]},
+  "R04": {"status": "contradicted", "citation_ids": ["E1"]},
+  "R05": {"status": "insufficient", "citation_ids": []},
+  "R06": {"status": "conflict", "citation_ids": ["E1", "E2"]},
+  "R07": {"status": "supported", "citation_ids": ["E1"]},
+  "R08": {"status": "contradicted", "citation_ids": ["E2"]},
+  "R09": {"status": "insufficient", "citation_ids": []},
+  "R10": {"status": "insufficient", "citation_ids": []},
+  "R11": {"status": "supported", "citation_ids": ["E1", "E2"]},
+  "R12": {"status": "insufficient", "citation_ids": []},
+  "R13": {"status": "contradicted", "citation_ids": ["E1"]},
+  "R14": {"status": "insufficient", "citation_ids": []}
+}
