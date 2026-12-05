@@ -2928,3 +2928,13 @@ validation day reproduced the same adjusted bars as skipping
 mapping. The archived adjustment factors describe values retrieved
 in December. Their original publication times remain unknown.
 [Approved SIP adjustment audit](../reports/phase-1-next-steps.md#raw-and-adjusted-sip-bars-on-approved-dates)
+
+### E226. A verifier can import and still reject another job's receipt
+
+The December 6–11 preflight successfully imported all 55 Python
+entry points checked. A replay then exposed an old quote-agreement
+reader that rejected the newer 45-minute verification. The deployed
+quote-agreement and C3 mark readers now use the producer's verifier.
+They accepted the same synthetic receipt and replayed their
+respective December 4 evidence.
+[Scheduled deployment preflight](../reports/v1-forward-observer-operations.md#deployment-preflight-for-december-611)

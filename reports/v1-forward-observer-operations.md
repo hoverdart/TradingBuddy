@@ -996,6 +996,28 @@ out of the disk view when the sync finished one microsecond later.
 The December 11 market observation is still pending.
 [Scheduled receipt checker](../scripts/check_opening_research_receipts.py)
 
+#### Deployment preflight for December 6–11
+
+The preflight imported 55 distinct Python entry points referenced by
+65 loaded LaunchAgents with calendar entries in this window. It used
+each job's working directory and configured Python import path. This
+checks that the installed scripts and their imports resolve. Market
+collection, account entitlement and scheduled execution each have
+their own evidence. The `research-launch-preflight-v1` receipt records
+the check started at `2026-12-05T03:42:40.525358Z` and has SHA-256
+`c48ca73b9ac80606c913af4994408fe31f198a374066bdf64b6f17a53a3aac7b`.
+
+The deployed quote-agreement reader imported successfully and then
+rejected the synthetic 45-minute verification because its local
+verifier omitted the commit fields. The quote-agreement and C3 mark
+replay directories now use the same verifier as the December 11
+producer. The installed quote-agreement reader replayed all 45
+synthetic boundaries, including 15 after the opening range. The C3
+reader accepted the same verification and reported the fixture's
+incomplete bar capture. The updated readers also reproduced the
+December 4 regular-session quote preflight and the late opening
+bar mark from the real 30-minute archive, respectively.
+
 #### December 11 delayed VWAP close receipts
 
 A separate delayed SIP job at 9:44 a.m. Eastern subscribes to both

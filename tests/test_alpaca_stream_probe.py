@@ -14,6 +14,7 @@ from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.research.alpaca_status_projection import StatusReceipt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_c3_mark_receipts as mark_receipts  # noqa: E402
 import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
 import audit_iex_quote_agreement as quote_agreement  # noqa: E402
@@ -637,6 +638,22 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
         "max_complete_trailing_lookback_minutes": 1,
     }
     assert reference["at_disk_commit"] == reference["at_local_receipt"]
+
+    monkeypatch.setattr(verify, "datetime", datetime)
+    agreement = quote_agreement.receipt_audit(archive)
+    assert agreement["coverage"]["boundaries"] == 45
+    assert agreement["after_opening_range"]["boundaries"] == 15
+    assert agreement["verification_sha256"] == stream["verification_sha256"]
+
+    with monkeypatch.context() as fixture:
+        fixture.setattr(mark_receipts.opening_research, "EXTENDED_SESSION", session)
+        mark = mark_receipts.opening_bar_mark(
+            tmp_path, session, opening + probe.MODEL_MINUTES * probe.MINUTE, reviewed_at
+        )
+    assert mark["status"] == "unverified"
+    assert mark["capture_status"] == "incomplete"
+    assert mark["verification_sha256"] == stream["verification_sha256"]
+
     reconciled = research_receipts.iex_history(
         tmp_path, session, reviewed_at, opening, deadline, stream, minutes
     )
