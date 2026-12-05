@@ -11,7 +11,7 @@ from buddycore.accounting import CashAccount
 from buddycore.contracts import Bar, Fill, MarketObservation, OrderIntent, utc
 from buddycore.execution.sim import MinuteExecutionStatus, SubsequentMinuteSimulator
 from buddycore.ledger import FillLedger, Posting
-from buddycore.risk import EntryLimits, EntryRequest, size_entry
+from buddycore.risk import EntryLimits, size_entry
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.features import MINUTE, TracedMinutes
 from tradingbuddy.strategies.mandate import (
@@ -31,6 +31,11 @@ from tradingbuddy.strategies.replay import (
     evaluate_exit,
     execution_minute,
     strategy_stop,
+)
+from tradingbuddy.strategies.replay_sizing import (
+    STARTING_CASH,
+    mandate_entry_limits,
+    replay_entry_request,
 )
 
 
@@ -67,6 +72,14 @@ class EntryEvidence:
 
 
 @dataclass(frozen=True)
+class RejectedEntry:
+    at: datetime
+    reason: str
+    stop_price: Decimal
+    observations: tuple[MarketObservation, ...]
+
+
+@dataclass(frozen=True)
 class ReplayResult:
     account: CashAccount
     postings: tuple[Posting, ...]
@@ -75,6 +88,7 @@ class ReplayResult:
     risk_carry: RiskCarry | None = None
     execution_attempts: tuple[ExecutionAttempt, ...] = ()
     entry_evidence: tuple[EntryEvidence, ...] = ()
+    rejected_entries: tuple[RejectedEntry, ...] = ()
 
 
 def _run_session(
@@ -129,9 +143,7 @@ def _run_session(
         raise ValueError("mandate allows XLF only")
     equity = cash_equity(account)
     if use_mandate:
-        limits = EntryLimits(
-            session_open_equity=equity, notional_fraction="0.30", planned_loss_fraction="0.002"
-        )
+        limits = mandate_entry_limits(equity)
     if limits is None:
         raise ValueError("fixture risk limits are required")
     risk = SessionRisk.start(account.session_date, equity, carry, profit_stop)
@@ -139,6 +151,7 @@ def _run_session(
     events = []
     attempts = []
     entries = []
+    rejected = []
     entry: Fill | None = None
     pending: OrderIntent | None = None
     expected: datetime | None = None
@@ -260,24 +273,19 @@ def _run_session(
                     hold_attempted = arm == "buy_and_hold"
                     cap = entry_price_cap(current.close) if entry_cap is None else entry_cap
                     if cap > 0:
-                        shares = max(1, int(account.settled_cash // cap))
-                        entry_fee = fee_per_fill or Decimal(0)
-                        request = EntryRequest(
-                            shares=shares,
-                            entry_price=cap,
-                            stop_price=stop,
-                            estimated_entry_fees=entry_fee,
-                            estimated_round_trip_fees=(
-                                sell_fee(cap, shares) if use_mandate else 2 * entry_fee
-                            ),
-                        )
+                        request = replay_entry_request(account, cap, stop, fixture_fee=fee_per_fill)
                         sizing = size_entry(account, request, limits)
+                        if trace is not None:
+                            starts = sorted(trace.accessed | {cutoff - MINUTE})
+                            used = tuple(by_close[start + MINUTE] for start in starts)
                         if sizing.shares:
                             side, quantity = "buy", sizing.shares
                             risk.attempts += 1
                             risk.last_attempt = cutoff
                         else:
                             events.append(ReplayEvent(cutoff, sizing.reason))
+                            if trace is not None:
+                                rejected.append(RejectedEntry(cutoff, sizing.reason, stop, used))
             if side is not None:
                 expected = execution_minute(cutoff, additional_delay=timedelta(0))
                 identity = f"{arm}:{hypothesis}:{symbol}:{cutoff.isoformat()}:{side}"
@@ -300,14 +308,7 @@ def _run_session(
                 )
                 if side == "buy" and trace is not None:
                     assert stop is not None
-                    starts = sorted(trace.accessed | {cutoff - MINUTE})
-                    entries.append(
-                        EntryEvidence(
-                            pending.client_order_id,
-                            stop,
-                            tuple(by_close[start + MINUTE] for start in starts),
-                        )
-                    )
+                    entries.append(EntryEvidence(pending.client_order_id, stop, used))
                 if reason is not None:
                     assert entry is not None
                     evidence = ExitEvidence(
@@ -335,6 +336,7 @@ def _run_session(
         risk.carry if use_mandate else None,
         execution_attempts=tuple(attempts),
         entry_evidence=tuple(entries),
+        rejected_entries=tuple(rejected),
     )
 
 
@@ -408,7 +410,7 @@ def _run_mandate(
             account = previous.account.advance(session_date)
             carry = previous.risk_carry
         else:
-            account = CashAccount(session_date=session_date, settled_cash=Decimal(1000))
+            account = CashAccount(session_date=session_date, settled_cash=STARTING_CASH)
             carry = None
         result = _run_session(
             observations,

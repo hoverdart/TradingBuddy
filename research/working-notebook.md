@@ -5459,3 +5459,21 @@ uv run --no-sync python scripts/observe_finra_short_sale_volume.py status
 The private `finra-short-sale-volume-pilot-v1/prospective-launch-preflight-20261205T151938799873Z.json`
 receipt has SHA-256 `3e599fce0aa58cfb855f78b2d7fc7d97e9d432e715fdd78a3509f16d035cf57c`.
 [FINRA publication recorder](../scripts/observe_finra_short_sale_volume.py)
+
+### E352. Reconstruct offline entries rejected by sizing
+
+The saved replay now keeps the decision time, source-bar references,
+stop threshold and reason when a candidate fails whole-share sizing.
+The report verifier reconstructs the cash account from the verified
+fills and uses that state to independently check the recorded order
+quantity or rejection. It applies fills available at the same cutoff
+before sizing and settles credits on the next exchange session.
+
+The synthetic CLI fixture retained a breakout rejected by its risk
+budget. The verifier rejected a dropped rejection, a changed reason
+and a changed buy size on an order that later expired at its price cap.
+The settlement fixture withheld Friday sale proceeds from a same-day
+entry and released them on Monday. Earlier saved-report schemas still
+verify through the same entry point. The trace covers recorded candidates
+that reached sizing.
+[Saved replay verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

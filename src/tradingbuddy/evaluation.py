@@ -23,6 +23,7 @@ from tradingbuddy.data.replay import _session_bars
 from tradingbuddy.data.validate import validate_bars
 from tradingbuddy.strategies.mandate import Arm, cash_equity
 from tradingbuddy.strategies.replay import Hypothesis
+from tradingbuddy.strategies.replay_sizing import STARTING_CASH
 from tradingbuddy.strategies.synthetic_runner import ReplayResult, _run_mandate
 
 Split = Literal["exploration", "validation"]
@@ -31,6 +32,7 @@ SCENARIOS = (0, 2, 5, 10)
 PRIMARY = 5
 EXECUTION_EVIDENCE_SCHEMA = "minute_replay_execution_evidence_v1"
 ENTRY_EVIDENCE_SCHEMA = "minute_replay_execution_evidence_v2"
+SIZING_EVIDENCE_SCHEMA = "minute_replay_execution_evidence_v3"
 Arms = tuple[tuple[Hypothesis, Arm, bool], ...]
 ARMS: Arms = (
     ("H1", "cash", False),
@@ -107,7 +109,7 @@ def _summarize(results: tuple[ReplayResult, ...], infrastructure: Decimal) -> di
         ),
         0,
     )
-    change = None if ending.position is not None else cash_equity(ending) - Decimal(1000)
+    change = None if ending.position is not None else cash_equity(ending) - STARTING_CASH
     return {
         "sessions_processed": len(results),
         "halted": results[-1].halted,
@@ -154,20 +156,35 @@ class EntrySources:
             self._identifiers[timestamp] = digest
         return self._identifiers[timestamp]
 
+    def evidence(self, stop_price: Decimal, observations: Iterable[MarketObservation]) -> dict:
+        identifiers = [self.identifier(observation) for observation in observations]
+        return {
+            "stop_price": str(stop_price),
+            "observation_ids": identifiers,
+            "inputs_sha256": entry_inputs_digest(identifiers),
+        }
+
 
 def _execution_evidence(results: tuple[ReplayResult, ...], sources: EntrySources) -> dict:
     attempts = []
     exits = []
     entries = []
+    rejections = []
     for result in results:
         for entry in result.entry_evidence:
-            observations = [sources.identifier(observation) for observation in entry.observations]
             entries.append(
                 {
                     "order_id": entry.order_id,
-                    "stop_price": str(entry.stop_price),
-                    "observation_ids": observations,
-                    "inputs_sha256": entry_inputs_digest(observations),
+                    **sources.evidence(entry.stop_price, entry.observations),
+                }
+            )
+        for rejected in result.rejected_entries:
+            rejections.append(
+                {
+                    "at": rejected.at.isoformat(),
+                    "session_date": result.account.session_date.isoformat(),
+                    "reason": rejected.reason,
+                    **sources.evidence(rejected.stop_price, rejected.observations),
                 }
             )
         for attempt in result.execution_attempts:
@@ -203,6 +220,7 @@ def _execution_evidence(results: tuple[ReplayResult, ...], sources: EntrySources
             )
     return {
         "entries": entries,
+        "rejections": rejections,
         "attempts": attempts,
         "exits": exits,
         "fills": [
@@ -391,7 +409,7 @@ def evaluate_approved(
     }
     if include_execution_evidence:
         report["execution_evidence"] = {
-            "schema": ENTRY_EVIDENCE_SCHEMA,
+            "schema": SIZING_EVIDENCE_SCHEMA,
             "implementation": inputs.approval["implementation"],
             "snapshot_manifest_sha256": inputs.approval["snapshot_manifests"][split],
         }

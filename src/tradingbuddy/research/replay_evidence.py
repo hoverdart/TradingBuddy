@@ -1,5 +1,7 @@
 """Check a saved minute execution trace using only the bytes in the report."""
 
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
@@ -8,6 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
+from buddycore.accounting import CashAccount
 from buddycore.contracts import (
     Bar,
     Fill,
@@ -19,6 +22,8 @@ from buddycore.contracts import (
     utc,
 )
 from buddycore.execution.sim import MinuteExecutionStatus, SubsequentMinuteSimulator
+from buddycore.ledger import FillLedger
+from buddycore.risk import size_entry
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.evaluation import (
     ARMS,
@@ -26,19 +31,32 @@ from tradingbuddy.evaluation import (
     EXECUTION_EVIDENCE_SCHEMA,
     PRIMARY,
     SCENARIOS,
+    SIZING_EVIDENCE_SCHEMA,
     TREND_ARMS,
     entry_inputs_digest,
     observation_digest,
     replay_fill_row,
 )
 from tradingbuddy.features import MINUTE, TracedMinutes
-from tradingbuddy.strategies.mandate import Arm, control_stop, entry_price_cap, sell_fee
+from tradingbuddy.strategies.mandate import (
+    Arm,
+    cash_equity,
+    control_stop,
+    entry_price_cap,
+    sell_fee,
+)
 from tradingbuddy.strategies.replay import (
+    EASTERN,
     ExitReason,
     Hypothesis,
     entry_minute,
     execution_minute,
     strategy_stop,
+)
+from tradingbuddy.strategies.replay_sizing import (
+    STARTING_CASH,
+    mandate_entry_limits,
+    replay_entry_request,
 )
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
@@ -62,15 +80,25 @@ class SavedExit(BaseModel):
     stop_observation: MarketObservation | None
 
 
-class SavedEntry(BaseModel):
-    order_id: str
+class SavedEntryInputs(BaseModel):
     stop_price: PositiveDecimal
     observation_ids: list[Digest]
     inputs_sha256: Digest
 
 
+class SavedEntry(SavedEntryInputs):
+    order_id: str
+
+
+class SavedRejection(SavedEntryInputs):
+    at: UTCDateTime
+    session_date: date
+    reason: Literal["budget", "invalid_stop"]
+
+
 class ScenarioEvidence(BaseModel):
     entries: list[SavedEntry] | None = None
+    rejections: list[SavedRejection] | None = None
     attempts: list[SavedAttempt]
     exits: list[SavedExit]
     fills: list[Fill]
@@ -113,12 +141,14 @@ class SavedReport(BaseModel):
     scenarios: list[SavedScenario]
 
 
-def _check_source(observation: MarketObservation, intent: OrderIntent, cutoff: datetime) -> None:
+def _check_source(
+    observation: MarketObservation, symbol: str, session: date | None, cutoff: datetime
+) -> None:
     if (
         observation.feed != "sip"
         or observation.adjustment != "raw"
-        or observation.symbol != intent.symbol
-        or observation.session_date != intent.session_date
+        or observation.symbol != symbol
+        or observation.session_date != session
         or observation.bar is None
         or observation.bar.end - observation.bar.start != MINUTE
         or observation.available_at > cutoff
@@ -153,7 +183,7 @@ def _check_attempt(
     if attempt.checked_at != start + MINUTE:
         raise ValueError("attempt was checked outside its designated minute")
     if attempt.observation is not None:
-        _check_source(attempt.observation, intent, attempt.checked_at)
+        _check_source(attempt.observation, intent.symbol, intent.session_date, attempt.checked_at)
     fees = Decimal(0)
     if fill is not None and intent.side == "sell":
         fees = sell_fee(fill.price, int(fill.quantity))
@@ -176,7 +206,7 @@ def _check_exit(exit_event: SavedExit, buy: Fill, sale: OrderIntent) -> None:
     if exit_event.reason == "stop":
         if source is None or source.bar is None or exit_event.stop_price is None:
             raise ValueError("stop exit lacks its threshold or observation")
-        _check_source(source, sale, exit_event.at)
+        _check_source(source, sale.symbol, sale.session_date, exit_event.at)
         if source.bar.start < buy.available_at or source.bar.low > exit_event.stop_price:
             raise ValueError("stop observation does not establish a post-entry breach")
     elif source is not None or exit_event.stop_price is not None:
@@ -192,28 +222,25 @@ def _session_times(session: date) -> tuple[datetime, datetime]:
     return utc(hours["open"]), utc(hours["close"])
 
 
-def _check_entry(
-    entry: SavedEntry,
-    intent: OrderIntent,
+def _entry_cap(
+    entry: SavedEntryInputs,
     scenario: SavedScenario,
     sources: dict[str, MarketObservation],
-) -> None:
+    session: date,
+    cutoff: datetime,
+) -> Decimal:
     if entry_inputs_digest(entry.observation_ids) != entry.inputs_sha256:
         raise ValueError("entry input hash does not match its observation references")
-    if intent.session_date is None:
-        raise ValueError("entry evidence lacks a session date")
-    opening, closing = _session_times(intent.session_date)
-    cutoff = intent.available_at
+    opening, closing = _session_times(session)
     hypothesis = scenario.hypothesis or "H1"
-    identity = f"{scenario.arm}:{hypothesis}:{intent.symbol}:{cutoff.isoformat()}:buy"
-    if intent.client_order_id != identity or not entry_minute(opening, closing, cutoff):
+    if not opening <= cutoff <= closing or not entry_minute(opening, closing, cutoff):
         raise ValueError("entry intent does not match its scenario or session window")
     minutes: dict[datetime, Bar] = {}
     for digest in entry.observation_ids:
         source = sources.get(digest)
         if source is None or source.bar is None:
             raise ValueError("entry refers to a missing source bar")
-        _check_source(source, intent, cutoff)
+        _check_source(source, "XLF", session, cutoff)
         start = source.bar.start
         if start < opening or (start - opening) % MINUTE or start in minutes:
             raise ValueError("entry input is an unaligned or duplicate minute")
@@ -222,11 +249,7 @@ def _check_entry(
         raise ValueError("entry inputs are outside chronological order")
     trace = TracedMinutes(minutes)
     current = trace.get(cutoff - MINUTE)
-    if (
-        current is None
-        or not current.volume
-        or entry_price_cap(current.close) != intent.price_constraint
-    ):
+    if current is None or not current.volume:
         raise ValueError("entry evidence does not reproduce the purchase cap")
     if scenario.arm == "strategy":
         stop = strategy_stop(hypothesis, trace, opening=opening, cutoff=cutoff)
@@ -236,10 +259,82 @@ def _check_entry(
         )
     if stop != entry.stop_price or trace.accessed != set(minutes):
         raise ValueError("entry evidence does not reproduce the stop and its exact inputs")
+    return entry_price_cap(current.close)
+
+
+@dataclass(frozen=True)
+class SizingCheck:
+    at: datetime
+    cap: Decimal
+    stop: Decimal
+    shares: Decimal | int
+    rejection: str | None = None
+
+
+def _check_entry(
+    entry: SavedEntry,
+    intent: OrderIntent,
+    scenario: SavedScenario,
+    sources: dict[str, MarketObservation],
+) -> SizingCheck:
+    cutoff = intent.available_at
+    hypothesis = scenario.hypothesis or "H1"
+    identity = f"{scenario.arm}:{hypothesis}:{intent.symbol}:{cutoff.isoformat()}:buy"
+    if intent.session_date is None or intent.client_order_id != identity:
+        raise ValueError("entry intent does not match its scenario or session window")
+    cap = _entry_cap(entry, scenario, sources, intent.session_date, cutoff)
+    if cap != intent.price_constraint or intent.quantity is None:
+        raise ValueError("entry evidence does not reproduce the purchase cap or lacks shares")
+    return SizingCheck(cutoff, cap, entry.stop_price, intent.quantity)
+
+
+def _check_sizing(
+    checks: list[SizingCheck], fills: list[Fill], attempts: dict[str, SavedAttempt]
+) -> None:
+    by_time = {check.at: check for check in checks}
+    if len(by_time) != len(checks):
+        raise ValueError("duplicate entry sizing cutoff")
+    fills_by_time = defaultdict(list)
+    for fill in fills:
+        fills_by_time[fill.available_at].append(fill)
+    times = sorted(by_time.keys() | fills_by_time.keys())
+    if not times:
+        return
+    account = CashAccount(
+        session_date=times[0].astimezone(EASTERN).date(), settled_cash=STARTING_CASH
+    )
+    ledger = FillLedger(account)
+    limits = mandate_entry_limits(cash_equity(account))
+    for cutoff in times:
+        session = cutoff.astimezone(EASTERN).date()
+        if session != account.session_date:
+            if account.position is not None:
+                raise ValueError("entry sizing ledger carries a position into another session")
+            account = account.advance(session)
+            limits = mandate_entry_limits(cash_equity(account))
+        for fill in fills_by_time.get(cutoff, ()):
+            if fill.session_date != session:
+                raise ValueError("fill availability disagrees with its Eastern session")
+            account = ledger.apply(attempts[fill.broker_order_id].intent, fill).account
+        check = by_time.get(cutoff)
+        if check is not None:
+            if account.position is not None or check.cap <= 0:
+                raise ValueError("sizing check requires a flat account and positive purchase cap")
+            reproduced = size_entry(
+                account, replay_entry_request(account, check.cap, check.stop), limits
+            )
+            if reproduced.shares != check.shares or (
+                check.rejection is not None and reproduced.reason != check.rejection
+            ):
+                raise ValueError("entry shares or rejection differs from its settled-cash sizing")
 
 
 def _verify_scenario(
-    scenario: SavedScenario, spread: Decimal, sources: dict[str, MarketObservation] | None
+    scenario: SavedScenario,
+    spread: Decimal,
+    sources: dict[str, MarketObservation] | None,
+    *,
+    verify_sizing: bool,
 ) -> None:
     evidence = scenario.execution_evidence
     fills = {fill.fill_id: fill for fill in evidence.fills}
@@ -251,9 +346,10 @@ def _verify_scenario(
         len(evidence.exits),
     ):
         raise ValueError("duplicate fill, attempt, or exit identifier")
-    if scenario.arm == "cash" and (attempts or exits or fills):
+    if scenario.arm == "cash" and (attempts or exits or fills or evidence.rejections):
         raise ValueError("cash scenario contains execution evidence")
     entries = {}
+    checks = []
     if sources is not None:
         if evidence.entries is None:
             raise ValueError("scenario lacks entry evidence")
@@ -262,7 +358,20 @@ def _verify_scenario(
         if entries.keys() != buys.keys() or len(entries) != len(evidence.entries):
             raise ValueError("entry evidence does not match the buy attempts")
         for order_id, entry in entries.items():
-            _check_entry(entry, buys[order_id], scenario, sources)
+            checks.append(_check_entry(entry, buys[order_id], scenario, sources))
+    if verify_sizing:
+        if evidence.rejections is None or sources is None:
+            raise ValueError("scenario lacks sizing rejection evidence")
+        recorded = [
+            (e.at, e.reason) for e in scenario.events if e.reason in {"budget", "invalid_stop"}
+        ]
+        if recorded != [(e.at, e.reason) for e in evidence.rejections]:
+            raise ValueError("report sizing rejections do not match their evidence")
+        for rejection in evidence.rejections:
+            cap = _entry_cap(rejection, scenario, sources, rejection.session_date, rejection.at)
+            checks.append(SizingCheck(rejection.at, cap, rejection.stop_price, 0, rejection.reason))
+    elif evidence.rejections is not None:
+        raise ValueError("legacy evidence uses fields from the sizing evidence schema")
     simulator = SubsequentMinuteSimulator(
         spread_bps=spread, slippage_bps=Decimal(scenario.slippage_bps_per_side)
     )
@@ -274,6 +383,8 @@ def _verify_scenario(
             reproduced_fills.append(fill.fill_id)
     if reproduced_fills != list(fills):
         raise ValueError("ledger fills do not match the ordered attempts")
+    if verify_sizing:
+        _check_sizing(checks, evidence.fills, attempts)
     sales = {
         key: attempt.intent for key, attempt in attempts.items() if attempt.intent.side == "sell"
     }
@@ -310,10 +421,15 @@ def verify_execution_evidence(raw: bytes, *, split: str) -> dict:
         where = ".".join(map(str, issue["loc"])) or "report"
         raise ValueError(f"invalid execution evidence at {where}: {issue['msg']}") from None
     schema = report.execution_evidence.schema_id
-    if report.split != split or schema not in (EXECUTION_EVIDENCE_SCHEMA, ENTRY_EVIDENCE_SCHEMA):
+    if report.split != split or schema not in (
+        EXECUTION_EVIDENCE_SCHEMA,
+        ENTRY_EVIDENCE_SCHEMA,
+        SIZING_EVIDENCE_SCHEMA,
+    ):
         raise ValueError("execution evidence split or schema does not match")
-    sources = report.entry_observations if schema == ENTRY_EVIDENCE_SCHEMA else None
-    if schema == ENTRY_EVIDENCE_SCHEMA:
+    verify_sizing = schema == SIZING_EVIDENCE_SCHEMA
+    sources = report.entry_observations if schema != EXECUTION_EVIDENCE_SCHEMA else None
+    if schema != EXECUTION_EVIDENCE_SCHEMA:
         if sources is None or any(
             digest != observation_digest(source.model_dump(mode="json"))
             for digest, source in sources.items()
@@ -338,7 +454,7 @@ def verify_execution_evidence(raw: bytes, *, split: str) -> dict:
         try:
             if scenario.primary != (scenario.slippage_bps_per_side == PRIMARY):
                 raise ValueError("primary scenario flag does not match its slippage")
-            _verify_scenario(scenario, report.spread_bps, sources)
+            _verify_scenario(scenario, report.spread_bps, sources, verify_sizing=verify_sizing)
         except ValueError as error:
             raise ValueError(f"scenario {scenario.identity()}: {error}") from error
     receipt = {
@@ -355,7 +471,15 @@ def verify_execution_evidence(raw: bytes, *, split: str) -> dict:
         entries = [
             entry for row in report.scenarios for entry in row.execution_evidence.entries or ()
         ]
-        if sources.keys() != {digest for entry in entries for digest in entry.observation_ids}:
+        rejected = [
+            entry for row in report.scenarios for entry in row.execution_evidence.rejections or ()
+        ]
+        if sources.keys() != {
+            digest for entry in (*entries, *rejected) for digest in entry.observation_ids
+        }:
             raise ValueError("entry source catalog contains unused observations")
         receipt["entries_verified"] = len(entries)
+        if verify_sizing:
+            receipt["entry_sizing_checks_verified"] = len(entries) + len(rejected)
+            receipt["rejected_entries_verified"] = len(rejected)
     return receipt

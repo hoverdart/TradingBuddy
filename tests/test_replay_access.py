@@ -2,13 +2,15 @@ import json
 import runpy
 import sys
 from copy import deepcopy
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from buddycore.contracts import Fill, OrderIntent
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.data.approved_replay import load_approved_bars, load_replay_session
 from tradingbuddy.data.calendar import expected_minutes
@@ -475,6 +477,7 @@ def saved_execution_reports(tmp_path, monkeypatch):
     frame.loc[32, ["high", "vendor_response_hash"]] = [105, "capped-entry-page"]
     frame.loc[40, ["low", "vendor_response_hash"]] = [97.0, "stop-page"]
     frame.loc[47, "low"] = 99.0
+    frame.loc[52, ["high", "close"]] = 110
     _, manifest = write_bound_exploration(tmp_path, frame, day)
     manifest_hash = sha256(manifest.read_bytes()).hexdigest()
     data = tmp_path / "data"
@@ -501,12 +504,18 @@ def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(saved_e
     basic = json.loads(basic_path.read_bytes())
     enriched = json.loads(enriched_path.read_bytes())
     assert enriched.pop("execution_evidence") == {
-        "schema": "minute_replay_execution_evidence_v2",
+        "schema": "minute_replay_execution_evidence_v3",
         "implementation": "minute-mandate-v1",
         "snapshot_manifest_sha256": manifest_hash,
     }
     cash = next(row for row in enriched["scenarios"] if row["arm"] == "cash")
-    assert cash["execution_evidence"] == {"entries": [], "attempts": [], "exits": [], "fills": []}
+    assert cash["execution_evidence"] == {
+        "entries": [],
+        "rejections": [],
+        "attempts": [],
+        "exits": [],
+        "fills": [],
+    }
     primary = next(
         row
         for row in enriched["scenarios"]
@@ -535,6 +544,10 @@ def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(saved_e
     assert successful_entry["order_id"] == entered["intent"]["client_order_id"]
     assert successful_entry["stop_price"] == "99.8"
     catalog = enriched.pop("entry_observations")
+    (rejection,) = trace["rejections"]
+    assert rejection["reason"] == "budget"
+    assert len(rejection["observation_ids"]) == 32
+    assert catalog[rejection["observation_ids"][-1]]["bar"]["close"] == "110"
     assert len(failed_entry["observation_ids"]) == 31
     assert len(successful_entry["observation_ids"]) == 32
     assert failed_entry["observation_ids"][:30] == successful_entry["observation_ids"][:30]
@@ -591,6 +604,10 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
         "exits_verified": sum(len(trace["exits"]) for trace in traces),
         "fills_verified": sum(len(trace["fills"]) for trace in traces),
         "entries_verified": sum(len(trace["entries"]) for trace in traces),
+        "entry_sizing_checks_verified": sum(
+            len(trace["entries"]) + len(trace["rejections"]) for trace in traces
+        ),
+        "rejected_entries_verified": sum(len(trace["rejections"]) for trace in traces),
     }
 
     def assert_rejected(path, message, *, split="exploration"):
@@ -639,9 +656,50 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     legacy.pop("entry_observations")
     for row in legacy["scenarios"]:
         row["execution_evidence"].pop("entries")
+        row["execution_evidence"].pop("rejections")
     tampered.write_text(json.dumps(legacy))
     verify(tampered)
     assert "entries_verified" not in json.loads(capsys.readouterr().out)
+
+    prior = json.loads(raw)
+    prior["execution_evidence"]["schema"] = "minute_replay_execution_evidence_v2"
+    used = set()
+    for row in prior["scenarios"]:
+        evidence = row["execution_evidence"]
+        evidence.pop("rejections")
+        used.update(digest for entry in evidence["entries"] for digest in entry["observation_ids"])
+    prior["entry_observations"] = {key: prior["entry_observations"][key] for key in used}
+    tampered.write_text(json.dumps(prior))
+    verify(tampered)
+    assert "entry_sizing_checks_verified" not in json.loads(capsys.readouterr().out)
+
+    modified = json.loads(raw)
+    sizing_row = next(
+        row
+        for row in modified["scenarios"]
+        if row["arm"] == "strategy" and row["hypothesis"] == "H1" and row["primary"]
+    )
+    evidence = sizing_row["execution_evidence"]
+    (rejection,) = evidence["rejections"]
+    event = next(
+        event
+        for event in sizing_row["events"]
+        if event["at"] == rejection["at"] and event["reason"] == rejection["reason"]
+    )
+    evidence["rejections"] = []
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "report sizing rejections do not match")
+    evidence["rejections"] = [rejection]
+    rejection["reason"] = event["reason"] = "invalid_stop"
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "differs from its settled-cash sizing")
+    rejection["reason"] = event["reason"] = "budget"
+    capped = next(
+        attempt for attempt in evidence["attempts"] if attempt["status"] == "price_constraint"
+    )
+    capped["intent"]["quantity"] = "9"
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "differs from its settled-cash sizing")
 
     modified = json.loads(raw)
     modified["scenarios"][saved_row]["execution_evidence"]["entries"][0]["stop_price"] = "0.01"
@@ -663,6 +721,75 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     entry["inputs_sha256"] = evaluation.entry_inputs_digest(entry["observation_ids"])
     tampered.write_text(json.dumps(modified))
     assert_rejected(tampered, "source observation is incompatible with the intent or cutoff")
+
+
+def test_saved_sizing_releases_sale_credits_at_the_next_exchange_session():
+    from tradingbuddy.research.replay_evidence import SavedAttempt, SizingCheck, _check_sizing
+    from tradingbuddy.strategies.mandate import sell_fee
+
+    first = datetime(2026, 9, 25, 14, tzinfo=UTC)
+    price = Decimal(250)
+    attempts, fills, checks = {}, [], []
+
+    def post(at, side):
+        identity = f"{side}-{at.isoformat()}"
+        start = at + timedelta(minutes=1)
+        visible = start + timedelta(minutes=1)
+        intent = OrderIntent(
+            event_time=at,
+            available_at=at,
+            session_date=first.date(),
+            client_order_id=identity,
+            decision_id=identity,
+            risk_id=identity,
+            mode="replay",
+            symbol="XLF",
+            side=side,
+            notional=None,
+            quantity=1,
+            order_type="market",
+            price_constraint=price if side == "buy" else None,
+            status="proposed",
+            submission_deadline=start + timedelta(minutes=2),
+        )
+        fill = Fill(
+            fill_id=sha256(identity.encode()).hexdigest(),
+            broker_order_id=identity,
+            symbol="XLF",
+            event_time=start,
+            available_at=visible,
+            session_date=first.date(),
+            quantity=1,
+            price=price,
+            fees=sell_fee(price, 1) if side == "sell" else 0,
+            quote_at_decision=None,
+            quote_at_submission=None,
+            quote_at_fill=None,
+            slippage=None,
+            remaining_quantity=0,
+        )
+        attempts[identity] = SavedAttempt(
+            intent=intent,
+            execution_start=start,
+            checked_at=visible,
+            status="filled",
+            observation=None,
+            fill_id=fill.fill_id,
+        )
+        fills.append(fill)
+        return visible
+
+    for index in range(3):
+        at = first + timedelta(minutes=5 * index)
+        checks.append(SizingCheck(at, price, Decimal(249), 1))
+        sale_available = post(post(at, "buy"), "sell")
+    cap, stop = Decimal(260), Decimal(259)
+    blocked = SizingCheck(sale_available, cap, stop, 0, "budget")
+    monday = SizingCheck(first + timedelta(days=3), cap, stop, 1)
+    _check_sizing([*checks, blocked, monday], fills, attempts)
+    premature = SizingCheck(sale_available + timedelta(minutes=1), cap, stop, 1)
+    with pytest.raises(ValueError, match="differs from its settled-cash sizing"):
+        _check_sizing([*checks, blocked, premature], fills, attempts)
 
 
 def test_challenger_export_reconstructs_the_first_hour_inputs(
