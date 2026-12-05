@@ -16,6 +16,7 @@ from audit_spy_official_close_coverage import official_close_evidence
 from audit_spy_volatility_inputs import SOURCE, SYMBOL
 from observe_opening_auction_receipt import historical_auction_pages
 from probe_sector_quote_clock import checked_path
+from spy_arca_close_marks import arca_mark_comparison, first_minute_arca_records
 
 from tradingbuddy.config import parse_config
 from tradingbuddy.data.access import _check
@@ -146,7 +147,7 @@ def prior_coverage(root):
     }
 
 
-def modern_close_marks(root, start, end, credentials):
+def modern_auction_rows(root, start, end, credentials):
     calendar = schedule(start, end)
     closes = {row.Index.date().isoformat(): row.close for row in calendar.itertuples()}
     through = day_label(pd.Timestamp(end) + pd.Timedelta(days=1)) - pd.Timedelta(nanoseconds=1)
@@ -159,6 +160,11 @@ def modern_close_marks(root, start, end, credentials):
     path = checked_path(root / ARCHIVE / "approved-auctions.json")
     pages, evidence = read_pages(path, "auctions", request, through, client)
     rows = closing_rows(pages, closes, symbols=(SYMBOL,))[SYMBOL]
+    return closes, rows, evidence
+
+
+def modern_close_marks(root, start, end, credentials):
+    closes, rows, evidence = modern_auction_rows(root, start, end, credentials)
     observations = {}
     for day, close in closes.items():
         records = rows.get(day, [])
@@ -172,13 +178,18 @@ def modern_close_marks(root, start, end, credentials):
     return closes, observations, evidence
 
 
-def audit(root, credentials=None):
+def approved_bounds(root):
     raw = _check(root / "configs/experiment_v0.yaml").read_bytes()
     config = parse_config(raw)
     bounds = {
         split: {key: str(config["date_splits"][split][key]) for key in ("start", "end")}
         for split in SPLITS
     }
+    return bounds, sha256(raw).hexdigest()
+
+
+def audit(root, credentials=None):
+    bounds, config_hash = approved_bounds(root)
     start = min(span["start"] for span in bounds.values())
     end = max(span["end"] for span in bounds.values())
     closes, auction_marks, evidence = modern_close_marks(root, start, end, credentials)
@@ -204,8 +215,54 @@ def audit(root, credentials=None):
         "original_market_receipt_times": "unknown",
         "sessions_held": HORIZON,
         "control_entry_lag_sessions": CONTROL_LAG,
-        "experiment_config_sha256": sha256(raw).hexdigest(),
+        "experiment_config_sha256": config_hash,
         "prior_auction_coverage": prior_coverage(root),
+        "approved_auction_source": evidence,
+        "approved_splits": splits,
+    }
+
+
+def audit_close_mark_identity(root, credentials=None):
+    bounds, config_hash = approved_bounds(root)
+    start = min(span["start"] for span in bounds.values())
+    end = max(span["end"] for span in bounds.values())
+    closes, rows, evidence = modern_auction_rows(root, start, end, credentials)
+    splits = {}
+    for split, span in bounds.items():
+        pairs = {}
+        pair_counts, relation_counts = Counter(), Counter()
+        for month_end, pair in month_turn_pairs(**span).items():
+            if pair["status"] != "within_scope":
+                continue
+            marks = {}
+            for window_name in ("turn", "control"):
+                for endpoint in ("entry", "exit"):
+                    day = pair[window_name][f"{endpoint}_session_et"]
+                    close = closes[day]
+                    comparison = arca_mark_comparison(
+                        first_minute_arca_records(rows.get(day, []), close)
+                    )
+                    marks[f"{window_name}_{endpoint}"] = {"session_date_et": day, **comparison}
+                    relation_counts[comparison["price_relation"]] += 1
+            pair_counts["calendar_pairs"] += 1
+            if all(row["closing_trade"]["status"] == "unique" for row in marks.values()):
+                pair_counts["all_four_have_unique_closing_trade"] += 1
+            if all(row["official_close"]["status"] == "unique" for row in marks.values()):
+                pair_counts["all_four_have_unique_official_close"] += 1
+            if all(row["price_relation"] == "agree" for row in marks.values()):
+                pair_counts["all_four_prices_agree"] += 1
+            pairs[month_end] = marks
+        splits[split] = {
+            "pairs": pairs,
+            "pair_counts": dict(pair_counts),
+            "endpoint_price_relations": dict(relation_counts),
+        }
+    return {
+        "scope": "spy_month_turn_first_minute_arca_close_marks",
+        "symbol": SYMBOL,
+        "feed": "sip",
+        "original_market_receipt_times": "unknown",
+        "experiment_config_sha256": config_hash,
         "approved_auction_source": evidence,
         "approved_splits": splits,
     }
@@ -217,12 +274,22 @@ def main():
     parser.add_argument(
         "--fetch", action="store_true", help="retrieve the missing SIP auction archive"
     )
+    parser.add_argument(
+        "--close-mark-identity",
+        action="store_true",
+        help="compare first-minute Arca closing trades and official-close records",
+    )
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
         credentials = Credentials.from_environment() if args.fetch else None
-        report = audit(root, credentials)
-        publish(checked_path(root / ARCHIVE / "coverage.json"), report)
+        if args.close_mark_identity:
+            filename = "close-mark-identity.json"
+            report = audit_close_mark_identity(root, credentials)
+        else:
+            filename = "coverage.json"
+            report = audit(root, credentials)
+        publish(checked_path(root / ARCHIVE / filename), report)
     except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

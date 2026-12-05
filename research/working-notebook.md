@@ -6054,3 +6054,31 @@ and January 6, 7 and 13. The market observations are pending. The
 private `freeze-clock-deployment-20261205T182517800803Z.json` receipt
 has SHA-256 `18c5e0cae18b750a209a2afe76f6189068b095f73e805ad5e324428d1dd78350`.
 [Paired forward readout](../scripts/audit_spy_month_turn_forward.py)
+
+### E383. Compare the closing trade and official-close record at each SPY endpoint
+
+The month-turn readout now keeps the timestamp, price, and reported
+size for each first-minute Arca mark. Exact repeat records retain an
+occurrence count. Distinct records of the same kind leave that mark
+ambiguous. Arca's definition permits an official closing price through
+a fallback when the closing auction does not supply a qualifying trade.
+[NYSE Arca Rule 1.1](https://www.nyse.com/publicdocs/nyse/regulation/nyse-arca/NYSE_Arca_Rule_1.1.pdf)
+
+Closing-trade and official-close prices agreed at 71 of 72 approved
+historical endpoints. The September 5, 2025 control entry had an
+official-close record and no Arca closing trade in the first minute.
+Prices agreed at all four endpoints for 14 of 15 exploration pairs and
+all three validation pairs. The audit compared archived marks. Their
+original receipt times remain unknown.
+
+```sh
+uv run --no-sync python scripts/audit_spy_month_turn_coverage.py --close-mark-identity
+```
+
+The private `close-mark-identity.json` receipt has SHA-256
+`f910bfaafb3710a9c0a8bb595b188e3ab5fbf6cd3445ed95ddcc61df91093a3e`.
+The Mac fixture retained a duplicated closing trade and a distinct
+official price. All 12 scheduled observations remain loaded. The
+private `close-mark-deployment-20261205T183005123367Z.json` receipt has
+SHA-256 `f16393295b4d59edb2ee34a6d81d05cedca0929c50ffd3c29245ac80ad97c98a`.
+[Paired forward readout](../scripts/audit_spy_month_turn_forward.py)

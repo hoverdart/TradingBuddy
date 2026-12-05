@@ -13,10 +13,11 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp
-from market_quote_fields import positive, usable_quote
+from market_quote_fields import usable_quote
 from opening_receipt_publication import publish_timed_report, read_timed_report
 from probe_sector_quote_clock import checked_path
 from public_http_receipt import now_utc, request, stamp, verify_response
+from spy_arca_close_marks import arca_mark_comparison, first_minute_arca_records
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials
@@ -181,11 +182,12 @@ def auction_receipt(raw, timing, available):
     base = auction_parameters(close)
     params, seen = base, set()
     prior = stamp(timing["request_not_before_utc"])
-    marks = {"6": [], "M": []}
+    events = []
     session_seen = False
+    collection_end = stamp(timing["collection_end_utc"])
     for index, page in enumerate(raw):
         body, received = verify_response(page, f"{AUCTION_URL}?{urlencode(params)}", available)
-        if body is None or stamp(page["requested_at_utc"]) < prior:
+        if body is None or not prior <= stamp(page["requested_at_utc"]) < collection_end:
             raise ValueError("Closing-auction page chronology disagrees")
         prior = received
         if page["http_status"] != 200 or page["error"] is not None:
@@ -211,27 +213,20 @@ def auction_receipt(raw, timing, available):
             if session_seen or session_row["d"] != timing["session_date_et"]:
                 raise ValueError("Duplicate or off-calendar closing-auction session")
             session_seen = True
-            for row in session_row["c"] or []:
-                condition = row["c"]
-                if row["x"] != "P" or condition not in marks:
-                    continue
-                event = timestamp(row)
-                if (
-                    not close <= event < close + MINUTE
-                    or event > received
-                    or not positive(row["p"])
-                ):
-                    raise ValueError("Closing-auction mark falls outside its observed window")
-                shares = row["s"]
-                if condition == "6" and (type(shares) is not int or shares < 100):
-                    raise ValueError("Expected a round-lot Arca closing trade")
-                marks[condition].append(event.isoformat())
+            events.extend(
+                first_minute_arca_records(session_row["c"] or [], close, received=received)
+            )
     return {
         "status": "complete_response",
         "pages": len(raw),
         "last_page_received_at_utc": prior.isoformat(),
-        "arca_closing_trade_events_utc": marks["6"],
-        "arca_official_close_events_utc": marks["M"],
+        "arca_closing_trade_events_utc": [
+            event.isoformat() for kind, event, _, _ in events if kind == "6"
+        ],
+        "arca_official_close_events_utc": [
+            event.isoformat() for kind, event, _, _ in events if kind == "M"
+        ],
+        "arca_close_mark_comparison": arca_mark_comparison(events),
     }
 
 

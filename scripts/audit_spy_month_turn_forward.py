@@ -46,7 +46,7 @@ def summarize_window(endpoints):
         auction = endpoint["closing_sip"]
         if (
             auction["status"] == "complete_response"
-            and len(auction["arca_closing_trade_events_utc"]) != 1
+            and auction["arca_close_mark_comparison"]["closing_trade"]["status"] != "unique"
         ):
             without_unique_trade.append(role)
     return {

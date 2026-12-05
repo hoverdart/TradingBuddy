@@ -134,6 +134,10 @@ def test_delayed_sip_auction_requires_complete_pagination_and_distinct_mark_type
     assert result["status"] == "complete_response"
     assert result["arca_official_close_events_utc"] == [close.isoformat()]
     assert result["arca_closing_trade_events_utc"] == []
+    marks = result["arca_close_mark_comparison"]
+    assert marks["closing_trade"]["status"] == "missing"
+    assert marks["official_close"]["records"][0]["price"] == "500"
+    assert marks["price_relation"] == "unresolved"
     assert (
         observer.inspect(
             {**record, "responses": [first_page]}, timing, first + timedelta(seconds=4)
@@ -143,6 +147,59 @@ def test_delayed_sip_auction_requires_complete_pagination_and_distinct_mark_type
     next_page["url"] = base_url
     with pytest.raises(ValueError, match="provenance disagrees"):
         observer.inspect(record, timing, first + timedelta(seconds=4))
+
+
+def test_arca_mark_identity_keeps_duplicate_and_conflicting_records_distinct():
+    timing = observer.plan(SESSION, "closing_sip")
+    close = observer.stamp(timing["scheduled_close_utc"])
+    start = observer.stamp(timing["request_not_before_utc"])
+    official = {"x": "P", "c": "M", "p": 500.01, "s": 0, "t": close.isoformat()}
+    trade = {**official, "c": "6", "s": 100}
+
+    def inspect(rows):
+        raw = response(
+            f"{observer.AUCTION_URL}?{urlencode(observer.auction_parameters(close))}",
+            {"auctions": {"SPY": [{"d": SESSION.isoformat(), "c": rows}]}, "next_page_token": None},
+            start,
+            start + timedelta(seconds=1),
+        )
+        return observer.inspect(
+            {"timing": timing, "responses": [raw]}, timing, start + timedelta(seconds=2)
+        )["arca_close_mark_comparison"]
+
+    same = inspect([trade, trade, official])
+    assert same["closing_trade"]["status"] == "unique"
+    assert same["closing_trade"]["records"][0]["occurrences"] == 2
+    assert same["official_close"]["records"][0]["reported_size"] == "0"
+    assert same["price_relation"] == "agree"
+    assert inspect([trade, {**official, "p": 500.02}])["price_relation"] == "differ"
+    conflict = inspect([trade, official, {**official, "p": 500.02}])
+    assert conflict["official_close"]["status"] == "ambiguous"
+    assert conflict["price_relation"] == "unresolved"
+
+
+def test_late_auction_continuation_cannot_make_first_minute_marks_usable():
+    timing = observer.plan(SESSION, "closing_sip")
+    start = observer.stamp(timing["request_not_before_utc"])
+    close = observer.stamp(timing["scheduled_close_utc"])
+    end = observer.stamp(timing["collection_end_utc"])
+    params = observer.auction_parameters(close)
+    pages = [
+        response(
+            f"{observer.AUCTION_URL}?{urlencode(params)}",
+            {"auctions": {}, "next_page_token": "next"},
+            start,
+            start + timedelta(seconds=1),
+        ),
+        response(
+            f"{observer.AUCTION_URL}?{urlencode({**params, 'page_token': 'next'})}",
+            {"auctions": {}, "next_page_token": None},
+            end,
+            end + timedelta(seconds=1),
+        ),
+    ]
+    with pytest.raises(ValueError, match="page chronology disagrees"):
+        observer.inspect({"timing": timing, "responses": pages}, timing, end + timedelta(seconds=2))
 
 
 def test_market_audit_withholds_a_later_publication_and_isolates_corruption(tmp_path, monkeypatch):
