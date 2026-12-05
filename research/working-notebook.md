@@ -4098,3 +4098,41 @@ dates. The corresponding 1,000 ms coverage was 192 and 78 dates.
 The audit used the archived IEX event timestamps and bar-end
 availability assumption. Original delivery times remain unknown.
 [Registration audit and retained receipt](experiment-ledger.md#registration-and-receipt-audit)
+
+### E298. Four XLF inputs share 406 dates and one NFCI week crosses the split
+
+The audit joined Cboe term structure, the prior Treasury curve,
+matched SOFR and EFFR dates, and the most recent NFCI risk reading
+whose first vintage preceded the opening date. It rebuilt the
+three coverage reports from their archived sources and checked the
+first 30 completed minutes on each feed independently. The table
+uses regular sessions and the historical bar-end availability
+assumption.
+
+| Approved split | Regular openings | All four candidate dates | Complete SIP XLF and SPY openings on those dates | Complete IEX XLF openings | Complete IEX XLF and SPY openings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exploration | 329 | 324 | 324 | 291 | 283 |
+| Validation | 83 | 82 | 82 | 79 | 79 |
+
+The common dates used 71 NFCI reference weeks in exploration and
+18 in validation. One reading, for the week ending January 23,
+2026, was shared by the January 29 exploration opening and the
+January 30 and February 2–4 validation openings. Any weekly
+uncertainty estimate must account for the shared reading across
+those five dates. The approved date boundaries still apply.
+
+On 86 of the common dates, the opening-date NFCI vintage contained
+a newer reference week. The coverage check used the earlier
+reading on those dates. Zero common dates also had evidence of
+the required Treasury pair in ALFRED by the prior calendar day.
+Historical local availability for the joint candidate inputs at
+10:00 a.m. Eastern remains unverified. The bar counts establish
+opening coverage under the historical clock assumption.
+
+```sh
+uv run --no-sync python scripts/audit_opening_candidate_cohort.py
+```
+
+The private `opening-candidate-cohort-v1/coverage.json` binds the
+three source reports and the per-session evidence. Its SHA-256 is
+`cbde06a50fdeff6ea468d696caf02d838c4273ae4ba143322fdc4d46243828c6`.

@@ -1,6 +1,6 @@
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_opening_candidate_calendar as audit  # noqa: E402
+import audit_opening_candidate_cohort as cohort  # noqa: E402
 
 
 def compare(day, prior, *, rate_dates=None, prior_vintage=False):
@@ -96,3 +97,48 @@ def test_archive_fingerprint_requires_reproduced_evidence(tmp_path):
     path.write_text(json.dumps({"ready": False}))
     with pytest.raises(ValueError, match="disagrees with its source receipts"):
         audit.verified_source(tmp_path, tmp_path, source)
+
+
+def test_comparison_cohort_keeps_feeds_and_earlier_vintages_separate():
+    calendar = audit.schedule("2025-11-26", "2025-11-28")
+    regular, early = "2025-11-26", "2025-11-28"
+    reference = "2025-11-14"
+    macro, vintages = {}, {}
+    for session in calendar.itertuples():
+        day = session.Index.date().isoformat()
+        cutoff = (session.open + timedelta(minutes=30)).isoformat()
+        macro[day] = {
+            "opening_cutoff_utc": cutoff,
+            "regular_session": day == regular,
+            "cboe_prior_pair_present": True,
+            "treasury_prior_pair_present": True,
+            "funding_latest_dates_match": True,
+            "alfred_prior_calendar_vintage_pair_present": day == early,
+        }
+        vintages[day] = {
+            "opening_cutoff_utc": cutoff,
+            "regular_session": day == regular,
+            "latest_new_reference_before_opening_date": reference,
+            "opening_date_vintage_adds_reference": day == regular,
+        }
+    weekly = {reference: {"first_observed_vintage": "2025-11-19"}}
+    coverage = {
+        feed: {
+            symbol: {"sessions": {day: {"first_30": feed == "sip"} for day in (regular, early)}}
+            for symbol in cohort.BAR_SERIES
+        }
+        for feed in cohort.FEEDS
+    }
+    rows = cohort.cohort_rows(calendar, macro, vintages, weekly, coverage)
+    summary, groups = cohort.summarize(rows)
+    assert groups == {reference: [regular]}
+    assert summary["regular_openings_with_all_candidate_dates_and_first_30_minutes"] == {
+        "sip": {"XLF": 1, "paired": 1},
+        "iex": {"XLF": 0, "paired": 0},
+    }
+    assert summary["regular_joint_dates_with_prior_day_treasury_vintage"] == 0
+    assert summary["regular_joint_dates_with_new_same_date_nfci_vintage"] == 1
+
+    weekly[reference]["first_observed_vintage"] = regular
+    with pytest.raises(ValueError, match="NFCI vintage must precede the opening date"):
+        cohort.cohort_rows(calendar, macro, vintages, weekly, coverage)
