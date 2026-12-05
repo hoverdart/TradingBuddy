@@ -182,6 +182,12 @@ The attempt preserves its check time and outcome even when it has no
 fill. Historical source records keep their declared bar-end availability
 assumption.
 
+The current evidence format also stores the source bars read for each
+buy intent, its stop threshold, and a hash of the ordered input references.
+Shared observations appear once in the report's source catalog. Opening
+range entries retain their range and crossing bars, and wick/VWAP and
+first-hour trend entries retain the history those rules read.
+
 Verify a retained report locally using only its JSON file.
 
 ```sh
@@ -190,10 +196,13 @@ uv run python scripts/evaluate_replay.py exploration --verify-evidence /path/to/
 
 The verifier checks the registered scenario grid, reproduces individual
 execution attempts from their saved observations and cost settings, and
-checks fill links and stop cutoffs. The receipt gives counts and the
-SHA-256 of the exact report bytes. The checks establish internal
-consistency. The report's input hash identifies the approved manifest
-for separate verification against a trusted copy.
+checks fill links and stop cutoffs. For reports with entry evidence, it
+reconstructs the entry stop and purchase cap and checks every referenced
+bar against the decision clock. Earlier reports still support execution
+verification. The receipt gives counts and the SHA-256 of the exact
+report bytes. The checks establish internal consistency. The report's
+input hash identifies the approved manifest for separate verification
+against a trusted copy.
 
 On December 1, the approved exploration and validation splits ran again in
 fresh output directories. All 32 scenarios in each split matched their

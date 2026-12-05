@@ -1,10 +1,11 @@
 """Offline scenario matrix and gated access to approved replay snapshots."""
 
+import json
 from calendar import monthrange
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
@@ -29,6 +30,7 @@ Session = tuple[date, Iterable[MarketObservation]]
 SCENARIOS = (0, 2, 5, 10)
 PRIMARY = 5
 EXECUTION_EVIDENCE_SCHEMA = "minute_replay_execution_evidence_v1"
+ENTRY_EVIDENCE_SCHEMA = "minute_replay_execution_evidence_v2"
 Arms = tuple[tuple[Hypothesis, Arm, bool], ...]
 ARMS: Arms = (
     ("H1", "cash", False),
@@ -127,10 +129,47 @@ def _summarize(results: tuple[ReplayResult, ...], infrastructure: Decimal) -> di
     }
 
 
-def _execution_evidence(results: tuple[ReplayResult, ...]) -> dict:
+def observation_digest(payload: dict) -> str:
+    return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def entry_inputs_digest(observation_ids: Iterable[str]) -> str:
+    return sha256("\n".join(observation_ids).encode()).hexdigest()
+
+
+class EntrySources:
+    """Deduplicate the approved one-symbol, one-feed minute archive across scenarios."""
+
+    def __init__(self) -> None:
+        self.observations: dict[str, dict] = {}
+        self._identifiers: dict[datetime, str] = {}
+
+    def identifier(self, observation: MarketObservation) -> str:
+        assert observation.bar is not None
+        timestamp = observation.bar.start
+        if timestamp not in self._identifiers:
+            payload = observation.model_dump(mode="json")
+            digest = observation_digest(payload)
+            self.observations[digest] = payload
+            self._identifiers[timestamp] = digest
+        return self._identifiers[timestamp]
+
+
+def _execution_evidence(results: tuple[ReplayResult, ...], sources: EntrySources) -> dict:
     attempts = []
     exits = []
+    entries = []
     for result in results:
+        for entry in result.entry_evidence:
+            observations = [sources.identifier(observation) for observation in entry.observations]
+            entries.append(
+                {
+                    "order_id": entry.order_id,
+                    "stop_price": str(entry.stop_price),
+                    "observation_ids": observations,
+                    "inputs_sha256": entry_inputs_digest(observations),
+                }
+            )
         for attempt in result.execution_attempts:
             observation = attempt.observation
             attempts.append(
@@ -163,6 +202,7 @@ def _execution_evidence(results: tuple[ReplayResult, ...]) -> dict:
                 }
             )
     return {
+        "entries": entries,
         "attempts": attempts,
         "exits": exits,
         "fills": [
@@ -188,6 +228,7 @@ def _scenario_matrix(
         raise ValueError("at least one evaluation session is required")
     infrastructure = infrastructure_sensitivity(infrastructure_start, infrastructure_end)
     rows = []
+    sources = EntrySources() if include_execution_evidence else None
     for slippage in SCENARIOS:
         simulator = SubsequentMinuteSimulator(spread_bps=spread_bps, slippage_bps=Decimal(slippage))
         for hypothesis, arm, profit_stop in arms:
@@ -198,6 +239,7 @@ def _scenario_matrix(
                 arm=arm,
                 profit_stop=profit_stop,
                 feed=feed,
+                retain_entry_evidence=sources is not None,
             )
             row = {
                 "hypothesis": hypothesis if arm in ("strategy", "random") else None,
@@ -207,15 +249,18 @@ def _scenario_matrix(
                 "primary": slippage == PRIMARY,
                 **_summarize(results, infrastructure),
             }
-            if include_execution_evidence:
-                row["execution_evidence"] = _execution_evidence(results)
+            if sources is not None:
+                row["execution_evidence"] = _execution_evidence(results, sources)
             rows.append(row)
-    return {
+    matrix = {
         "spread_bps": str(spread_bps),
         "infrastructure_baseline_usd": "0.00",
         "infrastructure_sensitivity_usd": str(infrastructure),
         "scenarios": rows,
     }
+    if sources is not None:
+        matrix["entry_observations"] = sources.observations
+    return matrix
 
 
 def evaluate_synthetic(sessions: Iterable[Session], *, spread_bps: Decimal) -> dict:
@@ -346,7 +391,7 @@ def evaluate_approved(
     }
     if include_execution_evidence:
         report["execution_evidence"] = {
-            "schema": EXECUTION_EVIDENCE_SCHEMA,
+            "schema": ENTRY_EVIDENCE_SCHEMA,
             "implementation": inputs.approval["implementation"],
             "snapshot_manifest_sha256": inputs.approval["snapshot_manifests"][split],
         }

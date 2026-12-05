@@ -13,7 +13,7 @@ from buddycore.execution.sim import MinuteExecutionStatus, SubsequentMinuteSimul
 from buddycore.ledger import FillLedger, Posting
 from buddycore.risk import EntryLimits, EntryRequest, size_entry
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.features import MINUTE
+from tradingbuddy.features import MINUTE, TracedMinutes
 from tradingbuddy.strategies.mandate import (
     Arm,
     RiskCarry,
@@ -60,6 +60,13 @@ class ExecutionAttempt:
 
 
 @dataclass(frozen=True)
+class EntryEvidence:
+    order_id: str
+    stop_price: Decimal
+    observations: tuple[MarketObservation, ...]
+
+
+@dataclass(frozen=True)
 class ReplayResult:
     account: CashAccount
     postings: tuple[Posting, ...]
@@ -67,6 +74,7 @@ class ReplayResult:
     halted: bool
     risk_carry: RiskCarry | None = None
     execution_attempts: tuple[ExecutionAttempt, ...] = ()
+    entry_evidence: tuple[EntryEvidence, ...] = ()
 
 
 def _run_session(
@@ -83,6 +91,7 @@ def _run_session(
     arm: Arm = "strategy",
     carry: RiskCarry | None = None,
     profit_stop: bool = False,
+    retain_entry_evidence: bool = False,
 ) -> ReplayResult:
     """Exercise wiring with explicit fixture values and zero additional delay."""
     if account.position is not None:
@@ -129,6 +138,7 @@ def _run_session(
     ledger = FillLedger(account)
     events = []
     attempts = []
+    entries = []
     entry: Fill | None = None
     pending: OrderIntent | None = None
     expected: datetime | None = None
@@ -137,7 +147,8 @@ def _run_session(
     hold_attempted = False
     release_order = sorted(by_close, key=lambda end: (by_close[end].available_at, end))
     unseen = deque(by_close[end] for end in release_order)
-    visible: dict[datetime, Bar] = {}
+    trace = TracedMinutes() if retain_entry_evidence else None
+    visible: dict[datetime, Bar] = trace if trace is not None else {}
     cutoff = opening + MINUTE
     while cutoff <= closing:
         late_observations = []
@@ -228,6 +239,8 @@ def _run_session(
                 and (not use_mandate or risk.entry_allowed(cutoff))
                 and not (arm == "buy_and_hold" and hold_attempted)
             ):
+                if trace is not None:
+                    trace.accessed.clear()
                 if arm == "strategy":
                     stop = (
                         strategy_stop(hypothesis, visible, opening=opening, cutoff=cutoff)
@@ -285,6 +298,16 @@ def _run_session(
                     status="proposed",
                     submission_deadline=expected + 2 * MINUTE,
                 )
+                if side == "buy" and trace is not None:
+                    assert stop is not None
+                    starts = sorted(trace.accessed | {cutoff - MINUTE})
+                    entries.append(
+                        EntryEvidence(
+                            pending.client_order_id,
+                            stop,
+                            tuple(by_close[start + MINUTE] for start in starts),
+                        )
+                    )
                 if reason is not None:
                     assert entry is not None
                     evidence = ExitEvidence(
@@ -311,6 +334,7 @@ def _run_session(
         halted,
         risk.carry if use_mandate else None,
         execution_attempts=tuple(attempts),
+        entry_evidence=tuple(entries),
     )
 
 
@@ -341,6 +365,7 @@ def run_synthetic_session(
         arm=arm,
         carry=carry,
         profit_stop=profit_stop,
+        retain_entry_evidence=True,
     )
 
 
@@ -359,6 +384,7 @@ def run_synthetic_mandate(
         arm=arm,
         profit_stop=profit_stop,
         feed="synthetic",
+        retain_entry_evidence=True,
     )
 
 
@@ -370,6 +396,7 @@ def _run_mandate(
     arm: Arm,
     profit_stop: bool,
     feed: str,
+    retain_entry_evidence: bool = False,
 ) -> tuple[ReplayResult, ...]:
     """Start an independent $1,000 account and carry settlement and risk forward."""
     results = []
@@ -393,6 +420,7 @@ def _run_mandate(
             arm=arm,
             carry=carry,
             profit_stop=profit_stop,
+            retain_entry_evidence=retain_entry_evidence,
         )
         results.append(result)
         if result.halted:

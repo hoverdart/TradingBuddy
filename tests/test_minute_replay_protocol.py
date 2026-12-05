@@ -247,6 +247,20 @@ def test_synthetic_runner_settles_complete_exit_and_halts_on_missing_exit():
     assert normal.account.position is None and len(normal.account.pending) == 2
     assert not normal.halted
     assert normal == run_synthetic_session(reversed(bars), **kwargs)
+    arrived = OPEN + 31 * MINUTE + timedelta(microseconds=1)
+    delayed_open = bars[0].model_copy(
+        update={
+            "available_at": arrived,
+            "received_time": arrived,
+            "retrieval_time": arrived,
+            "availability_basis": "observed_receipt",
+        }
+    )
+    delayed_session = run_synthetic_session([delayed_open, *bars[1:]], **kwargs)
+    (later_entry,) = delayed_session.entry_evidence
+    assert later_entry.observations == (delayed_open, *bars[1:30], bars[59], bars[60])
+    assert delayed_session.postings[0].intent.available_at == OPEN + 61 * MINUTE
+
     missing_exit = run_synthetic_session([bar for i, bar in enumerate(bars) if i != 42], **kwargs)
     assert [p.intent.side for p in missing_exit.postings] == ["buy"]
     assert missing_exit.halted and missing_exit.account.position is not None

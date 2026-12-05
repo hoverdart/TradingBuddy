@@ -5123,3 +5123,15 @@ a stop observation arriving after its decision, a threshold that the
 bar did not breach, and an omitted scenario. The receipt binds the
 checks to the exact saved bytes with SHA-256.
 [Saved report verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E343. Record the bars available to each offline entry
+
+The exported replay evidence now links each buy intent to the bars the
+entry rule read. The opening-range fixture reused its first 30 minutes
+across two attempts and recorded each crossing separately. The wick
+fixture retained 50 minutes for session VWAP, and the trend challenger
+retained its first 60. A delayed opening bar prevented the first synthetic
+entry and appeared in the later entry once it was available. The saved
+report verifier reproduced each stop and purchase cap and rejected a
+rehashed observation whose availability was after the decision.
+[Entry evidence and verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

@@ -474,6 +474,7 @@ def saved_execution_reports(tmp_path, monkeypatch):
     frame.loc[[30, 35], "low"] = 99.8
     frame.loc[32, ["high", "vendor_response_hash"]] = [105, "capped-entry-page"]
     frame.loc[40, ["low", "vendor_response_hash"]] = [97.0, "stop-page"]
+    frame.loc[47, "low"] = 99.0
     _, manifest = write_bound_exploration(tmp_path, frame, day)
     manifest_hash = sha256(manifest.read_bytes()).hexdigest()
     data = tmp_path / "data"
@@ -500,12 +501,12 @@ def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(saved_e
     basic = json.loads(basic_path.read_bytes())
     enriched = json.loads(enriched_path.read_bytes())
     assert enriched.pop("execution_evidence") == {
-        "schema": "minute_replay_execution_evidence_v1",
+        "schema": "minute_replay_execution_evidence_v2",
         "implementation": "minute-mandate-v1",
         "snapshot_manifest_sha256": manifest_hash,
     }
     cash = next(row for row in enriched["scenarios"] if row["arm"] == "cash")
-    assert cash["execution_evidence"] == {"attempts": [], "exits": [], "fills": []}
+    assert cash["execution_evidence"] == {"entries": [], "attempts": [], "exits": [], "fills": []}
     primary = next(
         row
         for row in enriched["scenarios"]
@@ -529,6 +530,27 @@ def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(saved_e
         exit_event["at"]
     )
     assert pd.Timestamp(exited["execution_start"]) > pd.Timestamp(exit_event["at"])
+    failed_entry, successful_entry = trace["entries"]
+    assert failed_entry["order_id"] == capped["intent"]["client_order_id"]
+    assert successful_entry["order_id"] == entered["intent"]["client_order_id"]
+    assert successful_entry["stop_price"] == "99.8"
+    catalog = enriched.pop("entry_observations")
+    assert len(failed_entry["observation_ids"]) == 31
+    assert len(successful_entry["observation_ids"]) == 32
+    assert failed_entry["observation_ids"][:30] == successful_entry["observation_ids"][:30]
+    assert all(
+        pd.Timestamp(catalog[key]["available_at"])
+        <= pd.Timestamp(entered["intent"]["available_at"])
+        for key in successful_entry["observation_ids"]
+    )
+    wick = next(
+        row
+        for row in enriched["scenarios"]
+        if row["hypothesis"] == "H2" and row["arm"] == "strategy" and row["primary"]
+    )
+    wick_entry = wick["execution_evidence"]["entries"][0]
+    assert len(wick_entry["observation_ids"]) == 50
+    assert wick_entry["stop_price"] == "98.99"
     for row in enriched["scenarios"]:
         row.pop("execution_evidence")
     assert basic == enriched
@@ -568,6 +590,7 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
         "attempts_verified": sum(len(trace["attempts"]) for trace in traces),
         "exits_verified": sum(len(trace["exits"]) for trace in traces),
         "fills_verified": sum(len(trace["fills"]) for trace in traces),
+        "entries_verified": sum(len(trace["entries"]) for trace in traces),
     }
 
     def assert_rejected(path, message, *, split="exploration"):
@@ -610,6 +633,65 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     report["scenarios"].pop()
     tampered.write_text(json.dumps(report))
     assert_rejected(tampered, "scenario matrix does not match")
+
+    legacy = json.loads(raw)
+    legacy["execution_evidence"]["schema"] = "minute_replay_execution_evidence_v1"
+    legacy.pop("entry_observations")
+    for row in legacy["scenarios"]:
+        row["execution_evidence"].pop("entries")
+    tampered.write_text(json.dumps(legacy))
+    verify(tampered)
+    assert "entries_verified" not in json.loads(capsys.readouterr().out)
+
+    modified = json.loads(raw)
+    modified["scenarios"][saved_row]["execution_evidence"]["entries"][0]["stop_price"] = "0.01"
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "does not reproduce the stop")
+
+    modified = json.loads(raw)
+    next(iter(modified["entry_observations"].values()))["vendor_response_hash"] = "replacement"
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "invalid observation hash")
+
+    modified = json.loads(raw)
+    entry = modified["scenarios"][saved_row]["execution_evidence"]["entries"][0]
+    source = deepcopy(modified["entry_observations"][entry["observation_ids"][-1]])
+    source["available_at"] = "2026-09-25T23:59:59Z"
+    digest = evaluation.observation_digest(source)
+    modified["entry_observations"][digest] = source
+    entry["observation_ids"][-1] = digest
+    entry["inputs_sha256"] = evaluation.entry_inputs_digest(entry["observation_ids"])
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "source observation is incompatible with the intent or cutoff")
+
+
+def test_challenger_export_reconstructs_the_first_hour_inputs(
+    saved_execution_reports, tmp_path, monkeypatch, capsys
+):
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+    directory = tmp_path / "trend"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(command),
+            "exploration",
+            "--output",
+            str(directory),
+            "--trend-challenger",
+            "--include-execution-evidence",
+        ],
+    )
+    runpy.run_path(str(command), run_name="__main__")
+    saved = directory / "replay.json"
+    report = json.loads(saved.read_bytes())
+    row = next(row for row in report["scenarios"] if row["arm"] == "strategy" and row["primary"])
+    (entry,) = row["execution_evidence"]["entries"]
+    assert len(entry["observation_ids"]) == 60
+    monkeypatch.setattr(sys, "argv", [str(command), "exploration", "--verify-evidence", str(saved)])
+    runpy.run_path(str(command), run_name="__main__")
+    receipt = json.loads(capsys.readouterr().out)
+    assert receipt["scenarios_verified"] == 12 and receipt["entries_verified"] >= 4
 
 
 def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):

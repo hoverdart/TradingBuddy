@@ -10,6 +10,31 @@ MINUTE = timedelta(minutes=1)
 FIVE_MINUTES = 5 * MINUTE
 
 
+class TracedMinutes(dict[datetime, Bar]):
+    """Collect the keyed minute lookups used by the entry rules."""
+
+    def __init__(self, minutes: dict[datetime, Bar] | None = None) -> None:
+        super().__init__(minutes or {})
+        self.accessed: set[datetime] = set()
+
+    def __getitem__(self, start: datetime) -> Bar:
+        bar = super().__getitem__(start)
+        self.accessed.add(start)
+        return bar
+
+    def get(self, start: datetime, default=None):
+        try:
+            return self[start]
+        except KeyError:
+            return default
+
+    def __contains__(self, start: object) -> bool:
+        found = super().__contains__(start)
+        if found and isinstance(start, datetime):
+            self.accessed.add(start)
+        return found
+
+
 def visible_minutes(
     observations: Iterable[MarketObservation], *, as_of: datetime, session_open: datetime
 ) -> dict[datetime, Bar]:
