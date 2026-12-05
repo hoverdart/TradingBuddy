@@ -4675,3 +4675,53 @@ preserved the comparison's publication receipt, and the reader
 reproduced four earlier preflight reports. The December 7–11
 market receipts remain pending.
 [Publication and replay procedure](../reports/v1-forward-observer-operations.md#historical-quote-verification-and-late-receipts)
+
+### E324. Bank loan and deposit estimates as context for the XLF opening
+
+A later study could ask whether the XLF opening-range breakout is less
+persistent when commercial and industrial loan balances rise while deposits
+fall. The context would use the two latest Wednesday columns in Table 2 of
+the most recent H.8 release dated before the opening. Both balances would
+come from that one edition. The comparator would use the same opening setup
+without the H.8 condition. H.8 estimates describe U.S. commercial banks in
+aggregate. Balance changes can reflect changes in bank structure as well as
+credit or funding activity.
+[Federal Reserve H.8 methods](https://www.federalreserve.gov/releases/h8/about.htm)
+
+The audit archived 90 dated Board editions, including the lead-in. It found
+both weekly rows in every edition. For 89 editions it could compare the
+prior week's printed figures with that week's first archived print. At least
+one figure changed in 87 of those comparisons. Both changed in 68. The
+audit compares published levels at the Board's printed precision.
+[Board release archive](https://www.federalreserve.gov/releases/h8/)
+
+| Coverage measure | Exploration | Validation |
+| --- | ---: | ---: |
+| Approved openings with a prior-dated edition | 334 / 334 | 83 / 83 |
+| Full sessions with a prior-dated edition | 329 / 329 | 83 / 83 |
+| Distinct editions used at full sessions | 70 | 18 |
+| Age in calendar days of the latest Wednesday at full sessions | 12–19 | 12–16 |
+
+The January 23 edition supplies four exploration openings and the first
+validation opening. Counting both Wednesdays in each pair, the weeks of
+January 7 and January 14 appear on both sides. A later test would group
+openings by the underlying reference weeks when assessing independent
+evidence. The December 29 opening used the December 19 edition, whose
+latest Wednesday was already 19 days old. Original local receipt times
+remain unverified. This audit covers availability and revisions.
+[January 23 Board edition](https://www.federalreserve.gov/releases/h8/20260123/) · [December 29 Board edition](https://www.federalreserve.gov/releases/h8/20251229/)
+
+```sh
+uv run --no-sync python scripts/audit_opening_h8_bank_credit.py
+```
+
+The private `opening-h8-bank-credit-v1/coverage.json` has SHA-256
+`161f2e2b1082505e90c2c930618c26257de33d2d58f3b4692c50dc5775fb8a63`.
+[H.8 coverage audit](../scripts/audit_opening_h8_bank_credit.py)
+
+For the December 7 opening, the December 4 edition was received and
+parsed on December 5 at `12:35:31.102232 UTC`, before the opening context
+cutoff. It supplies both rows for November 25 and November 18. The private
+`prospective/2026-12-07/check-20261205T123531102232Z.json` receipt has
+SHA-256 `475753d92e757d5ffc67ac7578d45644fe0a52bdd48936ae9d5a677b7a7ae7c3`.
+[December 4 Board edition](https://www.federalreserve.gov/releases/h8/20261204/)

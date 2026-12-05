@@ -33,7 +33,7 @@ UNITS_TO_MILLIONS = {
 }
 
 
-def board_calendar(body, start, end):
+def board_calendar(body, start, end, *, source="H.4.1"):
     dates = []
     for year in json.loads(body):
         for month in year["Months"]:
@@ -44,12 +44,12 @@ def board_calendar(body, start, end):
                     or str(released.year) != year["yearValue"]
                 ):
                     raise ValueError(
-                        f"H.4.1 release calendar disagrees with its month or year on {released}"
+                        f"{source} release calendar disagrees with its month or year on {released}"
                     )
                 if start <= released <= end:
                     dates.append(released)
     if not dates or len(set(dates)) != len(dates):
-        raise ValueError("H.4.1 release dates are missing or duplicated")
+        raise ValueError(f"{source} release dates are missing or duplicated")
     return tuple(sorted(dates))
 
 
