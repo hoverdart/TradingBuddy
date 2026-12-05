@@ -23,13 +23,13 @@ ALFRED = "https://alfred.stlouisfed.org/graph/alfredgraph.csv"
 OBSERVATION_LOOKBACK = timedelta(days=14)
 
 
-def archived_response(path, url, params, *, fetch):
+def archived_response(path, url, params, *, fetch, source="EFFR"):
     if not path.exists():
         if not fetch:
-            raise ValueError(f"Missing {path.name}. Use --fetch to archive EFFR sources.")
+            raise ValueError(f"Missing {path.name}. Use --fetch to archive {source} sources.")
         response = requests.get(url, params=params, timeout=20, allow_redirects=False)
         if response.status_code != 200:
-            raise ValueError(f"HTTP {response.status_code} from the EFFR source")
+            raise ValueError(f"HTTP {response.status_code} from the {source} source")
         publish(
             path,
             {
@@ -48,7 +48,7 @@ def archived_response(path, url, params, *, fetch):
         or record["params"] != params
         or record["sha256"] != sha256(body).hexdigest()
     ):
-        raise ValueError(f"Changed EFFR response or request in {path.name}")
+        raise ValueError(f"Changed {source} response or request in {path.name}")
     return body, sha256(raw).hexdigest()
 
 

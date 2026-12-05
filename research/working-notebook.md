@@ -3305,3 +3305,14 @@ digest. A stored notice later than the decision failed validation even
 with a matching record checksum. A previously saved timeline without a
 notice exported byte for byte.
 [Journal settlement evidence](reviews/2026-12-04-equity-settlement-calendar.md#published-dates-in-the-synthetic-order-journal)
+
+### E265. The prior-day VIX vintages cover the fixed SPY openings
+
+Cboe covers all 2,516 scheduled sessions from 2009 through 2018. The
+exact previous-session close appears in all twelve earlier vintages
+and agrees with Cboe. Every decision-date vintage also contains that
+session's eventual close. The January 1, 2019 vintage covers the same
+2,516 dates and preserves a different value on November 27, 2009 from
+the current archive. Exact historical receipt times and strategy settings
+remain open.
+[VIX input audit](reviews/2026-12-03-spy-volatility-inputs.md#a-separate-vix-based-risk-candidate)

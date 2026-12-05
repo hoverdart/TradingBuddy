@@ -129,6 +129,52 @@ adopting that source for formation. No early session was verified in
 this catalog check.
 [NYSE early layout](https://www.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_2Oct2006to31Jul2012.pdf#page=17) · [NYSE August 2012 layout](https://beta.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_1Aug2012to2Feb2013.pdf#page=21) · [NYSE 2013 layout](https://www.nyse.com/publicdocs/nyse/data/Daily_TAQ_Client_Spec_03Feb2013to30Nov2013.pdf#page=24)
 
+### A separate VIX-based risk candidate
+
+A separate monthly rule could reduce SPY exposure when the preceding
+session's VIX close is above a threshold fixed in development. It would
+use the same fixed-exposure control and funding, settlement and quote
+rules as the realized-volatility proposal. VIX uses SPX options to
+measure 30-day implied volatility. It also reflects the price of
+variance risk, so its signal has a different interpretation from the
+preceding month's observed SPY price variation. The threshold, reduced
+weight, development window and prospective registration remain open.
+[Cboe methodology](https://cdn.cboe.com/resources/vix/VIX_Methodology.pdf#page=1) · [Bekaert and Hoerova](https://www.ecb.europa.eu/pub/pdf/scpwps/ecbwp1675.pdf#page=1)
+
+| Input check | Coverage |
+| --- | ---: |
+| Cboe VIX daily closes on scheduled NYSE sessions, 2009–2018 | 2,516 of 2,516 |
+| Same sessions present in the January 1, 2019 ALFRED vintage | 2,516 of 2,516 |
+| January 1, 2019 vintage agrees with current Cboe closes, 2009–2018 | 2,515 of 2,516 |
+| Exact preceding-session close present in the prior-calendar-date ALFRED vintage | 12 of 12 |
+| Prior vintage's close agrees with the current Cboe archive | 12 of 12 |
+| Decision-date vintage includes the eventual close for the decision session | 12 of 12 |
+
+The audit uses the existing twelve 9:32 a.m. Eastern cutoffs. Each
+prior-calendar-date vintage records the required close at day resolution.
+The decision-date vintage kept the same value for the preceding session
+and also included an observation for the decision session itself. That
+session's close falls after the opening cutoff. The historical Cboe
+download and ALFRED vintages leave exact publisher delivery and original
+local receipt times unverified. ALFRED republishes the Cboe series.
+[Cboe daily history](https://www.cboe.com/tradable_products/vix/vix_historical_data) · [ALFRED VIX vintages](https://alfred.stlouisfed.org/series?seid=VIXCLS)
+
+The one historical discrepancy was November 27, 2009. The January 1,
+2019 vintage reports 24.74, as do the November 22, 2010 and April 17,
+2014 vintages. The December 4, 2026 vintage and the current Cboe file
+both show 24.85. An as-of-January-2019 reconstruction would preserve the
+earlier value. The source and timing of the subsequent revision remain
+unverified. The three follow-up receipts are retained alongside the
+main audit. [ALFRED series](https://alfred.stlouisfed.org/series?seid=VIXCLS)
+
+```sh
+uv run --no-sync python scripts/audit_spy_vix_inputs.py
+shasum -a 256 data/quarantine/spy-vix-input-coverage-v1/coverage.json
+```
+
+The report binds 26 archived responses and reproduces byte for byte.
+Its SHA-256 is `74e69fd6f0cb0478093a72d3eaada017fe9c9ac9989ddf706ba4b9ba0d831fb9`.
+
 ## Historical coverage
 
 The calendar grid reuses the twelve first trading sessions of 2019 from the

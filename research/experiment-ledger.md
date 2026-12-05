@@ -161,6 +161,14 @@ NAV rounded to cents differed from the corroborated Arca close on 241 of the
 Coverage for the pre-2014 exchange closing-price series remains open.
 [Issuer workbook audit](reviews/2026-12-03-spy-volatility-inputs.md#state-streets-historical-workbook-covers-nav)
 
+A separate VIX-based SPY candidate has all 2,516 Cboe closes on the
+2009–2018 exchange calendar and the exact preceding-session close in
+all twelve prior-calendar-date ALFRED vintages. The January 1, 2019
+vintage has all 2,516 closes and differs from current Cboe on one
+2009 session. Every decision-date vintage includes the eventual close
+of the decision session. The candidate's rule remains unregistered.
+[VIX source and vintage audit](reviews/2026-12-03-spy-volatility-inputs.md#a-separate-vix-based-risk-candidate)
+
 State Street's first direct SPY close capture contained the December 3
 price before the December 4 opening cutoff. Its distribution history
 still had zero December entries. The sponsor's December 18 regular and
