@@ -2999,3 +2999,12 @@ whole minutes available for warmup and two usable bars in that span.
 These are later historical bar counts from the scheduled resumption.
 The original status and bar receipt times remain unknown.
 [Arca halt coverage](reviews/2026-12-04-exchange-status-rehearsal.md#historical-coverage-on-the-two-nyse-arca-examples)
+
+### E233. A missing minute bar can contain trade reports
+
+In the two Arca warmup windows, 51 of 57 minutes without usable bars
+also had no historical SIP trade reports. Five contained only odd lots.
+The remaining minute contained odd lots and an official-open report.
+Applying the provider's documented Tape B conditions found zero reports
+that could update both minute-bar price and volume in those 57 minutes.
+[Trade evidence from the missing-bar minutes](reviews/2026-12-04-exchange-status-rehearsal.md#trade-reports-in-minutes-without-a-usable-bar)

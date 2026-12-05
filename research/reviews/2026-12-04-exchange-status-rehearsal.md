@@ -187,6 +187,35 @@ The private `arca-halt-warmup-v1/coverage.json` receipt binds both RSS
 sources and both complete historical responses. Its SHA-256 is
 `0acb3713b1f3317d0b448bfe49e9827a871123eae01ec4dd541ccb6e36987071`.
 
+### Trade reports in minutes without a usable bar
+
+Two additional historical SIP requests returned all trade pages for the
+same warmup windows up to the regular close. Of the 57 minutes without
+a usable bar, 51 contained no trade report in the archive, five had only
+odd lots, and one had six odd lots and one official-open report.
+
+| Case | Missing usable bars | No trade reports | Odd lots only | Odd lots plus official open |
+| --- | ---: | ---: | ---: | ---: |
+| DMXU | 34 | 31 | 3 | 0 |
+| DGZ | 23 | 20 | 2 | 1 |
+
+Applying Alpaca's documented Tape B condition rules to each report, no
+missing minute had a positive-size report eligible to update both price
+and volume. Condition `I` allows volume updates only, and condition `Q`
+blocks price and volume updates. The evidence is consistent with Alpaca omitting
+a bar when the available reports cannot set its fields. It establishes
+coverage in a later historical response. The original subscriber receipt
+times remain unknown. [Alpaca aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated) ·
+[Historical trades](https://docs.alpaca.markets/us/reference/stocktrades-1)
+
+```sh
+uv run --no-sync python scripts/audit_arca_halt_warmup.py --trade-evidence
+```
+
+The private `arca-halt-warmup-v1/trade-condition-coverage.json` receipt
+binds both trade responses and the original bar archives. Its SHA-256 is
+`31977e5d95f2ea36ec6953951afe0f0a7fd2017604571a40f42a9056283f15fa`.
+
 ## Shutdown and flat-account confirmation
 
 The offline shutdown procedure commits an entry halt before it reads

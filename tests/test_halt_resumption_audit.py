@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from audit_arca_halt_warmup import warmup_coverage  # noqa: E402
+from audit_arca_halt_warmup import missing_bar_trade_coverage, warmup_coverage  # noqa: E402
 from audit_halt_resumption import notices, sample_halts  # noqa: E402
 
 
@@ -74,3 +74,28 @@ def test_halt_warmup_uses_whole_minutes_and_does_not_cross_the_close():
     assert sparse["initial_complete_candles"] == 1
     with pytest.raises(ValueError, match="unique, ordered bars"):
         warmup_coverage([*rows, rows[-1]], **params)
+
+
+def test_warmup_trade_evidence_distinguishes_empty_minutes_and_trade_conditions():
+    starts = pd.date_range("2026-12-03T20:35:00Z", periods=4, freq="min")
+    rows = [
+        (starts[1], {"i": 1, "x": "P", "z": "B", "p": 100, "s": 4, "c": [" ", "I"]}),
+        (starts[2], {"i": 2, "x": "P", "z": "B", "p": 100, "s": 4, "c": [" ", "F", "I"]}),
+        (starts[2], {"i": 3, "x": "P", "z": "B", "p": 100, "s": 0, "c": [" ", "Q"]}),
+        (starts[3], {"i": 4, "x": "P", "z": "B", "p": 100, "s": 100, "c": [" "]}),
+    ]
+    evidence = missing_bar_trade_coverage(
+        rows,
+        [stamp.isoformat() for stamp in starts],
+        start=starts[0],
+        end=starts[-1] + pd.Timedelta(minutes=1),
+    )
+    assert evidence["missing_bar_minutes_by_trade_evidence"] == {
+        "no_trade_reports": 1,
+        "odd_lot_only": 1,
+        "other_conditions_present": 2,
+    }
+    assert evidence["missing_bar_minutes_with_price_and_volume_updates"] == 1
+    official_open_minute = evidence["missing_bar_minutes"][starts[2].isoformat()]
+    assert official_open_minute["trade_reports"] == 2
+    assert official_open_minute["price_and_volume_updating_reports"] == 0
