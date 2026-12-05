@@ -1,18 +1,25 @@
-"""Reconstruct held-position exit clocks from approved bars and verified fills."""
+"""Check replay entry and exit cutoffs using approved bars and verified fills."""
 
 from __future__ import annotations
 
 from collections import defaultdict
 from datetime import date, datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from buddycore.accounting import CashAccount
-from buddycore.contracts import Fill, MarketObservation
+from buddycore.contracts import Bar, Fill, MarketObservation
 from buddycore.ledger import FillLedger
+from buddycore.risk import EntryLimits, size_entry
 from tradingbuddy.features import MINUTE
-from tradingbuddy.strategies.mandate import SessionRisk, cash_equity
-from tradingbuddy.strategies.replay import position_exit
-from tradingbuddy.strategies.replay_sizing import STARTING_CASH
+from tradingbuddy.strategies.mandate import SessionRisk, cash_equity, entry_price_cap
+from tradingbuddy.strategies.replay import entry_minute, position_exit
+from tradingbuddy.strategies.replay_sizing import (
+    STARTING_CASH,
+    mandate_entry_limits,
+    replay_entry_request,
+    replay_entry_stop,
+)
 
 if TYPE_CHECKING:
     from tradingbuddy.research.replay_evidence import SavedAttempt, SavedScenario
@@ -20,16 +27,56 @@ if TYPE_CHECKING:
 HALT_REASONS = {"daily_halt", "weekly_halt", "drawdown_halt"}
 
 
-def verify_exit_policy(
+def _check_entry_decision(
+    account: CashAccount,
+    risk: SessionRisk,
+    limits: EntryLimits,
+    cap: Decimal,
+    stop: Decimal,
+    cutoff: datetime,
+    buys: dict[datetime, SavedAttempt],
+    rejections: dict[datetime, str],
+    stops: dict[str, Decimal],
+) -> SavedAttempt | None:
+    sizing = size_entry(account, replay_entry_request(account, cap, stop), limits)
+    if not sizing.shares:
+        if rejections.pop(cutoff, None) != sizing.reason:
+            raise ValueError(f"missing or incorrect sizing rejection at {cutoff.isoformat()}")
+        return None
+    buy = buys.pop(cutoff, None)
+    if (
+        buy is None
+        or buy.intent.quantity != sizing.shares
+        or buy.intent.price_constraint != cap
+        or stops[buy.intent.client_order_id] != stop
+    ):
+        raise ValueError(f"missing or incorrect buy decision at {cutoff.isoformat()}")
+    risk.attempts += 1
+    risk.last_attempt = cutoff
+    return buy
+
+
+def verify_decision_policy(
     scenario: SavedScenario,
     session_hours: dict[date, tuple[datetime, datetime]],
     bars_by_close: dict[date, dict[datetime, MarketObservation]],
-) -> tuple[int, int]:
+) -> tuple[int, int, int]:
     evidence = scenario.execution_evidence
     assert evidence.entries is not None
     stops = {entry.order_id: entry.stop_price for entry in evidence.entries}
     attempts = {attempt.intent.client_order_id: attempt for attempt in evidence.attempts}
     exits = {exit_.entry_fill_id: exit_ for exit_ in evidence.exits}
+    buys, rejections = {}, {}
+    for attempt in evidence.attempts:
+        if attempt.intent.side == "buy":
+            if attempt.intent.available_at in buys:
+                raise ValueError("multiple saved buys at one entry cutoff")
+            buys[attempt.intent.available_at] = attempt
+    for event in scenario.events:
+        if event.reason in {"budget", "invalid_stop"}:
+            if event.at in rejections:
+                raise ValueError("multiple saved rejections at one entry cutoff")
+            rejections[event.at] = event.reason
     fills_by_day = defaultdict(dict)
     for fill in evidence.fills:
         day = fills_by_day[fill.session_date]
@@ -44,40 +91,54 @@ def verify_exit_policy(
     pending: SavedAttempt | None = None
     halted = False
     applied, checked, risk_halts = set(), set(), []
-    sessions_processed = 0
+    sessions_processed = entry_cutoffs = 0
     for day, (opening, close) in session_hours.items():
         sessions_processed += 1
         account = account.advance(day)
-        risk = SessionRisk.start(day, cash_equity(account), carry, scenario.profit_stop)
+        opening_equity = cash_equity(account)
+        risk = SessionRisk.start(day, opening_equity, carry, scenario.profit_stop)
+        limits = mandate_entry_limits(opening_equity)
         day_fills = fills_by_day.get(day, {})
         bars = bars_by_close.get(day, {})
+        visible: dict[datetime, Bar] = {}
+        hold_attempted = False
         cutoff = opening + MINUTE
         while cutoff <= close:
+            fill = day_fills.get(cutoff)
             if (
                 pending is not None
                 and pending.checked_at == cutoff
                 and pending.status != "session_ended_before_execution"
-                and pending.fill_id is None
             ):
-                halted = True
-                break
-            fill = day_fills.get(cutoff)
+                if pending.fill_id != (fill.fill_id if fill is not None else None):
+                    raise ValueError("execution does not match the pending replay order")
+                if pending.intent.side == "sell" and fill is None:
+                    halted = True
+                    break
+                finished, pending = pending, None
+            else:
+                finished = None
             if fill is not None:
                 intent = attempts[fill.broker_order_id].intent
-                if intent.side == "sell":
-                    if pending is None or pending.fill_id != fill.fill_id:
-                        raise ValueError("sale fill has no matching triggered exit")
-                    pending = None
+                if finished is None:
+                    raise ValueError("fill has no matching policy decision at its execution cutoff")
                 account = ledger.apply(intent, fill).account
                 applied.add(fill.fill_id)
                 entry = fill if intent.side == "buy" else None
 
             observation = bars.get(cutoff)
+            current = (
+                observation.bar
+                if observation is not None and observation.available_at <= cutoff
+                else None
+            )
+            if current is not None:
+                visible[current.start] = current
             equity = cash_equity(account)
             if entry is not None:
-                if observation is None or observation.bar is None:
+                if current is None:
                     raise ValueError("held position has no approved minute at its exit cutoff")
-                equity += entry.quantity * observation.bar.close
+                equity += entry.quantity * current.close
             prior_halt = risk.halt
             risk.mark(equity)
             if risk.halt != prior_halt:
@@ -110,7 +171,32 @@ def verify_exit_policy(
                         )
                     pending = attempts[recorded.exit_order_id]
                     checked.add(entry.fill_id)
-            if not day_fills:
+            if scenario.arm != "cash" and entry_minute(opening, close, cutoff):
+                entry_cutoffs += 1
+                if (
+                    pending is None
+                    and entry is None
+                    and current is not None
+                    and current.volume
+                    and risk.entry_allowed(cutoff)
+                    and not hold_attempted
+                ):
+                    stop = replay_entry_stop(
+                        scenario.arm,
+                        scenario.hypothesis or "H1",
+                        visible,
+                        opening=opening,
+                        closing=close,
+                        cutoff=cutoff,
+                    )
+                    if stop is not None:
+                        hold_attempted = scenario.arm == "buy_and_hold"
+                        cap = entry_price_cap(current.close)
+                        if cap > 0:
+                            pending = _check_entry_decision(
+                                account, risk, limits, cap, stop, cutoff, buys, rejections, stops
+                            )
+            if scenario.arm == "cash":
                 # While flat, intraday marks cannot change without a fill.
                 break
             cutoff += MINUTE
@@ -121,6 +207,8 @@ def verify_exit_policy(
 
     if applied != {fill.fill_id for fill in evidence.fills} or checked != exits.keys():
         raise ValueError("saved fills or exits are outside the reconstructed position lifecycle")
+    if buys or rejections:
+        raise ValueError("saved buy or sizing rejection is outside the reconstructed entry policy")
     reported_sessions = scenario.sessions_processed
     if reported_sessions is not None and sessions_processed != reported_sessions:
         raise ValueError("saved session count disagrees with the reconstructed exit policy")
@@ -130,4 +218,4 @@ def verify_exit_policy(
         (event.at, event.reason) for event in scenario.events if event.reason in HALT_REASONS
     ]:
         raise ValueError("saved risk halts disagree with the reconstructed marks")
-    return len(checked), len(risk_halts)
+    return len(checked), len(risk_halts), entry_cutoffs

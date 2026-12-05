@@ -19,22 +19,20 @@ from tradingbuddy.strategies.mandate import (
     RiskCarry,
     SessionRisk,
     cash_equity,
-    control_stop,
     entry_price_cap,
     sell_fee,
 )
 from tradingbuddy.strategies.replay import (
     Hypothesis,
     PositionExitReason,
-    entry_minute,
     execution_minute,
     position_exit,
-    strategy_stop,
 )
 from tradingbuddy.strategies.replay_sizing import (
     STARTING_CASH,
     mandate_entry_limits,
     replay_entry_request,
+    replay_entry_stop,
 )
 
 
@@ -250,21 +248,9 @@ def _run_session(
             ):
                 if trace is not None:
                     trace.accessed.clear()
-                if arm == "strategy":
-                    stop = (
-                        strategy_stop(hypothesis, visible, opening=opening, cutoff=cutoff)
-                        if entry_minute(opening, closing, cutoff)
-                        else None
-                    )
-                else:
-                    stop = control_stop(
-                        arm,
-                        hypothesis,
-                        visible,
-                        cutoff=cutoff,
-                        opening=opening,
-                        closing=closing,
-                    )
+                stop = replay_entry_stop(
+                    arm, hypothesis, visible, opening=opening, closing=closing, cutoff=cutoff
+                )
                 if stop is not None:
                     hold_attempted = arm == "buy_and_hold"
                     cap = entry_price_cap(current.close) if entry_cap is None else entry_cap

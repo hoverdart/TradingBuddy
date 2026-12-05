@@ -221,14 +221,19 @@ against the approved minutes and checks the source at each attempted
 execution minute. An execution marked unavailable fails verification
 when the approved snapshot supplied its bar by the check time. The
 receipt includes the approval file hash. The check uses the approved
-historical bar-end assumption for availability and ends before the
-strategy evaluation.
+historical bar-end assumption for availability and uses the saved fills
+to rebuild the account.
 
 For reports with entry evidence, the source check also reconstructs the
 position and risk state from verified fills. It checks each recorded
 exit against the first cutoff that called for a stop, timed exit, or
 protective exit. It reproduces the risk-halt transitions and checks the
-reported session count and terminal halt flag when supplied.
+reported session count and terminal halt flag when supplied. The same
+check visits every permitted entry-window minute reached by each non-cash
+scenario, including sessions with no fills. It reconstructs entry
+eligibility, the signal and whole-share sizing, then checks that every
+required buy or rejection appears at the correct cutoff. Open positions,
+pending orders, and risk restrictions still prevent new entries.
 
 On December 1, the approved exploration and validation splits ran again in
 fresh output directories. All 32 scenarios in each split matched their

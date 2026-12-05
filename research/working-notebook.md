@@ -5546,3 +5546,31 @@ The validation rerun through the shared exit function matched all 32
 scenario rows and the Markdown report. Its `validation-policy-refactor/parity-verification.json`
 receipt has SHA-256 `3c144fa805dd25c7e9601da5ae766ebe6b0b2c624d5f21cf20735f56f62baa5b`.
 [Saved replay source verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E356. Check for omitted entry decisions in frozen XLF replay
+
+The approved-source audit reconstructs the entry decision at each
+reached minute in the registered entry window. It includes sessions
+with no fills. At each cutoff it uses the visible minutes and rebuilds
+the account, pending order, session risk, and cooldown from the saved
+evidence. A buy or sizing rejection must match the independently
+reconstructed decision. The existing exit checks run in the same audit.
+
+A bound synthetic report failed verification after a buy that never
+filled was deleted. The audit also caught a removed sizing rejection and
+a scenario with all its decisions removed. The original audited reports
+for both real Phase 2 splits passed under the historical bar-end clock.
+
+| Approved split | Scenario entry-window cutoffs checked |
+| --- | ---: |
+| Exploration | 798,173 |
+| Validation | 633,532 |
+
+The counts are per scenario, so a market minute can appear in several
+scenarios. The `decision-policy-verification.json` receipts are stored
+with the two rebuilt reports in `phase2-replay-evidence-v3-20261205T153354199664Z`.
+The exploration receipt SHA-256 is
+`655c6a01874ffc065689a3baed2dbb39825b88b680a2993abb296a459c18c988`.
+The validation receipt SHA-256 is
+`2c2332550e05425230551432ca84af6ce0aa543eb711cd7c6fb793b5f88d53ed`.
+[Saved replay source verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

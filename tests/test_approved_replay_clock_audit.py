@@ -17,7 +17,7 @@ from tradingbuddy.data.approved_replay import check_historical_bar_clock
 from tradingbuddy.data.calendar import expected_minutes, schedule
 from tradingbuddy.data.collect import bar_parameters
 from tradingbuddy.data.snapshots import fetch_snapshot
-from tradingbuddy.strategies import synthetic_runner
+from tradingbuddy.strategies import replay_sizing, synthetic_runner
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_bar_lineage as lineage  # noqa: E402
@@ -419,7 +419,7 @@ def test_decision_loop_only_passes_observations_available_at_the_cutoff(monkeypa
     def observe_inputs(hypothesis, minutes, *, opening, cutoff):
         seen[cutoff] = dict(minutes)
 
-    monkeypatch.setattr(synthetic_runner, "strategy_stop", observe_inputs)
+    monkeypatch.setattr(replay_sizing, "strategy_stop", observe_inputs)
     (result,) = synthetic_runner.run_synthetic_mandate(
         [(opening.date(), bars)],
         hypothesis="H1",

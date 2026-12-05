@@ -40,7 +40,7 @@ from tradingbuddy.evaluation import (
     replay_fill_row,
 )
 from tradingbuddy.features import MINUTE, TracedMinutes
-from tradingbuddy.research.replay_exit_evidence import verify_exit_policy
+from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
 from tradingbuddy.strategies.mandate import (
     Arm,
     cash_equity,
@@ -471,26 +471,19 @@ def _check_approved_sources(report: SavedReport) -> dict:
     if not needed.keys() <= set(inputs.days):
         raise ValueError("saved evidence refers to a session outside the approved snapshot")
 
-    check_exit_policy = report.entry_observations is not None
-    fill_days = (
-        {
-            fill.session_date
-            for scenario in report.scenarios
-            for fill in scenario.execution_evidence.fills
-        }
-        if check_exit_policy
-        else set()
-    )
+    check_decision_policy = report.entry_observations is not None
     lookup, bars_by_close = {}, {}
-    for day, starts in sorted(needed.items()):
-        if starts:
+    days_to_open = inputs.days if check_decision_policy else sorted(needed)
+    for day in days_to_open:
+        starts = needed.get(day, ())
+        if starts or check_decision_policy:
             bars = inputs.session_bars(day)
             lookup.update(
                 (source.bar.start, source)
                 for source in bars
                 if source.bar is not None and source.bar.start in starts
             )
-            if day in fill_days:
+            if check_decision_policy:
                 bars_by_close[day] = {
                     source.bar.end: source for source in bars if source.bar is not None
                 }
@@ -522,23 +515,27 @@ def _check_approved_sources(report: SavedReport) -> dict:
         "distinct_source_minutes_verified": len(lookup),
         "attempts_checked_against_snapshot": len(attempts),
     }
-    if check_exit_policy:
+    if check_decision_policy:
         hours = {day: _session_times(day) for day in inputs.days}
-        first_exits = risk_halts = 0
+        first_exits = risk_halts = entry_cutoffs = 0
         for scenario in report.scenarios:
             try:
-                exits_verified, halts_verified = verify_exit_policy(scenario, hours, bars_by_close)
+                exits_verified, halts_verified, entries_checked = verify_decision_policy(
+                    scenario, hours, bars_by_close
+                )
             except ValueError as error:
                 raise ValueError(f"scenario {scenario.identity()}: {error}") from error
             first_exits += exits_verified
             risk_halts += halts_verified
+            entry_cutoffs += entries_checked
         receipt["first_exit_cutoffs_verified"] = first_exits
         receipt["risk_halt_transitions_verified"] = risk_halts
+        receipt["entry_cutoffs_checked_for_omissions"] = entry_cutoffs
     return receipt
 
 
 def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = False) -> dict:
-    """Verify the recorded attempts, fill links, and stop cutoffs without a strategy run."""
+    """Verify saved execution evidence and optionally audit the approved decision cutoffs."""
     try:
         report = SavedReport.model_validate_json(raw)
     except ValidationError as error:

@@ -764,6 +764,8 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
             for exit_ in evidence["exits"]
             if exit_["stop_observation"] is not None
         )
+    entry_cutoffs = sources.pop("entry_cutoffs_checked_for_omissions")
+    assert receipt["entries_verified"] < entry_cutoffs <= 28 * 330
     assert sources == {
         "approval_sha256": sha256(Path("configs/replay_approval_v1.yaml").read_bytes()).hexdigest(),
         "snapshot_checksum": report["snapshot_checksum"],
@@ -803,6 +805,58 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
         result = capsys.readouterr()
         assert result.out == ""
         assert message in result.err
+
+    for omission in ("unfilled_buy", "rejection", "all_decisions"):
+        modified = json.loads(raw)
+        row = next(
+            scenario
+            for scenario in modified["scenarios"]
+            if scenario["primary"]
+            and scenario["hypothesis"] == "H1"
+            and scenario["arm"] == "strategy"
+        )
+        evidence = row["execution_evidence"]
+        if omission == "rejection":
+            rejection = evidence["rejections"].pop()
+            marker = (rejection["at"], rejection["reason"])
+        elif omission == "unfilled_buy":
+            expired = next(
+                attempt
+                for attempt in evidence["attempts"]
+                if attempt["status"] == "price_constraint"
+            )
+            evidence["attempts"].remove(expired)
+            identity = expired["intent"]["client_order_id"]
+            evidence["entries"] = [
+                entry for entry in evidence["entries"] if entry["order_id"] != identity
+            ]
+            marker = (expired["checked_at"], "entry_expired")
+        else:
+            for key in evidence:
+                evidence[key] = []
+            row["events"] = row["fills"] = []
+            marker = None
+        row["events"] = [
+            event for event in row["events"] if (event["at"], event["reason"]) != marker
+        ]
+        used = {
+            digest
+            for scenario in modified["scenarios"]
+            for group in ("entries", "rejections")
+            for entry in scenario["execution_evidence"][group]
+            for digest in entry["observation_ids"]
+        }
+        modified["entry_observations"] = {
+            digest: source
+            for digest, source in modified["entry_observations"].items()
+            if digest in used
+        }
+        reason = (
+            "missing or incorrect sizing rejection"
+            if omission == "rejection"
+            else "missing or incorrect buy decision"
+        )
+        rejects_rewritten(modified, reason)
 
     for field in ("snapshot_checksum", "experiment_sha256", "risk_sha256"):
         modified = json.loads(raw)
@@ -902,8 +956,8 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
 
 def test_policy_rejects_a_later_stop_even_if_its_approved_bar_breaches(saved_execution_reports):
     from tradingbuddy.evaluation import load_approved_replay_inputs
+    from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
     from tradingbuddy.research.replay_evidence import SavedReport, _session_times
-    from tradingbuddy.research.replay_exit_evidence import verify_exit_policy
 
     _, enriched_path, _ = saved_execution_reports
     report = SavedReport.model_validate_json(enriched_path.read_bytes())
@@ -920,14 +974,14 @@ def test_policy_rejects_a_later_stop_even_if_its_approved_bar_breaches(saved_exe
         for row in load_approved_replay_inputs("exploration").session_bars(day)
         if row.bar is not None
     }
-    assert verify_exit_policy(scenario, {day: _session_times(day)}, {day: bars})[0] == 1
+    assert verify_decision_policy(scenario, {day: _session_times(day)}, {day: bars})[0] == 1
     later = recorded.at + timedelta(minutes=1)
     assert bars[later].bar.low <= recorded.stop_price
     scenario.execution_evidence.exits[0] = recorded.model_copy(
         update={"at": later, "stop_observation": bars[later]}
     )
     with pytest.raises(ValueError, match="disagrees with the first policy trigger"):
-        verify_exit_policy(scenario, {day: _session_times(day)}, {day: bars})
+        verify_decision_policy(scenario, {day: _session_times(day)}, {day: bars})
 
 
 def test_saved_sizing_releases_sale_credits_at_the_next_exchange_session():
