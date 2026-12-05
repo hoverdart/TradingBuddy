@@ -1,4 +1,6 @@
 import json
+import runpy
+import sys
 from hashlib import sha256
 from pathlib import Path
 
@@ -200,3 +202,33 @@ def test_research_catalog_does_not_follow_holdout_aliases(tmp_path):
     (trial / "screen.json").symlink_to(archive / "holdout" / "reserved.json")
     with pytest.raises(RestrictedDataError, match="Restricted dataset path"):
         build_catalog(tmp_path, archive)
+
+
+def test_catalog_html_embeds_the_same_inert_inventory_and_local_roots(
+    tmp_path, monkeypatch, capsys
+):
+    from tradingbuddy.research import experiment_catalog
+
+    _repository(tmp_path)
+    (tmp_path / "reports/v1-local.md").write_text("# </script><em>Trial</em>\n")
+    archive = tmp_path / "archive with spaces"
+    archive.mkdir()
+    catalog = build_catalog(tmp_path, archive)
+    monkeypatch.setattr(experiment_catalog, "build_catalog", lambda *args: catalog)
+    command = Path(__file__).resolve().parents[1] / "scripts/catalog_research_experiments.py"
+    arguments = [str(command), "--archive-root", str(archive)]
+
+    monkeypatch.setattr(sys, "argv", arguments)
+    runpy.run_path(str(command), run_name="__main__")
+    assert json.loads(capsys.readouterr().out) == catalog
+
+    monkeypatch.setattr(sys, "argv", [*arguments, "--format", "html"])
+    runpy.run_path(str(command), run_name="__main__")
+    html = capsys.readouterr().out
+    assert "<em>Trial</em>" not in html
+    payload = json.loads(html.split('id="catalog-data">', 1)[1].split("</script>", 1)[0])
+    assert payload == {
+        "catalog": catalog,
+        "repository_url": command.parents[1].as_uri() + "/",
+        "archive_url": archive.resolve().as_uri() + "/",
+    }

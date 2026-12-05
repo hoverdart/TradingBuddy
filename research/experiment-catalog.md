@@ -43,3 +43,20 @@ checkout still lists reports, protocols, proposals, and leads, with
 the local archive marked absent. Coverage is bounded by the documents,
 archive folders and replay reports supplied to the command. Attempts
 that were never documented or archived remain unknown.
+
+## Browser export
+
+Add `--format html` and redirect the output to a private local file.
+Open it in a browser to search by report title, archive ID, or
+hypothesis and filter by record type or opening-audit membership.
+Reports and archives link to each other. Each record shows the source
+hashes available in the catalog. File links use the local checkout and
+archive paths from the export, so regenerate the HTML if those paths
+move.
+
+```sh
+uv run python scripts/catalog_research_experiments.py \
+  --replay data/quarantine/phase2-replay-evidence-v3-20261205T153354199664Z/exploration/replay.json \
+  --replay data/quarantine/phase2-replay-evidence-v3-20261205T153354199664Z/validation/replay.json \
+  --format html > /path/to/private/experiment-catalog.html
+```

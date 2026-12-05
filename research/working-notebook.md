@@ -6786,3 +6786,24 @@ A second run reproduced the exact catalog bytes. The private artifact
 This accounts for the scanned documents and saved artifacts. Trials
 without a documented or archived record remain unknown.
 [Catalog command and scope](experiment-catalog.md)
+
+### E413. Browse the experiment catalog offline
+
+The browser export lets reviewers search the catalog by title, archive
+ID or hypothesis. It shows the exact source hashes and links the
+reports, archives and proposal records that refer to one another. The
+opening-audit filter reproduced the 29 included and 11 excluded
+records, and the export listed 64 scenarios across the two approved
+replay reports.
+
+Chrome checks at 320, 390, 768 and 1,440 px found the
+`v1-final-hour-first-breakout` archive by its name and opened the report
+that cites it, `reports/v1-final-hour-range-breakout.md`. The checks
+used keyboard selection, verified a saved artifact hash and exercised
+the repository-only and invalid-export states. The browser ran with
+networking disabled. The default JSON matched E412 byte for byte.
+
+The HTML and screenshots are retained in the private directory
+`research-catalog-browser-20261205.r6cqvoAe`. The HTML has SHA-256
+`8fddc89816aad0cf2de9a18b3bcb64b707370a4b1f1b8eda13500a8ba288e3e8`.
+[Browser export command](experiment-catalog.md#browser-export)

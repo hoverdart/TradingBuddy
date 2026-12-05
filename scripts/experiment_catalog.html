@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Experiment catalog · TradingBuddy</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162b28;
+      --muted: #4d645e;
+      --page: #f0f4f1;
+      --paper: #fcfdfb;
+      --line: #c9d6d0;
+      --accent: #145d4c;
+      --selected: #dcece5;
+      --focus: #146c9d;
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); }
+    ::selection { background: var(--selected); color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    h1, h2, h3, p, dd { margin: 0; }
+    h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.035em; }
+    h2 { font-size: 1.35rem; line-height: 1.25; letter-spacing: -.024em; overflow-wrap: anywhere; }
+    h3 { font-size: 1rem; }
+    .shell { max-width: 81rem; margin-inline: auto; padding-inline: 2rem; }
+    .top { border-bottom: 1px solid var(--line); background: var(--paper); }
+    .top .shell { display: flex; justify-content: space-between; gap: .25rem 1rem; flex-wrap: wrap; padding-block: .85rem; }
+    .brand { color: var(--accent); font-weight: 750; letter-spacing: -.02em; }
+    .quiet, dt { color: var(--muted); font-size: .875rem; }
+    .mono { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .heading { padding-block: 2.2rem 1.5rem; }
+    .heading p { margin-top: .45rem; }
+    .workspace { background: var(--paper); border: 1px solid var(--line); margin-bottom: 2rem; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .875rem 1rem; padding: 1.25rem 1.5rem; background: var(--selected); border-bottom: 1px solid var(--line); }
+    .search-group { flex: 1 1 18rem; }
+    .filter { flex: 0 1 12rem; }
+    .control { display: grid; gap: .25rem; min-width: 0; }
+    label { font-size: .875rem; font-weight: 650; }
+    input, select, .actions button, #back { min-height: 2.75rem; padding: .625rem .75rem; color: var(--ink); font: inherit; font-size: .875rem; background: var(--paper); border: 1px solid #91ada1; border-radius: .4rem; }
+    input, select { width: 100%; }
+    button, select { cursor: pointer; }
+    input::placeholder { color: var(--muted); }
+    input:hover, select:hover, .actions button:hover:not(:disabled), #back:hover { border-color: var(--accent); }
+    .actions button:disabled { color: var(--muted); border-color: var(--line); cursor: default; }
+    .catalog { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+    .results, .detail { min-width: 0; }
+    .results { border-right: 1px solid var(--line); }
+    .result-head, .actions { padding: .75rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+    .result-head { border-bottom: 1px solid var(--line); }
+    .result-head h2 { font-size: 1rem; }
+    .records { list-style: none; padding: 0; margin: 0; }
+    .records li { border-bottom: 1px solid var(--line); }
+    .record { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .75rem; width: 100%; text-align: left; color: var(--ink); background: transparent; border: 0; font: inherit; padding: .75rem 1rem; }
+    .record[aria-pressed="true"] { background: var(--selected); }
+    .record:hover:not([aria-pressed="true"]) { background: var(--page); }
+    .record:focus-visible { outline-offset: -3px; }
+    .record-title { font-weight: 650; overflow-wrap: anywhere; }
+    .record-type { color: var(--muted); font-size: .8125rem; align-self: start; }
+    .record-path { grid-column: 1 / -1; font-size: .8125rem; }
+    .actions { justify-content: end; }
+    .detail { padding: 1.5rem; }
+    .detail .record-path { margin-top: .35rem; }
+    .detail-section { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+    .detail-section p { margin-top: .3rem; }
+    .detail #body-text { margin-top: .75rem; max-width: 65ch; }
+    .detail ul { padding-left: 1.25rem; margin: .45rem 0 0; }
+    .detail li + li { margin-top: .35rem; }
+    .facts { display: grid; gap: .55rem; margin: .65rem 0 0; }
+    .facts dd { overflow-wrap: anywhere; }
+    a, .reference { color: var(--accent); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
+    a { font-weight: 600; }
+    .reference { min-height: 1.7rem; padding: 0; border: 0; background: none; font: inherit; text-align: left; }
+    .reference:hover, a:hover { text-decoration-thickness: 2px; }
+    summary { padding: .5rem .75rem; color: var(--accent); font-weight: 650; cursor: pointer; }
+    details > :not(summary) { margin-inline: .75rem; }
+    details > a { display: block; width: fit-content; margin-top: .5rem; }
+    .empty { padding: 1.25rem; }
+    .empty p { margin-top: .45rem; }
+    #back { display: none; }
+    @media (max-width: 54rem) {
+      .shell { padding-inline: 1rem; }
+      .heading { padding-block: 1.45rem 1rem; }
+      .toolbar, .detail { padding: 1rem; }
+      .catalog { grid-template-columns: minmax(0, 1fr); }
+      .results { border-right: 0; }
+      .catalog[data-view="results"] .detail, .catalog[data-view="detail"] .results { display: none; }
+      #back:not([hidden]) { display: inline-block; margin-bottom: 1rem; }
+      .filter { flex: 1 1 10rem; }
+    }
+    @media (max-width: 33rem) {
+      .record { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="shell"><span class="brand">TradingBuddy</span><span class="quiet">Research archive · Read only</span></div></header>
+  <main class="shell">
+    <header class="heading">
+      <h1>Experiment catalog</h1>
+      <p id="coverage" class="quiet" hidden></p>
+    </header>
+    <section id="workspace" class="workspace" aria-label="Experiment catalog" hidden>
+      <form class="toolbar" id="filters" role="search" aria-label="Catalog records">
+        <div class="control search-group"><label for="search">Search catalog</label><input type="search" id="search" placeholder="Report title, archive ID, or hypothesis"></div>
+        <div class="control filter"><label for="type">Record type</label><select id="type"><option value="all">All records</option><option value="archive">Archives</option><option value="report">Reports</option><option value="registration">Registrations</option><option value="proposal">Proposals</option><option value="lead">Leads</option><option value="scenario">Replay scenarios</option></select></div>
+        <div class="control filter"><label for="membership">Opening audit</label><select id="membership"><option value="all">All memberships</option><option value="included">Included</option><option value="excluded">Excluded</option></select></div>
+      </form>
+      <div class="catalog" id="catalog" data-view="results">
+        <section class="results" aria-labelledby="results-heading">
+          <header class="result-head"><h2 id="results-heading">Records</h2><p id="count" class="quiet" role="status"></p></header>
+          <ul class="records" id="records"></ul>
+          <p class="empty" id="empty" hidden>No matching records. Try another search or filter.</p>
+          <div class="actions" aria-label="Result pages">
+            <button type="button" id="previous">Previous page</button><button type="button" id="next">Next page</button>
+          </div>
+        </section>
+        <section class="detail" aria-labelledby="record-heading">
+          <button type="button" id="back" hidden>Back to results</button>
+          <h2 id="record-heading" tabindex="-1"></h2>
+          <p id="record-location" class="record-path quiet mono"></p>
+          <p id="body-text" hidden></p>
+          <div id="record-content"></div>
+        </section>
+      </div>
+    </section>
+    <section id="load-error" class="workspace empty" role="alert" hidden>
+      <h2>Catalog could not be loaded</h2><p>Export the experiment catalog again from the repository.</p>
+    </section>
+    <noscript><p>Enable JavaScript to search the catalog, or export it as JSON.</p></noscript>
+  </main>
+  <script type="application/json" id="catalog-data">__EXPERIMENT_CATALOG__</script>
+  <script>
+    const byId = id => document.getElementById(id);
+    const types = {archive: 'Archive', report: 'Report', registration: 'Registration', proposal: 'Proposal', lead: 'Lead', scenario: 'Replay scenario'};
+    const arms = {strategy: 'Strategy', random: 'Random control', buy_and_hold: 'Buy-and-hold control', cash: 'Cash control'};
+    const bindingLabels = {verified: 'Bindings verified', unverified: 'Bindings need review', protocol_only: 'Protocol on file'};
+    const membershipLabels = {included: 'Included in opening audit', excluded: 'Excluded from opening audit'};
+    const pageSize = 12;
+
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    function normalize(text) {
+      return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    }
+
+    function localLink(label, root, path) {
+      const segments = path.split('/');
+      const base = new URL(root);
+      if (base.protocol !== 'file:' || base.hostname || segments.some(part => !part || part === '.' || part === '..' || part.includes('\\'))) {
+        throw new Error('Invalid local evidence path');
+      }
+      const link = element('a', label);
+      link.href = new URL(segments.map(encodeURIComponent).join('/'), base).href;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      return link;
+    }
+
+    function key(type, id) { return `${type}:${id}`; }
+
+    function indexRecords(catalog) {
+      const membership = catalog.opening_variant_audit;
+      const included = new Set(membership?.included_archive_ids ?? []);
+      const excluded = new Set(membership?.excluded_archive_ids ?? []);
+      const rows = new Map();
+      const records = [];
+      function add(type, id, title, location, evidence, terms = [], audit = null) {
+        const item = {type, id:key(type, id), title, location, evidence, audit, terms};
+        if (rows.has(item.id)) throw new Error('Duplicate record');
+        rows.set(item.id, item);
+        records.push(item);
+      }
+      for (const archive of catalog.v1_archives) {
+        const id = archive.archive_id;
+        const audit = included.has(id) ? 'included' : excluded.has(id) ? 'excluded' : null;
+        add('archive', id, id, '', archive, [...archive.mentioned_by_reports, archive.same_name_report ?? '', ...archive.json_artifacts.map(file => file.name)], audit);
+      }
+      for (const report of catalog.reports) {
+        add('report', report.path, report.title, report.path, report, report.mentioned_archive_ids);
+      }
+      for (const registration of catalog.registrations) {
+        add('registration', registration.registration_id, registration.protocol.title, registration.registration_id, registration);
+      }
+      for (const proposal of catalog.proposals) {
+        add('proposal', proposal.proposal_id, proposal.proposal_id, proposal.path, proposal, [proposal.lead_id, proposal.kind]);
+      }
+      for (const lead of catalog.leads) {
+        add('lead', lead.lead_id, lead.lead_id, lead.recorded_date, lead, [lead.claim]);
+      }
+      for (const replay of catalog.approved_replays) {
+        replay.scenarios.forEach((scenario, index) => {
+          const title = [scenario.hypothesis, arms[scenario.arm], `${scenario.slippage_bps_per_side} bps`, scenario.profit_stop ? 'Profit stop on' : 'Profit stop off'].filter(Boolean).join(' · ');
+          add('scenario', `${replay.archive_path}#${index}`, title, `${replay.split} · ${replay.registration_id}`, {replay, scenario}, [replay.archive_path]);
+        });
+      }
+      for (const item of records) {
+        const audit = membershipLabels[item.audit] ?? '';
+        item.search = normalize([item.title, item.location, item.id, types[item.type], audit, ...item.terms].join(' '));
+      }
+      return {records, rows};
+    }
+
+    function facts(section, items) {
+      const list = element('dl', undefined, 'facts');
+      for (const [label, value] of items) {
+        if (value == null) continue;
+        const row = element('div');
+        row.append(element('dt', label), element('dd', value, 'mono'));
+        list.append(row);
+      }
+      if (list.children.length) section.append(list);
+    }
+
+    function section(title) {
+      const group = element('section', undefined, 'detail-section');
+      group.append(element('h3', title));
+      byId('record-content').append(group);
+      return group;
+    }
+
+    function related(title, ids, rows, openRelated) {
+      if (!ids.length) return;
+      const list = element('ul');
+      for (const id of new Set(ids)) {
+        const row = rows.get(id);
+        const entry = element('li');
+        if (row) {
+          const button = element('button', row.title, 'reference');
+          button.type = 'button';
+          button.addEventListener('click', () => openRelated(id));
+          entry.append(button);
+        } else {
+          entry.textContent = id.slice(id.indexOf(':') + 1);
+        }
+        list.append(entry);
+      }
+      section(title).append(list);
+    }
+
+    function showDetails(item, rows, payload, openRelated) {
+      const content = byId('record-content');
+      content.replaceChildren();
+      byId('record-heading').textContent = item?.title ?? 'No record selected';
+      byId('record-location').textContent = item?.location ?? '';
+      const body = byId('body-text');
+      body.hidden = item?.type !== 'lead';
+      body.textContent = body.hidden ? '' : item.evidence.claim;
+      if (!item) return;
+      const data = item.evidence;
+      const repository = payload.repository_url;
+      const archive = payload.archive_url;
+
+      if (item.type === 'archive') {
+        if (item.audit) section('Opening audit').append(element('p', membershipLabels[item.audit]));
+        const reports = [data.same_name_report, ...data.mentioned_by_reports].filter(Boolean);
+        related('Reports citing this archive', reports.map(path => key('report', path)), rows, openRelated);
+        const artifacts = section('Saved JSON artifacts');
+        if (!data.json_artifacts.length) artifacts.append(element('p', 'No JSON artifacts in this folder.', 'quiet'));
+        for (const file of data.json_artifacts) {
+          const disclosure = element('details');
+          disclosure.append(element('summary', file.name, 'mono'));
+          disclosure.append(localLink('Open local artifact', archive, `${data.archive_id}/${file.name}`));
+          facts(disclosure, [['Artifact SHA-256', file.sha256]]);
+          artifacts.append(disclosure);
+        }
+      } else if (item.type === 'report') {
+        const source = section('Report file');
+        source.append(localLink('Open local report', repository, data.path));
+        facts(source, [['Report SHA-256', data.sha256]]);
+        const direct = data.path.split('/').at(-1).replace(/\.md$/, '');
+        const ids = data.mentioned_archive_ids.map(id => key('archive', id));
+        if (rows.has(key('archive', direct))) ids.unshift(key('archive', direct));
+        related('Referenced archives', ids, rows, openRelated);
+      } else if (item.type === 'registration') {
+        const protocol = section('Protocol');
+        protocol.append(localLink('Open local protocol', repository, data.protocol.path));
+        facts(protocol, [['Protocol SHA-256', data.protocol.sha256]]);
+        const binding = section('Repository bindings');
+        binding.append(element('p', bindingLabels[data.repository_binding_status]));
+        facts(binding, [['Files checked', data.bound_files], ['Binding SHA-256', data.binding_sha256]]);
+        for (const file of data.missing_bindings ?? []) facts(binding, [['Missing file', file]]);
+        for (const file of data.changed_bindings ?? []) facts(binding, [['Changed file', file]]);
+      } else if (item.type === 'proposal') {
+        const proposal = section('Proposal draft');
+        proposal.append(localLink('Open local proposal', repository, data.path));
+        facts(proposal, [['Authored (UTC)', data.authored_at], ['Proposal SHA-256', data.sha256]]);
+        related('Research lead', [key('lead', data.lead_id)], rows, openRelated);
+      } else if (item.type === 'lead') {
+        const source = section('Source');
+        facts(source, [['Source URL', data.source_url]]);
+        const proposals = [...rows.values()].filter(row => row.type === 'proposal' && row.evidence.lead_id === data.lead_id);
+        related('Proposal drafts', proposals.map(row => row.id), rows, openRelated);
+      } else {
+        const report = section('Saved replay report');
+        report.append(localLink('Open local replay report', archive, data.replay.archive_path));
+        facts(report, [['Report SHA-256', data.replay.report_sha256], ['Snapshot manifest SHA-256', data.replay.snapshot_manifest_sha256], ['Replay approval SHA-256', payload.catalog.replay_approval_sha256]]);
+      }
+    }
+
+    function load() {
+      const payload = JSON.parse(byId('catalog-data').textContent);
+      if (payload.catalog.schema !== 'tradingbuddy_experiment_catalog_v1') throw new Error('Unknown catalog');
+      const {records, rows} = indexRecords(payload.catalog);
+      const isNarrow = matchMedia('(max-width: 54rem)');
+      const search = byId('search');
+      const type = byId('type');
+      const membership = byId('membership');
+      membership.disabled = payload.catalog.opening_variant_audit == null;
+      let active = null;
+      let page = 0;
+      let matches = [];
+
+      if (!payload.catalog.archive_present) {
+        byId('coverage').hidden = false;
+        byId('coverage').textContent = 'This export includes repository records. The local evidence archive was unavailable.';
+      }
+
+      function select(id, focus = true) {
+        active = id;
+        for (const button of byId('records').querySelectorAll('button')) {
+          button.setAttribute('aria-pressed', String(button.dataset.id === active));
+        }
+        showDetails(rows.get(id), rows, payload, openRelated);
+        byId('back').hidden = !id;
+        if (focus && id) {
+          byId('catalog').dataset.view = 'detail';
+          byId('record-heading').focus();
+        }
+      }
+
+      function render() {
+        const start = page * pageSize;
+        const batch = matches.slice(start, start + pageSize);
+        const list = byId('records');
+        list.replaceChildren();
+        for (const item of batch) {
+          const button = element('button', undefined, 'record');
+          button.type = 'button';
+          button.dataset.id = item.id;
+          button.append(element('span', item.title, 'record-title'), element('span', types[item.type], 'record-type'));
+          if (item.location) button.append(element('span', item.location, 'record-path quiet mono'));
+          button.addEventListener('click', () => select(item.id));
+          const row = element('li');
+          row.append(button);
+          list.append(row);
+        }
+        byId('count').textContent = batch.length ? `${start + 1}–${start + batch.length} of ${matches.length}` : '0 matches';
+        byId('empty').hidden = batch.length > 0;
+        byId('previous').disabled = page === 0;
+        byId('next').disabled = start + batch.length >= matches.length;
+        select(batch.some(item => item.id === active) ? active : batch[0]?.id ?? null, false);
+        byId('catalog').dataset.view = 'results';
+      }
+
+      function filter(target) {
+        const terms = normalize(search.value).split(' ');
+        matches = records.filter(item => (type.value === 'all' || item.type === type.value)
+          && (membership.value === 'all' || item.audit === membership.value)
+          && terms.every(term => item.search.includes(term)));
+        const index = target ? matches.findIndex(item => item.id === target) : -1;
+        page = index < 0 ? 0 : Math.floor(index / pageSize);
+        active = index < 0 ? null : target;
+        render();
+      }
+
+      function openRelated(id) {
+        search.value = '';
+        membership.value = 'all';
+        type.value = rows.get(id).type;
+        filter(id);
+        select(id);
+      }
+
+      for (const control of [type, membership]) control.addEventListener('change', () => {
+        if (control === membership && membership.value !== 'all') type.value = 'archive';
+        if (control === type && type.value !== 'archive' && type.value !== 'all') membership.value = 'all';
+        filter();
+      });
+      search.addEventListener('input', () => filter());
+      byId('filters').addEventListener('submit', event => event.preventDefault());
+      byId('previous').addEventListener('click', () => { page -= 1; render(); });
+      byId('next').addEventListener('click', () => { page += 1; render(); });
+      byId('back').addEventListener('click', () => {
+        byId('catalog').dataset.view = 'results';
+        const selected = byId('records').querySelector('[aria-pressed="true"]');
+        if (selected) selected.focus();
+      });
+      isNarrow.addEventListener('change', () => { byId('catalog').dataset.view = 'results'; });
+      filter();
+      byId('workspace').hidden = false;
+    }
+
+    try { load(); } catch {
+      byId('workspace').hidden = true;
+      byId('load-error').hidden = false;
+    }
+  </script>
+</body>
+</html>
