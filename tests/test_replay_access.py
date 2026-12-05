@@ -146,6 +146,21 @@ def test_replay_rejects_inconsistent_historical_clock_before_exposing_bars(tmp_p
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
 
+def test_approved_frame_loader_rejects_an_off_grid_bar_with_consistent_internal_clocks(tmp_path):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    frame = session_frame()
+    columns = ["event_time", "bar_start", "bar_end", "available_at"]
+    frame.loc[0, columns] += pd.Timedelta(nanoseconds=1)
+    _, manifest = write_approved_snapshot(snapshot, frame)
+    with pytest.raises(ValueError, match="aligned one-minute"):
+        load_approved_bars(
+            snapshot,
+            symbol="TEST",
+            feed="iex",
+            manifest_sha256=sha256(manifest.read_bytes()).hexdigest(),
+        )
+
+
 def test_replay_rejects_page_replaced_after_checksum_verification(tmp_path, monkeypatch):
     snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
     original = session_frame()

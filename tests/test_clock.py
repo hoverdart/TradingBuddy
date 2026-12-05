@@ -40,6 +40,23 @@ def test_shared_receipt_cutoff_keeps_original_event_order(observation):
     assert clock.visible_bars(later.available_at) == (earlier, later)
 
 
+@pytest.mark.parametrize("field,value", [("feed", "sip"), ("adjustment", "split")])
+def test_one_symbol_cannot_mix_series_but_paired_symbols_can_share_the_clock(
+    observation, field, value
+):
+    first = observation("2026-03-09T13:30:00+00:00")
+    second = observation("2026-03-09T13:31:00+00:00")
+    changes = {field: value}
+    different_series = second.model_copy(update=changes)
+    with pytest.raises(ValueError, match="Replay clock cannot mix"):
+        ReplayClock([first, different_series])
+
+    paired = different_series.model_copy(update={"symbol": "SECOND", "instrument_id": "SECOND"})
+    clock = ReplayClock([first, paired])
+    assert clock.visible_bars(first.available_at) == (first,)
+    assert clock.visible_bars(second.available_at) == (first, paired)
+
+
 def test_completed_bar_boundary_applies_even_to_an_out_of_order_release(observation):
     earlier = observation("2026-03-09T13:30:00+00:00")
     later = observation("2026-03-09T13:32:00+00:00").model_copy(

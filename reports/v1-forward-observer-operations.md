@@ -663,9 +663,20 @@ and requires the matching reporter code to reproduce its version stamp.
 
 ```sh
 receipt="$HOME/Library/Application Support/TradingBuddy-forward/data/quarantine/iex-opening-availability-status/2026-12-04--2026-12-04/68a3b5a5d20f4f29a88004e43414fad8.json"
-uv run --no-sync python scripts/verify_iex_opening_decision_trace.py "$receipt" \
+reporter_dir=$(mktemp -d)
+reporter_commit=e25c9d07cd7b3df3151375440892a7c201e0d95b
+for script in check_iex_opening_availability.py verify_alpaca_stream.py opening_decision_trace.py; do
+  git show "${reporter_commit}:scripts/${script}" > "$reporter_dir/$script"
+done
+cp scripts/verify_iex_opening_decision_trace.py "$reporter_dir/"
+PYTHONPATH="$PWD/scripts" uv run --no-sync python "$reporter_dir/verify_iex_opening_decision_trace.py" "$receipt" \
   --expect-sha256 adce9c8f03fe285b97835eb2f594df8ee1c72f78d001063afcc7057061e53ac3
 ```
+
+The staged reporter files reproduce the version fingerprint recorded
+in the December 4 receipt. The current reporter produces a different
+fingerprint. The four decision checkpoints reproduced with the
+staged reporter and the current replay clock.
 
 The private `iex-opening-decision-reconstruction-v2/december-4-status.json`
 has SHA-256 `653b09b93e62fdc88373ce56c7a7d1c782e29cbaba0d8da581b78d94a52dc66c`.

@@ -94,6 +94,7 @@ def check_historical_bar_clock(frame: pd.DataFrame) -> None:
             raise ValueError(f"Approved replay {name} must contain timezone-aware UTC timestamps")
     if (
         not frame.event_time.eq(frame.bar_start).all()
+        or not frame.bar_start.eq(frame.bar_start.dt.floor("min")).all()
         or not frame.bar_end.eq(frame.bar_start + pd.Timedelta(minutes=1)).all()
     ):
         raise ValueError("Approved replay bars must have aligned one-minute event and end times")

@@ -4602,3 +4602,18 @@ after-release checks and conditional retries. The deployed
 reader reproduced both the earlier December 11 report and the
 pending report with H.4.1 scope.
 [Prospective schedule](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts) · [December 3 Board release](https://www.federalreserve.gov/releases/h41/20261203/)
+
+### E319. Rejecting off-grid bars and mixed feeds before replay
+
+A full approved-path test snapshot previously passed the frame
+loader with one bar shifted one nanosecond off the minute grid.
+The new check rejects it before returning the rows. The replay
+clock also rejects an input that switches feeds or adjustments
+within a symbol. Separate symbols can share the clock.
+
+The audit reproduced all 417 approved sessions with 161,730 paired
+XLF and SPY minutes. The December 4 IEX receipt reproduced all
+four checkpoints with its original reporter files and the current
+clock. The current reporter had a different code fingerprint,
+so the runbook now gives the matching revision and commands.
+[Approved replay checks](../reports/phase-1-approved-replay-clock.md#minute-alignment-and-feed-identity) · [IEX receipt reproduction](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)

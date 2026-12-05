@@ -79,6 +79,21 @@ the original verifier requires a versioned change to those bindings.
 [Original verifier](../src/tradingbuddy/data/snapshots.py)
 · [Prospective Huber bindings](../research/registrations/huber-account-v1/bindings.json)
 
+### Minute alignment and feed identity
+
+The approved frame loader now rejects a bar even when all four
+timestamps agree internally if they miss the exact UTC minute grid.
+A complete, hash-verified fixture with one bar shifted by one
+nanosecond reproduced the gap and now fails before the frame is
+returned. The replay clock also requires a fixed feed and adjustment
+for each symbol. Multiple symbols can share a clock with separate
+series identities.
+
+The complete approved audit reproduced its existing XLF and SPY
+receipt across all 417 sessions and 161,730 paired minutes.
+The validation evaluator also passed its input-only check.
+[Approved loader](../src/tradingbuddy/data/approved_replay.py) · [Replay clock](../src/buddycore/clock.py)
+
 ### Missing values on a complete timestamp grid
 
 A synthetic Parquet page with every expected minute and a nullable

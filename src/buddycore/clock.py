@@ -32,7 +32,13 @@ class ReplayClock:
         self.bar_interval = bar_interval
         self._bars = tuple(sorted(bars, key=lambda item: (item.available_at, item.event_time)))
         release_times = []
+        series_by_symbol: dict[str, tuple[str, str]] = {}
         for observation in self._bars:
+            series = (observation.feed, observation.adjustment)
+            if series_by_symbol.setdefault(observation.symbol, series) != series:
+                raise ValueError(
+                    f"Replay clock cannot mix feeds or adjustments for {observation.symbol}"
+                )
             bar = observation.bar
             if bar is None or bar.end - bar.start != bar_interval:
                 raise ValueError("clock requires bars matching configured interval")
