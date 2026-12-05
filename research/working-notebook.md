@@ -4083,3 +4083,18 @@ original market times.
 
 The private `opening-receipt-deployment-v1/20261205T100105721490Z.json`
 has SHA-256 `36715705ea4d3ecbe06be53f77edb619dd34761c4b549572ee4e348d44f186d3`.
+
+### E297. The registered IEX coverage reconstructs from the archived pages
+
+The registry audit followed the IEX fit and validation receipts to
+all four bar snapshots and 556 quote windows. Across 602 page pairs,
+it checked the original request chain and matched each normalized
+page to the original response bytes. A test rejected a raw page
+swap even after its file and manifest checksums were recomputed.
+
+At the registered 250 ms marks, both quotes were present on 187 of
+199 bar-eligible training dates and 75 of 79 bar-eligible validation
+dates. The corresponding 1,000 ms coverage was 192 and 78 dates.
+The audit used the archived IEX event timestamps and bar-end
+availability assumption. Original delivery times remain unknown.
+[Registration audit and retained receipt](experiment-ledger.md#registration-and-receipt-audit)

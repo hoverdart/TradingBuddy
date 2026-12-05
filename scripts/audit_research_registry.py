@@ -5,7 +5,15 @@ import json
 from hashlib import sha256
 from pathlib import Path
 
+from audit_iex_missing_minutes import PERIOD_SHA256
+from audit_iex_registered_inputs import training_inputs, validation_inputs
 from check_forward_coverage import DEFAULT_ROOT
+from check_iex_quote_coverage import BAR_COVERAGE_SHA256
+from check_iex_training_coverage import ROLES as TRAINING_BAR_ROLES
+from evaluate_iex_huber_quote import BAR_ROLES as VALIDATION_BAR_ROLES
+from evaluate_iex_huber_quote import FIRST, FIT_SHA256, LAST
+from fit_iex_huber_quote import QUOTE_COVERAGE_SHA256
+from rebuild_huber_fit import FIRST_SESSION, LAST_SESSION
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
@@ -63,27 +71,55 @@ def audit_iex(repo):
     if (
         (fit["id"], fit["feed"], fit["artifact_type"]) != (IEX_FIT, "iex", "offline_training_fit")
         or validation["id"] != IEX_VALIDATION
-        or validation["fit_sha256"] != fit_hash
+        or not validation["fit_sha256"] == fit_hash == FIT_SHA256
     ):
         raise ValueError("IEX validation does not reference the registered training fit")
+    bar_path = TRAINING / "coverage.json"
+    quote_path = TRAINING / "quote-coverage.json"
+    validation_path = VALIDATION / "coverage.json"
+    bars, bars_hash = read_receipt(repo, bar_path)
+    quotes, quotes_hash = read_receipt(repo, quote_path)
+    coverage, coverage_hash = read_receipt(repo, validation_path)
+    if (
+        not bars_hash == fit["bar_coverage_sha256"] == BAR_COVERAGE_SHA256
+        or not quotes_hash == fit["quote_coverage_sha256"] == QUOTE_COVERAGE_SHA256
+        or not coverage_hash == validation["coverage_sha256"] == PERIOD_SHA256
+    ):
+        raise ValueError("IEX coverage receipts disagree with their registered hashes")
     fit_files = {
         **fit["dependency_checksums"],
         REGISTRY / IEX_FIT / "protocol.md": fit["protocol_sha256"],
         "scripts/fit_iex_huber_quote.py": fit["fitter_sha256"],
-        TRAINING / "coverage.json": fit["bar_coverage_sha256"],
-        TRAINING / "quote-coverage.json": fit["quote_coverage_sha256"],
+        bar_path: bars_hash,
+        quote_path: quotes_hash,
     }
     validation_files = {
         REGISTRY / IEX_VALIDATION / "protocol.md": validation["protocol_sha256"],
         "scripts/evaluate_iex_huber_quote.py": validation["evaluator_sha256"],
-        VALIDATION / "coverage.json": validation["coverage_sha256"],
+        validation_path: coverage_hash,
     }
     return {
-        IEX_FIT: {"fit_receipt_sha256": fit_hash, "files_verified": verify_hashes(repo, fit_files)},
+        IEX_FIT: {
+            "fit_receipt_sha256": fit_hash,
+            "files_verified": verify_hashes(repo, fit_files),
+            "source_coverage": training_inputs(
+                repo,
+                TRAINING,
+                bars,
+                quotes,
+                bars_hash,
+                FIRST_SESSION,
+                LAST_SESSION,
+                TRAINING_BAR_ROLES,
+            ),
+        },
         IEX_VALIDATION: {
             "result_receipt_sha256": validation_hash,
             "referenced_fit_sha256": fit_hash,
             "files_verified": verify_hashes(repo, validation_files),
+            "source_coverage": validation_inputs(
+                repo, VALIDATION, coverage, FIRST, LAST, VALIDATION_BAR_ROLES
+            ),
         },
     }
 

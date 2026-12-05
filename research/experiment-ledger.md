@@ -25,8 +25,8 @@ evaluation.
 | Huber account | All 22 files matched in the checkout and private observer deployment. Both archived binding versions and the deployed fit matched. |
 | Monthly Trend | All 11 bound files and both archived binding versions matched. |
 | XLF attribution | All 17 bound files and 11 archived source references matched. |
-| IEX Huber fit | The protocol, fitter, four dependencies, and two coverage receipts matched the archived fit. |
-| IEX Huber validation | The protocol, evaluator, and coverage receipt matched. The validation receipt references the verified IEX fit. |
+| IEX Huber fit | The protocol, fitter, four dependencies, and two coverage receipts matched the archived fit. Two bar snapshots and 398 quote windows reproduced the input coverage. |
+| IEX Huber validation | The protocol, evaluator, and coverage receipt matched and referenced the verified IEX fit. Two bar snapshots and 158 quote windows reproduced the input coverage. |
 
 The Huber check establishes which bytes are deployed. The registered
 forward outcome remains pending its observation window.
@@ -35,8 +35,20 @@ forward outcome remains pending its observation window.
 uv run --no-sync python scripts/audit_research_registry.py --retain
 ```
 
-The private receipt under `research-registry-audit-v1/` has SHA-256
-`c8464d15ae87856757687be78807d739b629e6b7644bc053eb236873a7e7bd5b`.
+The December 5 audit checked 602 original-response and normalized-page
+pairs. It followed the archived pagination, matched each normalized page
+to the hash of its original response, and recalculated the first-30-minute
+and prior-close requirements, then the fixed-clock quote outcomes.
+
+| IEX reservation | Bar-eligible sessions | Both quotes at 250 ms | Both quotes at 1,000 ms |
+| --- | ---: | ---: | ---: |
+| Training | 199 | 187 | 192 |
+| Validation | 79 | 75 | 78 |
+
+The quote coverage uses archived event timestamps. Original market
+receipt times remain unknown. The expanded private receipt under
+`research-registry-audit-v1/` has
+SHA-256 `cd9429ccbbae2e7ca99703a1600bf48cb6d8313d62f8ebec067d3c745ebca9fc`.
 
 ## December 3, 2026 sector feasibility
 
