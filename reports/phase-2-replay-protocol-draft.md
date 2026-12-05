@@ -207,6 +207,13 @@ report bytes. The checks establish internal consistency for recorded
 events and checks. Minutes that never reached sizing are outside this
 trace.
 
+The verifier derives the buy and sell order, decision and risk IDs
+from the scenario and decision clock. It checks that each saved intent
+represents a proposed whole-share order at that clock, with a purchase
+cap for buys. It also verifies the execution attempt sequence, including
+attempts that expired without a fill. On a shared final cutoff, the
+older decision must precede the later session-end attempt.
+
 The saved-report verifier also balances settled cash and pending sale
 credits against the verified fills at currency precision. The displayed
 amounts must match the rebuilt ledger as exact decimals. It checks the

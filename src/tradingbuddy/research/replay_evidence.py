@@ -176,10 +176,26 @@ def _check_source(
 
 
 def _check_attempt(
-    attempt: SavedAttempt, fill: Fill | None, simulator: SubsequentMinuteSimulator
+    attempt: SavedAttempt,
+    fill: Fill | None,
+    simulator: SubsequentMinuteSimulator,
+    scenario: SavedScenario,
 ) -> None:
     intent = attempt.intent
     start = execution_minute(intent.available_at, additional_delay=timedelta(0))
+    hypothesis = scenario.hypothesis or "H1"
+    decision_clock = intent.available_at.isoformat()
+    identity = f"{scenario.arm}:{hypothesis}:{intent.symbol}:{decision_clock}:{intent.side}"
+    if (
+        (intent.client_order_id, intent.decision_id, intent.risk_id) != (identity,) * 3
+        or intent.event_time != intent.available_at
+        or intent.status != "proposed"
+        or intent.notional is not None
+        or intent.quantity is None
+        or intent.quantity != intent.quantity.to_integral_value()
+        or (intent.price_constraint is None) != (intent.side == "sell")
+    ):
+        raise ValueError("saved intent metadata disagrees with its replay decision")
     if (
         intent.mode != "replay"
         or intent.order_type != "market"
@@ -296,9 +312,7 @@ def _check_entry(
     sources: dict[str, MarketObservation],
 ) -> SizingCheck:
     cutoff = intent.available_at
-    hypothesis = scenario.hypothesis or "H1"
-    identity = f"{scenario.arm}:{hypothesis}:{intent.symbol}:{cutoff.isoformat()}:buy"
-    if intent.session_date is None or intent.client_order_id != identity:
+    if intent.session_date is None:
         raise ValueError("entry intent does not match its scenario or session window")
     cap = _entry_cap(entry, scenario, sources, intent.session_date, cutoff)
     if cap != intent.price_constraint or intent.quantity is None:
@@ -442,9 +456,14 @@ def _verify_scenario(
         spread_bps=spread, slippage_bps=Decimal(scenario.slippage_bps_per_side)
     )
     reproduced_fills = []
+    prior_clock = None
     for attempt in evidence.attempts:
+        clock = attempt.checked_at, attempt.intent.available_at
+        if prior_clock is not None and clock <= prior_clock:
+            raise ValueError("saved execution attempts are out of decision and receipt order")
+        prior_clock = clock
         fill = fills.get(attempt.fill_id) if attempt.fill_id else None
-        _check_attempt(attempt, fill, simulator)
+        _check_attempt(attempt, fill, simulator, scenario)
         if fill is not None:
             reproduced_fills.append(fill.fill_id)
     if reproduced_fills != list(fills):
@@ -678,6 +697,7 @@ def verify_execution_evidence(
         "scenarios_verified": len(report.scenarios),
         "accounting_scenarios_verified": len(report.scenarios),
         "attempts_verified": sum(len(row.execution_evidence.attempts) for row in report.scenarios),
+        "order_attempt_sequence_verified": True,
         "exits_verified": sum(len(row.execution_evidence.exits) for row in report.scenarios),
         "fills_verified": sum(len(row.execution_evidence.fills) for row in report.scenarios),
     }

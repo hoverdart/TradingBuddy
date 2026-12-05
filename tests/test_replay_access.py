@@ -607,6 +607,7 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
         "scenarios_verified": 32,
         "accounting_scenarios_verified": 32,
         "attempts_verified": sum(len(trace["attempts"]) for trace in traces),
+        "order_attempt_sequence_verified": True,
         "exits_verified": sum(len(trace["exits"]) for trace in traces),
         "fills_verified": sum(len(trace["fills"]) for trace in traces),
         "entries_verified": sum(len(trace["entries"]) for trace in traces),
@@ -751,6 +752,48 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     entry["inputs_sha256"] = evaluation.entry_inputs_digest(entry["observation_ids"])
     tampered.write_text(json.dumps(modified))
     assert_rejected(tampered, "source observation is incompatible with the intent or cutoff")
+
+
+def test_saved_execution_checks_intent_metadata_and_unfilled_attempt_order(saved_execution_reports):
+    from tradingbuddy.research.replay_evidence import verify_execution_evidence
+
+    _, enriched, _ = saved_execution_reports
+    raw = enriched.read_bytes()
+    assert verify_execution_evidence(raw, split="exploration")["order_attempt_sequence_verified"]
+    reference = json.loads(raw)
+    row_index = next(
+        index
+        for index, row in enumerate(reference["scenarios"])
+        if len(row["execution_evidence"]["attempts"]) > 1
+        and any(attempt["fill_id"] is None for attempt in row["execution_evidence"]["attempts"])
+    )
+    attempts = reference["scenarios"][row_index]["execution_evidence"]["attempts"]
+    unfilled = next(index for index, attempt in enumerate(attempts) if attempt["fill_id"] is None)
+    neighbor = unfilled - 1 if unfilled else 1
+    attempts[neighbor], attempts[unfilled] = attempts[unfilled], attempts[neighbor]
+    with pytest.raises(ValueError, match="out of decision and receipt order"):
+        verify_execution_evidence(json.dumps(reference).encode(), split="exploration")
+
+    for field, value in (
+        ("decision_id", "different-decision"),
+        ("risk_id", "different-risk-check"),
+        ("status", "accepted"),
+        ("event_time", "2026-09-01T00:00:00Z"),
+        ("notional", "250"),
+        ("price_constraint", "0.01"),
+    ):
+        modified = json.loads(raw)
+        sale = next(
+            row["intent"]
+            for scenario in modified["scenarios"]
+            for row in scenario["execution_evidence"]["attempts"]
+            if row["intent"]["side"] == "sell"
+        )
+        if field == "event_time":
+            value = (pd.Timestamp(sale["available_at"]) - pd.Timedelta(microseconds=1)).isoformat()
+        sale[field] = value
+        with pytest.raises(ValueError, match="intent metadata disagrees with its replay decision"):
+            verify_execution_evidence(json.dumps(modified).encode(), split="exploration")
 
 
 def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenance(

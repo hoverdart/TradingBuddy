@@ -5982,3 +5982,22 @@ Eastern. The market inputs remain pending.
 The private deployment receipt `deployment-20261205T180833369175Z.json`
 has SHA-256 `2c69cb3f7ad5a38c3d598de60c0b4ba228b0c86ce85099da2c33ad096225b451`.
 [Matched input readout](../scripts/audit_finra_next_session_inputs.py)
+
+### E379. Verify saved order intent identity and attempt order
+
+The Phase 2 verifier now derives each buy and sell intent's order,
+decision and risk IDs from its scenario and decision clock. It
+checks proposed whole-share terms, the buy cap, and the execution
+attempt order. The synthetic check rejected a rewritten sell ID,
+clock or proposed order term. It also rejected an unfilled attempt
+moved past an adjacent attempt while the fill sequence stayed the
+same. The check uses saved intents and remains available when
+verifying a report without its approved minute files.
+
+Source verification passed for all 32 exploration scenarios and all
+32 validation scenarios. It checked 6,158 exploration attempts and
+4,603 validation attempts. The private `order-intent-verification-summary.json`
+binds both receipts to the original saved report hashes, the approved
+snapshots and the verifier source. Its SHA-256 is
+`9ba99a397f6071931df4515e462605716a149e90ea1a1e5a7f6503a30cd99e1c`.
+[Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
