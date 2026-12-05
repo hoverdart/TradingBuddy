@@ -388,6 +388,14 @@ trade still agreed using the original historical SIP response. The
 issuer match remains pending. The version audit receipt has SHA-256
 `68747c38be3853c45c41ddde4bc3aa5686c83c96bd09b51f54850c8924645df9`.
 
+The 10:05 p.m. Eastern job also exited 0. The response received at
+`03:05:06.198104 UTC` on December 5 still showed December 3 and had the
+same body hash as the 8:05 p.m. response. The version audit counted
+zero verified December 4 prices at that receipt. The next installed
+check is Saturday at 8:45 a.m. Eastern. The 10:05 p.m. version audit
+receipt has SHA-256
+`d1308ca4d2797c926772c8ebcc7af7d76e8a869cabca027a71d85cd38286b561`.
+
 The CTA Symbol File for the next SIP session arrived at
 `01:17:40.618081 UTC`. Its SPY primary market previous close and
 consolidated close both agreed with the December 4 Arca official-close
@@ -432,3 +440,39 @@ withheld both records. The issuer comparison was still pending in the
 market-data delivery clock remains unknown. The 4:20 p.m. report has
 SHA-256 `344a1e9b3250a016c25f9a50a15d4e75eaf077150ad45baaa1e4943a40c46ea5`.
 [SPY Arca close audit](../../scripts/audit_spy_arca_close.py)
+
+### Arca close corrections through 8 p.m. Eastern
+
+The separate historical SIP trade audit uses the scheduled core close
+as its inclusive start and 8 p.m. Eastern as its exclusive end. This
+covers the regular NYSE Arca Late Trading Session on both reference
+days. It checks the complete paginated response, records each page's
+local receipt, and selects Arca sale conditions `6`, `M` and `9` from
+the returned Tape B SPY rows.
+[NYSE Extended-Hours FAQ](https://www.nyse.com/publicdocs/nyse/NYSE_Extended_Hours_Trading_FAQ.pdf#page=5)
+
+| SPY session (Eastern) | SIP pages / trade rows | Arca `6` / `M` / `9` | Arca `9` event clocks (UTC, session date) | Terminal HTTP receipt (UTC) |
+| --- | ---: | ---: | --- | --- |
+| December 3 | 2 / 14,505 | 1 / 3 / 2 | 21:10:00.000872396 and 23:30:00.000887414 | December 5 03:01:34.792392 |
+| December 4 | 3 / 23,490 | 1 / 3 / 2 | 21:10:00.000912824 and 23:30:00.000952255 | December 5 03:01:36.978171 |
+
+On both dates, each `9` record repeated that session's original `M`
+price. The additional `M` records shared the same 4:10 and 6:30 p.m.
+Eastern windows. Both groups fell beyond the one-minute auction
+request. These are event clocks in a historical response. The archive
+first became visible at its terminal-page receipt, and the original
+market-data delivery times remain unknown. A December 4 replay 1 µs
+before the terminal receipt withheld the result. A replay at the
+receipt exposed all 23,490 rows.
+
+The private `spy-arca-after-close-trades-v1` trade archives have SHA-256
+`dddfbbaa17ced715cc087d85528ce9aba3de7f5b0286c8ae21a32b08ce7def1e`
+for December 3 and
+`b9dbf2301c531b2ac1cfc4c76e472aefd532b4cdbe9f3832f3954beb44bb79bc`
+for December 4. Run the [late-session SIP audit](../../scripts/audit_spy_arca_after_close_trades.py)
+against the retained private responses.
+
+```sh
+uv run --no-sync python scripts/audit_spy_arca_after_close_trades.py \
+  --session 2026-12-04 --retain
+```

@@ -2849,3 +2849,19 @@ contained a SPY correction. The delayed-SIP comparison now runs after
 the nightly CTA retrieval and requires receipt evidence from both
 sources before it records a dated comparison.
 [CTA and delayed-SIP coverage](reviews/2026-12-04-opening-vwap-definition.md#prospective-delayed-sip-revision-observation-after-the-close)
+
+### E219. Arca's close-correction records repeated the original price
+
+The wider historical SIP request found two Arca SPY condition `9`
+records each on December 3 and 4, around 4:10 and 6:30 p.m. Eastern.
+Each record repeated its day's official closing price. Both fell
+beyond the one-minute auction sample. The audit can reproduce the
+event timestamps and the later HTTP receipt for every page. The
+original delivery times remain unknown.
+[Arca close correction evidence](reviews/2026-12-04-c3-price-mark-receipts.md#arca-close-corrections-through-8-pm-eastern)
+
+State Street's fund market price section still showed December 3
+at the scheduled 10:05 p.m. Eastern check on December 4. The latest
+verified response repeated the 8:05 p.m. body, and the archive still
+has zero verified issuer close versions for December 4.
+[Issuer close receipt evidence](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)
