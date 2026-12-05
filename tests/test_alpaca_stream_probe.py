@@ -1373,6 +1373,7 @@ def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240
         arrivals.extend(map(probe.arrival_record, observations))
     transcript = tmp_path / "frames.jsonl"
     transcript.write_text("".join(json.dumps(frame) + "\n" for frame in frames))
+    early = any(row["receive_delay_ms"] < 0 for row in arrivals)
     manifest = {
         "provider": probe.URL,
         "feed": probe.FEED,
@@ -1385,7 +1386,7 @@ def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240
         "started_at": started.isoformat(),
         "finished_at": finished.isoformat(),
         "subscriptions_at": [(opening - timedelta(seconds=30)).isoformat()],
-        "status": "incomplete" if omit_final_spy else "complete",
+        "status": "incomplete" if omit_final_spy or early else "complete",
         "interruptions": [],
         "arrivals": arrivals,
         "record_count": len(arrivals),
@@ -1395,7 +1396,7 @@ def save_opening(tmp_path, minutes, *, omit_final_spy=False, final_delay_ms=1240
             else []
         ),
         "duplicates": [],
-        "bar_before_end": False,
+        "bar_before_end": early,
         "frames_sha256": sha256(transcript),
     }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
@@ -1425,6 +1426,42 @@ def test_model_window_separates_delivery_from_decision_cutoff(tmp_path, omit_fin
     assert probe.opening_archive(tmp_path, bounds[0], model_minutes) != probe.opening_archive(
         tmp_path, bounds[0], probe.PROBE_MINUTES
     )
+
+
+def test_opening_cutoff_excludes_bars_received_before_their_end(tmp_path):
+    minutes = probe.MODEL_MINUTES
+    session, opening, deadline = save_opening(tmp_path, minutes, final_delay_ms=-0.001)
+    cutoff = opening + minutes * probe.MINUTE
+    prefix = probe.CutoffPrefix(cutoff)
+    for line in (tmp_path / "frames.jsonl").read_text().splitlines(keepends=True):
+        envelope = json.loads(line)
+        received = verify.parse_utc(envelope["received_at"])
+        raw = envelope["raw"]
+        observations = probe.opening_bar_events(
+            raw, probe.decode_message(raw), received, opening, session, minutes=minutes
+        )
+        prefix.track(line, observations, received)
+    receipt = prefix.snapshot(session, opening, cutoff, minutes)
+    live_path = tmp_path / probe.LIVE_CUTOFF_FILE
+    live_path.write_text(json.dumps(receipt))
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps({**json.loads(manifest.read_bytes()), "live_cutoff_sha256": sha256(live_path)})
+    )
+
+    result = verify.verify_attempt(tmp_path, session, opening, deadline, minutes=minutes)
+    assert result["status"] == "incomplete"
+    assert result["record_count"] == 60
+    assert result["replay_visibility_checks"] == 0
+    assert result["blockers"] == [
+        "missing_duplicate_or_early_bar",
+        "capture_incomplete_or_interrupted",
+    ]
+    assert result["model_input_cutoff"]["recorded_bars_by_symbol"] == {"XLF": 29, "SPY": 29}
+    live = result["live_cutoff_observation"]
+    assert live["status"] == "verified"
+    assert live["initial_bars_by_symbol"] == {"XLF": 29, "SPY": 29}
+    assert not live["complete_initial_grid"]
 
 
 @pytest.mark.parametrize("fsync_delay", [timedelta(0), timedelta(microseconds=1)])
@@ -2063,6 +2100,7 @@ def test_saved_decision_audit_reconstructs_recovered_and_blocked_sessions(tmp_pa
     assert verified["status"] == "reproduced"
     assert verified["reporter_source_binding"] == "verified"
     assert verified["reporter_runtime_binding"] == "verified"
+    assert report["reporter_sources"]["buddycore.bars"]
     assert report["reporter_sources"]["buddycore.clock"]
     assert report["reporter_runtime"]["exchange-calendars"]
     assert verified["decision_checkpoints"] == 6

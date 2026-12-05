@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from buddycore.bars import has_completed_bar_receipt
 from buddycore.contracts import Bar, MarketObservation
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, MissingCredentials
@@ -224,7 +225,11 @@ def websocket():
 
 
 def initial_cutoff_grid(initial, opening, cutoff, minutes):
-    keys = [(item.symbol, item.event_time) for item in initial if item.available_at <= cutoff]
+    keys = [
+        (item.symbol, item.event_time)
+        for item in initial
+        if item.available_at <= cutoff and has_completed_bar_receipt(item)
+    ]
     found = set(keys)
     expected = [
         (symbol, opening + index * MINUTE) for symbol in SYMBOLS for index in range(minutes)
@@ -302,6 +307,7 @@ async def capture(
             },
         )
     subscriptions, interruptions, arrivals, revisions = [], [], [], []
+    early = False
     status_interruptions = []
     checkpoint = CutoffPrefix(opening + minutes * MINUTE) if minutes == MODEL_MINUTES else None
     checkpoint_path = archive / LIVE_CUTOFF_FILE
@@ -407,15 +413,18 @@ async def capture(
                             if checkpoint is not None and publication is None:
                                 checkpoint.track(line, selected, committed_at)
                         for channel, item in selected:
-                            destination = arrivals if channel == "b" else revisions
-                            destination.append(arrival_record(item))
+                            if channel == "b":
+                                arrivals.append(arrival_record(item))
+                                early |= not has_completed_bar_receipt(item)
+                            else:
+                                revisions.append(arrival_record(item))
                         if (
                             checkpoint is not None
                             and complete_grid_commit is None
                             and len(arrivals) == expected_count
                             and len({(row["symbol"], row["event_time"]) for row in arrivals})
                             == expected_count
-                            and all(row["receive_delay_ms"] >= 0 for row in arrivals)
+                            and not early
                         ):
                             complete_grid_commit = {
                                 "committed_at_utc": committed_at.isoformat(),
@@ -442,7 +451,6 @@ async def capture(
     ]
     missing = [item for item in expected if counts[item] == 0]
     duplicates = [item for item in expected if counts[item] > 1]
-    early = any(item["receive_delay_ms"] < 0 for item in arrivals)
     reader_receipt = archive / QUOTE_READER_FILE
     reader_digest = None
     if record_quote_frame_commits:

@@ -6565,3 +6565,22 @@ reconciled the later historical quote and recovered a missing marker
 using the original manifest bytes and a later local clock. All seven
 loaded schedules verified. The live captures are pending.
 [Capture publication and deployment receipt](reviews/2026-12-04-overnight-quote-rollout.md#publication-of-the-delayed-capture)
+
+### E405. Exclude premature observed bars from replay inputs
+
+The shared minute and full-session clocks now reject a completed bar
+whose recorded receipt precedes its end. Feature inputs, simulated
+minute fills, the IEX cutoff grid and the revision projector use the
+same receipt check. The synthetic opening kept both premature final
+bars in the raw archive and counted 29 eligible bars per ETF.
+
+The approved SPY and XLF SIP visibility audit reproduced 324,294 clock
+cutoffs and 8,340 feature boundary checks across 417 sessions. Its
+receipt retained SHA-256
+`cda66aaea2c27d57c234ac8a76fb18137530ccbb59a2fc631682db1bb021412f`.
+The private runtime reproduced both retained IEX verifier receipts
+and exercised the premature-bar fixture in the 30- and 45-minute
+profiles. Five upcoming capture, verification and status jobs loaded
+the tested bundle with all 17 calendar triggers preserved. The new
+market observations are pending.
+[Receipt validation and deployment](../reports/v1-forward-observer-operations.md#require-completed-observed-bars-at-the-opening-cutoff)

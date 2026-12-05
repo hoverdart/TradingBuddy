@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from buddycore.bars import has_completed_bar_receipt
 from buddycore.contracts import Bar, MarketObservation, utc
 
 MINUTE = timedelta(minutes=1)
@@ -50,6 +51,12 @@ def visible_minutes(
             continue
         if observation.available_at < bar.end:
             raise ValueError("minute bar marked available before completion")
+        if observation.availability_basis == "observed_receipt" and not has_completed_bar_receipt(
+            observation
+        ):
+            raise ValueError(
+                "observed minute bar receipt must fall between completion and availability"
+            )
         series = (
             observation.symbol,
             observation.feed,

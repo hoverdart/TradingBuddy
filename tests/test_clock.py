@@ -3,6 +3,8 @@ from datetime import datetime, timedelta
 import pytest
 
 from buddycore.clock import ReplayClock
+from buddycore.contracts import MarketObservation
+from tradingbuddy.features import visible_minutes
 
 
 def test_early_close_last_bar_and_future_invisible(observation):
@@ -120,6 +122,31 @@ def test_session_bars_must_match_both_exchange_boundaries(observation, opened, c
     record = session_observation(observation, opened, closed)
     with pytest.raises(ValueError, match="must span the scheduled session"):
         ReplayClock([record], bar_interval="session")
+
+
+@pytest.mark.parametrize("interval", [timedelta(minutes=1), "session"])
+def test_replay_rejects_observed_bar_received_before_completion(observation, interval):
+    if interval == "session":
+        original = session_observation(
+            observation, "2026-11-27T14:30Z", "2026-11-27T18:00Z", delay=20
+        )
+    else:
+        original = observation(delay=20)
+    end = original.bar.end
+    payload = {**original.model_dump(), "availability_basis": "observed_receipt"}
+    early = MarketObservation.model_validate(
+        {**payload, "received_time": end - timedelta(microseconds=1)}
+    )
+    valid = MarketObservation.model_validate({**payload, "received_time": end})
+
+    with pytest.raises(ValueError, match="receipt.*completion"):
+        ReplayClock([early], bar_interval=interval)
+    clock = ReplayClock([valid], bar_interval=interval)
+    assert not clock.visible_bars(valid.available_at - timedelta(microseconds=1))
+    assert clock.visible_bars(valid.available_at) == (valid,)
+    if interval != "session":
+        with pytest.raises(ValueError, match="receipt.*completion"):
+            visible_minutes([early], as_of=early.available_at, session_open=early.bar.start)
 
 
 def test_fixed_interval_calendar_does_not_need_a_session_open_method(observation):

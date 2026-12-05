@@ -8,6 +8,7 @@ from typing import Literal, Protocol, runtime_checkable
 import exchange_calendars as xcals
 import pandas as pd
 
+from buddycore.bars import has_completed_bar_receipt
 from buddycore.contracts import MarketObservation, utc
 
 
@@ -71,6 +72,13 @@ class ReplayClock:
                 raise ValueError("bar crosses session close")
             if observation.session_date is None or observation.session_date != session.date():
                 raise ValueError("missing or incorrect exchange session date")
+            if (
+                observation.availability_basis == "observed_receipt"
+                and not has_completed_bar_receipt(observation)
+            ):
+                raise ValueError(
+                    "observed bar receipt must fall between completion and availability"
+                )
             release_times.append(max(observation.available_at, bar.end))
         self._release_times = tuple(release_times)
         self._ordered_releases = all(first <= second for first, second in pairwise(release_times))

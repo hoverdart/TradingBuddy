@@ -1672,6 +1672,27 @@ has SHA-256
 `9ce8854c99f0f23eca8bf22ccb7c8ac970171ac917f592884a69f2f703cf460c`.
 [IEX verification](../scripts/verify_alpaca_stream.py) · [Historical quote comparison](../scripts/compare_iex_opening_quotes.py)
 
+#### Require completed observed bars at the opening cutoff
+
+An observed bar is eligible only when its receipt falls between the
+minute end and its recorded availability. The live cutoff prefix and
+the independent verifier apply the same rule. Premature frames remain
+in the raw archive and cause an incomplete capture. In the 30-minute
+fixture both final bars arrived one microsecond before their end. The
+verifier retained all 60 deliveries and counted 29 eligible bars per
+ETF on both the receipt and committed-prefix clocks. A 45-minute
+fixture likewise retained all 90 deliveries and classified the capture
+as incomplete.
+
+The native verifier reproduced the December 2 and December 4 receipts
+from their original frames. Five scheduled opening jobs use the new
+versioned bundle and retained all 17 calendar triggers. Earlier bundles
+remain available for source-bound replay of their reports. The new
+reporter fingerprints the shared bar-receipt check. The prospective
+checks are pending. The private `deployment-20261205T203824348621Z.json`
+receipt has SHA-256
+`3174c66d1fc7f14d764625814c803fa07f593796c59cb2087646ce15c8dde58a`.
+
 #### December 11 delayed VWAP close receipts
 
 A separate delayed SIP job at 9:44 a.m. Eastern subscribes to both

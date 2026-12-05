@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from datetime import datetime
 
+from buddycore.bars import has_completed_bar_receipt
 from buddycore.contracts import MarketObservation
 
 
@@ -13,7 +14,9 @@ def project_bar_revisions(
 ):
     """Apply receipt-ordered updates only after the original bar is visible."""
     originals = {
-        (item.symbol, item.event_time): item for item in observations if item.available_at <= cutoff
+        (item.symbol, item.event_time): item
+        for item in observations
+        if item.available_at <= cutoff and has_completed_bar_receipt(item)
     }
     latest, unresolved = {}, set()
     for item in revisions:
@@ -23,9 +26,7 @@ def project_bar_revisions(
         prior = latest.get(key, originals.get(key))
         if (
             prior is None
-            or item.bar is None
-            or item.received_time is None
-            or item.received_time < item.bar.end
+            or not has_completed_bar_receipt(item)
             or item.available_at <= prior.available_at
         ):
             unresolved.add(key)

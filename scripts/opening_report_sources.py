@@ -16,6 +16,7 @@ REPLAY_SOURCES = (
     "opening_receipt_publication",
     "check_sector_data_pilot",
     "quote_update_cadence",
+    "buddycore.bars",
     "buddycore.clock",
     "buddycore.contracts",
     "tradingbuddy.data.access",

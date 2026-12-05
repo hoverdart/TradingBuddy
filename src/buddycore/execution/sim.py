@@ -6,6 +6,7 @@ from decimal import Decimal
 from hashlib import sha256
 from typing import Literal
 
+from buddycore.bars import has_completed_bar_receipt
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, utc
 from buddycore.quotes import observed_raw_quote
 
@@ -154,10 +155,7 @@ class SubsequentMinuteSimulator:
             or observation.available_at < bar.end
             or (
                 observation.availability_basis == "observed_receipt"
-                and (
-                    observation.received_time is None
-                    or not bar.end <= observation.received_time <= observation.available_at
-                )
+                and not has_completed_bar_receipt(observation)
             )
         ):
             return MinuteExecution("invalid_execution_bar", observation)

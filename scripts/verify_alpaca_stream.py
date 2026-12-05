@@ -34,6 +34,7 @@ from probe_alpaca_stream import (
     requested_channels,
 )
 
+from buddycore.bars import has_completed_bar_receipt
 from buddycore.clock import ReplayClock
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
@@ -586,7 +587,7 @@ def read_opening_versions(
             and first_complete_prefix is None
             and len(observations) == expected_count
             and len({(item.symbol, item.event_time) for item in observations}) == expected_count
-            and all(item.received_time >= item.bar.end for item in observations)
+            and all(map(has_completed_bar_receipt, observations))
         ):
             first_complete_prefix = (prefix_bytes, received)
 
@@ -599,7 +600,7 @@ def read_opening_versions(
     counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
     missing = [item for item in expected if not counts[tuple(item)]]
     duplicates = [item for item in expected if counts[tuple(item)] > 1]
-    early = any(row["receive_delay_ms"] < 0 for row in arrivals)
+    early = any(not has_completed_bar_receipt(item) for item in observations)
     derived = {
         "arrivals": arrivals,
         "record_count": len(arrivals),
@@ -646,7 +647,8 @@ def read_opening_versions(
     }
     if minutes == MODEL_MINUTES:
         cutoff = opening + minutes * MINUTE
-        visible = ReplayClock(observations).visible_bars(cutoff)
+        completed = [item for item in observations if has_completed_bar_receipt(item)]
+        visible = ReplayClock(completed).visible_bars(cutoff)
         available = {(bar.symbol, bar.event_time.isoformat()) for bar in visible}
         at_cutoff = [item for item in expected if tuple(item) not in available]
         result["model_input_cutoff"] = {
