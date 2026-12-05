@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -51,7 +52,8 @@ def inspect(raw, name, day, available):
     scheduled = scheduled_check(day)
     slot = record["slot"]
     local = started.astimezone(retrieval.PACIFIC)
-    session = health.schedule(str(day), str(day))
+    due = health.due_sessions(started)
+    session = due.loc[str(day) : str(day)]
     if (
         record["session_date_et"] != day.isoformat()
         or stamp(record["scheduled_coverage_check_at_utc"]) != scheduled
@@ -88,7 +90,34 @@ def inspect(raw, name, day, available):
                 or "manifest_sha256" in evidence
             ):
                 raise ValueError("Unverified snapshot availability includes a terminal receipt")
+    if "active_tape_publication" in record:
+        if not full or day == due.index[0].date():
+            raise ValueError("No active tape is due for this snapshot observation")
+        check_active_publication(record["active_tape_publication"], scheduled, started)
     return record
+
+
+def check_active_publication(evidence, scheduled, started):
+    status = evidence["status"]
+    if status not in VERIFIED:
+        if status not in {"unrecorded", "unverified", "after_audit_clock"} or (
+            evidence.keys() - {"status", "reason"}
+        ):
+            raise ValueError("Unverified active tape includes publication evidence")
+        return
+    terminal = stamp(evidence["terminal_http_page_received_at_utc"])
+    observed = stamp(evidence["archive_observed_at_utc"])
+    if (
+        not terminal <= observed <= started
+        or status != ("by_scheduled_check" if observed <= scheduled else "after_scheduled_check")
+        or evidence["observation"] not in {"collection", "recovery"}
+        or not re.fullmatch(r"[0-9a-f]{32}", evidence["attempt"])
+        or any(
+            not re.fullmatch(r"[0-9a-f]{64}", evidence[key])
+            for key in ("manifest_sha256", "tape_sha256", "publication_receipt_sha256")
+        )
+    ):
+        raise ValueError("Active tape verification disagrees with its publication evidence")
 
 
 def audit(root, day, as_of):
@@ -110,6 +139,19 @@ def audit(root, day, as_of):
             "observation_sha256": sha256(raw).hexdigest(),
             **record,
         }
+        if "active_tape_publication" in record:
+            active = record["active_tape_publication"]
+            active_versions = versions.setdefault("active_tape", {})
+            if active["status"] in VERIFIED:
+                active_versions.setdefault(
+                    active["publication_receipt_sha256"],
+                    {
+                        **active,
+                        "first_verification_available_at_utc": available.isoformat(),
+                        "verification_available_by_scheduled_check": available <= scheduled,
+                        "verification_observation": name,
+                    },
+                )
         for kind, items in record["snapshots"].items():
             for label, row in items.items():
                 if row["status"] not in VERIFIED:
@@ -134,8 +176,9 @@ def audit(root, day, as_of):
 
 
 def record(root, day, slot, started):
-    due = health.due_sessions(started).loc[day.isoformat() : day.isoformat()]
-    if due.empty:
+    due = health.due_sessions(started)
+    session = due.loc[day.isoformat() : day.isoformat()]
+    if session.empty:
         raise ValueError("The selected registered session is not due for collection")
     folder = receipt_folder(root, day)
     name = receipt_name(slot, started)
@@ -144,7 +187,7 @@ def record(root, day, slot, started):
         if path.exists():
             result = json.loads(path.read_bytes())
         else:
-            (timing,) = due.itertuples()
+            (timing,) = session.itertuples()
             scheduled = scheduled_check(day)
             result = {
                 "session_date_et": day.isoformat(),
@@ -153,6 +196,10 @@ def record(root, day, slot, started):
                 "scheduled_coverage_check_at_utc": scheduled.isoformat(),
                 "snapshots": retrieval.session_snapshot_evidence(root, timing, scheduled, started),
             }
+            if day != due.index[0].date() and timing.close - timing.open == timedelta(minutes=390):
+                result["active_tape_publication"] = retrieval.active_publication_evidence(
+                    root, timing, scheduled, started
+                )
         inspect(json.dumps(result), name, day, now_utc())
         publish_timed_report(path, result)
     return audit(root, day, now_utc())

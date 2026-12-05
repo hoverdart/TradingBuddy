@@ -382,6 +382,22 @@ receipt has SHA-256
 The December 4 observation has SHA-256
 `59a02afc9ddd45732704e705a2b36ccc7aa51eba18072e36dab0dececf35e812`.
 
+The December 7–11 observer now also verifies the registered active
+XLF tape when its publication marker is visible. The readout keeps
+the final HTTP page receipt, the collector's observation of the tape
+on disk, and the independent verification's publication time. It
+records a missing or late active tape separately from the bars and
+calendar windows. The first verification is indexed by the collector's
+publication receipt hash.
+
+The replacement runtime preserved all 20 loaded calendar triggers. A
+native launchd fixture published a verification at `17:51:26.217734 UTC`
+on December 5. The reader withheld it one microsecond earlier and still
+opened the original December 4 observation. The scheduled active-tape
+observations are pending. The private deployment receipt
+`active-tape-deployment-20261205T175200600010Z.json` has SHA-256
+`6a8c2a5ec8e6bad07ba5b34d9e07e54ae4bbc50b64436832e8b35789466dc311`.
+
 #### December 11 to 18 AC assertion handoff
 
 The active assertion expires at 5:00 p.m. Pacific on December 11.

@@ -13,6 +13,8 @@ import audit_forward_retrieval_cutoffs as retrieval  # noqa: E402
 import check_forward_health as health  # noqa: E402
 import collect_huber_active as active  # noqa: E402
 import collect_huber_active_receipts as receipts  # noqa: E402
+import observe_forward_snapshot_availability as observer  # noqa: E402
+import opening_receipt_publication as timed  # noqa: E402
 
 SESSION = date(2026, 12, 1)
 
@@ -113,6 +115,36 @@ def test_retrieval_cutoff_hides_active_tape_until_bound_publication_is_visible(
     linked_page.write_text(json.dumps({**linked, "body_sha256": "changed"}))
     tampered = retrieval.audit(tmp_path, SESSION, observed, include_active_publication=True)
     assert tampered["summary"]["active_tape_publication"] == {"unverified": 1}
+
+
+def test_scheduled_observer_retains_a_separate_clock_for_active_tape_verification(
+    tmp_path, due, monkeypatch
+):
+    (collected,) = receipts.collect(tmp_path, due, History)
+    observed = receipts.utc_clock(collected["archive_publication"]["archive_observed_at_utc"])
+    started = observed + timedelta(seconds=1)
+    available = started + timedelta(seconds=1)
+    monkeypatch.setattr(observer, "now_utc", lambda: available)
+    monkeypatch.setattr(timed, "now_utc", lambda: available)
+
+    hidden = observer.record(tmp_path, SESSION, "manual", observed - timedelta(microseconds=1))
+    (earlier,) = hidden["observations"].values()
+    assert earlier["active_tape_publication"] == {"status": "after_audit_clock"}
+    assert hidden["verified_snapshot_versions"]["active_tape"] == {}
+
+    report = observer.record(tmp_path, SESSION, "manual", started)
+    (verified,) = report["verified_snapshot_versions"]["active_tape"].values()
+    assert verified["archive_observed_at_utc"] == observed.isoformat()
+    assert verified["first_verification_available_at_utc"] == available.isoformat()
+    assert verified["tape_sha256"] == collected["tape_sha256"]
+    assert (
+        verified["terminal_http_page_received_at_utc"]
+        == collected["matching_attempts"][0]["page_receipts_utc"][-1]
+    )
+    assert not verified["verification_available_by_scheduled_check"]
+    hidden = observer.audit(tmp_path, SESSION, available - timedelta(microseconds=1))
+    assert hidden["observations"] == {}
+    assert observer.audit(tmp_path, SESSION, available) == report
 
 
 def test_interrupted_receipts_remain_distinct_from_the_completed_retry(tmp_path, due):

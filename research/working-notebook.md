@@ -5905,3 +5905,16 @@ individual audit valid. The whole-run audit rejected the earlier source
 and identified its sequence. This tests why a halt occurred as well as
 whether it remained latched after restart.
 [Run audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E375. Verify the active quote tape independently at the coverage cutoff
+
+The scheduled snapshot observer now records whether it could verify
+the active XLF quote tape at each observation. The collector's final
+HTTP page, the tape observation, and publication of the independent
+verification each retain their own clock. The native Mac fixture
+withheld the verification one microsecond before publication and
+admitted it at the recorded instant. All 20 December 7–11 triggers
+were verified in launchd. The four historical tapes still lack
+their original quote receipt times. The next scheduled observations
+are pending.
+[Forward snapshot verification](../reports/v1-forward-observer-operations.md#local-verification-of-forward-sip-snapshots)
