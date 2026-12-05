@@ -48,12 +48,18 @@ def test_correction_revises_the_original_minute_only_when_its_receipt_is_visible
     assert before == project(events[:3], as_of=before.as_of)
     assert before.vwap == Decimal(101)
     assert [trade.trade_id for trade in before.trades] == [11, 12]
+    assert before.trades[0].available_at == opening.available_at
 
     corrected = project(events, as_of=correction.available_at)
     assert corrected.vwap == Decimal(100)
     assert corrected.trades[0].trade_id == 14
     assert corrected.trades[0].event_at == opening_time
     assert corrected.trades[0].version_at == END + 2 * NS
+    assert corrected.trades[0].available_at == correction.available_at
+    assert [version.available_at for version in corrected.opening_trade_versions] == [
+        opening.available_at,
+        correction.available_at,
+    ]
     assert project(events, as_of=cancellation.available_at - NS).vwap == Decimal(100)
 
     final = project(
@@ -96,4 +102,5 @@ def test_late_print_enters_a_completed_window_at_its_receipt_and_not_its_trade_t
     assert prior.vwap is None
     newly_visible = project([late], as_of=late.available_at)
     assert newly_visible.trades[0].event_at == END - NS
+    assert newly_visible.trades[0].available_at == late.available_at
     assert newly_visible.vwap == Decimal(100)

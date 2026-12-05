@@ -59,6 +59,7 @@ class WindowTrade:
     event_at: pd.Timestamp
     version_at: pd.Timestamp
     terms: TradeTerms
+    available_at: pd.Timestamp | None = None
 
 
 @dataclass(frozen=True)
@@ -176,7 +177,15 @@ def project_trade_window(
         if kind == "t":
             if key in used_ids:
                 raise ValueError("Trade identifier was previously assigned")
-            trade = WindowTrade(venue, identifier, identifier, stamp, stamp, trade_terms(message))
+            trade = WindowTrade(
+                venue,
+                identifier,
+                identifier,
+                stamp,
+                stamp,
+                trade_terms(message),
+                available_at=arrived,
+            )
             active[key] = trade
             if start <= stamp < end and "O" in trade.terms.conditions:
                 opening_versions.append(trade)
@@ -209,6 +218,7 @@ def project_trade_window(
             trade_id=corrected_id,
             version_at=stamp,
             terms=trade_terms(message, prefix="c"),
+            available_at=arrived,
         )
         active[corrected_key] = correction
         if start <= correction.event_at < end and "O" in correction.terms.conditions:

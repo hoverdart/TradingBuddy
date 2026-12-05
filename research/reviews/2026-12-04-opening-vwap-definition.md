@@ -137,6 +137,45 @@ entered its historical minute only at receipt. The historical VWAP
 audit reproduced the same checksummed receipt using the shared Tape B
 condition rules. [Trade-window tests](../../tests/test_alpaca_trade_window.py)
 
+### CTA same-day correction and cancellation files
+
+The public CTS directory publishes `CXE` files for same-day
+corrections, cancellations and errors. It lists end-of-day summaries
+and prior-day messages in separate files. The CXE audit checks the
+session banner, message types and trailer count. It retains the HTTP
+receipt and verifies the exact body SHA-256 before exposing any rows.
+[CTA file inventory](https://ftp.nyse.com/cts_summary_files/)
+· [CTS output specification](https://www.ctaplan.com/publicdocs/ctaplan/CTS_Pillar_Output_Specification.pdf)
+
+The December 3 file contained 839 cancellations and 17 corrections.
+Three SPY cancellations and one XLF cancellation came from FINRA and
+carried sale condition `I`. The CTA file reports the cancelling
+participant and the adjusted reference number. Its reported message
+times describe the revisions. For replay evidence, the file first
+became available at the complete local HTTP receipt on December 5 at
+`02:37:24.442516 UTC`. The tape identifiers and clocks need an
+independent match to an original stream before they can establish a
+revision in that stream.
+
+The December 4 CXE file returned HTTP 404 at `02:37:23.858386 UTC`
+and `02:41:11.282846 UTC` on December 5. Those receipts had no
+trade-revision rows.
+
+The trade projector now exposes the local availability time on every
+visible original and corrected version alongside the original event
+time and the vendor version time. The synthetic test confirms that
+the corrected print first becomes visible at the correction's own
+receipt and retains the original event time.
+[Trade-window clock tests](../../tests/test_alpaca_trade_window.py)
+
+```sh
+uv run --no-sync python scripts/audit_cta_trade_revisions.py \
+  --session 2026-12-03 --retain
+```
+
+The December 3 audit has SHA-256
+`504de3e142a4f110c47bffa95053e7e8ae26d37f14574d669f32570920daa729`.
+
 ### Trade subscription receipts
 
 At 08:39 UTC on December 4, Alpaca's `v2/test` endpoint acknowledged

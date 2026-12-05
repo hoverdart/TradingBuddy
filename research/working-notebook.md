@@ -2810,3 +2810,13 @@ This widened December 4 coverage from 9 to 12 morning SPY seconds,
 The archived evidence counts quote intervals whose visible sum is
 independent of tie order under this condition.
 [Size-only tie coverage](reviews/2026-12-04-iex-quote-order.md#size-ties-at-a-better-price-than-their-neighbors)
+
+### E215. CTA lists real same-day trade revisions with its own identifiers
+
+The December 3 CXE file listed 839 cancellations and 17 corrections.
+Three SPY cancellations and one XLF cancellation came from FINRA.
+The date-specific file retains CTA reference numbers and reported
+clocks alongside the complete HTTP retrieval time. Projected trade
+versions now expose their own local availability times alongside
+the provider clocks.
+[CTA revision evidence](reviews/2026-12-04-opening-vwap-definition.md#cta-same-day-correction-and-cancellation-files)
