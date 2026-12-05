@@ -20,6 +20,13 @@ timestamp. The timestamp and actual delivery to a subscriber are
 different observations. The 2018–2019 licensed records for either product
 were unavailable to this audit. [2019 TAQ Closing Prices specification](https://www.nyse.com/publicdocs/nyse/data/Closing_Prices_Client_Spec_v1.3.pdf#page=5) · [NYSE Group EOD ETP report specification](https://www.nyse.com/publicdocs/nyse/data/NYSE_Arca_EOD_ETF_Report_Product_Spec.pdf) · [2019 TAQ integrated feed specification](https://www.nyse.com/publicdocs/nyse/data/TAQ_XDP_Products_Client_Spec_v2.2c.pdf#page=42) · [NYSE historical Arca availability](https://www.nyse.com/market-data/academics)
 
+A subsequent SPY check verified NYSE's two public October 2019 EOD
+report samples. The text and XML reported the same primary and
+consolidated close for SPY on both dates. The two samples establish
+which fields the archive carries. Complete historical sector coverage
+and original delivery times remain open.
+[Public EOD sample review](2026-12-03-spy-volatility-inputs.md#public-nyse-eod-report-samples)
+
 ## First observations and schedule
 
 An initial run between 1:51:53 and 1:51:55 a.m. ET on December 4

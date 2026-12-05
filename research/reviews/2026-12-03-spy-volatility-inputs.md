@@ -97,6 +97,34 @@ shasum -a 256 data/quarantine/spy-official-close-coverage-v1/coverage-v2.json
 The private report has SHA-256
 `80bddd4b1f128040527073dce8a6f25bcdbee50a07e437c66270ece3576c8e95`.
 
+### Public NYSE EOD report samples
+
+NYSE's public EOD ETF report sample directory contains two dates
+inside this formation window, October 7 and 8, 2019. The downloaded text
+and XML agreed on both close fields and identified SPY as a USD listing
+on NYSE Arca. On each date the exchange report's primary and consolidated
+close fields agreed with each other and with the Arca `6` record in the
+SIP auction archive. The raw SIP daily bars differed on both dates.
+[NYSE public sample directory](https://ftp.nyse.com/Reference%20Data%20Samples/NYSE%20ARCA%20EOD%20ETF%20REPORT/) · [NYSE EOD report field definitions](https://www.nyse.com/publicdocs/nyse/data/NYSE_Arca_EOD_ETF_Report_Product_Spec.pdf#page=6)
+
+On October 8, the raw SIP daily close equaled a separate `6` record from
+venue `T`. On October 7 no closing trade in the auction response matched
+the raw daily close. These are price comparisons. The daily bar's
+selection rule and the original availability of the exchange reports
+remain unverified. All four archived sample responses had a June 2020
+HTTP `Last-Modified` date. The exchange samples cover two of the 251
+sessions. Access to the full historical EOD report remains unresolved.
+
+```sh
+uv run --no-sync python scripts/audit_spy_nyse_eod_samples.py
+shasum -a 256 data/quarantine/spy-nyse-eod-samples-v1/coverage.json
+```
+
+The report SHA-256 is
+`d0fcb14813180d41df433558e6c0d522a38deaf896268d315b439c32fad52396`.
+Use `--fetch` to capture the four public files into quarantine.
+[Sample reconciliation](../../scripts/audit_spy_nyse_eod_samples.py)
+
 ## Reproduction
 
 ```bash

@@ -187,6 +187,12 @@ twelve month-end samples and had no official-close messages in those
 first-minute windows. Historical official-close coverage remains open.
 [SPY close provenance](reviews/2026-12-03-spy-volatility-inputs.md#historical-exchange-close-evidence)
 
+The two public NYSE EOD report samples from October 2019 agreed with
+both corresponding Arca closing trades and differed from both raw SIP
+daily closes. The October 8 daily close equaled the price of a separate
+venue's closing trade. The full NYSE report archive remains unverified.
+[NYSE report sample comparison](reviews/2026-12-03-spy-volatility-inputs.md#public-nyse-eod-report-samples)
+
 ## December 4, 2026 SPY accounting feasibility
 
 A synthetic ex-date sale preserved the distribution entitlement. At the

@@ -1,6 +1,7 @@
 import json
 import sys
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from tradingbuddy.data.alpaca import Page
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_spy_arca_after_close_trades as late_close  # noqa: E402
+import audit_spy_nyse_eod_samples as eod  # noqa: E402
 import audit_spy_official_close_coverage as official  # noqa: E402
 
 
@@ -113,3 +115,27 @@ def test_official_close_coverage_keeps_late_and_conflicting_messages_separate():
     report = official.official_close_evidence([first, conflicting], close, daily_bar)
     assert len(report["official_close_first_minute_events_utc"]) == 2
     assert report["raw_bar_matches_first_minute_official_close"] is None
+
+
+def test_nyse_sample_preserves_distinct_close_fields_and_checks_exchange_identity():
+    day = "2019-10-07"
+    quote = {
+        **eod.IDENTITY,
+        "Trade Date": "20191007",
+        "Primary Exchange Close Price": "100.01",
+        "Consolidated Close Price": "100.02",
+    }
+    text = "|".join(quote) + "|Issue Name\n" + "|".join(quote.values()) + "|Sample × Fund\n"
+    xml_tags = {field.replace(" ", "_"): value for field, value in quote.items()}
+    xml_fields = "".join(f"<{tag}>{value}</{tag}>" for tag, value in xml_tags.items())
+    xml = f"<ArcaEODIndexReport><IssueSymbol>{xml_fields}</IssueSymbol></ArcaEODIndexReport>"
+    expected = {
+        "Primary Exchange Close Price": Decimal("100.01"),
+        "Consolidated Close Price": Decimal("100.02"),
+    }
+    assert eod.price_fields(eod.text_row(text.encode("latin-1")), day) == expected
+    assert eod.price_fields(eod.xml_row(xml.encode()), day) == expected
+    with pytest.raises(ValueError, match="date or SPY identity"):
+        eod.price_fields({**quote, "Primary Exchange": "T"}, day)
+    with pytest.raises(ValueError, match="positive prices"):
+        eod.price_fields({**quote, "Primary Exchange Close Price": "0"}, day)

@@ -3112,3 +3112,13 @@ had one official-close message, with an event time more than four hours
 after the August 12 close. The corresponding minute in trade history
 also lacked that message.
 [SPY close provenance](reviews/2026-12-03-spy-volatility-inputs.md#historical-exchange-close-evidence)
+
+### E245. Two exchange reports confirm the Arca close price
+
+NYSE's October 7 and 8, 2019 EOD report samples agree across text and
+XML. Each primary-exchange close matches the Arca closing trade and
+differs from the raw SIP daily bar. The October 8 bar close equals a
+different venue's closing trade. The four downloads preserve the HTTP
+receipt clock. The public samples leave full historical coverage and
+original publication times unverified.
+[Public NYSE EOD report samples](reviews/2026-12-03-spy-volatility-inputs.md#public-nyse-eod-report-samples)

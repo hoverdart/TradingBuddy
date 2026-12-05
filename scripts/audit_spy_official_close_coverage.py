@@ -107,10 +107,8 @@ def compare_trade_sample(archive, name, start, client, reference_price, compared
     }
 
 
-def audit(root, *, credentials=None):
-    root = _check(root, collection=True)
+def bound_daily_bars(root):
     monthly = checked_path(root / MONTHLY_ARCHIVE)
-    archive = checked_path(root / ARCHIVE)
     receipt, raw = checked_path(monthly / "coverage.json"), checked_path(monthly / "raw.json")
     raw_hash = sha256(raw)
     if (
@@ -120,13 +118,16 @@ def audit(root, *, credentials=None):
         raise ValueError("Changed original SPY input coverage evidence")
 
     calendar = schedule(START, LAST_FORMATION)
-    close_by_date = {str(day.date()): close for day, close in calendar.close.items()}
     labels = {day_label(day): str(day.date()) for day in calendar.index}
     _, raw_request = next(daily_requests())
     raw_rows = market_rows(
         archived_pages(raw, "bars", raw_request, None), "bars", symbols=(SYMBOL,)
     )
     _, raw_closes = daily_evidence(raw_rows[SYMBOL], labels)
+    return calendar, raw_closes, raw_hash
+
+
+def bound_auctions(archive, close_by_date, credentials=None):
     auction_client = AuctionHistory(credentials) if credentials else None
     bounds = auction_request()
     payloads, evidence = read_pages(
@@ -136,7 +137,15 @@ def audit(root, *, credentials=None):
         pd.Timestamp(bounds["end"]),
         auction_client,
     )
-    closing = closing_rows(payloads, close_by_date, symbols=(SYMBOL,))[SYMBOL]
+    return closing_rows(payloads, close_by_date, symbols=(SYMBOL,))[SYMBOL], evidence
+
+
+def audit(root, *, credentials=None):
+    root = _check(root, collection=True)
+    archive = checked_path(root / ARCHIVE)
+    calendar, raw_closes, raw_hash = bound_daily_bars(root)
+    close_by_date = {str(day.date()): close for day, close in calendar.close.items()}
+    closing, evidence = bound_auctions(archive, close_by_date, credentials)
     sessions, closing_trade_prices = {}, {}
     for day, close in close_by_date.items():
         prices = closing.get(day, [])
