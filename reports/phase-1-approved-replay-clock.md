@@ -182,6 +182,17 @@ page and a configuration replaced between parsing and approval lookup.
 The locally prepared SPY context uses the same byte checks.
 [Approved replay loader](../src/tradingbuddy/data/approved_replay.py) · [Regression checks](../tests/test_replay_access.py)
 
+The current loader reads the manifest once and uses its checksum
+ledger to verify the snapshot. Each normalized page is also read
+once, with the verified bytes passed directly to the Parquet reader.
+The loader checks the paths of every registered companion before
+reading any page or companion. The regression tests count one
+manifest read and one Parquet read, reject a changed companion, and
+reject a companion linked into a scratch holdout path before opening
+any registered file. The original verifier remains in the archived
+attribution path with its registered hashes.
+[Replay access tests](../tests/test_replay_access.py)
+
 ## Full SPY context clock and paired minute grid
 
 The paired audit loads SPY raw SIP bars through the normal approved

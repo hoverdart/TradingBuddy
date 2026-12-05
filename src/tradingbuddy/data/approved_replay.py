@@ -10,7 +10,7 @@ import pandas as pd
 from buddycore.clock import ReplayClock
 from tradingbuddy.data.access import _check, checked_files
 from tradingbuddy.data.replay import _session_bars
-from tradingbuddy.data.snapshots import verify_snapshot
+from tradingbuddy.data.snapshots import sha256 as file_sha256
 
 HISTORICAL_BAR_AVAILABILITY = "historical_bar_end_assumption"
 
@@ -32,10 +32,13 @@ def load_approved_bars(
         raise ValueError("Snapshot symbol or feed mismatch")
     if manifest["adjustment"] != "raw":
         raise ValueError("Replay requires raw bars")
-    if verify_snapshot(root) != manifest:
-        raise ValueError("Snapshot manifest changed during verification")
-
+    if manifest["status"] != "complete":
+        raise ValueError("Incomplete snapshot cannot enter validation or screening")
     checksums = manifest["checksums"]
+    expected_checksum = sha256(json.dumps(checksums, sort_keys=True).encode()).hexdigest()
+    if expected_checksum != manifest["checksum"]:
+        raise ValueError("Manifest checksum mismatch")
+
     files = checked_files(root / "normalized")
     expected = {name for name in checksums if name.startswith("normalized/")}
     names = {file.relative_to(root).as_posix() for file in files}
@@ -43,12 +46,28 @@ def load_approved_bars(
         raise ValueError("Unregistered or missing normalized page")
     if not files:
         raise ValueError("Snapshot contains no bars")
+
+    # Validate all registered paths before opening any page or companion file.
+    registered = []
+    for name in checksums:
+        path = root / name
+        if (
+            not path.is_relative_to(root)
+            or path.relative_to(root).as_posix() != name
+            or _check(path) != path
+        ):
+            raise ValueError("Unsafe approved replay snapshot path")
+        registered.append((name, path))
+    for name, path in registered:
+        if name not in names and file_sha256(path) != checksums[name]:
+            raise ValueError("Snapshot companion checksum mismatch")
+
     pages = []
     for file in files:
         raw = file.read_bytes()
         name = file.relative_to(root).as_posix()
         if sha256(raw).hexdigest() != checksums[name]:
-            raise ValueError("Normalized replay page changed during verification")
+            raise ValueError("Normalized replay page checksum disagrees with the manifest")
         pages.append(pd.read_parquet(BytesIO(raw)))
     frame = pd.concat(pages, ignore_index=True)
     if frame.empty:

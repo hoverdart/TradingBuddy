@@ -4911,3 +4911,16 @@ responses. It will check the December 2 reference week before and
 after the December 10 update and around the December 11 opening
 cutoff. These observations test availability of the candidate input.
 [Scheduled checks and verification](../reports/v1-forward-observer-operations.md#december-7-and-11-treasury-settlement-fails-receipts)
+
+### E332. One manifest read for the approved replay
+
+The approved input path uses the same manifest bytes for approval,
+page membership, and page checksums. It verifies any registered
+companion file under the same path guard before it decodes the
+normalized pages. A fixture with a companion linked to a scratch
+holdout directory stopped after reading the manifest. The research
+registry audit verified the archived attribution bindings.
+The paired XLF and SPY clock audit reproduced its retained receipt
+across 417 sessions and 161,730 matched minutes. Both frozen XLF
+splits passed the evaluator's input-only check.
+[Replay byte binding](../reports/phase-1-approved-replay-clock.md#binding-the-bytes-used-in-replay)

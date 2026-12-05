@@ -11,7 +11,6 @@ import pytest
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.data.approved_replay import load_approved_bars, load_replay_session
 from tradingbuddy.data.calendar import expected_minutes
-from tradingbuddy.data.snapshots import verify_snapshot
 
 
 def session_frame(day="2026-09-25"):
@@ -108,10 +107,10 @@ def test_replay_rejects_holdout_before_read(tmp_path, monkeypatch):
     snapshot = tmp_path / "approved" / "holdout" / "bars-TEST"
     snapshot.mkdir(parents=True)
 
-    def unexpected(_):
+    def unexpected(*args, **kwargs):
         pytest.fail("holdout was read")
 
-    monkeypatch.setattr("tradingbuddy.data.approved_replay.verify_snapshot", unexpected)
+    monkeypatch.setattr(Path, "read_bytes", unexpected)
     with pytest.raises(ValueError, match="Restricted"):
         load_replay_session(snapshot, symbol="TEST", feed="iex", session_date="2026-09-25")
 
@@ -161,22 +160,33 @@ def test_approved_frame_loader_rejects_an_off_grid_bar_with_consistent_internal_
         )
 
 
-def test_replay_rejects_page_replaced_after_checksum_verification(tmp_path, monkeypatch):
+def test_replay_rejects_page_replaced_after_the_manifest_was_created(tmp_path):
     snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
     original = session_frame()
     page, manifest = write_approved_snapshot(snapshot, original)
     digest = sha256(manifest.read_bytes()).hexdigest()
 
-    def verify_then_replace(path):
-        result = verify_snapshot(path)
-        replacement = page.with_suffix(".replacement")
-        original.assign(volume=200).to_parquet(replacement, index=False)
-        replacement.replace(page)
-        return result
-
-    monkeypatch.setattr("tradingbuddy.data.approved_replay.verify_snapshot", verify_then_replace)
-    with pytest.raises(ValueError, match="Normalized replay page changed"):
+    original.assign(volume=200).to_parquet(page, index=False)
+    with pytest.raises(ValueError, match="Normalized replay page checksum"):
         load_approved_bars(snapshot, symbol="TEST", feed="iex", manifest_sha256=digest)
+
+
+def test_replay_reads_manifest_and_page_only_once(tmp_path, monkeypatch):
+    snapshot = tmp_path / "approved" / "exploration" / "bars-TEST"
+    frame = session_frame()
+    page, manifest = write_approved_snapshot(snapshot, frame)
+    digest = sha256(manifest.read_bytes()).hexdigest()
+    original = Path.open
+    opened = []
+
+    def record_read(path, *args, **kwargs):
+        opened.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", record_read)
+    loaded, _ = load_approved_bars(snapshot, symbol="TEST", feed="iex", manifest_sha256=digest)
+    pd.testing.assert_frame_equal(loaded, frame)
+    assert opened == [manifest, page]
 
 
 def test_replay_rejects_a_different_manifest_before_verifying_pages(tmp_path, monkeypatch):
@@ -185,10 +195,14 @@ def test_replay_rejects_a_different_manifest_before_verifying_pages(tmp_path, mo
     digest = sha256(manifest.read_bytes()).hexdigest()
     manifest.write_bytes(manifest.read_bytes() + b"\n")
 
-    def unexpected(_):
-        pytest.fail("snapshot pages were verified before the manifest was bound")
+    original = Path.open
 
-    monkeypatch.setattr("tradingbuddy.data.approved_replay.verify_snapshot", unexpected)
+    def open_manifest_only(path, *args, **kwargs):
+        if path != manifest:
+            pytest.fail("snapshot pages were opened before the manifest was bound")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_manifest_only)
     with pytest.raises(ValueError, match="manifest does not match the frozen approval"):
         load_approved_bars(snapshot, symbol="TEST", feed="iex", manifest_sha256=digest)
 
@@ -204,6 +218,45 @@ def test_replay_rejects_two_directory_entries_for_one_normalized_page(tmp_path):
             feed="iex",
             manifest_sha256=sha256(manifest.read_bytes()).hexdigest(),
         )
+
+
+def test_replay_checks_all_companion_paths_before_opening_pages(tmp_path, monkeypatch):
+    snapshot = tmp_path / "approved" / "validation" / "bars-TEST"
+    _, manifest = write_approved_snapshot(snapshot, session_frame())
+    (snapshot / "linked-response.json").symlink_to(tmp_path / "holdout" / "response.json")
+    raw = json.loads(manifest.read_bytes())
+    raw["checksums"]["linked-response.json"] = "unused"
+    raw["checksum"] = sha256(json.dumps(raw["checksums"], sort_keys=True).encode()).hexdigest()
+    manifest.write_text(json.dumps(raw))
+    original = Path.open
+
+    def open_manifest_only(path, *args, **kwargs):
+        if path != manifest:
+            pytest.fail("a registered companion or normalized page was opened before path checks")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_manifest_only)
+    with pytest.raises(RestrictedDataError, match="Restricted dataset path"):
+        load_approved_bars(snapshot, symbol="TEST", feed="iex")
+
+
+def test_replay_still_verifies_registered_companion_bytes(tmp_path):
+    snapshot = tmp_path / "approved" / "validation" / "bars-TEST"
+    frame = session_frame()
+    _, manifest = write_approved_snapshot(snapshot, frame)
+    response = snapshot / "response.json"
+    response.write_bytes(b'{"volume": 100}')
+    raw = json.loads(manifest.read_bytes())
+    raw["checksums"][response.name] = sha256(response.read_bytes()).hexdigest()
+    raw["checksum"] = sha256(json.dumps(raw["checksums"], sort_keys=True).encode()).hexdigest()
+    manifest.write_text(json.dumps(raw))
+
+    loaded, _ = load_approved_bars(snapshot, symbol="TEST", feed="iex")
+    pd.testing.assert_frame_equal(loaded, frame)
+
+    response.write_bytes(b'{"volume": 200}')
+    with pytest.raises(ValueError, match="Snapshot companion checksum"):
+        load_approved_bars(snapshot, symbol="TEST", feed="iex")
 
 
 def test_evaluator_rejects_unfrozen_config_before_loading_data(tmp_path, monkeypatch):
