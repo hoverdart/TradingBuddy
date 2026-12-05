@@ -3161,3 +3161,12 @@ selected a microsecond earlier. In a fixture, a revision received after
 the cutoff appeared in the version history and left the opening
 observation and its receipt hash intact.
 [Combined cutoff evidence](reviews/2026-12-03-spy-issuer-availability.md#official-close-and-effr-at-the-same-cutoff)
+
+### E250. All five historical SPY distributions were public before the U.S. ex-date open
+
+The ASX archive lists a release minute for each fixed distribution.
+The issuer notices match the frozen U.S. ex-dates, exact USD amounts,
+and payable dates. Using the end of each release minute, the shortest
+lead time before the U.S. open was 14 hours and 5 minutes. The actual
+account credit clock remains open.
+[Historical distribution release audit](reviews/2026-12-03-spy-volatility-inputs.md#historical-asx-distribution-releases)

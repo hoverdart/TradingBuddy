@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -8,7 +9,58 @@ import pytest
 from tradingbuddy.data.alpaca import Page
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_spy_distribution_notices as notices  # noqa: E402
 import audit_spy_volatility_inputs as spy  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("day", "displayed", "utc_minute"),
+    [
+        ("2018-12-21", "21/12/2018 9:42 am", "2018-12-20T22:42:00+00:00"),
+        ("2019-06-21", "21/06/2019 9:08 am", "2019-06-20T23:08:00+00:00"),
+    ],
+)
+def test_asx_release_minute_applies_sydney_time_and_rejects_duplicate_notice(
+    day, displayed, utc_minute
+):
+    year = int(day[:4])
+    identifier = notices.ANNOUNCEMENTS[day]
+    heading = f"<h2>Announcements (SPY) Released between 01/01/{year} and 31/12/{year}</h2>"
+    row = f"""<tr><td>{displayed}</td><td></td><td>
+    <a href="/asx/v2/statistics/displayAnnouncement.do?display=pdf&amp;idsId={identifier}">
+    Distribution Announcement 1 page</a></td></tr>"""
+    expected = {day: identifier}
+    assert notices.exchange_minutes((heading + row).encode(), year, expected) == {
+        day: datetime.fromisoformat(utc_minute)
+    }
+    with pytest.raises(ValueError, match="ambiguous ASX distribution notice"):
+        notices.exchange_minutes((heading + row + row).encode(), year, expected)
+
+
+def test_issuer_notice_keeps_us_pay_date_separate_and_bounds_publication():
+    text = """Distribution Announcement
+    SPDR S&P 500 ETF Trust (SPY)
+    A distribution of USD 1.431640 has been announced.
+    Ex‐date    21 June 2019
+    US pay Date 31 July 2019
+    Expected AUD Pay Date 12 August 2019"""
+    day = "2019-06-21"
+    frozen = ("2019-07-31", Decimal("1.431640"))
+    terms = notices.notice_terms(text)
+    assert terms == (day, *frozen)
+    opening = datetime.fromisoformat("2019-06-21T13:30:00+00:00")
+    evidence = notices.compare_notice(day, terms, frozen, opening - timedelta(minutes=1), opening)
+    assert evidence["asx_publication_upper_bound_utc"] == opening.isoformat()
+    assert evidence["public_by_us_ex_date_open"] is True
+    assert (
+        notices.compare_notice(day, terms, frozen, opening, opening)["public_by_us_ex_date_open"]
+        is False
+    )
+
+    with pytest.raises(ValueError, match="lacks unique USD amount, ex-date, or U.S. payable date"):
+        notices.notice_terms(text.replace("US pay Date 31 July 2019", ""))
+    with pytest.raises(ValueError, match="notice disagrees"):
+        notices.compare_notice(day, terms, (frozen[0], Decimal("1.431641")), opening, opening)
 
 
 def test_formation_uses_previous_calendar_month_and_its_baseline():

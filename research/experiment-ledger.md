@@ -211,6 +211,12 @@ under Alpaca's documented conditions. In all three cases that trade
 came after the Arca closing trade in the historical SIP event sequence.
 [Daily close trace](reviews/2026-12-03-spy-volatility-inputs.md#sip-trade-records-behind-the-sample-differences)
 
+ASX release records place all five SPY distribution notices on the New
+York evening before the respective U.S. ex-date. Each notice matched the
+archived USD amount and U.S. payable date. The earliest U.S. publication
+and the original local receipt times remain unknown.
+[Historical distribution release audit](reviews/2026-12-03-spy-volatility-inputs.md#historical-asx-distribution-releases)
+
 ## December 4, 2026 SPY accounting feasibility
 
 A synthetic ex-date sale preserved the distribution entitlement. At the

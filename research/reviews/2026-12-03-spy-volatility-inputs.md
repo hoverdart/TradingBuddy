@@ -51,13 +51,40 @@ when an account earns a distribution before it receives spendable cash.
 
 The daily bar timestamps are session labels. The audit establishes coverage of
 Alpaca vendor closes, while verification of the primary exchange's official
-closing price for SPY remains open. The distribution archives are current
-historical snapshots and provide no contemporaneous first-publication times.
+closing price for SPY remains open. The original issuer and Alpaca distribution
+snapshots carry no contemporaneous publication clock.
 Historical quotes expose event times. The original local receipt times are
 unknown, and a quote after the mark becomes eligible only after its own
 availability time. The minute bar and quote attest to coverage of different
 inputs. Any eventual fill model needs its own policy and evidence, including
 costs and available size. [Alpaca bar aggregation](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated) · [Related primary-close provenance audit](2026-12-03-sector-close-auctions.md)
+
+### Historical ASX distribution releases
+
+The Australian Securities Exchange lists a release minute for each of the
+five State Street distribution notices on the fixed SPY date grid. Each notice
+agrees with the archived U.S. issuer history on the exact USD amount, ex-date,
+and U.S. payable date. The five amounts also match the frozen Alpaca action
+records. Four notices came directly from State Street. The September notice is
+a copy of the issuer PDF indexed by its ASX announcement ID in the Aspect
+Huntley archive.
+[ASX historical announcements](https://www.asx.com.au/markets/trade-our-cash-market/historical-announcements) · [State Street June notice](https://www.ssga.com/library-content/announcements/etfs/au/distribution-announcement-au-en_gb-spy-20190621.pdf) · [September issuer notice copy](https://www.aspecthuntley.com.au/asxdata/20190920/pdf/02149081.pdf)
+
+| U.S. ex-date | ASX notice ID | ASX release minute (UTC) | USD per share | U.S. payable date |
+|---|---|---|---:|---|
+| 2018-12-21 | 02062394 | 2018-12-20 22:42 | 1.435429 | 2019-01-31 |
+| 2019-03-15 | 02086719 | 2019-03-14 22:18 | 1.233119 | 2019-04-30 |
+| 2019-06-21 | 02116122 | 2019-06-20 23:08 | 1.431640 | 2019-07-31 |
+| 2019-09-20 | 02149081 | 2019-09-19 23:24 | 1.383619 | 2019-10-31 |
+| 2019-12-20 | 02187730 | 2019-12-19 22:20 | 1.569992 | 2020-01-31 |
+
+The audit interprets the displayed clocks as Sydney time using the local
+clock convention of the ASX Market Announcements Office. It uses the end of
+the displayed minute as a conservative publication bound. All five notices
+were public by the previous New York evening, at least 14 hours and 5 minutes
+before their scheduled U.S. ex-date opens. The first U.S. publication time,
+original local receipt times, and actual account credit times remain unknown.
+[ASX Market Announcements Office](https://www.asx.com.au/about/contact-asx)
 
 ## Historical exchange close evidence
 
@@ -172,3 +199,14 @@ The coverage receipt contains hashes for 28 local archives. Its SHA-256 is
 The collector checks the declared requests, response hashes and pagination
 before rebuilding coverage. The archive stays in quarantine. No strategy
 values, orders, or portfolio results were produced.
+
+```bash
+uv run --no-sync python scripts/audit_spy_distribution_notices.py --fetch
+uv run --no-sync python scripts/audit_spy_distribution_notices.py
+shasum -a 256 data/quarantine/spy-distribution-notices-v1/coverage.json
+```
+
+The ASX audit stores two dated listing pages and five issuer PDFs as HTTP
+receipts in quarantine. The coverage report pins those receipts and the
+original issuer and Alpaca evidence. Its SHA-256 is
+`5715f5d27b8effbc3f27badc2d07bff733eb5a9edce4d0b4988f9430198603b8`.
