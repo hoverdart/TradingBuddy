@@ -1365,6 +1365,20 @@ ten exact bar matches and ten receipts after their respective
 nominal delayed cutoffs. The December 11 run is pending.
 [Same-feed minute comparison](../research/reviews/2026-12-04-opening-vwap-definition.md#same-feed-historical-minute-comparison)
 
+The historical SIP collector also records response body arrival
+and page handoff. A fresh December 5 query for the same five-minute
+preflight window recorded one page and reproduced all ten bar pairs.
+The body arrived at `12:55:08.040479 UTC` and the client handed off
+the page at `12:55:08.040505 UTC`. The deployed report reader showed
+the comparison as unobserved one microsecond before publication and
+verified at publication. The earlier preflight and two saved
+combined reports also reproduced. The Friday SIP comparison and
+summary jobs are loaded at their existing times.
+
+The private `sip-bar-body-clock-20261205T125501586835Z.json`
+receipt has SHA-256
+`da1dd83c3d0c2454071b040b5343368ef86499aca8b1c2fb97b142a0e72ed084`.
+
 #### December 11 opening research summary
 
 The read-only summary runs at 10:53 a.m. Eastern. It verifies the

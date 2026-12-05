@@ -12,6 +12,7 @@ from pathlib import Path
 import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import (
+    archived_body_receipts,
     archived_response_bytes,
     decode_archived_pages,
     market_rows,
@@ -209,26 +210,12 @@ def history_rows(source, symbol, opening, end, finished, client, *, feed="iex", 
     rows = market_rows(pages, "quotes", symbols=(symbol,))[symbol]
     if clocks != sorted(clocks) or clocks[0] <= finished or clocks[-1] > pd.Timestamp.now(tz="UTC"):
         raise ValueError("Historical quote page receipts disagree with the comparison clock")
-    evidence = {
+    return rows, {
         "request": request,
         "archive_sha256": sha256(raw).hexdigest(),
         "page_receipts_utc": [clock.isoformat() for clock in clocks],
+        **archived_body_receipts(capture["pages"], clocks, finished),
     }
-    if any("response_received_at_utc" in page for page in capture["pages"]):
-        if not all("response_received_at_utc" in page for page in capture["pages"]):
-            raise ValueError("Historical quote query mixes recorded and missing HTTP body clocks")
-        body_clocks = [
-            timestamp({"t": page["response_received_at_utc"]}) for page in capture["pages"]
-        ]
-        if body_clocks[0] <= finished or any(
-            body < previous or body > handoff
-            for body, previous, handoff in zip(
-                body_clocks, [finished, *clocks[:-1]], clocks, strict=True
-            )
-        ):
-            raise ValueError("Historical quote HTTP body receipt disagrees with its page handoff")
-        evidence["http_body_receipts_utc"] = [clock.isoformat() for clock in body_clocks]
-    return rows, evidence
 
 
 def verified_quote_capture(archive, session, opening, deadline, minutes, *, preflight):

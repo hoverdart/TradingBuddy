@@ -692,11 +692,15 @@ def test_delayed_sip_history_stays_hidden_until_its_last_page_and_binds_capture(
     session = receipts.EXTENDED_SESSION
     opened, _ = receipts.opening_bounds(session, minutes=receipts.RESEARCH_MINUTES)
     arrived = opened + timedelta(minutes=39, seconds=1)
+    body_received = arrived - timedelta(seconds=1)
     monkeypatch.setattr(receipts.auction, "visible_stream_attempt", lambda *_: (tmp_path, "one"))
     result = {
         "manifest_sha256": "one",
         "capture_finished_at_utc": (arrived - timedelta(minutes=2)).isoformat(),
-        "archive": {"page_receipts_utc": [arrived.isoformat()]},
+        "archive": {
+            "page_receipts_utc": [arrived.isoformat()],
+            "http_body_receipts_utc": [body_received.isoformat()],
+        },
         "symbols": {
             "SPY": {
                 "expected_minutes": 10,
@@ -729,6 +733,8 @@ def test_delayed_sip_history_stays_hidden_until_its_last_page_and_binds_capture(
     monkeypatch.setattr(receipts.bar_history, "audit", replay)
     row = receipts.delayed_history(tmp_path, session, arrived, reference, candles)
     assert row["status"] == "verified"
+    assert row["last_historical_http_body_received_at_utc"] == body_received.isoformat()
+    assert row["last_historical_page_received_at_utc"] == arrived.isoformat()
     assert row["symbols"]["SPY"]["coverage"]["unique_stream_after_cutoff"] == 10
     with pytest.raises(ValueError, match="different captures"):
         receipts.delayed_history(tmp_path, session, arrived, reference, {"manifest_sha256": "two"})

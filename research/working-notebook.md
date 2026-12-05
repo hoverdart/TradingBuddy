@@ -4787,3 +4787,15 @@ own publication. A replay of the earlier report therefore still
 shows the comparison as unobserved. The new body clock reveals
 which part of the delay came after the response had arrived.
 [IEX HTTP receipt rehearsal](../reports/v1-forward-observer-operations.md#http-body-receipt-and-page-handoff-for-iex-history)
+
+### E328. Historical SIP agreement does not move a delayed candle's receipt earlier
+
+A fresh SIP history request reproduced all ten minute-bar pairs in
+the archived five-minute preflight for XLF and SPY. All ten original
+stream bars arrived after their respective delayed cutoffs. The
+history reader now records the HTTP body arrival and page handoff
+and uses publication to decide when the comparison is visible.
+The deployed rehearsal withheld the comparison one microsecond
+before publication and verified it at publication. Friday's market
+observation remains pending.
+[Delayed SIP candle and historical comparison](../reports/v1-forward-observer-operations.md#december-11-delayed-vwap-close-receipts)

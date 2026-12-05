@@ -17,7 +17,8 @@ from opening_receipt_publication import publish_timed_report
 from replay_delayed_sip_candles import checked, replay_attempt
 
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.alpaca import Credentials, HistoricalClient
+from tradingbuddy.data.alpaca import Credentials
+from tradingbuddy.data.alpaca_receipts import HistoricalReceiptClient
 from tradingbuddy.features import FIVE_MINUTES
 
 SESSION = date(2026, 12, 11)
@@ -155,7 +156,7 @@ def main():
             if len(attempts) != 1:
                 raise ValueError("Expected one retained delayed SIP comparison capture")
             (attempt,) = attempts
-        client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
+        client = HistoricalReceiptClient(Credentials.from_environment()) if args.fetch else None
         report = audit(
             checked(attempt), client, preflight=args.preflight is not None, session=args.session
         )

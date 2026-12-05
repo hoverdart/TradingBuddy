@@ -164,6 +164,21 @@ def archived_response_bytes(path, kind, parameters, client):
     return path.read_bytes()
 
 
+def archived_body_receipts(pages, handoffs, after):
+    """Validate optional HTTP body clocks against the completed, sequential page handoffs."""
+    if not any("response_received_at_utc" in page for page in pages):
+        return {}
+    if not all("response_received_at_utc" in page for page in pages):
+        raise ValueError("Historical archive mixes recorded and missing HTTP body clocks")
+    clocks = [timestamp({"t": page["response_received_at_utc"]}) for page in pages]
+    if clocks[0] <= after or any(
+        body < previous or body > handoff
+        for body, previous, handoff in zip(clocks, [after, *handoffs[:-1]], handoffs, strict=True)
+    ):
+        raise ValueError("Historical HTTP body receipt disagrees with its page handoff")
+    return {"http_body_receipts_utc": [clock.isoformat() for clock in clocks]}
+
+
 def decode_archived_pages(capture, source_name, kind, parameters, *, parse_float=float):
     if capture["kind"] != kind or capture["request"] != parameters or not capture["pages"]:
         raise ValueError(f"Wrong request or no pages in {source_name}")

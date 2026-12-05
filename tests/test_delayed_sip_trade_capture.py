@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tradingbuddy.data.alpaca_receipts import ReceiptPage
 from tradingbuddy.data.snapshots import sha256
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -117,6 +118,45 @@ def test_delayed_bar_agreement_keeps_late_and_duplicate_receipts_distinct():
     assert xlf["coverage"] == {"duplicate_stream_minutes": 1, "missing_stream_minutes": 1}
     assert xlf["minutes"][0]["stream_receipts_at_cutoff"] == 1
     assert "stream_available_at_utc" not in xlf["minutes"][0]
+
+
+def test_sip_bar_page_archive_preserves_sequential_body_and_handoff_clocks(tmp_path):
+    opened = probe.opening_time(date(2026, 12, 4))
+    finished = opened + 30 * probe.MINUTE + probe.CAPTURE_GRACE
+    first_body = finished + timedelta(seconds=1)
+    first_handoff = first_body + timedelta(seconds=30)
+    second_body = first_handoff + timedelta(seconds=1)
+    request = bar_versions.historical_request(opened, opened)
+    archive = tmp_path / "historical-sip-bars.json"
+
+    class FixtureHistory:
+        def pages(self, kind, params):
+            assert kind == "bars" and params == request
+            continuation = {**params, "page_token": "second"}
+            for page_params, token, body, handoff in (
+                (params, "second", first_body, first_handoff),
+                (continuation, None, second_body, second_body),
+            ):
+                payload = {"bars": {}, "next_page_token": token}
+                yield ReceiptPage(
+                    json.dumps(payload).encode(),
+                    payload,
+                    page_params,
+                    handoff.isoformat(),
+                    body.isoformat(),
+                )
+
+    pages, evidence = bar_versions.read_pages(archive, "bars", request, finished, FixtureHistory())
+    assert len(pages) == 2
+    assert evidence["http_body_receipts_utc"] == [first_body.isoformat(), second_body.isoformat()]
+    assert evidence["page_receipts_utc"] == [first_handoff.isoformat(), second_body.isoformat()]
+    assert bar_versions.read_pages(archive, "bars", request, finished, None) == (pages, evidence)
+
+    raw = json.loads(archive.read_bytes())
+    raw["pages"][1]["response_received_at_utc"] = first_body.isoformat()
+    archive.write_text(json.dumps(raw))
+    with pytest.raises(ValueError, match="disagrees with its page handoff"):
+        bar_versions.read_pages(archive, "bars", request, finished, None)
 
 
 def test_reference_receipt_counts_keep_a_late_fifth_minute_out_of_the_first_cutoff(tmp_path):

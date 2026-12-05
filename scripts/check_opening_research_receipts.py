@@ -347,12 +347,14 @@ def delayed_history(root, session, checked_at, reference, candles):
     result = bar_history.audit(attempt, None, preflight=False, session=session)
     if result != retained:
         raise ValueError("Retained historical SIP bar comparison disagrees with replay")
+    bodies = result["archive"].get("http_body_receipts_utc")
     return {
         "status": "verified",
         "comparison_sha256": sha256(raw).hexdigest(),
         "comparison_available_at_utc": available.isoformat(),
         "manifest_sha256": manifest_sha256,
         "last_historical_page_received_at_utc": latest_page.isoformat(),
+        **({"last_historical_http_body_received_at_utc": bodies[-1]} if bodies else {}),
         "symbols": {
             symbol: {
                 "expected_minutes": evidence["expected_minutes"],

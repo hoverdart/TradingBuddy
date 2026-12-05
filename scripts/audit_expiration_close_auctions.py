@@ -12,6 +12,7 @@ from audit_expiration_close_quotes import EXPIRATIONS, SYMBOLS, checked, session
 from audit_sector_close_auctions import ARCA, CLOSING_TRADE
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import (
+    archived_body_receipts,
     archived_response_bytes,
     decode_archived_pages,
     market_rows,
@@ -66,6 +67,7 @@ def read_pages(path, kind, request, end, client):
         "archive_sha256": sha256(raw).hexdigest(),
         "page_receipts_utc": [clock.isoformat() for clock in clocks],
         "request": request,
+        **archived_body_receipts(capture["pages"], clocks, end),
     }
 
 
