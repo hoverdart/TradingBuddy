@@ -5320,3 +5320,46 @@ The private `spy-month-turn-distribution-cutoff-v1/launch-preflight-20261205T145
 receipt has SHA-256
 `56b033dcc402b1537a53ff7807e34be9a77f60d30c09641dcf6239486f692338`.
 [SPY distribution cutoff recorder](../scripts/observe_spy_month_turn_distribution.py)
+
+### E348. Schedule SPY month-turn quote and auction observations
+
+The declared endpoints are the turn entry on December 30, 2026, the
+turn exit on January 6, 2027, and the control entry and exit on January 7
+and 13. The exchange calendar shows a regular session for each date.
+The eight calendar triggers are loaded on the local Mac. All eight
+market observations are pending, and the Mac needs to be awake and
+signed in at the scheduled times.
+
+For each date, the IEX check starts at `20:49 UTC` and requests the
+latest SPY quote from `20:49:45` through strictly before `20:49:50 UTC`.
+The quote qualifies as a two-sided observation only when its event is
+from the same session, the response has arrived, and the archived report
+is available strictly before `20:50 UTC`. The report records quote age
+and spread. [Alpaca latest-quote endpoint](https://docs.alpaca.markets/us/reference/stocklatestquotesingle-1)
+
+The separate SIP check starts at `21:20 UTC` and requests auctions in
+the first minute beginning at `21:00 UTC`. It preserves each page and
+reports Arca closing trades (`6`) and official closes (`M`) separately
+after confirming pagination. The initial request window ends at `21:21 UTC`.
+The collector can start subsequent pages before `21:23 UTC`, and the
+status allows until `21:24 UTC` for local publication before reporting a
+missing receipt. An IEX quote or SIP mark establishes a market-data
+observation. Broker execution remains unverified.
+[Alpaca historical auctions](https://docs.alpaca.markets/us/reference/stockauctions-1)
+
+The Saturday transport check received a one-sided IEX quote and reproduced
+the September 5, 2025 SIP official-close record. The installed runner
+matched all eight loaded calendar triggers and declined to request data
+outside a collection window. Synthetic verification excluded a quote
+published exactly at the broker cutoff and rejected an incomplete
+auction page chain.
+
+```sh
+uv run --no-sync python scripts/observe_spy_month_turn_market.py status
+```
+
+The private `spy-month-turn-market-receipts-v1/transport-preflight/20261205T1502619274Z.json`
+receipt has SHA-256 `af6f62d67f352a62cf7653bfc55f4e7a03d72c46ae346b51d7b94438b8e7c193`.
+The `launch-preflight-20261205T150608206499Z.json` receipt has SHA-256
+`831c2cf5becca7bdd3a8df9d4dbe32289d15dcc0a953f10ad7f1cbde6cc7ae9b`.
+[SPY month-turn market recorder](../scripts/observe_spy_month_turn_market.py)
