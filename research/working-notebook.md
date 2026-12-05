@@ -3992,3 +3992,35 @@ The private `opening-nfci-risk-vintages-v1/coverage.json` has SHA-256
 `d35a797b3a30ff9799bec04f880a101d2fef7a2213cb3d3a5c7df500d44f7d79`.
 The same folder's `before-december-9-release-v1/coverage.json` has
 SHA-256 `75a8cd7738515dcbc937c008ee3dd576ef7d4d0398b7dff5f38e89d673dfa7b5`.
+
+### E293. The December 9 release has two receipt clocks
+
+The pilot checks the Chicago Fed's live CSV and the dated ALFRED
+CSV for the December 4 risk-subindex observation. It reads the
+header and latest rows from bounded ranges of the Chicago Fed
+file. Both ranges must identify the same object version. The
+observer records each source's first verified local archive time
+independently. If both sources provide the reference week, the
+audit checks whether their first locally observed values agree.
+[Chicago Fed live CSV](https://api.data.chicagofed.org/NFCI/nfci-data-series-csv.csv) · [ALFRED risk series](https://alfred.stlouisfed.org/series?seid=NFCIRISK)
+
+The December 5 live preflight verified both source receipts. Both
+ended on November 27 and agreed on the two November observations
+in the checked window. The publisher file carried an HTTP
+`Last-Modified` time of 13:30:04 UTC on December 2. The observer
+retains that field alongside the separate local archive time.
+
+The Mac has four slots for December 9 at 8:24, 8:38 and
+9:52 a.m. Eastern, and a 10:14 review. The review requests only
+sources whose December 4 row was unavailable at the 10:00 cutoff.
+The scheduler loaded and its outside-window run exited cleanly.
+The four market-day slots remain pending.
+
+```sh
+uv run --no-sync python scripts/observe_opening_nfci_risk.py status
+```
+
+The private `opening-nfci-risk-observations-v1/2026-12-09/` preflight
+markers have SHA-256 `157ce44dd1a8a0c36081c4cd0f84349f2d90f80694583d0383ee6db1a64fcfd6`
+for Chicago Fed and `5e8a80b960c1e66a1a7fc39b4de54cb4af141e70665b24f2f5a8d6f259920063`
+for ALFRED.

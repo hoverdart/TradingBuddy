@@ -56,18 +56,24 @@ def verify_response(record, url, cutoff):
 
 
 def request_prefix(url, *, prefix_bytes):
-    byte_range = f"bytes=0-{prefix_bytes - 1}"
+    return request_byte_range(url, byte_range=f"bytes=0-{prefix_bytes - 1}", limit=prefix_bytes)
+
+
+def request_byte_range(url, *, byte_range, limit, etag=None):
     started = now_utc()
+    headers = {"Range": byte_range, "Accept-Encoding": "identity"}
+    if etag is not None:
+        headers["If-Match"] = etag
     with requests.get(
         url,
-        headers={"Range": byte_range, "Accept-Encoding": "identity"},
+        headers=headers,
         allow_redirects=False,
         timeout=(4, 12),
         stream=True,
     ) as response:
         if response.status_code != 206:
             raise ValueError(f"Server did not serve the bounded range: HTTP {response.status_code}")
-        body = response.raw.read(prefix_bytes + 1)
+        body = response.raw.read(limit + 1)
         return {
             "url": url,
             "range_requested": byte_range,
