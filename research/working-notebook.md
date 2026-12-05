@@ -4857,3 +4857,51 @@ The opening report uses the later verification time of the two first
 valid results. In a rehearsal a result at the 10:00 a.m. cutoff
 qualified, and a result one microsecond later was recorded as late.
 [Scheduled auction checks and retained preflight](../reports/v1-forward-observer-operations.md#december-9-treasury-reopening-award-receipts)
+
+### E331. Treasury settlement fails as a weekly XLF context input
+
+A later study could ask whether XLF opening-range breakouts behave
+differently after the New York Fed reports that both Treasury fails
+to deliver and fails to receive rose from the previous week. Use
+the reported changes for non-inflation-indexed Treasuries and compare
+the same opening setup with and without that condition. The two
+series can reflect the same failed settlement. Each weekly total
+can also count a fail across multiple days.
+[New York Fed settlement-fails guide](https://www.newyorkfed.org/markets/pridealers_failsprimer.html) · [Primary dealer statistics](https://www.newyorkfed.org/markets/counterparties/primary-dealers-statistics)
+
+The archived `SBN2024` export has all four level and change fields
+for the 90 Wednesday reference weeks checked. The published changes
+agree with the differences between the archived levels for both
+series in all 89 weeks with an earlier comparison week. The audit
+mapped coverage using the New York Fed's usual 4:15 p.m. Eastern
+Thursday release clock and previous-week reference date. Original
+publication and local receipt times remain unverified.
+[New York Fed Markets Data API](https://markets.newyorkfed.org/static/docs/markets-api.html)
+
+| Coverage on the nominal release schedule | Exploration | Validation |
+| --- | ---: | ---: |
+| Openings with all four fields in the archive | 334 / 334 | 83 / 83 |
+| Distinct reference weeks | 70 | 18 |
+| Mapped openings with an exchange closure on the nominal release date | 29 | 0 |
+
+Six nominal release dates coincided with exchange closures. The
+reference week was 9–15 calendar days old at the mapped openings.
+The latest reference weeks are disjoint across the splits. The
+January 14, 2026 reference week is shared when counting the prior
+week used in each change. The release timing on closure dates would
+need its own evidence before using these records for historical
+decisions.
+
+For the December 7 opening, the latest and dated New York Fed
+exports agreed on all four fields for November 25. The local
+verification was recorded on December 5 at `13:12:56.534202 UTC`.
+
+```sh
+uv run --no-sync python scripts/audit_opening_dealer_fails.py
+```
+
+The private `opening-dealer-fails-v1/coverage.json` has SHA-256
+`c0809ee4e83986855bb06e3d7901ad01f3c1fbddf0f33cd951003c4d3011e917`.
+The prospective `check-20261205T131256534202Z.json` receipt has
+SHA-256 `4471ecfae7f0a13ad6ffbf441ebfacad915a0d7cc1aad0d8c9b68e952a24812f`.
+[Coverage audit](../scripts/audit_opening_dealer_fails.py)
