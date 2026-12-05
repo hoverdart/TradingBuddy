@@ -6840,3 +6840,24 @@ The response SHA-256 is
 The private `source-review-fdic-v1-20261205.DoOSobB3/scored.json`
 has SHA-256 `21fd03ff8c8cbaded2dfbfc1ae11d0dad9c597c8966bc75f558cf4ac34cd3791`.
 [Frozen protocol](registrations/source-review-fdic-v1/protocol.md) · [Retained responses](../reports/source-review-fdic-v1-responses.json)
+
+### E415. Check the inventory release behind an XLE candidate
+
+C20 asks whether a reported commercial crude oil inventory draw adds
+information to a fixed XLE continuation setup after the EIA release.
+The comparator would use the same setup on the same release days
+regardless of the inventory change.
+
+The source audit verified all 21 scheduled issues through May 29,
+2026. Eighteen were scheduled for 10:30 a.m. Eastern and three for
+Thursday at noon. The inventory series contained ten draws and eleven
+builds. Six changes differed from subtracting the displayed CSV
+levels, each by 0.001 million barrels. The linked PDFs agreed with the
+CSVs at their displayed precision. Always use the published change.
+
+Every CSV `Last-Modified` header preceded its scheduled release and
+every saved local receipt was retrospective. The pilot establishes the
+fields and dates. It leaves actual release-time availability open and
+uses no market data. Offline verification reproduced the coverage
+receipt byte for byte.
+[Candidate and source audit](reviews/2026-12-05-eia-crude-inventory.md)

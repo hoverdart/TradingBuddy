@@ -467,3 +467,27 @@ entries:
   - Treating the aggregate of insured institutions as the same exposure as XLF holdings.
   - Treating too few independent release days as adequate validation.
   forward_evidence_shown: false
+- source_url: https://www.eia.gov/petroleum/supply/weekly/archive/
+  date: '2026-12-05'
+  creator: U.S. Energy Information Administration. C20 comparison proposed by TradingBuddy.
+  claim: 'C20 asks whether a published weekly draw in U.S. commercial crude oil inventories
+    adds information to a fixed long-only XLE continuation setup after the EIA release.
+    Compare with the same setup on the same eligible release days without the draw condition.'
+  entry_pseudocode: 'Candidate only. Require the expected EIA edition and a verified local
+    receipt of the commercial crude oil inventory change excluding the Strategic Petroleum
+    Reserve. Use the difference published within the edition. A draw means a negative
+    change. Both arms require the same source and quote coverage. Define the release-relative
+    trigger, cutoff and executable entry during registration.'
+  exit_pseudocode: 'Freeze the exit, size, costs and failed-fill treatment for both arms
+    before prospective evaluation.'
+  conditions:
+  - Use the scheduled date and Eastern time, including holiday exceptions, for the release calendar.
+  - Track the reference week, scheduled release and observed local receipt separately.
+  - Keep each weekly release as one event and keep dates without attempts in the evaluation.
+  - Treat XLE as energy-equity exposure and keep SPY as separate market context.
+  expected_failure_modes:
+  - Calling a reported draw a surprise without timestamped expectations.
+  - Recomputing the change by subtracting rounded stock levels or mixing editions.
+  - Using HTTP Last-Modified or the release calendar as a receipt clock.
+  - Attributing a sector-equity move to crude stocks when other release fields or events may matter.
+  forward_evidence_shown: false
