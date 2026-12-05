@@ -5956,3 +5956,29 @@ December 7–8 triggers are loaded. Live observations are pending.
 Deployment receipt `linked-files-deployment-20261205T180109361490Z.json`
 SHA-256 `c4318ca32f7161acb91d7771972c8d0c2d0d4bcc2e9ea79645a21d28e3a004d1`.
 [FINRA observation runner](../scripts/observe_finra_short_sale_volume.py)
+
+### E378. Check whether C16 and its control have the same opening inputs
+
+The December 8 readout freezes the prior-session FINRA versions
+strictly before the 9:30 a.m. Eastern open. It compares short volume
+over total volume as an exact fraction for each available version.
+An identical fraction can survive changed share counts. A changed
+fraction, a missing stock row, zero total volume, or a catalog link
+without a verified file remains visible in the readout.
+
+The same input check for both arms uses the existing 10:00 a.m. IEX
+opening grid. It requires a published verification that reproduces
+from the capture. The 10:00 clock is a rehearsal checkpoint. Strategy
+timing, source version policy, and exposure rules remain open.
+
+The native Mac check replayed the December 4 opening grid from a
+scratch copy and reproduced the late-bar block. The original capture
+lacked a verification publication marker. The scratch verification
+received a fresh marker during the preflight. Separate fixtures
+distinguished equal fractions from a one-millionth-share difference
+in the numerator. The readout is loaded for December 8 at 10:47 a.m.
+Eastern. The market inputs remain pending.
+
+The private deployment receipt `deployment-20261205T180833369175Z.json`
+has SHA-256 `2c69cb3f7ad5a38c3d598de60c0b4ba228b0c86ce85099da2c33ad096225b451`.
+[Matched input readout](../scripts/audit_finra_next_session_inputs.py)

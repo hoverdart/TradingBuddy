@@ -1,10 +1,14 @@
 import base64
+import json
 import sys
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_finra_next_session_inputs as matched  # noqa: E402
 import audit_finra_short_sale_volume as finra  # noqa: E402
 import observe_finra_short_sale_volume as observer  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
@@ -73,6 +77,19 @@ def test_finra_next_open_uses_publication_clock_and_retains_catalog_failure(tmp_
     assert at_open["latest_verified_file_before_open"] == first
     assert at_open["verified_file_versions_before_open"] == 1
     assert at_open["both_symbols_covered_in_latest_before_open"]
+    checked = reference + timedelta(minutes=40)
+    monkeypatch.setattr(
+        matched, "iex_opening", lambda *_: {"bar_cutoff_outcome": matched.OPENING_GRID_AVAILABLE}
+    )
+    ready = matched.audit(tmp_path, checked)
+    assert all(row["both_arms_have_common_inputs"] for row in ready["symbols"].values())
+    monkeypatch.setattr(
+        matched,
+        "iex_opening",
+        lambda *_: {"bar_cutoff_outcome": "opening_bars_unavailable_at_cutoff"},
+    )
+    late = matched.audit(tmp_path, checked)
+    assert not any(row["both_arms_have_common_inputs"] for row in late["symbols"].values())
 
 
 def test_finra_captures_separate_publication_clocks_for_catalog_linked_files(tmp_path, monkeypatch):
@@ -137,3 +154,76 @@ def test_finra_captures_separate_publication_clocks_for_catalog_linked_files(tmp
     assert before_linked["latest_verified_file_before_open"] == slot
     assert before_linked["attempts"][slot]["linked_files"][linked] == {"status": "not_captured"}
     assert before_linked["verified_linked_versions_before_open"] == []
+
+    checked = reference + timedelta(minutes=40)
+    monkeypatch.setattr(
+        matched, "iex_opening", lambda *_: {"bar_cutoff_outcome": matched.OPENING_GRID_AVAILABLE}
+    )
+    paired = matched.audit(tmp_path, checked)
+    # Both receipts for the same bytes are kept, while the known late and failed files
+    # leave the matching observations unresolved at the pre-open source cutoff.
+    (version,) = paired["finra_versions"].values()
+    assert {source["url"] for source in version["sources"]} == {observer.CANONICAL, linked}
+    assert paired["finra_as_of_utc"] == (reference - timedelta(microseconds=1)).isoformat()
+    assert paired["catalog_links_without_verified_file"] == sorted((late, broken))
+    assert paired["symbols"]["XLF"]["status"] == "consistent_observed_share"
+    assert not paired["symbols"]["XLF"]["both_arms_have_common_inputs"]
+
+
+def test_matched_finra_context_distinguishes_exact_ratios_missing_and_zero_totals():
+    def rows(short, total):
+        return {"rows": {"XLF": {"short_volume": short, "total_volume": total}}}
+
+    first = rows("1.125", "4.5")
+    revisions = {"a": first, "b": rows("2.25", "9")}
+    same = matched.observed_share(revisions, "XLF")
+    assert same["status"] == "consistent_observed_share"
+    assert (
+        same["by_version"]["a"]
+        == same["by_version"]["b"]
+        == {
+            "status": "available",
+            "short_share_numerator": 1,
+            "short_share_denominator": 4,
+        }
+    )
+    assert matched.observed_share(revisions, "SPY")["status"] == "incomplete_observed_versions"
+    zero = matched.observed_share({"a": first, "b": rows("0", "0")}, "XLF")
+    assert zero["by_version"]["b"] == {"status": "zero_total_volume"}
+    assert zero["status"] == "incomplete_observed_versions"
+    changed = matched.observed_share({"a": first, "b": rows("2.250001", "9")}, "XLF")
+    assert changed["status"] == "conflicting_observed_shares"
+
+
+def test_matched_inputs_require_visible_and_reproduced_opening_verification(tmp_path, monkeypatch):
+    session = observer.NEXT_SESSION
+    opening, deadline = matched.opening_bounds(session, minutes=matched.MODEL_MINUTES)
+    available = deadline + timedelta(seconds=2)
+    manifest = json.dumps({"finished_at": deadline.isoformat()}).encode()
+    digest = sha256(manifest).hexdigest()
+    replay = {"manifest_sha256": digest}
+    monkeypatch.setattr(
+        matched.opening_stream, "opening_capture", lambda *_: (tmp_path, manifest, None)
+    )
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    publication.publish_timed_report(tmp_path / "verification.json", replay)
+    with monkeypatch.context() as unseen:
+        unseen.setattr(
+            matched.opening_stream,
+            "read_attempt",
+            lambda *_a, **_k: pytest.fail("unpublished verification"),
+        )
+        before = matched.iex_opening(
+            tmp_path, session, available - timedelta(microseconds=1), opening, deadline
+        )
+        assert before == {"status": "not_verified", "reason": "verification_not_observed"}
+    monkeypatch.setattr(matched.opening_stream, "read_attempt", lambda *_a, **_k: (replay, []))
+    monkeypatch.setattr(
+        matched.opening_stream, "cutoff_outcome", lambda *_: (matched.OPENING_GRID_AVAILABLE, 0)
+    )
+    admitted = matched.iex_opening(tmp_path, session, available, opening, deadline)
+    assert admitted["manifest_sha256"] == digest
+    assert admitted["verification_available_at_utc"] == available.isoformat()
+    monkeypatch.setattr(matched.opening_stream, "read_attempt", lambda *_a, **_k: ({}, []))
+    with pytest.raises(ValueError, match="disagrees with its capture"):
+        matched.iex_opening(tmp_path, session, available, opening, deadline)
