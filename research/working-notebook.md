@@ -2917,3 +2917,14 @@ in each case. It fell 2–3 calendar days after the ex-date for XLF and
 40–42 days afterward for SPY. These histories establish the terms.
 Original publication and account credit times remain unobserved.
 [Approved-date distribution audit](../reports/phase-1-next-steps.md#cash-distributions-on-approved-dates)
+
+### E225. The historical dividend adjustment still scaled the last validation day
+
+Fresh raw SIP bars matched all 323,460 approved XLF and SPY
+symbol-minutes. Split-only prices agreed with raw prices. Both
+dividend-adjusted modes changed prices in every paired minute and
+preserved volume. A dated symbol-mapping request on the last
+validation day reproduced the same adjusted bars as skipping
+mapping. The archived adjustment factors describe values retrieved
+in December. Their original publication times remain unknown.
+[Approved SIP adjustment audit](../reports/phase-1-next-steps.md#raw-and-adjusted-sip-bars-on-approved-dates)

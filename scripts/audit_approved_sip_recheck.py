@@ -43,16 +43,17 @@ def receive_time(value):
     return utc(datetime.fromisoformat(value))
 
 
-def replay_snapshot(path, request):
+def replay_snapshot(path, request, *, roles=ROLES):
     """Rebuild the exact range from the retained raw pages and verify the normalized copy."""
     manifest_raw = checked(path / "manifest.json").read_bytes()
     manifest = json.loads(manifest_raw)
     symbol = request["symbols"]
+    adjustment = request["adjustment"]
     if (
         manifest["request_parameters"] != request
         or (manifest["kind"], manifest["symbol"], manifest["feed"], manifest["adjustment"])
-        != ("bars", symbol, "sip", "raw")
-        or manifest["roles"] != ROLES
+        != ("bars", symbol, "sip", adjustment)
+        or manifest["roles"] != roles
         or not manifest["pages"]
     ):
         raise ValueError("SIP recheck archive disagrees with the approved range request")
@@ -83,7 +84,7 @@ def replay_snapshot(path, request):
         ):
             raise ValueError("SIP recheck pagination is incomplete or repeated")
         vendor_page = Page(raw, payload, page_request, page["retrieval_time_utc"])
-        frame = normalize(vendor_page, "bars", symbol, "sip", "raw")
+        frame = normalize(vendor_page, "bars", symbol, "sip", adjustment)
         retained = pd.read_parquet(BytesIO(page_bytes(path, normalized_name, checksums)))
         if len(frame) != page["record_count"] or not frame.equals(retained):
             raise ValueError("SIP recheck normalized page disagrees with its original response")

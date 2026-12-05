@@ -140,6 +140,41 @@ report has SHA-256
 uv run --no-sync python scripts/audit_approved_distributions.py --retain
 ```
 
+## Raw and adjusted SIP bars on approved dates
+
+The December 5 UTC collection archived raw, split-only,
+dividend-only and all-adjusted one-minute SIP bars for XLF and SPY
+on the exact approved exploration and validation dates. The audit
+rebuilt each normalized page from its original response and checked
+the full pagination chain. Fresh raw OHLCV matched the approved
+snapshot on all 323,460 regular-session symbol-minutes. Split-only
+OHLCV also matched the fresh raw data throughout. Both dividend-only
+and all-adjusted modes changed prices in every paired minute and
+preserved volume. All adjustment modes had the same minute grid.
+[Alpaca historical adjustments](https://docs.alpaca.markets/us/reference/stockbars) · [SIP adjustment audit](../scripts/audit_approved_sip_adjustments.py)
+
+The audit divides adjusted close by raw close at the same timestamp.
+Each of the twelve reconciled ex-dates separates two non-overlapping
+ranges of session median dividend-adjustment factors. On May 29,
+the final validation session, the median factors were approximately
+`0.9929421` for XLF and `0.9949614` for SPY. Those factors describe
+the December retrieval. Original adjustment publication times remain
+unobserved.
+
+Alpaca specifies `asof` as an entity-mapping date. A separate May 29
+control requested dividend-adjusted bars with `asof=2026-05-29` and
+with mapping skipped. All 390 regular-session OHLCV bars per fund
+agreed across the two requests. The approved replay uses raw bars.
+[Alpaca `asof` documentation](https://docs.alpaca.markets/us/v1.4.2/reference/stockbars)
+
+The last corpus page arrived at `2026-12-05T03:35:39.024813Z`.
+The retained `approved-sip-adjustment-audit-v1/report.json` has
+SHA-256 `8b27beb868afc53a048864e5870c2fa3d21b67c9c4bf44a357b596565604ef3d`.
+
+```sh
+uv run --no-sync python scripts/audit_approved_sip_adjustments.py
+```
+
 ## November 21 candidate approval
 
 On November 21, 2026, the user approved SMH, SOXX, XLK, XLF, XLE, and XLV

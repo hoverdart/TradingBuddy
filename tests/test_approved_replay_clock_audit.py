@@ -13,7 +13,7 @@ from buddycore.contracts import Bar, MarketObservation
 from buddycore.execution.sim import SubsequentMinuteSimulator
 from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.approved_replay import check_historical_bar_clock
-from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.calendar import expected_minutes, schedule
 from tradingbuddy.data.collect import bar_parameters
 from tradingbuddy.data.snapshots import fetch_snapshot
 from tradingbuddy.strategies import synthetic_runner
@@ -21,6 +21,7 @@ from tradingbuddy.strategies import synthetic_runner
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_bar_lineage as lineage  # noqa: E402
 import audit_approved_replay_clock as audit  # noqa: E402
+import audit_approved_sip_adjustments as adjustments  # noqa: E402
 import audit_approved_sip_recheck as recheck  # noqa: E402
 
 
@@ -86,9 +87,14 @@ def test_visibility_audit_covers_exact_cutoffs_without_accepting_late_data():
         audit.check_session(bars, opening, closing)
 
 
-def test_sip_recheck_rebuilds_paginated_raw_bars_and_checks_the_retained_copy(tmp_path):
+@pytest.mark.parametrize(
+    ("adjustment", "roles"), [("raw", recheck.ROLES), ("dividend", adjustments.ROLES)]
+)
+def test_sip_recheck_rebuilds_paginated_bars_and_checks_the_retained_copy(
+    tmp_path, adjustment, roles
+):
     day = "2024-11-29"
-    request = bar_parameters("XLF", "sip", day, day)
+    request = bar_parameters("XLF", "sip", day, day, adjustment)
     opening = pd.Timestamp(request["start"])
     root = tmp_path / "quarantine"
     root.mkdir()
@@ -103,14 +109,13 @@ def test_sip_recheck_rebuilds_paginated_raw_bars_and_checks_the_retained_copy(tm
             received = datetime.now(UTC).isoformat()
             yield Page(json.dumps(payload).encode(), payload, parameters, received)
 
-    snapshot = fetch_snapshot(
-        SimpleNamespace(pages=pages), root, "bars", request, roles=recheck.ROLES
-    )
-    frame, proof = recheck.replay_snapshot(snapshot, request)
+    snapshot = fetch_snapshot(SimpleNamespace(pages=pages), root, "bars", request, roles=roles)
+    frame, proof = recheck.replay_snapshot(snapshot, request, roles=roles)
     assert frame.volume.tolist() == [1, 2]
+    assert frame.adjustment.tolist() == [adjustment, adjustment]
     assert proof["page_count"] == 2
     with pytest.raises(ValueError, match="approved range request"):
-        recheck.replay_snapshot(snapshot, {**request, "feed": "iex"})
+        recheck.replay_snapshot(snapshot, {**request, "feed": "iex"}, roles=roles)
 
     page = snapshot / "normalized/000001.parquet"
     pd.read_parquet(page).assign(volume=99).to_parquet(page, index=False)
@@ -122,7 +127,50 @@ def test_sip_recheck_rebuilds_paginated_raw_bars_and_checks_the_retained_copy(tm
     ).hexdigest()
     manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="normalized page disagrees"):
-        recheck.replay_snapshot(snapshot, request)
+        recheck.replay_snapshot(snapshot, request, roles=roles)
+
+
+def test_sip_adjustment_audit_compares_equal_minute_prices_and_preserves_ex_date_context():
+    start, end = "2024-11-27", "2024-12-02"
+    minutes = expected_minutes(start, end)
+    bar_ends = minutes + audit.MINUTE
+    days = minutes.tz_convert("America/New_York").strftime("%Y-%m-%d")
+    raw = pd.DataFrame(
+        {
+            "event_time": minutes,
+            "bar_start": minutes,
+            "bar_end": bar_ends,
+            "available_at": bar_ends,
+            "session_date": days,
+            "regular_session": True,
+            "availability_basis": "historical_bar_end_assumption",
+            "received_time": None,
+            "retrieval_time": bar_ends[-1],
+            "symbol": "XLF",
+            "feed": "sip",
+            "adjustment": "raw",
+            "open": 10.0,
+            "high": 11.0,
+            "low": 9.0,
+            "close": 10.0,
+            "volume": 5,
+        }
+    )
+    adjusted = raw.assign(adjustment="dividend")
+    adjusted.loc[days < end, adjustments.PRICE_FIELDS] *= 0.98
+    adjusted.loc[days == end, adjustments.PRICE_FIELDS] *= 0.99
+    summary = adjustments.compare_adjustment(raw, adjusted, start, end, {end})
+    assert summary["regular_minutes_with_any_price_difference"] == len(minutes)
+    assert summary["different_minutes_by_field"]["volume"] == 0
+    assert summary["adjustment_consistency"]["unmatched_timestamps"] == 0
+    factors = summary["session_close_factors"]
+    assert factors["first_session_median_close_factor"] == pytest.approx(0.98)
+    assert factors["last_session_median_close_factor"] == pytest.approx(0.99)
+    before, after = factors["periods_bounded_by_reconciled_ex_dates"]
+    assert before["distribution_ex_date_at_start"] is None
+    assert before["max_session_median_close_factor"] == pytest.approx(0.98)
+    assert after["distribution_ex_date_at_start"] == end
+    assert after["min_session_median_close_factor"] == pytest.approx(0.99)
 
 
 def test_sip_recheck_keeps_missing_minutes_and_field_changes_separate():
