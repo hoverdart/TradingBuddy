@@ -605,6 +605,7 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
         "report_sha256": sha256(raw).hexdigest(),
         "snapshot_manifest_sha256": manifest_hash,
         "scenarios_verified": 32,
+        "accounting_scenarios_verified": 32,
         "attempts_verified": sum(len(trace["attempts"]) for trace in traces),
         "exits_verified": sum(len(trace["exits"]) for trace in traces),
         "fills_verified": sum(len(trace["fills"]) for trace in traces),
@@ -632,6 +633,30 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
         if trace["exits"] and trace["exits"][0]["reason"] == "stop"
     )
     tampered = tmp_path / "tampered.json"
+    modified = deepcopy(report)
+    modified["infrastructure_baseline_usd"] = "1.00"
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "saved replay baseline data cost must be zero")
+
+    for field, value in (
+        ("buy_fills", 999),
+        ("sell_fills", 999),
+        ("closed_position_seconds", 999),
+        ("regulatory_fees", "999"),
+        ("net_change_usd", "999"),
+        ("net_change_after_fixed_window_data_cost_usd", "999"),
+    ):
+        modified = deepcopy(report)
+        modified["scenarios"][saved_row][field] = value
+        tampered.write_text(json.dumps(modified))
+        assert_rejected(tampered, f"saved scenario {field} disagrees with the fill ledger")
+
+    modified = deepcopy(report)
+    row = modified["scenarios"][saved_row]
+    row["net_change_usd"] = str(Decimal(row["net_change_usd"]).next_plus())
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "saved scenario net_change_usd disagrees with the fill ledger")
+
     for field, value, message in (
         ("entry_fill_id", "f" * 64, "missing or non-buy entry fill"),
         ("stop_observation.available_at", "2026-09-25T23:59:59Z", "source observation"),
@@ -773,6 +798,7 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
         "sessions_with_source_checks": 1,
         "distinct_source_minutes_verified": len(starts),
         "attempts_checked_against_snapshot": receipt["attempts_verified"],
+        "fixed_window_data_cost_verified": True,
         "first_exit_cutoffs_verified": receipt["exits_verified"],
         "scenario_events_verified": sum(len(row["events"]) for row in report["scenarios"]),
         "unresolved_position_flags_verified": len(report["scenarios"]),
@@ -824,6 +850,12 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
         modified, "unresolved position flag disagrees with the reconstructed lifecycle"
     )
 
+    modified = json.loads(raw)
+    modified["infrastructure_sensitivity_usd"] = "0.00"
+    for row in modified["scenarios"]:
+        row["net_change_after_fixed_window_data_cost_usd"] = row["net_change_usd"]
+    rejects_rewritten(modified, "fixed-window data cost disagrees with the approved dates")
+
     for omission in ("unfilled_buy", "rejection", "all_decisions"):
         modified = json.loads(raw)
         row = next(
@@ -853,6 +885,16 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
             for key in evidence:
                 evidence[key] = []
             row["events"] = row["fills"] = []
+            row.update(
+                buy_fills=0,
+                sell_fills=0,
+                closed_position_seconds=0,
+                regulatory_fees="0",
+                net_change_usd="0",
+                net_change_after_fixed_window_data_cost_usd=str(
+                    -Decimal(modified["infrastructure_sensitivity_usd"])
+                ),
+            )
             marker = None
         row["events"] = [
             event for event in row["events"] if (event["at"], event["reason"]) != marker
@@ -1003,9 +1045,14 @@ def test_policy_rejects_a_later_stop_even_if_its_approved_bar_breaches(saved_exe
 
 
 def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
-    from tradingbuddy.evaluation import load_approved_replay_inputs
+    from tradingbuddy.evaluation import load_approved_replay_inputs, replay_fill_row
     from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
-    from tradingbuddy.research.replay_evidence import SavedEvent, SavedReport, _session_times
+    from tradingbuddy.research.replay_evidence import (
+        SavedEvent,
+        SavedReport,
+        _session_times,
+        _verify_scenario,
+    )
 
     _, enriched_path, _ = saved_execution_reports
     report = SavedReport.model_validate_json(enriched_path.read_bytes())
@@ -1043,6 +1090,26 @@ def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
     scenario.events = [*prior, failed, unresolved]
     exits, _, _, events = verify_decision_policy(scenario, hours, bars)
     assert (exits, events) == (1, len(scenario.events))
+
+    evidence.rejections = [check for check in evidence.rejections if check.at < exit_.at]
+    (buy,) = evidence.fills
+    intent = next(a.intent for a in evidence.attempts if a.fill_id == buy.fill_id)
+    scenario.fills = [replay_fill_row(intent, buy)]
+    scenario.buy_fills, scenario.sell_fills = 1, 0
+    scenario.closed_position_seconds = 0
+    scenario.regulatory_fees = buy.fees
+    scenario.net_change_usd = scenario.net_change_after_fixed_window_data_cost_usd = None
+    args = (
+        scenario,
+        report.spread_bps,
+        report.infrastructure_sensitivity_usd,
+        report.entry_observations,
+    )
+    _verify_scenario(*args, verify_sizing=True)
+    scenario.net_change_usd = Decimal(0)
+    with pytest.raises(ValueError, match="net_change_usd disagrees with the fill ledger"):
+        _verify_scenario(*args, verify_sizing=True)
+
     for suffix in ([failed], [unresolved], [unresolved, failed]):
         scenario.events = [*prior, *suffix]
         with pytest.raises(ValueError, match="saved event stream disagrees"):

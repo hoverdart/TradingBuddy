@@ -207,6 +207,15 @@ report bytes. The checks establish internal consistency for recorded
 events and checks. Minutes that never reached sizing are outside this
 trace.
 
+The saved-report verifier also balances settled cash and pending sale
+credits against the verified fills at currency precision. The displayed
+amounts must match the rebuilt ledger as exact decimals. It checks the
+buy and sell counts, time in closed positions, regulatory fees and both
+cash-change columns. An unresolved position requires both cash-change
+columns to stay blank. The source check separately binds the fixed-window
+data cost to the approved split's full calendar period, including
+sessions past a scenario's risk halt.
+
 Add `--verify-sources` to also check the saved report against the local
 frozen approval and the requested snapshot.
 

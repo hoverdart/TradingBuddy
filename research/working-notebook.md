@@ -5783,3 +5783,30 @@ The Mac preflight decoded the original dated responses, exercised a
 synthetic capture and verified all three installed launch times. Its
 private summary is `iwm-holdings/preflight-20261205T170621580147Z/summary.json`
 with SHA-256 `280f3ddcb1c5330d1d5f9d0e8396b1c78533ad60c0351fdf9e1b892eb8caef35`.
+
+### E368. Reconcile the frozen Phase 2 report totals to the fills
+
+The saved-report verifier now checks the buy and sell counts, closed
+position time, regulatory fees, and both ending cash-change columns.
+It posts each verified fill to the cash account and checks the balance
+including unsettled sale proceeds. The independent cash-flow sum
+uses a half-cent reconciliation bound. The reported columns must match
+the rebuilt ledger exactly. A simulated position still open at the end
+requires both cash-change columns to be blank.
+
+The approved-source check derives the fixed-window data cost from the
+frozen date bounds. A fixture with a rewritten cost and matching row
+arithmetic passed the internal check and failed the approved-date check.
+
+All 32 exploration and all 32 validation scenario summaries passed the
+accounting and approved cost-window checks. Both saved Markdown reports
+matched the tables rendered from their verified JSON byte for byte.
+The receipts sit beside the existing replay artifacts.
+
+| Receipt | SHA-256 |
+| --- | --- |
+| Exploration accounting verification | `13a72ae77a2df10018597158cac3c8779c68130edc06f77ef3b65a8568d2336e` |
+| Validation accounting verification | `d193d9ada64e6af0c2a88d0e490a4005f513ebda663fdf308b9627d8819e4a8e` |
+| JSON and Markdown report pairing | `399a34d620f85a86a43ca0c20fa527764d44c1163cdb8dd35930f8cb0fb99ec2` |
+
+[Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

@@ -35,6 +35,7 @@ from tradingbuddy.evaluation import (
     SIZING_EVIDENCE_SCHEMA,
     TREND_ARMS,
     entry_inputs_digest,
+    infrastructure_sensitivity,
     load_approved_replay_inputs,
     observation_digest,
     replay_fill_row,
@@ -42,6 +43,7 @@ from tradingbuddy.evaluation import (
 from tradingbuddy.features import MINUTE, TracedMinutes
 from tradingbuddy.research.replay_decision_evidence import verify_decision_policy
 from tradingbuddy.strategies.mandate import (
+    CENT,
     Arm,
     cash_equity,
     control_stop,
@@ -63,6 +65,7 @@ from tradingbuddy.strategies.replay_sizing import (
 )
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+Count = Annotated[int, Field(strict=True, ge=0)]
 
 
 class SavedAttempt(BaseModel):
@@ -121,6 +124,12 @@ class SavedScenario(BaseModel):
     sessions_processed: int | None = Field(default=None, gt=0)
     halted: bool | None = None
     unresolved_position: bool | None = None
+    buy_fills: Count
+    sell_fills: Count
+    closed_position_seconds: Count
+    regulatory_fees: NonnegativeDecimal
+    net_change_usd: Decimal | None
+    net_change_after_fixed_window_data_cost_usd: Decimal | None
     events: list[SavedEvent]
     fills: list[dict]
     execution_evidence: ScenarioEvidence
@@ -142,6 +151,8 @@ class SavedReport(BaseModel):
     experiment_sha256: Digest
     risk_sha256: Digest
     spread_bps: NonnegativeDecimal
+    infrastructure_baseline_usd: NonnegativeDecimal
+    infrastructure_sensitivity_usd: NonnegativeDecimal
     execution_evidence: EvidenceHeader
     entry_observations: dict[Digest, MarketObservation] | None = None
     scenarios: list[SavedScenario]
@@ -296,7 +307,7 @@ def _check_entry(
 
 def _check_sizing(
     checks: list[SizingCheck], fills: list[Fill], attempts: dict[str, SavedAttempt]
-) -> None:
+) -> CashAccount | None:
     by_time = {check.at: check for check in checks}
     if len(by_time) != len(checks):
         raise ValueError("duplicate entry sizing cutoff")
@@ -305,7 +316,7 @@ def _check_sizing(
         fills_by_time[fill.available_at].append(fill)
     times = sorted(by_time.keys() | fills_by_time.keys())
     if not times:
-        return
+        return None
     account = CashAccount(
         session_date=times[0].astimezone(EASTERN).date(), settled_cash=STARTING_CASH
     )
@@ -333,11 +344,59 @@ def _check_sizing(
                 check.rejection is not None and reproduced.reason != check.rejection
             ):
                 raise ValueError("entry shares or rejection differs from its settled-cash sizing")
+    return account
+
+
+def _check_account_summary(
+    scenario: SavedScenario,
+    account: CashAccount | None,
+    fills: dict[str, Fill],
+    sales: dict[str, OrderIntent],
+    exits: dict[str, SavedExit],
+    infrastructure: Decimal,
+) -> None:
+    buys, sells = [], []
+    for fill in fills.values():
+        (sells if fill.broker_order_id in sales else buys).append(fill)
+    fees = sum((fill.fees for fill in fills.values()), Decimal(0))
+    cash_flow = (
+        sum((fill.quantity * fill.price for fill in sells), Decimal(0))
+        - sum((fill.quantity * fill.price for fill in buys), Decimal(0))
+        - fees
+    )
+    balance = STARTING_CASH if account is None else cash_equity(account)
+    # The independent sum groups fills differently from the sequential Decimal ledger.
+    if abs(balance - (STARTING_CASH + cash_flow)) >= CENT / 2:
+        raise ValueError("settled cash and pending proceeds do not balance against verified fills")
+    exposure = sum(
+        (
+            sale.available_at - fills[exits[sale.broker_order_id].entry_fill_id].available_at
+            for sale in sells
+        ),
+        timedelta(),
+    )
+    change = (
+        None if account is not None and account.position is not None else balance - STARTING_CASH
+    )
+    expected = {
+        "buy_fills": len(buys),
+        "sell_fills": len(sells),
+        "closed_position_seconds": int(exposure.total_seconds()),
+        "regulatory_fees": fees,
+        "net_change_usd": change,
+        "net_change_after_fixed_window_data_cost_usd": None
+        if change is None
+        else change - infrastructure,
+    }
+    for field, value in expected.items():
+        if getattr(scenario, field) != value:
+            raise ValueError(f"saved scenario {field} disagrees with the fill ledger")
 
 
 def _verify_scenario(
     scenario: SavedScenario,
     spread: Decimal,
+    infrastructure: Decimal,
     sources: dict[str, MarketObservation] | None,
     *,
     verify_sizing: bool,
@@ -389,8 +448,6 @@ def _verify_scenario(
             reproduced_fills.append(fill.fill_id)
     if reproduced_fills != list(fills):
         raise ValueError("ledger fills do not match the ordered attempts")
-    if verify_sizing:
-        _check_sizing(checks, evidence.fills, attempts)
     sales = {
         key: attempt.intent for key, attempt in attempts.items() if attempt.intent.side == "sell"
     }
@@ -406,6 +463,8 @@ def _verify_scenario(
         if sources is not None and exit_event.reason == "stop":
             if exit_event.stop_price != entries[buy.broker_order_id].stop_price:
                 raise ValueError("recorded exit threshold differs from the entry stop")
+    account = _check_sizing(checks if verify_sizing else [], evidence.fills, attempts)
+    _check_account_summary(scenario, account, fills, sales, exits, infrastructure)
     summary_fills = [
         replay_fill_row(attempts[fill.broker_order_id].intent, fill) for fill in evidence.fills
     ]
@@ -439,6 +498,10 @@ def _check_approved_sources(report: SavedReport) -> dict:
     for field, saved, approved in bindings:
         if saved != approved:
             raise ValueError(f"saved report {field} disagrees with the approved split")
+    if report.infrastructure_sensitivity_usd != infrastructure_sensitivity(
+        inputs.start, inputs.end
+    ):
+        raise ValueError("saved fixed-window data cost disagrees with the approved dates")
 
     embedded = list((report.entry_observations or {}).values())
     attempts = []
@@ -515,6 +578,7 @@ def _check_approved_sources(report: SavedReport) -> dict:
         "sessions_with_source_checks": len(needed),
         "distinct_source_minutes_verified": len(lookup),
         "attempts_checked_against_snapshot": len(attempts),
+        "fixed_window_data_cost_verified": True,
     }
     if check_decision_policy:
         hours = {day: _session_times(day) for day in inputs.days}
@@ -556,6 +620,8 @@ def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = 
     ):
         raise ValueError("execution evidence split or schema does not match")
     verify_sizing = schema == SIZING_EVIDENCE_SCHEMA
+    if report.infrastructure_baseline_usd != 0:
+        raise ValueError("saved replay baseline data cost must be zero")
     sources = report.entry_observations if schema != EXECUTION_EVIDENCE_SCHEMA else None
     if schema != EXECUTION_EVIDENCE_SCHEMA:
         if sources is None or any(
@@ -582,7 +648,13 @@ def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = 
         try:
             if scenario.primary != (scenario.slippage_bps_per_side == PRIMARY):
                 raise ValueError("primary scenario flag does not match its slippage")
-            _verify_scenario(scenario, report.spread_bps, sources, verify_sizing=verify_sizing)
+            _verify_scenario(
+                scenario,
+                report.spread_bps,
+                report.infrastructure_sensitivity_usd,
+                sources,
+                verify_sizing=verify_sizing,
+            )
         except ValueError as error:
             raise ValueError(f"scenario {scenario.identity()}: {error}") from error
     receipt = {
@@ -591,6 +663,7 @@ def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = 
         "report_sha256": sha256(raw).hexdigest(),
         "snapshot_manifest_sha256": report.execution_evidence.snapshot_manifest_sha256,
         "scenarios_verified": len(report.scenarios),
+        "accounting_scenarios_verified": len(report.scenarios),
         "attempts_verified": sum(len(row.execution_evidence.attempts) for row in report.scenarios),
         "exits_verified": sum(len(row.execution_evidence.exits) for row in report.scenarios),
         "fills_verified": sum(len(row.execution_evidence.fills) for row in report.scenarios),
