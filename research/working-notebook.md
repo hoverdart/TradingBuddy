@@ -6903,3 +6903,23 @@ the first verified publisher receipt became available and withheld
 another received one microsecond later. Scheduled market receipts
 remain pending.
 [Quote checks and prospective schedule](reviews/2026-12-05-eia-crude-inventory.md#quote-coverage-around-the-scheduled-release)
+
+### E418. Record completed bars alongside the release quotes
+
+The C20 IEX observer now records initial and updated minute bars for
+XLE and SPY on the same connection as their quotes. The nine-minute
+window stays open for another 45 seconds to capture updates to its
+last minute. The report identifies the completed minutes verified by
+each cutoff, the exact version used and its frame hash.
+
+A synthetic mixed capture withheld a bar that arrived one microsecond
+after the minute close. At the first verified EIA receipt it exposed
+only the bar versions received by that time. A final-minute update
+appeared in the after-capture view. The old quote-only fixture still
+reproduced byte for byte.
+
+The live preflight acknowledged all three channels for both symbols.
+The revised Mac worker loaded the original twelve triggers and exited
+normally on an off-window launch. Scheduled market captures remain
+pending. The continuation rule and market evaluation remain open.
+[Combined capture and verification](reviews/2026-12-05-eia-crude-inventory.md#completed-minute-bars-on-the-same-iex-connection)

@@ -49,16 +49,18 @@ async def retain_frame(stream, output, source="IEX"):
     return decode_message(raw)
 
 
-def check_subscription(messages, source="IEX", *, symbols=SYMBOLS):
+def check_subscription(messages, source="IEX", *, symbols=SYMBOLS, include_bars=False):
     if len(messages) != 1 or messages[0]["T"] != "subscription":
         raise StreamError(f"Missing the {source} quote subscription acknowledgement")
-    quotes = messages[0].get("quotes")
-    if (
-        not isinstance(quotes, list)
-        or len(quotes) != len(symbols)
-        or any(symbol not in quotes for symbol in symbols)
-    ):
-        raise StreamError(f"{source} did not acknowledge both requested quote symbols")
+    channels = ("quotes", "bars", "updatedBars") if include_bars else ("quotes",)
+    for channel in channels:
+        acknowledged = messages[0].get(channel)
+        if (
+            not isinstance(acknowledged, list)
+            or len(acknowledged) != len(symbols)
+            or any(symbol not in acknowledged for symbol in symbols)
+        ):
+            raise StreamError(f"{source} did not acknowledge the requested symbols on {channel}")
     statuses = messages[0].get("statuses")
     return tuple(symbol for symbol in symbols if isinstance(statuses, list) and symbol in statuses)
 
@@ -72,6 +74,7 @@ async def subscribe(
     include_lulds=False,
     source="IEX",
     symbols=SYMBOLS,
+    include_bars=False,
 ):
     async with asyncio.timeout(10):
         if await retain_frame(stream, output, source) != [{"T": "success", "msg": "connected"}]:
@@ -82,12 +85,19 @@ async def subscribe(
         if await retain_frame(stream, output, source) != [{"T": "success", "msg": "authenticated"}]:
             raise StreamError(f"Missing {source} authentication acknowledgement")
         request = {"action": "subscribe", "quotes": symbols}
+        if include_bars:
+            request.update(bars=symbols, updatedBars=symbols)
         if include_status:
             request["statuses"] = symbols
         if include_lulds:
             request["lulds"] = symbols
         await stream.send(json.dumps(request))
-        check_subscription(await retain_frame(stream, output, source), source, symbols=symbols)
+        check_subscription(
+            await retain_frame(stream, output, source),
+            source,
+            symbols=symbols,
+            include_bars=include_bars,
+        )
 
 
 async def capture(attempt, credentials, *, preflight=False, include_status=False):
@@ -113,9 +123,11 @@ async def capture_quote_window(
     preflight=False,
     include_status=False,
     symbols=SYMBOLS,
+    include_bars=False,
+    grace=GRACE,
 ):
     started = datetime.now(UTC)
-    deadline = end + GRACE
+    deadline = end + grace
     if not preflight and not start - START_LEAD <= started < start:
         raise ValueError("Start the IEX capture before the first observation minute")
     attempt.mkdir(mode=0o700, parents=True)
@@ -135,7 +147,12 @@ async def capture_quote_window(
         try:
             async with websocket() as stream:
                 await subscribe(
-                    stream, credentials, output, include_status=include_status, symbols=symbols
+                    stream,
+                    credentials,
+                    output,
+                    include_status=include_status,
+                    symbols=symbols,
+                    include_bars=include_bars,
                 )
                 if not preflight:
                     expires = asyncio.timeout(
@@ -163,7 +180,13 @@ async def capture_quote_window(
             "endpoint": URL,
             "feed": "iex",
             "requested_quotes": symbols,
+            **(
+                {"requested_bars": symbols, "requested_updated_bars": symbols}
+                if include_bars
+                else {}
+            ),
             **({"requested_statuses": symbols} if include_status else {}),
+            **({"capture_deadline_at": deadline.isoformat()} if grace != GRACE else {}),
             "session_date_et": session.isoformat(),
             "mode": mode,
             "started_at": started.isoformat(),
@@ -292,13 +315,15 @@ def status_checkpoints(receipts, acknowledged, subscribed, mark, end, *, session
     }
 
 
-def replay_subscription(frames, source="IEX", *, symbols=SYMBOLS):
+def replay_subscription(frames, source="IEX", *, symbols=SYMBOLS, include_bars=False):
     first, second, third = frames[:3]
     if decode_message(first[1]) != [{"T": "success", "msg": "connected"}] or decode_message(
         second[1]
     ) != [{"T": "success", "msg": "authenticated"}]:
         raise StreamError(f"{source} connection history disagrees")
-    return third[0], check_subscription(decode_message(third[1]), source, symbols=symbols)
+    return third[0], check_subscription(
+        decode_message(third[1]), source, symbols=symbols, include_bars=include_bars
+    )
 
 
 def verify(attempt, *, include_receipt_cadence=False):

@@ -212,3 +212,37 @@ deployment. Private deployment receipt SHA-256
 uv run python scripts/observe_eia_release_quotes.py plan
 uv run python scripts/observe_eia_release_quotes.py verify --session 2026-12-09
 ```
+
+### Completed-minute bars on the same IEX connection
+
+The observer subscribes to initial and updated one-minute bars for
+XLE and SPY alongside their quotes. The nine-minute observation
+window and its four checkpoints keep the same clocks. The connection
+continues for 45 seconds after the window so it can record updates
+to the final minute. Those late frames contribute to the
+after-capture view. Earlier cutoffs keep their original evidence.
+[Alpaca minute and updated bars](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#bars)
+
+The bar grid lists completed minutes in the window. Each available
+row includes the selected bar version, UTC availability and original
+frame hash. It withholds prematurely received bars, duplicate
+originals and revisions without a usable original. The quote and bar
+views use the same cutoff when aligning to the first verified EIA
+receipt. Their archived state is reconstructed from local frame
+timestamps after capture.
+
+A synthetic mixed frame supplied a quote and a bar together. The bar
+arrived one microsecond after the minute close and was absent at the
+close. The EIA-aligned report selected the version visible at the
+publisher receipt. An update to the final minute appeared only in the
+after-capture grid. The previous quote-only fixture reproduced byte
+for byte with the reader.
+
+The revised LaunchAgent loaded the same twelve calendar triggers. A
+live transport preflight acknowledged all three channels for both
+symbols, and the off-window launch exited normally. There were zero
+scheduled archives at verification. The private deployment receipt
+has SHA-256
+`63764eaf59af79f218220205b00efc0ed186e126c821fde6411013a6b6615c7b`.
+The synthetic mixed capture report has SHA-256
+`025291da4c3c84e76fb8fed161f3f235ae5081f94c882000a55327bec0f0cbcf`.

@@ -138,13 +138,21 @@ def opening_observations(raw, messages, received, opening, session, *, minutes=P
 
 
 def opening_bar_events(
-    raw, messages, received, opening, session, *, minutes=PROBE_MINUTES, include_updates=False
+    raw,
+    messages,
+    received,
+    opening,
+    session,
+    *,
+    minutes=PROBE_MINUTES,
+    include_updates=False,
+    symbols=SYMBOLS,
 ):
     digest = hash_bytes(raw.encode()).hexdigest()
     observations = []
     allowed = ("b", "u") if include_updates else ("b",)
     for message in messages:
-        if message["T"] not in allowed or message.get("S") not in SYMBOLS:
+        if message["T"] not in allowed or message.get("S") not in symbols:
             raise StreamError("Unexpected channel or symbol in opening bar stream")
         try:
             stamp = pd.Timestamp(message["t"])

@@ -1,4 +1,6 @@
 import importlib
+import json
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -53,3 +55,71 @@ def test_unfinished_quote_archive_has_no_eia_alignment(observer, tmp_path):
     assert report["status"] == "capture_incomplete"
     assert "checkpoints" not in report
     assert "eia_alignment" not in report
+
+
+def test_combined_frames_keep_late_originals_and_revisions_out_of_earlier_cutoffs(observer):
+    start = pd.Timestamp("2026-12-09T15:29:00Z")
+    close = start + pd.Timedelta(minutes=1)
+    end = close + pd.Timedelta(minutes=1)
+    bar = {"T": "b", "S": "XLE", "o": 50, "h": 51, "l": 49, "c": 50, "v": 50}
+    original = {**bar, "t": start.isoformat()}
+    quote = {
+        "T": "q",
+        "S": "XLE",
+        "bx": "V",
+        "ax": "V",
+        "bp": 50,
+        "ap": 50.01,
+        "bs": 100,
+        "as": 100,
+        "t": (close - pd.Timedelta(milliseconds=5)).isoformat(),
+    }
+    initial_receipt = close + pd.Timedelta(microseconds=1)
+    revision_receipt = close + pd.Timedelta(seconds=30)
+    frames = [
+        (close - pd.Timedelta(seconds=1), json.dumps([{**original, "S": "SPY"}])),
+        (initial_receipt, json.dumps([original, quote])),
+        (revision_receipt, json.dumps([{**original, "T": "u", "c": 51}])),
+    ]
+    evidence = observer.market_from_frames(frames, date(2026, 12, 9), start, end, include_bars=True)
+    at_close = observer.market_checkpoint(evidence, start, end, close)
+    assert at_close["completed_bars"]["XLE"]["minutes"][0]["status"] == "missing_initial"
+    assert at_close["completed_bars"]["SPY"]["minutes"][0]["status"] == "received_before_minute_end"
+    assert at_close["quotes"]["XLE"]["status"] == "no_visible_quote"
+    at_initial = observer.market_checkpoint(evidence, start, end, initial_receipt)
+    initial = at_initial["completed_bars"]["XLE"]["minutes"][0]
+    assert initial["version"] == "initial"
+    assert initial["bar"]["close"] == "50"
+    assert at_initial["quotes"]["XLE"]["status"] == "two_sided_quote"
+    assert (
+        observer.bar_grid(evidence[1], start, end, revision_receipt - pd.Timedelta(microseconds=1))[
+            "XLE"
+        ]["minutes"][0]
+        == initial
+    )
+    revised = observer.bar_grid(evidence[1], start, end, revision_receipt)["XLE"]["minutes"][0]
+    assert revised["version"] == "revision"
+    assert revised["bar"]["close"] == "51"
+
+
+def test_missing_revision_ancestors_and_duplicate_initials_remain_unresolved(observer):
+    start = pd.Timestamp("2026-12-09T15:29:00Z")
+    close = start + pd.Timedelta(minutes=1)
+    bar = {
+        "T": "b",
+        "S": "XLE",
+        "t": start.isoformat(),
+        "o": 50,
+        "h": 51,
+        "l": 49,
+        "c": 50,
+        "v": 50,
+    }
+    update = {**bar, "T": "u", "S": "SPY"}
+    frames = [(close, json.dumps([bar, bar, update]))]
+    _, versions = observer.market_from_frames(
+        frames, date(2026, 12, 9), start, close, include_bars=True
+    )
+    report = observer.bar_grid(versions, start, close, close)
+    assert report["XLE"]["minutes"][0]["status"] == "duplicate_initial"
+    assert report["SPY"]["minutes"][0]["status"] == "unresolved_revision"

@@ -1,8 +1,9 @@
-"""Observe IEX quote receipts around prospective EIA and comparison clocks."""
+"""Observe IEX quote and minute-bar receipts around prospective EIA clocks."""
 
 import argparse
 import asyncio
 import json
+from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
 from hashlib import sha256
@@ -16,14 +17,17 @@ from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp, usable_quote
 from opening_quote_clock import BOOK_FIELDS, LatestBook, boundary_state, later_book
 from opening_receipt_publication import checked, now_utc
-from probe_alpaca_stream import URL, decode_message
+from probe_alpaca_stream import MINUTE, URL, decode_message, opening_bar_events
 
+from buddycore.bars import has_completed_bar_receipt
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials
+from tradingbuddy.research.alpaca_bar_revisions import project_bar_revisions
 
 ARCHIVE = Path("data/quarantine/eia-release-iex-observer-v1")
 BEFORE = timedelta(minutes=1)
 AFTER = timedelta(minutes=8)
+BAR_GRACE = timedelta(seconds=45)
 CHECKPOINT_MINUTES = (0, 1, 6, 8)
 
 
@@ -48,12 +52,18 @@ def plan():
     return result
 
 
-def quotes_from_frames(frames, start, end):
-    records = {symbol: [] for symbol in SYMBOLS}
+def market_from_frames(frames, session, start, end, *, include_bars):
+    quotes = {symbol: [] for symbol in SYMBOLS}
+    versions = {"b": [], "u": []} if include_bars else None
     for received, raw in frames:
-        for row in decode_message(raw, parse_float=Decimal):
-            if row["T"] != "q" or row.get("S") not in records:
-                raise ValueError("Unexpected message in the EIA IEX quote window")
+        rows = decode_message(raw, parse_float=Decimal)
+        for row in rows:
+            if row["T"] != "q":
+                if versions is None or row["T"] not in versions:
+                    raise ValueError("Unexpected channel in the EIA IEX window")
+                continue
+            if row.get("S") not in quotes:
+                raise ValueError("Unexpected quote symbol in the EIA IEX window")
             event = timestamp(row)
             if event > received:
                 raise ValueError("EIA quote event is dated after its local receipt")
@@ -62,8 +72,21 @@ def quotes_from_frames(frames, start, end):
                 if usable and (row.get("bx"), row.get("ax")) != ("V", "V"):
                     raise ValueError("Two-sided quote has an unexpected IEX venue")
                 key = tuple(row.get(field) for field in BOOK_FIELDS)
-                records[row["S"]].append((event, received, key, usable))
-    return records
+                quotes[row["S"]].append((event, received, key, usable))
+        if versions is not None:
+            bars = [row for row in rows if row["T"] != "q"]
+            for channel, item in opening_bar_events(
+                raw,
+                bars,
+                received,
+                start,
+                session,
+                minutes=(end - start) // MINUTE,
+                include_updates=True,
+                symbols=SYMBOLS,
+            ):
+                versions[channel].append(item)
+    return quotes, versions
 
 
 def checkpoint(records, cutoff):
@@ -83,6 +106,56 @@ def checkpoint(records, cutoff):
     return report
 
 
+def bar_grid(versions, start, end, cutoff):
+    """Describe only completed minutes and the bar version available at the cutoff."""
+    initial, revisions, unresolved = project_bar_revisions(versions["b"], versions["u"], cutoff)
+    visible = [item for item in versions["b"] if item.available_at <= cutoff]
+    counts = Counter(
+        (item.symbol, item.event_time) for item in visible if has_completed_bar_receipt(item)
+    )
+    early = {
+        (item.symbol, item.event_time) for item in visible if not has_completed_bar_receipt(item)
+    }
+    completed = (min(cutoff, end) - start) // MINUTE
+    result = {}
+    for symbol in SYMBOLS:
+        minutes = []
+        for index in range(completed):
+            opened = start + index * MINUTE
+            key = (symbol, opened)
+            row = {"minute_start_utc": opened.isoformat()}
+            if counts[key] > 1:
+                row["status"] = "duplicate_initial"
+            elif key in unresolved:
+                row["status"] = "unresolved_revision"
+            elif key in initial:
+                chosen = revisions.get(key, initial[key])
+                row.update(
+                    status="available",
+                    version="revision" if key in revisions else "initial",
+                    available_at_utc=chosen.available_at.isoformat(),
+                    frame_sha256=chosen.vendor_response_hash,
+                    bar=chosen.bar.model_dump(mode="json"),
+                )
+            else:
+                row["status"] = "received_before_minute_end" if key in early else "missing_initial"
+            minutes.append(row)
+        result[symbol] = {
+            "expected_minutes": completed,
+            "available_minutes": sum(row["status"] == "available" for row in minutes),
+            "minutes": minutes,
+        }
+    return result
+
+
+def market_checkpoint(evidence, start, end, cutoff):
+    quotes, versions = evidence
+    result = {"cutoff_utc": cutoff.isoformat(), "quotes": checkpoint(quotes, cutoff)}
+    if versions is not None:
+        result["completed_bars"] = bar_grid(versions, start, end, cutoff)
+    return result
+
+
 def verify(attempt, slot, *, preflight=False):
     report = {"feed": "iex", "clock": "observed_quote_receipt_reconstruction", **slot}
     manifest_path = checked(attempt / "manifest.json")
@@ -95,6 +168,14 @@ def verify(attempt, slot, *, preflight=False):
     frame_digest = sha256(frames_bytes).hexdigest()
     start, end = pd.Timestamp(slot["start_utc"]), pd.Timestamp(slot["end_utc"])
     started, finished = pd.Timestamp(manifest["started_at"]), pd.Timestamp(manifest["finished_at"])
+    include_bars = "requested_bars" in manifest or "requested_updated_bars" in manifest
+    deadline = end + (BAR_GRACE if include_bars else stream.GRACE)
+    if include_bars and (
+        manifest.get("requested_bars") != list(SYMBOLS)
+        or manifest.get("requested_updated_bars") != list(SYMBOLS)
+        or pd.Timestamp(manifest.get("capture_deadline_at")) != deadline
+    ):
+        raise ValueError("EIA IEX bar subscription or capture deadline disagrees")
     if (
         manifest["endpoint"] != URL
         or manifest["feed"] != "iex"
@@ -120,38 +201,41 @@ def verify(attempt, slot, *, preflight=False):
         frame_count=len(frames),
         interruption=manifest["interruption"],
     )
+    if include_bars:
+        report["capture_channels"] = ["quotes", "bars", "updatedBars"]
     if manifest["interruption"] is not None:
         return {**report, "status": "interrupted"}, None
     if len(frames) < 3:
         raise ValueError("Incomplete IEX handshake without a recorded interruption")
-    subscribed, _ = stream.replay_subscription(frames, symbols=SYMBOLS)
+    subscribed, _ = stream.replay_subscription(frames, symbols=SYMBOLS, include_bars=include_bars)
     report["subscribed_at_utc"] = subscribed.isoformat()
     if preflight:
         return {**report, "status": "subscription_acknowledged"}, None
-    if subscribed > start or finished < end + stream.GRACE:
+    if subscribed > start or finished < deadline:
         return {**report, "status": "window_not_covered"}, None
-    records = quotes_from_frames(frames[3:], start, end)
+    session = date.fromisoformat(slot["session_date_et"])
+    evidence = market_from_frames(frames[3:], session, start, end, include_bars=include_bars)
+    quotes, versions = evidence
     mark = pd.Timestamp(slot["mark_utc"])
     checkpoints = {}
     for minutes in CHECKPOINT_MINUTES:
         cutoff = mark + timedelta(minutes=minutes)
-        checkpoints[str(minutes)] = {
-            "cutoff_utc": cutoff.isoformat(),
-            "quotes": checkpoint(records, cutoff),
-        }
+        checkpoints[str(minutes)] = market_checkpoint(evidence, start, end, cutoff)
     report.update(
         status="observed",
-        quote_updates={symbol: len(rows) for symbol, rows in records.items()},
+        quote_updates={symbol: len(rows) for symbol, rows in quotes.items()},
         checkpoints=checkpoints,
     )
-    return report, records
+    if versions is not None:
+        report["completed_bars_after_capture"] = bar_grid(versions, start, end, finished)
+    return report, evidence
 
 
 def verified_report(root, attempt, slot, *, preflight=False):
-    report, records = verify(attempt, slot, preflight=preflight)
-    if records is not None and slot["role"] == "release":
+    report, evidence = verify(attempt, slot, preflight=preflight)
+    if evidence is not None and slot["role"] == "release":
         day = date.fromisoformat(slot["session_date_et"])
-        end = pd.Timestamp(slot["end_utc"])
+        start, end = pd.Timestamp(slot["start_utc"]), pd.Timestamp(slot["end_utc"])
         publisher = checked(root / eia.ARCHIVE / "scheduled" / str(day))
         result = eia.replay(publisher, day, end)
         first = result["first_verified"]
@@ -162,8 +246,7 @@ def verified_report(root, attempt, slot, *, preflight=False):
                 alignment = {
                     "status": "publisher_observed_in_window",
                     "publisher_archive_sha256": first["archive_sha256"],
-                    "cutoff_utc": available.isoformat(),
-                    "quotes": checkpoint(records, available),
+                    **market_checkpoint(evidence, start, end, available),
                 }
         report["eia_alignment"] = alignment
     return report
@@ -218,6 +301,8 @@ def main():
                     end,
                     preflight=preflight,
                     symbols=SYMBOLS,
+                    include_bars=True,
+                    grace=BAR_GRACE,
                 )
             )
         report = verified_report(root, attempt, slot, preflight=preflight)
