@@ -2627,3 +2627,11 @@ The approved split loader now checks the experiment, risk, and approval
 paths before opening any of them. Scratch fixtures confirmed that a
 symlink from each configuration file into holdout stops at intake.
 [Phase 1 replay entry-point checks](../reports/phase-1-approved-replay-clock.md#checks-at-the-replay-entry-point)
+
+### E195. The spread ranking reversed at 54 of 60 matched seconds
+
+At 11:10 a.m. Eastern on December 4, XLF was narrower in cents at every
+matched IEX boundary. SPY was narrower in midpoint basis points at 54.
+The opening follow-up fixes 1,800 boundaries per session on December 7–10
+and counts only seconds where both ETFs have a usable quote when comparing
+their widths. [Spread-unit opening study](reviews/2026-12-04-iex-spread-units.md#december-7-to-10-opening-study)

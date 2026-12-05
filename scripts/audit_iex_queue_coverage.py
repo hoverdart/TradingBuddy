@@ -107,6 +107,13 @@ def boundary_books(records, start, cutoff):
     return grid.count, grid.boundaries()
 
 
+def capture_grids(frames, start, cutoff):
+    grids = {symbol: ReceiptGrid(start, cutoff) for symbol in SYMBOLS}
+    for symbol, event, row, received in stream_rows(frames, start, cutoff):
+        grids[symbol].add(event, row, received)
+    return grids
+
+
 def queue_coverage(records, start, cutoff):
     receipts_by_cutoff, boundaries = boundary_books(records, start, cutoff)
     return summarize_coverage(receipts_by_cutoff, boundaries)
@@ -192,11 +199,8 @@ def audit_capture(archive, session, start, cutoff, deadline, minutes, as_of, *, 
     if as_of is not None and as_of < finished:
         return {"status": "pending"}
 
-    grids = {symbol: ReceiptGrid(start, cutoff) for symbol in SYMBOLS}
-    for symbol, event, row, received in stream_rows(frames, start, cutoff):
-        grids[symbol].add(event, row, received)
     symbols = {}
-    for symbol, grid in grids.items():
+    for symbol, grid in capture_grids(frames, start, cutoff).items():
         boundaries = grid.boundaries()
         symbols[symbol] = summarize_coverage(grid.count, boundaries)
         if as_of is not None:
@@ -241,28 +245,34 @@ def audit_preflight(root, *, history_as_of=None):
     }
 
 
+def opening_quote_archive(root, session, deadline, checked_at):
+    if checked_at < deadline:
+        return None, "pending"
+    archive, manifest, reason = opening_capture(root, session, checked_at, MODEL_MINUTES)
+    if reason is not None:
+        return None, reason
+    if "quotes" not in json.loads(manifest)["subscription"]:
+        return None, "quotes_not_subscribed"
+    if not checked_path(archive / "verification.json").is_file():
+        return None, "verification_not_observed"
+    return archive, None
+
+
 def audit_opening(root, session, *, history_as_of=None):
     opening, deadline = opening_bounds(session, minutes=MODEL_MINUTES)
     start = pd.Timestamp(opening)
     cutoff = start + pd.Timedelta(minutes=MODEL_MINUTES)
     checked_at = history_as_of if history_as_of is not None else pd.Timestamp.now(tz="UTC")
+    archive, reason = opening_quote_archive(root, session, deadline, checked_at)
     report = {
         "scope": "iex_full_opening_displayed_size_coverage",
         "session_date_et": str(session),
         "start_utc": start.isoformat(),
         "cutoff_utc": cutoff.isoformat(),
         "feed": stream.FEED,
-        "status": "pending",
     }
-    if checked_at < deadline:
-        return report
-    archive, manifest, reason = opening_capture(root, session, checked_at, MODEL_MINUTES)
     if reason is not None:
         return {**report, "status": reason}
-    if "quotes" not in json.loads(manifest)["subscription"]:
-        return {**report, "status": "quotes_not_subscribed"}
-    if not checked_path(archive / "verification.json").is_file():
-        return {**report, "status": "verification_not_observed"}
     return {
         **report,
         **audit_capture(

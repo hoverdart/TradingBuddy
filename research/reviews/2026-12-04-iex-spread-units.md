@@ -31,6 +31,11 @@ of `20,000 × (ask − bid) / (ask + bid)` across the eligible boundaries.
 All 180 price pairs sat on the penny grid. These fixed, single-venue windows
 provide a receipt audit with no order, fill, or strategy outcome evidence.
 
+The late-morning sample had 60 matched boundaries. XLF was narrower in
+cents at all 60. SPY was narrower in basis points at 54 boundaries and XLF
+at 6. Both ETFs had a quote event from the current second at 59 of the 60
+boundaries. The comparison uses the exact same time boundaries for both units.
+
 Reproduce the audit with `uv run python scripts/audit_iex_spread_units.py`.
 The script re-verifies the retained captures and prints the frame hashes,
 archive availability clocks, coverage counts, and width distributions.
@@ -54,3 +59,32 @@ and observed publication time. For an eligible quote, dividing dollar width
 by that increment makes a one-cent width one tick under a penny assignment
 and two ticks under a half-cent assignment. The thresholds and observation
 schedule for that comparison remain unresolved.
+
+## December 7 to 10 opening study
+
+The next study uses the existing 9:30–10:00 a.m. Eastern IEX captures on
+December 7, 8, 9, and 10. Each session has 1,800 fixed second boundaries.
+The audit retains the separate XLF and SPY distributions. It also counts
+which ETF is narrower in each unit at boundaries with a usable quote for
+both ETFs. It counts ties, strict reversals, and the subset where both
+events occurred in the second being measured. Missing quotes stay out of
+the matched comparison. The archived stream must pass the original
+capture verification before the audit can retain a receipt.
+[Existing opening captures](2026-12-04-iex-displayed-size.md#december-7-to-10-opening-observations)
+
+```sh
+uv run --no-sync python scripts/audit_iex_spread_units.py \
+  --opening-session 2026-12-07 --retain
+```
+
+All four sessions were pending at the December 4 check. The December 4
+opening was labeled `quotes_not_subscribed`. A synthetic opening replay
+checked all 1,800 boundaries and exercised an ETF with no usable quote.
+
+The archive-only LaunchAgent `org.tradingbuddy.iex-spread-opening-dec07-10`
+is loaded for 11:10 a.m. Eastern on the four dates. It reads the existing
+opening captures and writes verified audits under
+`data/quarantine/iex-spread-units-v1` in the private forward runtime. A
+manual launch outside the sample window exited 0. The deployed auditor
+reproduced and retained the December 4 pilot with SHA-256
+`b10c8543175156a34140e4180d156afc1ad0e14a1ad7ff1733c531ecd315ead0`.

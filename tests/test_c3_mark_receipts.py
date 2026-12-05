@@ -107,6 +107,34 @@ def test_spread_units_keep_price_agreements_and_exclude_unavailable_or_invalid_b
     }
 
 
+def test_spread_comparison_uses_matched_seconds_and_distinguishes_ties():
+    start = pd.Timestamp("2026-12-04T16:10:00Z")
+    cutoff = start + pd.Timedelta(seconds=4)
+    book = {"bs": 20, "bx": "V", "as": 15, "ax": "V"}
+
+    def samples(quotes):
+        records = []
+        for second, bid, ask in quotes:
+            event = start + pd.Timedelta(seconds=second, milliseconds=10)
+            receipt = event + pd.Timedelta(milliseconds=10)
+            records.append((event, {**book, "bp": bid, "ap": Decimal(ask)}, receipt))
+        return spreads.spread_samples(queues.receipt_grid(records, start, cutoff))
+
+    result = spreads.paired_spreads(
+        {
+            "XLF": samples([(0, 100, "100.01"), (2, 100, "100.02")]),
+            "SPY": samples([(1, 500, "500.02"), (3, 500, "500.01")]),
+        }
+    )
+    assert result == {
+        "paired_usable_boundaries": 3,
+        "paired_boundaries_with_both_events_in_current_second": 0,
+        "narrower_spread_by_cents": {"XLF": 1, "SPY": 1, "tie": 1},
+        "narrower_spread_by_midpoint_bps": {"SPY": 3},
+        "strictly_opposite_rankings": 1,
+    }
+
+
 def test_queue_history_comparison_waits_for_terminal_page(tmp_path, monkeypatch):
     session = date(2026, 12, 3)
     start, cutoff = (pd.Timestamp(stamp) for stamp in late_stream.bounds(session))
@@ -250,10 +278,16 @@ def test_full_opening_audit_waits_for_quote_capture_and_uses_all_boundaries(tmp_
         queues.audit_opening(tmp_path, session, history_as_of=pd.Timestamp(finish))["status"]
         == "quotes_not_subscribed"
     )
+    assert spreads.audit_opening(tmp_path, session, as_of=pd.Timestamp(finish))["status"] == (
+        "quotes_not_subscribed"
+    )
     marker.write_text(json.dumps({**manifest, "subscription": ["quotes"]}))
     assert (
         queues.audit_opening(tmp_path, session, history_as_of=pd.Timestamp(finish))["status"]
         == "verification_not_observed"
+    )
+    assert spreads.audit_opening(tmp_path, session, as_of=pd.Timestamp(finish))["status"] == (
+        "verification_not_observed"
     )
     (archive / "verification.json").write_text("{}")
     book = {"bp": 100, "bs": 20, "bx": "V", "ap": 101, "as": 15, "ax": "V"}
@@ -281,6 +315,7 @@ def test_full_opening_audit_waits_for_quote_capture_and_uses_all_boundaries(tmp_
         )
 
     monkeypatch.setattr(queues, "verified_quote_capture", verify)
+    monkeypatch.setattr(spreads, "verified_quote_capture", verify)
     result = queues.audit_opening(tmp_path, session, history_as_of=pd.Timestamp(finish))
     assert result["status"] == "verified"
     spy, xlf = (result["symbols"][symbol] for symbol in ("SPY", "XLF"))
@@ -289,6 +324,11 @@ def test_full_opening_audit_waits_for_quote_capture_and_uses_all_boundaries(tmp_
     assert spy["boundary_status_counts"] == {"current_second": 1, "earlier_second": 1799}
     assert xlf["boundary_status_counts"] == {"no_visible_quote": 1800}
     assert all(report["history_comparison"] == {"status": "pending"} for report in (spy, xlf))
+    spread_report = spreads.audit_opening(tmp_path, session, as_of=pd.Timestamp(finish))
+    assert spread_report["status"] == "verified"
+    assert spread_report["symbols"]["SPY"]["boundary_statuses"] == {"two_sided_quote": 1800}
+    assert spread_report["symbols"]["XLF"]["boundary_statuses"] == {"no_visible_quote": 1800}
+    assert spread_report["paired_spreads"]["paired_usable_boundaries"] == 0
 
 
 def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monkeypatch):
