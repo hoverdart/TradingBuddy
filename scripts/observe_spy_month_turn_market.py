@@ -30,10 +30,11 @@ DATES = {
     date(2027, 1, 7): "control_entry",
     date(2027, 1, 13): "control_exit",
 }
-KINDS = ("preclose_iex", "closing_sip")
 QUOTE_URL = "https://data.alpaca.markets/v2/stocks/SPY/quotes/latest?feed=iex"
 AUCTION_URL = "https://data.alpaca.markets/v2/stocks/auctions"
 MINUTE = timedelta(minutes=1)
+QUOTE_OFFSETS = {"preclose_iex": 10 * MINUTE, "pre_freeze_iex": MINUTE}
+KINDS = (*QUOTE_OFFSETS, "closing_sip")
 EASTERN = ZoneInfo("America/New_York")
 UNREADABLE = (ArithmeticError, KeyError, OSError, RuntimeError, TypeError, ValueError)
 
@@ -48,12 +49,13 @@ def plan(session, kind):
     opening, close = (calendar.iloc[0][column].to_pydatetime() for column in ("open", "close"))
     if close - opening != timedelta(hours=6, minutes=30):
         raise ValueError("A shortened session needs a separate broker clock review")
-    boundary = close - 10 * MINUTE
-    if kind == "preclose_iex":
-        launch = boundary - MINUTE
-        target = boundary - timedelta(seconds=15)
-        end = boundary - timedelta(seconds=10)
-        collection_end = receipt_due = boundary
+    broker = close - QUOTE_OFFSETS["preclose_iex"]
+    if kind in QUOTE_OFFSETS:
+        reference = close - QUOTE_OFFSETS[kind]
+        launch = reference - MINUTE
+        target = reference - timedelta(seconds=15)
+        end = reference - timedelta(seconds=10)
+        collection_end = receipt_due = reference
     else:
         launch = target = close + 20 * MINUTE
         end = target + MINUTE
@@ -65,7 +67,8 @@ def plan(session, kind):
         "kind": kind,
         "session_open_utc": opening.isoformat(),
         "scheduled_close_utc": close.isoformat(),
-        "broker_reference_utc": boundary.isoformat(),
+        "broker_reference_utc": broker.isoformat(),
+        **({"venue_freeze_utc": reference.isoformat()} if kind == "pre_freeze_iex" else {}),
         "launch_at_utc": launch.isoformat(),
         "request_not_before_utc": target.isoformat(),
         "initial_request_end_exclusive_utc": end.isoformat(),
@@ -112,7 +115,7 @@ def terminal_token(payload, seen):
 
 
 def collect(timing, headers):
-    if timing["kind"] == "preclose_iex":
+    if timing["kind"] in QUOTE_OFFSETS:
         return [request(QUOTE_URL, headers=headers)]
     base = auction_parameters(stamp(timing["scheduled_close_utc"]))
     params, pages, seen = base, [], set()
@@ -144,7 +147,7 @@ def quote_receipt(raw, timing, available):
     result = {"response_received_at_utc": received.isoformat(), "http_status": page["http_status"]}
     if page["http_status"] != 200 or page["error"] is not None:
         return {**result, "status": "http_unavailable"}
-    boundary = stamp(timing["broker_reference_utc"])
+    boundary = stamp(timing["receipt_due_utc"])
     if available >= boundary:
         return {**result, "status": "publication_at_or_after_reference"}
     payload = json.loads(body, parse_float=Decimal)
@@ -163,6 +166,13 @@ def quote_receipt(raw, timing, available):
         "quote_event_utc": event.isoformat(),
         "event_age_at_reference_ns": (pd.Timestamp(boundary) - event).value,
         "spread_bps": round(float(20_000 * (ask - bid) / (ask + bid)), 6),
+        "book": {
+            key: format(Decimal(quote[key]).normalize(), "f")
+            if key in {"bp", "ap", "bs", "as"}
+            else quote[key]
+            for key in ("bp", "ap", "bs", "as", "bx", "ax", "c", "z")
+            if key in quote
+        },
     }
 
 
@@ -236,7 +246,7 @@ def inspect(record, timing, available):
         < stamp(timing["initial_request_end_exclusive_utc"])
     ):
         raise ValueError("Initial request started outside the fixed observation window")
-    reader = quote_receipt if timing["kind"] == "preclose_iex" else auction_receipt
+    reader = quote_receipt if timing["kind"] in QUOTE_OFFSETS else auction_receipt
     return reader(responses, timing, available)
 
 

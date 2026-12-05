@@ -6,10 +6,27 @@ from pathlib import Path
 
 import observe_spy_month_turn_distribution as sponsor
 import observe_spy_month_turn_market as market
+import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
 from public_http_receipt import now_utc, stamp
 
 from tradingbuddy.data.access import _check
+
+
+def compare_quote_clocks(broker, freeze):
+    statuses = (broker["status"], freeze["status"])
+    if "pending" in statuses:
+        return {"status": "pending"}
+    if statuses != ("two_sided_before_reference",) * 2:
+        return {"status": "quote_pair_unavailable"}
+    event_gap = (
+        pd.Timestamp(freeze["quote_event_utc"]) - pd.Timestamp(broker["quote_event_utc"])
+    ).value
+    if event_gap < 0:
+        return {"status": "quote_event_regressed", "event_gap_ns": event_gap}
+    if event_gap == 0 and freeze["book"] != broker["book"]:
+        return {"status": "conflicting_books_at_same_event", "event_gap_ns": 0}
+    return {"status": "same_event" if event_gap == 0 else "later_event", "event_gap_ns": event_gap}
 
 
 def summarize_window(endpoints):
@@ -18,6 +35,7 @@ def summarize_window(endpoints):
         role = endpoint["role"]
         for key, expected in (
             ("preclose_iex", "two_sided_before_reference"),
+            ("pre_freeze_iex", "two_sided_before_reference"),
             ("closing_sip", "complete_response"),
         ):
             receipt = endpoint[key]
@@ -45,8 +63,14 @@ def audit(root, as_of):
     windows = {"turn": [], "control": []}
     for session, role in market.DATES.items():
         checks = {kind: archive["slots"][f"{session}:{kind}"] for kind in market.KINDS}
+        comparison = compare_quote_clocks(checks["preclose_iex"], checks["pre_freeze_iex"])
         windows[role.split("_", 1)[0]].append(
-            {"session_date_et": session.isoformat(), "role": role, **checks}
+            {
+                "session_date_et": session.isoformat(),
+                "role": role,
+                "quote_clock_comparison": comparison,
+                **checks,
+            }
         )
     turn_entry_quote = windows["turn"][0]["preclose_iex"]
     if (

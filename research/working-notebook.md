@@ -6035,3 +6035,22 @@ reproduced the prior source verification and used the same saved
 report hash. The private `entry-explanation-20260130T150000Z.json`
 receipt has SHA-256 `935fd895fda73585cb04681077d207b1b5cad62f64e3a582eb2b2dabfce36fb9`.
 [Replay verification commands](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E382. Observe both SPY month-turn quote clocks on the same feed
+
+The four SPY month-turn endpoints now have separate IEX observations
+at Alpaca's 3:50 p.m. Eastern broker reference and the NYSE Arca
+3:59 p.m. closing freeze. The freeze request starts between
+3:58:45 and 3:58:50 p.m. Eastern. Its report must publish before
+3:59 p.m. The same-feed comparison retains each event's age and
+spread and identifies repeated, conflicting, and regressed quotes.
+The delayed SIP auction evidence remains a separate observed mark.
+[Alpaca closing-order reference](https://docs.alpaca.markets/us/docs/orders-at-alpaca#time-in-force) · [NYSE Arca auction schedule](https://www.nyse.com/trade/auctions)
+
+The Mac fixture withheld the later quote until its own publication
+and rejected a report published exactly at the freeze. All 12 market
+triggers are loaded, including the four added checks on December 30
+and January 6, 7 and 13. The market observations are pending. The
+private `freeze-clock-deployment-20261205T182517800803Z.json` receipt
+has SHA-256 `18c5e0cae18b750a209a2afe76f6189068b095f73e805ad5e324428d1dd78350`.
+[Paired forward readout](../scripts/audit_spy_month_turn_forward.py)

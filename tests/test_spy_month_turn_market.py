@@ -58,6 +58,53 @@ def test_preclose_quote_requires_publication_strictly_before_broker_boundary():
     )
 
 
+def test_freeze_quote_has_its_own_clock_and_does_not_relabel_the_broker_reference():
+    broker = observer.plan(SESSION, "preclose_iex")
+    freeze = observer.plan(SESSION, "pre_freeze_iex")
+    reference = observer.stamp(freeze["venue_freeze_utc"])
+    assert freeze["broker_reference_utc"] == broker["broker_reference_utc"]
+    assert reference - observer.stamp(freeze["broker_reference_utc"]) == timedelta(minutes=9)
+    assert freeze["launch_at_utc"] == "2026-12-30T20:58:00+00:00"
+    assert freeze["request_not_before_utc"] == "2026-12-30T20:58:45+00:00"
+    assert observer.due_slot(observer.stamp(freeze["launch_at_utc"])) == (SESSION, "pre_freeze_iex")
+    record = {"timing": freeze, "responses": [quote_fixture(freeze)]}
+    usable = observer.inspect(record, freeze, reference - timedelta(microseconds=1))
+    assert usable["status"] == "two_sided_before_reference"
+    assert usable["event_age_at_reference_ns"] == 15_000_000_000
+    assert (
+        observer.inspect(record, freeze, reference)["status"] == "publication_at_or_after_reference"
+    )
+
+
+def test_forward_audit_pairs_two_original_quote_clocks(tmp_path, monkeypatch):
+    for kind in observer.QUOTE_OFFSETS:
+        timing = observer.plan(SESSION, kind)
+        available = observer.stamp(timing["receipt_due_utc"]) - timedelta(microseconds=1)
+        monkeypatch.setattr(publication, "now_utc", lambda at=available: at)
+        publication.publish_timed_report(
+            observer.path_for(tmp_path, SESSION, kind),
+            {"timing": timing, "responses": [quote_fixture(timing)]},
+        )
+    earlier = forward.audit(tmp_path, available - timedelta(microseconds=1))["windows"]["turn"][
+        "endpoints"
+    ][0]
+    assert earlier["preclose_iex"]["status"] == "two_sided_before_reference"
+    assert earlier["quote_clock_comparison"] == {"status": "pending"}
+    verified = forward.audit(tmp_path, available)["windows"]["turn"]["endpoints"][0]
+    assert verified["quote_clock_comparison"] == {
+        "status": "later_event",
+        "event_gap_ns": 9 * 60 * 1_000_000_000,
+    }
+    first = verified["preclose_iex"]
+    second = verified["pre_freeze_iex"]
+    assert forward.compare_quote_clocks(first, first)["status"] == "same_event"
+    changed = {**first, "book": {**first["book"], "bs": "6"}}
+    assert (
+        forward.compare_quote_clocks(first, changed)["status"] == "conflicting_books_at_same_event"
+    )
+    assert forward.compare_quote_clocks(second, first)["status"] == "quote_event_regressed"
+
+
 def test_delayed_sip_auction_requires_complete_pagination_and_distinct_mark_types():
     timing = observer.plan(SESSION, "closing_sip")
     first = observer.stamp(timing["request_not_before_utc"])
@@ -157,6 +204,9 @@ def test_forward_audit_preserves_official_close_and_isolates_sponsor_failure(tmp
     assert turn["endpoints"][0]["closing_sip"]["arca_official_close_events_utc"] == [
         close.isoformat()
     ]
-    assert turn["unavailable_market_checks"] == ["turn_entry:preclose_iex"]
+    assert turn["unavailable_market_checks"] == [
+        "turn_entry:preclose_iex",
+        "turn_entry:pre_freeze_iex",
+    ]
     assert turn["complete_auction_checks_without_unique_arca_trade"] == ["turn_entry"]
-    assert len(result["windows"]["control"]["pending_market_checks"]) == 4
+    assert len(result["windows"]["control"]["pending_market_checks"]) == 6
