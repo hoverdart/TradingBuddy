@@ -6221,3 +6221,22 @@ on the saved source records directly. Historical local receipt times
 remain unknown. The private `embedded-bar-clock-verification-20261205T191436744735Z.json`
 receipt has SHA-256 `8cf0482aae3ec0c6ad9734667648b1d7c9b07d81401da0fc1ead701083f98a9f`.
 [Saved replay verification protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E392. Tie the forward result to the snapshots used by replay
+
+The final report now enforces the registered release clock for preview
+and publication. The report records the exact hashes of the primary,
+signed-volume and entry-cap artifacts. It checks that the primary and
+signed-volume replays use the same complete snapshot grid and verifies
+the marked bar snapshots against the provider responses and the recorded
+replay inputs. The synthetic replacement snapshot passed ordinary
+coverage and caused the final report to label the verdicts provisional.
+The full synthetic rehearsal withheld publication to its cutoff and
+verified all 252 snapshots across 126 sessions before writing Markdown.
+
+The December 5 read-only archive check independently verified the 10 due
+bar snapshots through December 4 against 3,900 provider rows. It also
+verified all 15 due quote windows and four active intervals. These results
+establish current archive integrity. The observation window and its
+strategy verdicts are still pending.
+[Forward publication and archive verification](../reports/v1-forward-observer-operations.md#verify-the-snapshots-used-by-the-final-report)

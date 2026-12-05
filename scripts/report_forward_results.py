@@ -7,17 +7,27 @@ from collections import Counter
 from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from check_forward_coverage import check
+from check_forward_health import (
+    BAR_ARCHIVE,
+    FORWARD_SESSION_COUNT,
+    archive_path,
+    forward_bar_snapshot,
+    verify_forward_bar_snapshot,
+)
 
+from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.data.snapshots import sha256
+from tradingbuddy.data.collect import bar_parameters
 
 DEFAULT_ROOT = Path.home() / "Library/Application Support/TradingBuddy-forward"
 DATA = Path("data")
+WINDOW = ("2026-11-30", "2027-06-01")
+SYMBOLS = ("XLF", "SPY")
 
 
 def dollars(value: str | None) -> str:
@@ -71,15 +81,81 @@ def trade_date_overlap(accounts: dict[str, dict]) -> list[str]:
     ]
 
 
-def report(root: Path) -> str:
-    primary_path = root / DATA / "v1-opening-structure-prospective/final-replay.json"
-    if not primary_path.is_file():
+def read_result(root: Path, name: str) -> tuple[dict, str] | None:
+    path = root / DATA / name
+    if _check(path, collection=True) != path:
+        raise ValueError(f"Unexpected symlink in forward replay result: {name}")
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Expected a report object in {name}")
+    return parsed, sha256(raw).hexdigest()
+
+
+def verify_result_archive(root: Path, calendar, checksums: dict, now: datetime) -> bool:
+    try:
+        archive_path(root, BAR_ARCHIVE)
+    except (OSError, ValueError) as error:
+        print(f"Bar archive path verification failed: {error}")
+        return False
+    verified = rows = 0
+    for session, timing in calendar.iterrows():
+        day = session.date().isoformat()
+        for symbol in SYMBOLS:
+            try:
+                path, checksum = forward_bar_snapshot(root, day, symbol)
+                if checksum != checksums[symbol][day]:
+                    raise ValueError("snapshot checksum differs from the one used by replay")
+                count, received = verify_forward_bar_snapshot(
+                    path, checksum, bar_parameters(symbol, "sip", day, day), day, timing.close
+                )
+                if received > now:
+                    raise ValueError("snapshot receipt follows the report verification clock")
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                print(f"{day} {symbol} {error}")
+                continue
+            rows += count
+            verified += 1
+    expected = len(SYMBOLS) * len(calendar)
+    print(
+        f"{verified}/{expected} replay snapshots verified against provider responses ({rows} rows)"
+    )
+    return verified == expected
+
+
+def pending(lines: list[str], message: str, require_complete: bool) -> str:
+    if require_complete:
+        raise ValueError(message)
+    return "\n".join([*lines, message])
+
+
+def report(root: Path, *, now: datetime | None = None, require_complete: bool = False) -> str:
+    root = _check(root, collection=True)
+    now = datetime.now(UTC) if now is None else now
+    calendar = schedule(*WINDOW)
+    if len(calendar) != FORWARD_SESSION_COUNT:
+        raise ValueError("Forward calendar no longer matches the registration")
+    if now < calendar.close.iloc[-1] + timedelta(minutes=20):
+        if require_complete:
+            raise ValueError("The registered forward window is still open.")
         return "The primary forward replay is pending."
-    primary = json.loads(primary_path.read_text())
-    if (primary["start"], primary["end"]) != ("2026-11-30", "2027-06-01"):
-        raise ValueError("Primary replay does not match the frozen window")
-    signed_path = root / DATA / "v1-opening-signed-volume-prospective/final-replay.json"
-    cap_path = root / DATA / "v1-forward-entry-cap-sensitivity/result.json"
+
+    primary_result = read_result(root, "v1-opening-structure-prospective/final-replay.json")
+    if primary_result is None:
+        return pending([], "The primary forward replay is pending.", require_complete)
+    primary, primary_hash = primary_result
+    days = {session.date().isoformat() for session in calendar.index}
+    checksums = primary["snapshot_checksums"]
+    if (
+        (primary["start"], primary["end"]) != WINDOW
+        or not isinstance(checksums, dict)
+        or set(checksums) != set(SYMBOLS)
+        or any(not isinstance(rows, dict) or rows.keys() != days for rows in checksums.values())
+    ):
+        raise ValueError("Primary replay does not match the frozen window and snapshot grid")
     lines = [
         f"# TradingBuddy forward replay · {primary['start']} to {primary['end']}",
         "",
@@ -92,11 +168,17 @@ def report(root: Path) -> str:
         account_row("Always attempt", primary["arms"]["always"]),
         account_row("Cash", primary["arms"]["cash"]),
     ]
-    if not signed_path.is_file():
-        return "\n".join([*lines, "", "Signed-volume and entry-cap comparisons are pending."])
-    signed = json.loads(signed_path.read_text())
-    primary_hash = sha256(primary_path)
-    if signed["primary_replay_sha256"] != primary_hash:
+    signed_result = read_result(root, "v1-opening-signed-volume-prospective/final-replay.json")
+    if signed_result is None:
+        return pending(
+            [*lines, ""], "Signed-volume and entry-cap comparisons are pending.", require_complete
+        )
+    signed, signed_hash = signed_result
+    if (
+        signed["primary_replay_sha256"] != primary_hash
+        or (signed["start"], signed["end"]) != WINDOW
+        or signed["snapshot_checksums"] != checksums
+    ):
         raise ValueError("Signed-volume replay references a different primary result")
     lines.append(account_row("Signed volume", signed["arms"]["model"], signed["status"]))
     lines.extend(
@@ -108,10 +190,11 @@ def report(root: Path) -> str:
             }
         )
     )
-    if not cap_path.is_file():
-        return "\n".join([*lines, "", "Entry-cap sensitivity is pending."])
-    cap = json.loads(cap_path.read_text())
-    if cap["primary_sha256"] != primary_hash or cap["signed_sha256"] != sha256(signed_path):
+    cap_result = read_result(root, "v1-forward-entry-cap-sensitivity/result.json")
+    if cap_result is None:
+        return pending([*lines, ""], "Entry-cap sensitivity is pending.", require_complete)
+    cap, cap_hash = cap_result
+    if cap["primary_sha256"] != primary_hash or cap["signed_sha256"] != signed_hash:
         raise ValueError("Entry-cap sensitivity references different frozen results")
     lines += [
         "",
@@ -126,7 +209,36 @@ def report(root: Path) -> str:
             f"| {label} | {dollars(arm['at_mark']['net'])} | {dollars(arm['net_delta'])} | "
             f"{arm['trade_count_delta']:+d} | {arm['at_mark']['terminal'] or 'None'} |"
         )
-    return "\n".join(lines)
+    lines += [
+        "",
+        "## Replay artifacts",
+        "",
+        "| Artifact | SHA-256 |",
+        "|---|---|",
+        f"| Primary replay | `{primary_hash}` |",
+        f"| Signed-volume replay | `{signed_hash}` |",
+        f"| Entry-cap sensitivity | `{cap_hash}` |",
+    ]
+    coverage_log = StringIO()
+    with redirect_stdout(coverage_log):
+        archive_matches = verify_result_archive(root, calendar, checksums, now)
+    coverage_text = (
+        "The replay's exact bar snapshots passed provider and coverage verification."
+        if archive_matches
+        else "Bar verification failed. Treat the strategy verdicts below as provisional."
+    )
+    return "\n".join(
+        [
+            lines[0],
+            "",
+            coverage_text,
+            "",
+            "```text",
+            coverage_log.getvalue().rstrip(),
+            "```",
+            *lines[1:],
+        ]
+    )
 
 
 def main() -> None:
@@ -137,28 +249,13 @@ def main() -> None:
     root = args.root
     if not root.is_dir():
         parser.error(f"deployment directory does not exist: {root}")
+    try:
+        summary = report(root, require_complete=args.output is not None)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.error(str(error))
     if args.output is None:
-        print(report(root))
+        print(summary)
         return
-    if not (root / DATA / "v1-forward-entry-cap-sensitivity/result.json").is_file():
-        parser.error("entry-cap sensitivity is pending")
-    summary = report(root)
-    if not summary.startswith("# TradingBuddy") or "## Entry-cap sensitivity" not in summary:
-        parser.error("the complete set of forward results is required")
-    final_close = schedule("2027-06-01", "2027-06-01").close.iloc[0]
-    now = datetime.now(UTC)
-    if now < final_close + timedelta(minutes=20):
-        parser.error("the registered forward window is still open")
-    coverage_log = StringIO()
-    with redirect_stdout(coverage_log):
-        coverage_status = check(root, now)
-    heading, body = summary.split("\n", 1)
-    coverage_text = (
-        "Bar coverage verification failed. Treat the strategy verdicts below as provisional."
-        if coverage_status
-        else "Bar coverage verification passed."
-    )
-    summary = f"{heading}\n\n{coverage_text}\n\n```text\n{coverage_log.getvalue()}```\n{body}"
     with NamedTemporaryFile(mode="w", dir=args.output.parent, delete=False) as stream:
         temporary = Path(stream.name)
         try:
