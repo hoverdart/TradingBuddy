@@ -3732,6 +3732,61 @@ cutoff. From the checkout, inspect the private archive with
 uv run --no-sync python scripts/audit_opening_funding_basis.py
 ```
 
+### E287. The prior Treasury curve as an XLF opening input
+
+**Candidate.** Test whether reducing hypothetical XLF size when the
+10-year minus 2-year nominal Treasury par yield is low improves on
+the existing 10:00 a.m. Eastern opening rule. Require both maturities
+from the same curve for the immediately preceding equity session
+and evidence that the curve was locally available by the cutoff.
+Use the same eligible days for the candidate, a 2-year-only control,
+and a constant-size control matched on intended development exposure.
+The threshold, development window and size reduction remain open.
+Research on bank maturity transformation distinguishes changes in
+expected short rates from changes in the term premium. The raw
+curve slope alone cannot identify which moved.
+[San Francisco Fed working paper](https://www.frbsf.org/research-and-insights/publications/working-papers/2022/10/banks-maturity-transformation-and-monetary-policy/)
+
+Treasury estimates the nominal par curve from indicative bid quotes
+obtained near 3:30 p.m. Eastern. That clock describes the quotes used
+to build it. The original publication and local receipt clocks remain
+unverified for the historical XML rows. The 21 archived XML months
+cover the approved exploration and validation grid and its lead-in.
+[Treasury curve methodology](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology) · [Treasury XML feed](https://home.treasury.gov/treasury-daily-interest-rate-xml-feed)
+
+| Approved split | Opening sessions | Both maturities for the previous equity session | An earlier complete Treasury pair exists |
+| --- | ---: | ---: | ---: |
+| Exploration | 334 | 330 | 334 |
+| Validation | 83 | 83 | 83 |
+
+The four missing prior-session pairs follow Columbus Day and
+Veterans Day in 2024 and 2025. At the January 10, 2025 and April 6,
+2026 openings, the archive also contained a more recent curve from
+a date when the NYSE was closed. Those two rows are outside the
+proposed previous-equity-session rule. Of the 413 exact-date pairs,
+94 precede Treasury's addition of 6-week bill quotes to the curve
+inputs on February 18, 2025, and 319 follow it.
+[Treasury input change](https://home.treasury.gov/developer-notice-xml-changes) · [January 9 NYSE closure](https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx)
+
+For the December 7, 2026 opening, the Treasury website's current
+JSON included both December 4 yields. Its publisher timestamp was
+December 4 at 20:46:57.759 UTC. A local archive saved both that
+response and the monthly XML at 09:03:49 UTC on December 5,
+before the December 7 cutoff. The same check found the monthly XML
+still ended at December 3. This verifies December 4 availability
+through the current JSON for one upcoming opening. The monthly
+XML's lag and typical weekday timing remain open.
+[Treasury current JSON](https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json) · [December monthly XML](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=202612)
+
+```sh
+uv run --no-sync python scripts/audit_opening_treasury_curve.py
+```
+
+The private `opening-treasury-curve-coverage-v1/coverage.json` has
+SHA-256 `0c699ce69a62ad129da2b8a37e26881288f36ee891573bc37f6e3325f684c64b`.
+The December 5 `before-december-7-opening-v1/coverage.json` has
+SHA-256 `c77c117c43967846cb340d812bfe9cb02d7b3a72a03d069a2c8c93af83dadcab`.
+
 The private `opening-funding-basis-coverage-v1/coverage.json`
 has SHA-256 `cf1715ae4d5a171f5e0c277246d8b9cbe3d6c0e4aff131f818f158e787ab8516`.
 The precheck `before-december-7-opening-v1/coverage.json` has
