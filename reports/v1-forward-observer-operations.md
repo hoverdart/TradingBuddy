@@ -337,6 +337,39 @@ original under `data/quarantine/forward-retrieval-cutoffs-v2/`.
 | December 4, 23:30 UTC | `58a0e57c82032f2bf475647ebb2fdd55b604d961af361bcebd9f91009a15b6de` |
 | December 5, 11:44 UTC | `98da9bb9726a21fcd856a6388f0aa310319127765184676bdb116ac5f6aa372f` |
 
+#### Local verification of forward SIP snapshots
+
+The read-only observer rechecks the source and normalized pages for
+the two minute-bar snapshots and three XLF calendar quote windows.
+Each observation stores the terminal HTTP receipt and manifest hash.
+It also records when the verification result became available on
+local disk. That time is an upper bound on when the snapshot was
+first usable locally. Exact file-creation and original market receipt
+times remain unknown.
+
+Launchd loaded checks at 2:45, 3:20, 3:35 and 4:35 p.m. Pacific on
+December 7–11. This schedule brackets the 3:30 p.m. coverage check and
+includes a check after the 4:20 p.m. recovery job starts. A missing
+snapshot remains visible in the observation without blocking the other
+windows. The reader tracks each manifest version separately, so a
+later version cannot borrow an earlier version's verification time.
+
+The deployed preflight verified all five December 4 snapshots on
+December 5 at `13:44:56.578179 UTC`. The reader withheld the observation
+one microsecond earlier and classified all five local verifications as
+after the December 4 scheduled check.
+
+```sh
+uv run --no-sync python scripts/observe_forward_snapshot_availability.py \
+  status --session 2026-12-04
+```
+
+The private `forward-snapshot-availability-v1/deployment-20261205T134457822762Z.json`
+receipt has SHA-256
+`a87b972a365ff4969edd702f4fdbe5d005b0119d4d70f09053950da667461138`.
+The December 4 observation has SHA-256
+`59a02afc9ddd45732704e705a2b36ccc7aa51eba18072e36dab0dececf35e812`.
+
 #### Calendar quote fields checked against the original response
 
 The calendar quote checker now hashes the original response and Parquet

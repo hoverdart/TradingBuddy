@@ -148,12 +148,28 @@ def snapshot_status(read, *args):
         return {"status": "unverified", "reason": str(error), "terminal_page_received_at_utc": None}
 
 
+def session_snapshot_evidence(root, timing, scheduled, as_of):
+    day = timing.Index.date().isoformat()
+    bars = {
+        symbol: snapshot_status(bar_evidence, root, day, symbol, timing, scheduled, as_of)
+        for symbol in ("XLF", "SPY")
+    }
+    quotes = {}
+    if timing.close - timing.open == timedelta(minutes=390):
+        quotes = {
+            role: snapshot_status(
+                quote_evidence, root / health.QUOTE_ARCHIVE, day, role, timing, scheduled, as_of
+            )
+            for role in health.WINDOWS
+        }
+    return {"bars": bars, "calendar_quotes": quotes}
+
+
 def audit(root, through, as_of):
     due = health.due_sessions(as_of)
     if through not in due.index.date:
         raise ValueError("The ending date must be a due exchange session in the registered window")
     due = due.loc[: through.isoformat()]
-    quote_archive = root / health.QUOTE_ARCHIVE
     receipt_archive = root / health.RECEIPTS
     sessions = {}
     totals = {"bars": Counter(), "calendar_quotes": Counter()}
@@ -163,24 +179,12 @@ def audit(root, through, as_of):
         if as_of < scheduled:
             raise ValueError("The audit clock precedes the ending session's scheduled check")
         date_text = day.isoformat()
-        bars = {
-            symbol: snapshot_status(bar_evidence, root, date_text, symbol, timing, scheduled, as_of)
-            for symbol in ("XLF", "SPY")
-        }
-        quotes = {}
-        if timing.close - timing.open == timedelta(minutes=390):
-            quotes = {
-                role: snapshot_status(
-                    quote_evidence, quote_archive, date_text, role, timing, scheduled, as_of
-                )
-                for role in health.WINDOWS
-            }
-        totals["bars"].update(row["status"] for row in bars.values())
-        totals["calendar_quotes"].update(row["status"] for row in quotes.values())
+        snapshots = session_snapshot_evidence(root, timing, scheduled, as_of)
+        for kind, items in snapshots.items():
+            totals[kind].update(row["status"] for row in items.values())
         sessions[date_text] = {
             "scheduled_coverage_check_at_utc": scheduled.isoformat(),
-            "bars": bars,
-            "calendar_quotes": quotes,
+            **snapshots,
             **archive_health_evidence(
                 receipt_archive / date_text,
                 date_text,

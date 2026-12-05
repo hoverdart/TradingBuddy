@@ -4996,3 +4996,14 @@ next-day replay, which matched the earlier retained full report
 on every common field. Terminal HTTP receipt still measures the
 end of download. Original market receipt times remain unknown.
 [Forward retrieval audit](../reports/v1-forward-observer-operations.md#first-week-retrieval-cutoffs)
+
+### E336. Observe when forward SIP snapshots are verified locally
+
+The read-only observer records the terminal HTTP receipt and the
+first retained local verification for each exact manifest version.
+The December 4 preflight verified two bar snapshots and three
+calendar quote windows on December 5. The observation is visible
+only from its actual publication time. Four daily checks are loaded
+on December 7–11 to bracket the scheduled coverage check and follow
+recovery. Later file versions carry their own first verification.
+[Forward snapshot verification](../reports/v1-forward-observer-operations.md#local-verification-of-forward-sip-snapshots)
