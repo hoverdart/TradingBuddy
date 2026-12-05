@@ -5007,3 +5007,57 @@ only from its actual publication time. Four daily checks are loaded
 on December 7–11 to bracket the scheduled coverage check and follow
 recovery. Later file versions carry their own first verification.
 [Forward snapshot verification](../reports/v1-forward-observer-operations.md#local-verification-of-forward-sip-snapshots)
+
+### E337. CFTC equity futures positioning and the XLF opening
+
+A later study could ask whether an XLF opening-range break is less
+likely to hold when leveraged funds' published net short position
+in E-mini S&P 500 futures increased in the latest report. Use the
+futures-only contract `13874A` and keep the published long and short
+changes alongside open interest. The classification describes the
+trader's predominant business, so it cannot establish the motive
+for a position.
+[CFTC futures-only data](https://publicreporting.cftc.gov/Commitments-of-Traders/TFF-Futures-Only/gpe5-46if) · [CFTC report methodology](https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm)
+
+For each of the 91 report weeks in the archive, the platform
+returned equal row-creation and last-update timestamps. The audit
+selected the most recent report whose current row version had a
+platform update time at or before the opening cutoff. Those clocks
+describe the platform records. Historical first publication and
+local receipt times remain unverified.
+[Platform timestamp definitions](https://dev.socrata.com/docs/system-fields)
+
+| Coverage under the platform row clock | Exploration | Validation |
+| --- | ---: | ---: |
+| Approved XLF openings with an eligible archived report | 334 of 334 | 83 of 83 |
+| Distinct report dates selected | 70 | 18 |
+| Openings where a regular Friday clock selects a newer row | 66 | 0 |
+| Selected report age in calendar days | 6–57 | 6–10 |
+
+At the November 19, 2025 opening, the latest recorded report
+was still dated September 23, 57 days earlier. Twelve of the
+13 report dates in the revised catch-up table have a matching
+platform creation date. The December 23 report was scheduled
+for December 29. Its platform row was created on December 31
+at `20:30:46.584 UTC`, and the dated HTML carries a December 31
+`Last-Modified` header and matching CFTC values.
+[CFTC catch-up schedule](https://www.cftc.gov/PressRoom/PressReleases/9147-25) · [December 23 dated report](https://www.cftc.gov/sites/default/files/files/dea/cotarchives/2025/futures/financial_lf122325.htm)
+
+For the December 7 opening, the platform and the dated December 1
+report agreed on all five fields. The local check became visible
+on December 5 at `13:49:48.452478 UTC`. The CFTC has announced a
+future move to semiweekly reports. The Friday comparison here
+applies to the historical windows audited above.
+[December 1 dated report](https://www.cftc.gov/sites/default/files/files/dea/cotarchives/2026/futures/financial_lf120126.htm) · [CFTC semiweekly announcement](https://www.cftc.gov/PressRoom/PressReleases/9316-26)
+
+```sh
+uv run --no-sync python scripts/audit_opening_cftc_positioning.py
+uv run --no-sync python scripts/observe_opening_cftc_positioning.py status
+```
+
+The private `opening-cftc-equity-positioning-v1/coverage.json` has
+SHA-256 `8de85cf5bb34e8596ccefed3952cba699f53d0c873dade004154b1ef81b6dbbe`.
+The December 23 dated-source receipt has SHA-256
+`3c125c475b6ae3054df740391f47041ab5753846f549f87e28f0c6dc87193b04`.
+The December 7 `exports.json` has SHA-256
+`eb5f519ec729d990c20b1aab0f26d3db4402ac2bf9b95d480b36978cfae1e79b`.
