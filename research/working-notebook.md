@@ -5407,8 +5407,8 @@ short count and its denominator come from the same consolidated row.
 [FINRA file catalog](https://www.finra.org/finra-data/browse-catalog/short-sale-volume-data/daily-short-sale-volume-files) · [FINRA file layout](https://www.finra.org/sites/default/files/2021-07/DailyShortSaleVolumeFileLayout.pdf)
 
 The December files contain fractional shares, although the downloadable
-layout still describes whole numbers. The audit preserves six decimal
-places without rounding and checks trade dates, row counts, facility
+layout still describes whole numbers. The audit preserves up to six
+decimal places without rounding and checks trade dates, row counts, facility
 codes and the inclusive share totals. FINRA separately documents the
 February 2026 start of fractional trade reporting.
 [FINRA fractional reporting notice summary](https://www.finra.org/sites/default/files/2026-03/FEFQ1_2026.pdf#page=2)
@@ -5428,3 +5428,34 @@ uv run --no-sync python scripts/audit_finra_short_sale_volume.py --capture
 The private `finra-short-sale-volume-pilot-v1/coverage.json` receipt has
 SHA-256 `281cb031c16ca016df9e6ddfe4de69b12d054e3799cf04c1f06b9223de19d699`.
 [FINRA source coverage audit](../scripts/audit_finra_short_sale_volume.py)
+
+### E351. Observe the FINRA file before the next core session
+
+Three loaded jobs will check the December 7 consolidated NMS file at
+5:55 and 6:05 p.m. Eastern and at 9:25 a.m. Eastern on December 8. The
+first two bracket FINRA's published deadline. The third checks the
+file before the next regular open. These are fixed source observations.
+The C16 decision clock remains unresolved.
+[FINRA daily file schedule](https://www.finra.org/finra-data/browse-catalog/short-sale-volume-data/daily-short-sale-volume-files)
+
+Each checkpoint retains the original HTTP bodies and the availability
+of the saved report. The replay identifies the latest verified canonical
+file available strictly before 9:30 a.m. Eastern and checks both symbols
+in that same version. It reports the separate catalog response and any
+additional linked file for the trade date. Additional links still
+require their own captured responses. A real catalog preflight was
+rate-limited. The synthetic replay retained an HTTP 429 without losing
+the canonical file, and excluded a different body published exactly at
+the opening cutoff.
+
+The installed runner returned three pending checks and declined to
+request data outside its windows. The Mac needs to be awake and signed
+in at each scheduled time.
+
+```sh
+uv run --no-sync python scripts/observe_finra_short_sale_volume.py status
+```
+
+The private `finra-short-sale-volume-pilot-v1/prospective-launch-preflight-20261205T151938799873Z.json`
+receipt has SHA-256 `3e599fce0aa58cfb855f78b2d7fc7d97e9d432e715fdd78a3509f16d035cf57c`.
+[FINRA publication recorder](../scripts/observe_finra_short_sale_volume.py)

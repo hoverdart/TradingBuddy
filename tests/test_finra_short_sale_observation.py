@@ -1,0 +1,68 @@
+import base64
+import sys
+from datetime import timedelta
+from hashlib import sha256
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_finra_short_sale_volume as finra  # noqa: E402
+import observe_finra_short_sale_volume as observer  # noqa: E402
+import opening_receipt_publication as publication  # noqa: E402
+
+
+def receipt(url, body, now, status=200):
+    return {
+        "url": url,
+        "body": base64.b64encode(body).decode(),
+        "body_sha256": sha256(body).hexdigest(),
+        "requested_at_utc": now.isoformat(),
+        "received_at_utc": (now + timedelta(milliseconds=500)).isoformat(),
+        "http_status": status,
+        "error": None,
+    }
+
+
+def test_finra_catalog_marks_an_additional_link_for_the_exact_trade_date():
+    slots, _ = observer.schedule_observation()
+    start = slots["after_finra_deadline"]
+    extra = observer.CANONICAL.removesuffix(".txt") + "_updated.txt"
+    body = f'<a href="{observer.CANONICAL}">Monday</a><a href="{extra}">Updated</a>'.encode()
+    summary = observer.catalog_evidence(
+        receipt(observer.CATALOG_URL, body, start), start + timedelta(seconds=1)
+    )
+    assert summary["canonical_listed"]
+    assert summary["additional_file_links"] == [extra]
+
+
+def test_finra_next_open_uses_publication_clock_and_retains_catalog_failure(tmp_path, monkeypatch):
+    slots, reference = observer.schedule_observation()
+    first, last = "after_finra_deadline", "before_next_open"
+    assert reference.isoformat() == "2026-12-08T14:30:00+00:00"
+    assert slots[last].isoformat() == "2026-12-08T14:25:00+00:00"
+    assert observer.due_slot(slots, slots[last] + observer.MINUTE) is None
+    for slot, records, available in (
+        (
+            first,
+            ["20261207|XLF|1|0|2|Q", "20261207|SPY|1|0|3|Q"],
+            slots[first] + timedelta(seconds=3),
+        ),
+        (last, ["20261207|XLF|3|0|4|Q"], reference),
+    ):
+        start = slots[slot]
+        body = "\n".join((finra.HEADER, *records, str(len(records)))).encode()
+        payload = {
+            "trade_date_et": observer.TRADE_DATE.isoformat(),
+            "slot": slot,
+            "file": receipt(observer.CANONICAL, body, start),
+            "catalog": receipt(observer.CATALOG_URL, b"busy", start + timedelta(seconds=1), 429),
+        }
+        monkeypatch.setattr(publication, "now_utc", lambda available=available: available)
+        publication.publish_timed_report(observer.slot_path(tmp_path, slot), payload)
+    before = observer.audit(tmp_path, reference - timedelta(microseconds=1))
+    assert before["attempts"][last]["status"] == "missing_publication"
+    at_open = observer.audit(tmp_path, reference)
+    assert at_open["attempts"][last]["status"] == "verified_file"
+    assert at_open["attempts"][first]["catalog"]["http_status"] == 429
+    assert at_open["latest_verified_file_before_open"] == first
+    assert at_open["verified_file_versions_before_open"] == 1
+    assert at_open["both_symbols_covered_in_latest_before_open"]

@@ -88,11 +88,7 @@ def parse_daily_file(body, session, source):
     return len(seen), selected
 
 
-def audit_file(path, session, source, as_of):
-    try:
-        archive = json.loads(path.read_bytes())
-    except FileNotFoundError:
-        return {"status": "missing_receipt"}, {}
+def inspect_receipt(archive, session, source, as_of):
     body, received = verify_response(archive, BASE_URL + file_name(session, source), as_of)
     if body is None:
         return {"status": "not_yet_received"}, {}
@@ -111,6 +107,14 @@ def audit_file(path, session, source, as_of):
         "source_row_count": count,
         "covered_symbols": sorted(rows),
     }, rows
+
+
+def audit_file(path, session, source, as_of):
+    try:
+        archive = json.loads(path.read_bytes())
+    except FileNotFoundError:
+        return {"status": "missing_receipt"}, {}
+    return inspect_receipt(archive, session, source, as_of)
 
 
 def reconcile_symbol(symbol, consolidated, facilities):
