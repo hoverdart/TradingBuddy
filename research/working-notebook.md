@@ -6433,3 +6433,44 @@ The scratch wheel's SHA-256 was
 `603b34aa089c6fe24c3ca6749877c07835cb727f68d8f93a4d921e07acfd74b2`.
 
 [Shared quote validation](../src/buddycore/quotes.py) · [Sector tests](../tests/test_sector_rebalance.py) · [SPY allocation tests](../tests/test_spy_allocation_rehearsal.py)
+
+### E400. Check FDIC bank margins as XLF opening context
+
+C19 asks whether an industry net interest margin decline adds context
+to a fixed XLF opening-range setup on the first exchange opening after
+the Quarterly Banking Profile release date. The comparison would use
+the same opening setup on those same release dates without the margin
+condition. SPY supplies broad-market context. The FDIC aggregate covers
+insured institutions, and XLF has a broader financial-sector mandate.
+[FDIC Quarterly Banking Profile](https://www.fdic.gov/quarterly-banking-profile) · [State Street XLF mandate](https://www.ssga.com/us/en/individual/etfs/state-street-financial-select-sector-spdr-etf-xlf)
+
+The source audit retained 24 original HTTP bodies for eight editions,
+from Q4 2024 through Q3 2026. The dated press releases and briefings
+agree on the release date, current margin and direction in all eight
+pairs. Seven press releases print the magnitude of the quarterly
+change. The Q4 2025 magnitude comes from the briefing.
+
+| Source check | Published result | Audit finding |
+| --- | --- | --- |
+| Q1 2025 | 3.25%, down 2 bp | The change implies a 3.27% prior margin. The prior edition printed 3.28%. |
+| Q2 2025 | 3.26%, up 1 bp | The press release and briefing agree. The overview says down 1 bp. |
+| Q3 2025 | 3.34%, up 9 bp | The change implies a 3.25% prior margin. The prior edition printed 3.26%. |
+| Q3 2026 | 3.39%, up 7 bp | Both dated sources report November 24. Our archived copies arrived December 5. |
+
+The audit preserves the discrepancy between adjacent editions without
+attributing it to a revision or rounding. Four first openings fall
+in exploration and two in validation. Two later editions broaden the
+public-source check. The older Q3 2024 edition is documented separately
+and does not enter the paired count. The source dates support a calendar
+mapping. Historical local receipt and original intraday publication
+times remain unknown. The small number of independent release dates and
+the clock gaps leave C19 at the source-feasibility stage.
+[Q2 overview](https://www.fdic.gov/quarterly-banking-profile/quarterly-banking-profile-q2-2025) · [Q2 press release](https://www.fdic.gov/news/press-releases/2025/fdic-insured-institutions-reported-return-assets-113-percent-and-net) · [Q2 briefing](https://www.fdic.gov/news/speeches/2025/fdic-quarterly-banking-profile-second-quarter-2025) · [Q3 2024 profile](https://www.fdic.gov/quarterly-banking-profile/quarterly-banking-profile-third-quarter-2024#page=1)
+
+```sh
+uv run --no-sync python scripts/audit_opening_fdic_margins.py
+```
+
+The private `opening-fdic-margins-v1/coverage.json` has SHA-256
+`57a8a9a1a053449ac3ca6479a75d720341c944e1150c8384dbabfb307b0dd0f1`.
+[Source audit](../scripts/audit_opening_fdic_margins.py) · [Candidate log](claims.yaml)

@@ -443,3 +443,27 @@ entries:
   - Treating changes in reported standards as changes in balances or the absolute level of standards
   - Approximating the mixed XLF portfolio as a pure bank exposure
   forward_evidence_shown: false
+- source_url: https://www.fdic.gov/quarterly-banking-profile
+  date: '2026-12-05'
+  creator: Federal Deposit Insurance Corporation. C19 comparison proposed by TradingBuddy.
+  claim: 'C19 asks whether a disclosed quarter-over-quarter decline in FDIC-insured
+    institutions’ industry net interest margin changes the usefulness of a fixed XLF
+    opening-range setup at the first exchange opening after the release date.'
+  entry_pseudocode: 'Candidate only. Require agreement between the dated press release
+    and briefing on the current level and change direction. Use the briefing’s reported
+    quarterly change for the new edition and require verified receipt of both sources
+    by the candidate decision. Compare the same setup on the same eligible report dates
+    without the margin condition. Record SPY on a separate series for context.'
+  exit_pseudocode: 'Register the opening setup, subsequent entry, holding period, sizing,
+    costs and exit before evaluation. Use identical assumptions in both arms.'
+  conditions:
+  - Later separately registered experiment only. No v0 execution or scoring.
+  - Keep the reporting quarter, publisher date and local availability separate.
+  - Use the change given in the new release, with any prior-edition discrepancy retained.
+  - Treat each quarterly release as one event and count overlap with other known releases.
+  expected_failure_modes:
+  - Reconstructing a reported quarterly change by subtracting values from different editions.
+  - Substituting the overview’s direction for the dated findings.
+  - Treating the aggregate of insured institutions as the same exposure as XLF holdings.
+  - Treating too few independent release days as adequate validation.
+  forward_evidence_shown: false
