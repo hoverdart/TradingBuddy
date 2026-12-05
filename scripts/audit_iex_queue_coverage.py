@@ -10,7 +10,16 @@ import observe_c3_late_iex_quotes as stream
 import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import usable_quote
-from compare_iex_opening_quotes import history_rows
+from compare_iex_opening_quotes import (
+    PREFLIGHT,
+    PREFLIGHT_DEADLINE,
+    PREFLIGHT_SESSION,
+    PREFLIGHT_START,
+    SYMBOLS,
+    history_rows,
+    stream_rows,
+    verified_quote_capture,
+)
 from opening_quote_clock import BOOK_FIELDS, LatestBook, boundary_state, later_book
 from probe_sector_quote_clock import checked_path
 from reconcile_c3_late_quotes import historical_archive
@@ -116,6 +125,68 @@ def compare_boundaries(records, history, start, cutoff):
     return {"boundary_comparison_counts": dict(outcomes), "differences": differences}
 
 
+def compare_history(path, symbol, records, start, cutoff, finished, as_of):
+    if not path.exists():
+        return {"status": "pending"}
+    result = history_rows(path, symbol, start, cutoff, finished, None, available_by=as_of)
+    if result is None:
+        return {"status": "pending"}
+    history, provenance = result
+    return {
+        "status": "verified",
+        "original_historical_quote_receipt_times": "unobserved",
+        "evidence_as_of_utc": as_of.isoformat(),
+        "archive": provenance,
+        **compare_boundaries(records, history, start, cutoff),
+    }
+
+
+def audit_preflight(root, *, history_as_of=None):
+    start = PREFLIGHT_START
+    cutoff = start + pd.Timedelta(minutes=1)
+    report = {
+        "scope": "iex_regular_session_preflight_displayed_size_coverage",
+        "session_date_et": str(PREFLIGHT_SESSION),
+        "start_utc": start.isoformat(),
+        "cutoff_utc": cutoff.isoformat(),
+        "feed": stream.FEED,
+        "status": "pending",
+    }
+    if history_as_of is not None and history_as_of < PREFLIGHT_DEADLINE:
+        return report
+    archive = checked_path(root / PREFLIGHT)
+    frames, verification, finished, verification_hash = verified_quote_capture(
+        archive,
+        PREFLIGHT_SESSION,
+        start.to_pydatetime(),
+        PREFLIGHT_DEADLINE.to_pydatetime(),
+        1,
+        preflight=True,
+    )
+    if history_as_of is not None and history_as_of < finished:
+        return report
+
+    records = {symbol: [] for symbol in SYMBOLS}
+    for symbol, event, row, received in stream_rows(frames, start, cutoff):
+        records[symbol].append((event, row, received))
+    symbols = {}
+    for symbol, observations in records.items():
+        symbols[symbol] = queue_coverage(observations, start, cutoff)
+        if history_as_of is not None:
+            path = checked_path(archive / "same-feed-history" / f"{symbol}.json")
+            symbols[symbol]["history_comparison"] = compare_history(
+                path, symbol, observations, start, cutoff, finished, history_as_of
+            )
+    return {
+        **report,
+        "status": "verified",
+        "archive_available_at_utc": finished.isoformat(),
+        "frames_sha256": verification["quote_observations"]["frames_sha256"],
+        "stream_verification_sha256": verification_hash,
+        "symbols": symbols,
+    }
+
+
 def audit(root, session, *, history_as_of=None):
     start, cutoff = (pd.Timestamp(stamp) for stamp in stream.bounds(session))
     scope = "iex_displayed_size_receipt_coverage"
@@ -144,27 +215,25 @@ def audit(root, session, *, history_as_of=None):
         report.update(status="verified", **queue_coverage(records, start, cutoff))
     if history_as_of is not None:
         report["history_comparison"] = {"status": "pending"}
-        archive = historical_archive(root, session)
-        if report["status"] == "verified" and archive.exists():
-            result = history_rows(
-                archive, stream.SYMBOL, start, cutoff, cutoff, None, available_by=history_as_of
+        if report["status"] == "verified":
+            report["history_comparison"] = compare_history(
+                historical_archive(root, session),
+                stream.SYMBOL,
+                records,
+                start,
+                cutoff,
+                cutoff,
+                history_as_of,
             )
-            if result is not None:
-                history, provenance = result
-                report["history_comparison"] = {
-                    "status": "verified",
-                    "original_historical_quote_receipt_times": "unobserved",
-                    "evidence_as_of_utc": history_as_of.isoformat(),
-                    "archive": provenance,
-                    **compare_boundaries(records, history, start, cutoff),
-                }
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
-    parser.add_argument("--session", required=True, type=date.fromisoformat)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--session", type=date.fromisoformat)
+    mode.add_argument("--preflight", action="store_true")
     parser.add_argument("--compare-history-as-of", type=pd.Timestamp)
     parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
@@ -176,12 +245,17 @@ def main():
         if at is not None and (at.tzinfo is None or at > pd.Timestamp.now(tz="UTC")):
             raise ValueError("A timezone-aware current or earlier comparison clock is required")
         at = at.tz_convert("UTC") if at is not None else None
-        report = audit(root, args.session, history_as_of=at)
+        if args.preflight:
+            report = audit_preflight(root, history_as_of=at)
+            name = f"{PREFLIGHT_SESSION}-regular-preflight"
+        else:
+            report = audit(root, args.session, history_as_of=at)
+            name = str(args.session)
         if args.retain:
-            path = root / ARCHIVE / f"{args.session}.json"
             if at is not None:
                 stamp = f"{at:%Y%m%dT%H%M%S.%f}{at.nanosecond:03d}Z"
-                path = path.with_name(f"{args.session}-history-{stamp}.json")
+                name += f"-history-{stamp}"
+            path = root / ARCHIVE / f"{name}.json"
             publish(checked_path(path), report)
     except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
         parser.error(str(error))

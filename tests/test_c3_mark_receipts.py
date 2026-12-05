@@ -111,6 +111,68 @@ def test_queue_history_comparison_waits_for_terminal_page(tmp_path, monkeypatch)
     assert "first_receipt_at_utc" not in difference["historical_event_only"]
 
 
+def test_displayed_size_preflight_keeps_symbols_and_historical_receipts_separate(
+    tmp_path, monkeypatch
+):
+    start = queues.PREFLIGHT_START
+    end = start + pd.Timedelta(minutes=1)
+    finished = end + pd.Timedelta(seconds=6)
+    books = {
+        symbol: {
+            "T": "q",
+            "S": symbol,
+            "t": (start + pd.Timedelta(milliseconds=10)).isoformat(),
+            "bp": 100,
+            "ap": 101,
+            "bs": 20,
+            "as": size,
+            "bx": "V",
+            "ax": "V",
+        }
+        for symbol, size in (("SPY", 15), ("XLF", 30))
+    }
+    payload = [*books.values(), {**books["XLF"], "as": 31}]
+    frames = json.dumps(
+        {
+            "received_at": (start + pd.Timedelta(milliseconds=30)).isoformat(),
+            "raw": json.dumps(payload),
+        }
+    ).encode()
+    checks = []
+
+    def verify(*args, **kwargs):
+        checks.append((args, kwargs))
+        return frames, {"quote_observations": {"frames_sha256": "fixture"}}, finished, "fixture"
+
+    monkeypatch.setattr(queues, "verified_quote_capture", verify)
+    assert queues.audit_preflight(tmp_path, history_as_of=end)["status"] == "pending"
+    assert not checks
+    archive = tmp_path / queues.PREFLIGHT / "same-feed-history"
+
+    class History:
+        def pages(self, kind, request):
+            symbol = request["symbols"]
+            offset = 2 if symbol == "SPY" else 1
+            body = json.dumps({"quotes": {symbol: [books[symbol]]}, "next_page_token": None})
+            yield Page(
+                body.encode(), {}, request, (finished + timedelta(minutes=offset)).isoformat()
+            )
+
+    for symbol in books:
+        reconciliation.history_rows(
+            archive / f"{symbol}.json", symbol, start, end, finished, History()
+        )
+
+    middle = queues.audit_preflight(tmp_path, history_as_of=finished + timedelta(minutes=1))
+    spy, xlf = (middle["symbols"][symbol] for symbol in ("SPY", "XLF"))
+    assert spy["boundary_status_counts"] == {"current_second": 1, "earlier_second": 59}
+    assert spy["history_comparison"] == {"status": "pending"}
+    assert xlf["boundary_status_counts"] == {"conflicting_quotes": 60}
+    result = xlf["history_comparison"]
+    assert result["status"] == "verified"
+    assert result["boundary_comparison_counts"] == {"different_book_availability": 60}
+
+
 def test_historical_counts_withhold_all_windows_until_later_page(tmp_path, monkeypatch):
     session = date(2026, 12, 2)
     _, market = c3.market_sessions(session)

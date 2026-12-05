@@ -37,7 +37,9 @@ from tradingbuddy.data.alpaca import Credentials, HistoricalClient
 from tradingbuddy.research.registration import publish
 
 PREFLIGHT = Path("data/quarantine/iex-opening-quote-transport-preflight/20261204T161000Z")
+PREFLIGHT_SESSION = date(2026, 12, 4)
 PREFLIGHT_START = pd.Timestamp("2026-12-04T16:10:00Z")
+PREFLIGHT_DEADLINE = PREFLIGHT_START + pd.Timedelta(seconds=65)
 
 
 def quote_request(symbol, opening, end, *, feed="iex"):
@@ -213,7 +215,7 @@ def history_rows(source, symbol, opening, end, finished, client, *, feed="iex", 
     }
 
 
-def compare(archive, session, opening, deadline, minutes, client, *, preflight):
+def verified_quote_capture(archive, session, opening, deadline, minutes, *, preflight):
     manifest = safe_read(archive / "manifest.json")
     verification_bytes = safe_read(archive / "verification.json")
     retained = json.loads(verification_bytes)
@@ -230,9 +232,16 @@ def compare(archive, session, opening, deadline, minutes, client, *, preflight):
     frames = safe_read(archive / QUOTE_FRAMES_FILE)
     if sha256(frames).hexdigest() != proof["frames_sha256"]:
         raise ValueError("IEX quote frames changed during verification")
+    finished = timestamp({"t": json.loads(manifest)["finished_at"]})
+    return frames, checked, finished, sha256(verification_bytes).hexdigest()
+
+
+def compare(archive, session, opening, deadline, minutes, client, *, preflight):
+    frames, checked, finished, verification_sha256 = verified_quote_capture(
+        archive, session, opening, deadline, minutes, preflight=preflight
+    )
     opening = pd.Timestamp(opening)
     end = opening + minutes * MINUTE
-    finished = timestamp({"t": json.loads(manifest)["finished_at"]})
     evidence = {}
 
     def historical_quotes():
@@ -243,6 +252,7 @@ def compare(archive, session, opening, deadline, minutes, client, *, preflight):
                 yield symbol, stamp, row, None
             del rows
 
+    proof = checked["quote_observations"]
     result = compare_window(frames, historical_quotes(), opening, minutes, proof)
     if minutes == RESEARCH_MINUTES:
         result["opening_range_minutes"] = MODEL_MINUTES
@@ -253,7 +263,7 @@ def compare(archive, session, opening, deadline, minutes, client, *, preflight):
         "session_date_et": session.isoformat(),
         "feed": "iex",
         "stream_manifest_sha256": checked["manifest_sha256"],
-        "stream_verification_sha256": sha256(verification_bytes).hexdigest(),
+        "stream_verification_sha256": verification_sha256,
         "stream_quote_frames_sha256": proof["frames_sha256"],
         "historical_receipts": evidence,
         **result,
@@ -275,9 +285,9 @@ def main():
         root = _check(args.root, collection=True)
         if args.preflight:
             archive = root / PREFLIGHT
-            session = date(2026, 12, 4)
+            session = PREFLIGHT_SESSION
             opening, minutes = PREFLIGHT_START.to_pydatetime(), 1
-            deadline = opening + pd.Timedelta(seconds=65)
+            deadline = PREFLIGHT_DEADLINE.to_pydatetime()
         else:
             session, minutes = args.session, args.minutes or MODEL_MINUTES
             opening, deadline = opening_bounds(session, minutes=minutes)

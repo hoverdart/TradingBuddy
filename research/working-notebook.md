@@ -2559,3 +2559,13 @@ clock for each page of that retrieval. The existing archive still has
 unknown page clocks. The collector ties each receipt to its own request
 and response bytes, so a retry retains its own chronology.
 [Active-interval receipt drill](../reports/v1-forward-observer-operations.md#active-interval-page-receipt-records)
+
+### E187. History can hide conflicts in the live displayed book
+
+At 11:10 a.m. Eastern the original IEX minute showed one SPY and two
+XLF boundaries with conflicting latest books. At one boundary per
+symbol, the latest live quotes agreed on prices and differed in size.
+Later history selected a newer usable book at both boundaries. The
+afternoon pilot also showed the reverse, when the later historical
+book conflicted and the stream had been usable.
+[Late-morning replication](reviews/2026-12-04-iex-displayed-size.md#december-4-late-morning-replication)

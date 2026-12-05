@@ -68,3 +68,39 @@ Eastern. At 3:29:25 p.m. both views had conflicting sizes, at different
 event times. A replay one microsecond before the terminal page kept the
 comparison pending. The comparison receipt has SHA-256
 `681bb4e0727abb9156174907a84f99a58cb64e79d58fc18df6c0e1a89783208b`.
+
+## December 4 late-morning replication
+
+The stored 11:10–11:11 a.m. Eastern transport preflight supplied a
+second minute on the same feed, with SPY and XLF checked separately.
+The verifier reproduced the original WebSocket receipt and compared
+it with each symbol's saved historical pages. Every boundary used the
+same one-second rule as the afternoon pilot.
+
+| Boundary check | SPY | XLF |
+| --- | ---: | ---: |
+| Stream quotes received by the minute cutoff | 10,111 | 1,463 |
+| Unambiguous live book from the completed second | 59 | 57 |
+| Unambiguous live book from an earlier second | 0 | 1 |
+| Conflicting latest live books | 1 | 2 |
+| Same latest event and displayed terms in both views | 38 | 52 |
+| Newer historical event with the same availability status | 21 | 7 |
+| Usable historical book where the live book conflicted | 1 | 1 |
+
+At 11:10:20 a.m. for SPY and 11:10:05 a.m. for XLF, live quotes at
+the latest visible timestamp agreed on prices and differed on sizes.
+Each historical view selected a newer usable book. The exact quotes
+first arrived in the stream 3.561 ms after the SPY boundary and
+9.327 ms after the XLF boundary. In the afternoon SPY pilot the
+availability discrepancy went the other way at two boundaries. These
+observations cover quote delivery and field agreement in two minutes.
+
+The XLF historical response completed at `16:14:42.550451 UTC`.
+The SPY comparison became available after its second page at
+`16:14:44.474142 UTC`. The retained receipt has SHA-256
+`3939c7ccdb5ef09017d25ede93ef1199e7e213d263ab0c8c0640ddf5aa8e4bfb`.
+
+```sh
+uv run --no-sync python scripts/audit_iex_queue_coverage.py --preflight \
+  --compare-history-as-of 2026-12-04T16:14:44.474142Z --retain
+```
