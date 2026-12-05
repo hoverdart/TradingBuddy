@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_spy_month_turn_forward as forward  # noqa: E402
 import observe_spy_month_turn_market as observer  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
 
@@ -124,3 +125,38 @@ def test_auction_replay_waits_for_pagination_and_publication_after_the_start_win
     assert receipt_due - collection_end == timedelta(minutes=1)
     assert observer.audit(tmp_path, collection_end)["slots"][key]["status"] == "pending"
     assert observer.audit(tmp_path, receipt_due)["slots"][key]["status"] == "no_published_receipt"
+
+
+def test_forward_audit_preserves_official_close_and_isolates_sponsor_failure(tmp_path, monkeypatch):
+    timing = observer.plan(SESSION, "closing_sip")
+    first = observer.stamp(timing["request_not_before_utc"])
+    close = observer.stamp(timing["scheduled_close_utc"])
+    published = first + timedelta(seconds=2)
+    monkeypatch.setattr(publication, "now_utc", lambda: published)
+    mark = {"x": "P", "c": "M", "p": 500, "s": 145, "t": close.isoformat()}
+    page = response(
+        f"{observer.AUCTION_URL}?{urlencode(observer.auction_parameters(close))}",
+        {
+            "auctions": {"SPY": [{"d": SESSION.isoformat(), "c": [mark]}]},
+            "next_page_token": None,
+        },
+        first,
+        first + timedelta(seconds=1),
+    )
+    path = observer.path_for(tmp_path, SESSION, "closing_sip")
+    publication.publish_timed_report(path, {"timing": timing, "responses": [page]})
+    _, sponsor_result = forward.sponsor.paths_for(tmp_path, "preclose-45")
+    sponsor_result.parent.mkdir(parents=True)
+    publication.marker_for(sponsor_result).write_text("invalid json")
+
+    before = forward.audit(tmp_path, published - timedelta(microseconds=1))
+    assert before["windows"]["turn"]["endpoints"][0]["closing_sip"]["status"] == "pending"
+    result = forward.audit(tmp_path, published)
+    assert result["turn_entry_sponsor"]["status_at_reference"] == "unverifiable"
+    turn = result["windows"]["turn"]
+    assert turn["endpoints"][0]["closing_sip"]["arca_official_close_events_utc"] == [
+        close.isoformat()
+    ]
+    assert turn["unavailable_market_checks"] == ["turn_entry:preclose_iex"]
+    assert turn["complete_auction_checks_without_unique_arca_trade"] == ["turn_entry"]
+    assert len(result["windows"]["control"]["pending_market_checks"]) == 4

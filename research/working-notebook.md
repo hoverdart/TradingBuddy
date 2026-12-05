@@ -5363,3 +5363,23 @@ receipt has SHA-256 `af6f62d67f352a62cf7653bfc55f4e7a03d72c46ae346b51d7b94438b8e
 The `launch-preflight-20261205T150608206499Z.json` receipt has SHA-256
 `831c2cf5becca7bdd3a8df9d4dbe32289d15dcc0a953f10ad7f1cbde6cc7ae9b`.
 [SPY month-turn market recorder](../scripts/observe_spy_month_turn_market.py)
+
+### E349. Review both SPY windows at a common audit cutoff
+
+The forward audit groups the four fixed endpoints into the turn and
+control windows. Both market sources use one audit clock, while the
+December 30 sponsor evidence retains the same broker reference as the
+turn-entry quote. The report keeps an auction response with an official
+close visible even when it has no unique closing-trade mark. It also
+retains the market evidence when the sponsor receipt is unverifiable.
+
+The December 5 check found four pending market checks in each window
+and a pending sponsor check. A synthetic auction receipt stayed hidden
+one microsecond before publication. At publication the official-close
+event was visible and the missing closing-trade mark was reported.
+
+```sh
+uv run --no-sync python scripts/audit_spy_month_turn_forward.py
+```
+
+[SPY month-turn forward evidence audit](../scripts/audit_spy_month_turn_forward.py)
