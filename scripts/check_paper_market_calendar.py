@@ -110,7 +110,7 @@ def local_sessions():
     return {row.Index.date(): (row.open, row.close) for row in calendar.itertuples()}
 
 
-def compare_calendar(payload, expected):
+def compare_calendar(payload, expected, *, start=START, end=END):
     if payload["market"]["mic"] != MARKET:
         raise ValueError("Unexpected market identity in the paper calendar")
     sessions = payload["calendar"]
@@ -122,7 +122,7 @@ def compare_calendar(payload, expected):
         opening, closing = (utc_timestamp(row[value]) for value in ("core_start", "core_end"))
         if (
             day in broker
-            or not START <= day <= END
+            or not start <= day <= end
             or opening >= closing
             or any(value.tz_convert(EASTERN).date() != day for value in (opening, closing))
         ):

@@ -86,6 +86,12 @@ bar quality check covers prices, volume, page receipts and pagination
 alongside the registered minute grid.
 [Forward minute-bar integrity](v1-forward-observer-operations.md#forward-minute-bars-checked-against-original-responses)
 
+Both Alpaca calendar endpoints matched NYSE trading hours across all
+417 approved sessions. Published settlement dates differed from the
+next trading session on five exploration dates. The dated evidence is
+retained separately from the trading calendar.
+[Approved trading and settlement dates](../research/reviews/2026-12-04-equity-settlement-calendar.md#trading-and-settlement-on-the-approved-dates)
+
 ## November 26 dataset preparation
 
 The user approved the collection report, XLF, and the three coverage-based

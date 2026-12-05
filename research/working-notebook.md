@@ -2938,3 +2938,13 @@ quote-agreement and C3 mark readers now use the producer's verifier.
 They accepted the same synthetic receipt and replayed their
 respective December 4 evidence.
 [Scheduled deployment preflight](../reports/v1-forward-observer-operations.md#deployment-preflight-for-december-611)
+
+### E227. Clearing can stay open when the exchange closes
+
+Both Alpaca calendar endpoints agreed with the local NYSE trading
+calendar for all 417 approved sessions. Settlement differed from the
+next trading day on five dates. Four bank holidays delayed settlement
+past the next trading session. The January 9, 2025 day of mourning
+settled January 8 trades one day before the next trading session. The
+published-date lookup and synthetic cash test now cover that case.
+[Approved settlement dates](reviews/2026-12-04-equity-settlement-calendar.md#trading-and-settlement-on-the-approved-dates)

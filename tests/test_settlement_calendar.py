@@ -20,8 +20,15 @@ def test_published_dates_expose_exchange_calendar_disagreement():
         ("2019-11-07", 2, "2019-11-12", "2019-11-11"),
         ("2019-11-08", 2, "2019-11-13", "2019-11-12"),
         ("2019-11-11", 2, "2019-11-13", "2019-11-13"),
+        ("2024-10-11", 1, "2024-10-15", "2024-10-14"),
+        ("2024-10-14", 1, "2024-10-15", "2024-10-15"),
+        ("2024-11-08", 1, "2024-11-12", "2024-11-11"),
+        ("2024-11-11", 1, "2024-11-12", "2024-11-12"),
+        ("2025-01-08", 1, "2025-01-09", "2025-01-10"),
         ("2025-10-10", 1, "2025-10-14", "2025-10-13"),
         ("2025-10-13", 1, "2025-10-14", "2025-10-14"),
+        ("2025-11-10", 1, "2025-11-12", "2025-11-11"),
+        ("2025-11-11", 1, "2025-11-12", "2025-11-12"),
         ("2026-10-09", 1, "2026-10-13", "2026-10-12"),
         ("2026-10-12", 1, "2026-10-13", "2026-10-13"),
         ("2026-11-10", 1, "2026-11-12", "2026-11-11"),
@@ -77,6 +84,23 @@ def test_sale_proceeds_stay_pending_on_the_trading_only_holiday():
     purchase = cleared.buy("SYNTHETIC_SPY", 1, price, fees)
     assert purchase.position == opening.position
     assert purchase.settled_cash == 0
+
+
+def test_notice_allows_synthetic_cash_release_on_a_settlement_only_day():
+    trade = date(2025, 1, 8)
+    notice = datetime(2025, 1, 1, 5, tzinfo=UTC)
+    assert published_settlement_date(trade, as_of=notice - timedelta(microseconds=1)) is None
+    evidence = published_settlement_date(trade, as_of=notice)
+    assert evidence is not None
+    due = evidence.settles_on
+    assert due == date(2025, 1, 9)
+    assert not xcals.get_calendar("XNYS").is_session(due.isoformat())
+    opening = CashAccount(
+        session_date=trade, settled_cash=0, position=Position(symbol="SYNTHETIC_SPY", shares=1)
+    )
+    sale = opening.sell("SYNTHETIC_SPY", 1, Decimal(100), Decimal(0), due)
+    assert sale.advance(trade).settled_cash == 0
+    assert sale.advance(due).settled_cash == Decimal(100)
 
 
 @pytest.mark.parametrize(

@@ -16,7 +16,11 @@ class PublishedSettlementDate:
 # The notices specify the publication date. The lookup uses the start of the
 # following New York day as a conservative availability bound.
 _FINRA_2019 = "https://www.finra.org/sites/default/files/notice_doc_file_ref/Information-Notice-122118.pdf#page=3"
+_NSCC_COLUMBUS_2024 = "https://www.dtcc.com/-/media/Files/pdf/2024/9/11/a9492.pdf#page=1"
+_NSCC_VETERANS_2024 = "https://www.dtcc.com/-/media/Files/pdf/2024/10/11/a9503.pdf#page=1"
+_NASDAQ_MOURNING = "https://classic.nasdaqtrader.com/TraderNews.aspx?id=ECA2024-632"
 _NSCC_2025 = "https://www.dtcc.com/-/media/Files/pdf/2025/9/3/a9637.pdf#page=1"
+_NSCC_VETERANS_2025 = "https://www.dtcc.com/-/media/Files/pdf/2025/10/2/a9648.pdf#page=1"
 _NSCC_COLUMBUS_2026 = (
     "https://files.dtcc.com/download/assets/a9824/f3f7da2eb14811f189eac6d844b54df3#page=1"
 )
@@ -42,12 +46,32 @@ _NOTICES = (
         ),
     ),
     (
+        _NSCC_COLUMBUS_2024,
+        datetime(2024, 9, 12, 4, tzinfo=UTC),
+        (("2024-10-11", "2024-10-15"), ("2024-10-14", "2024-10-15")),
+    ),
+    (
+        _NSCC_VETERANS_2024,
+        datetime(2024, 10, 12, 4, tzinfo=UTC),
+        (("2024-11-08", "2024-11-12"), ("2024-11-11", "2024-11-12")),
+    ),
+    (
+        _NASDAQ_MOURNING,
+        datetime(2025, 1, 1, 5, tzinfo=UTC),
+        (("2025-01-08", "2025-01-09"),),
+    ),
+    (
         _NSCC_2025,
         datetime(2025, 9, 4, 4, tzinfo=UTC),
         (
             ("2025-10-10", "2025-10-14"),
             ("2025-10-13", "2025-10-14"),
         ),
+    ),
+    (
+        _NSCC_VETERANS_2025,
+        datetime(2025, 10, 3, 4, tzinfo=UTC),
+        (("2025-11-10", "2025-11-12"), ("2025-11-11", "2025-11-12")),
     ),
     (
         _NSCC_COLUMBUS_2026,

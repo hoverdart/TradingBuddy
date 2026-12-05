@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_approved_market_calendar as approved_calendar  # noqa: E402
 import check_paper_market_calendar as market_calendar  # noqa: E402
 
 MARKET = {"mic": "XNYS"}
@@ -47,6 +48,49 @@ def test_calendar_distinguishes_changed_hours_from_missing_days():
     rows.append(early)
     with pytest.raises(ValueError, match="duplicate core session"):
         market_calendar.compare_calendar(payload, expected)
+
+
+def test_approved_calendar_separates_settlement_from_market_hours():
+    trade = date(2025, 1, 8)
+    next_session = date(2025, 1, 10)
+    expected = {
+        trade: (datetime(2025, 1, 8, 14, 30, tzinfo=UTC), datetime(2025, 1, 8, 21, tzinfo=UTC))
+    }
+    legacy = approved_calendar.legacy_core(
+        [
+            {
+                "date": trade.isoformat(),
+                "open": "09:30",
+                "close": "16:00",
+                "settlement_date": "2025-01-09",
+            }
+        ]
+    )
+    current = {"market": MARKET, "calendar": [dict(legacy["calendar"][0])]}
+    for calendar in (legacy, current):
+        assert market_calendar.compare_calendar(calendar, expected, start=trade, end=trade)[
+            "agrees"
+        ]
+    settlement = approved_calendar.compare_settlement(
+        legacy, current, expected, {trade: next_session}
+    )
+    assert settlement["before_next_exchange_session"] == [
+        {
+            "trade_date_et": "2025-01-08",
+            "exchange_next_session_et": "2025-01-10",
+            "paper_settlement_date_et": "2025-01-09",
+        }
+    ]
+    assert settlement["published_notices"]["2025-01-08"]["matches_paper"]
+
+    current["calendar"][0]["settlement_date"] = "2025-01-10"
+    settlement = approved_calendar.compare_settlement(
+        legacy, current, expected, {trade: next_session}
+    )
+    assert settlement["settlement_differences_between_endpoints"] == [
+        {"trade_date_et": "2025-01-08", "v2": "2025-01-09", "v3": "2025-01-10"}
+    ]
+    assert settlement["before_next_exchange_session"] == []
 
 
 @pytest.mark.parametrize(

@@ -70,6 +70,44 @@ Veterans Day notice SHA-256 hashes are, respectively,
 `57ca3eefc504793166264a717275758636ca14cfaf065487f58aeefe81ac7286`
 and `51e21917b3bc795d539896eff97ae0c9d0c0ee75fec9dc98500a088465d40fce`.
 
+## Trading and settlement on the approved dates
+
+The December 5 UTC audit queried Alpaca's read-only v2 and v3 paper
+calendars for the exact approved exploration and validation dates.
+Both endpoints matched the local XNYS core open and close for all
+417 sessions, including five shortened sessions. Each endpoint
+returned the same settlement date for every trade date. Settlement
+agreed with the next XNYS session on 412 dates. All five exceptions
+fell in exploration. [Alpaca v2 calendar](https://docs.alpaca.markets/us/reference/legacycalendar) · [Alpaca v3 calendar](https://docs.alpaca.markets/us/reference/calendar-2)
+
+| Trade date | Next NYSE session | Settlement date | Published evidence |
+| --- | --- | --- | --- |
+| October 11, 2024 | October 14 | October 15 | [NSCC Columbus Day 2024](https://www.dtcc.com/-/media/Files/pdf/2024/9/11/a9492.pdf#page=1) |
+| November 8, 2024 | November 11 | November 12 | [NSCC Veterans Day 2024](https://www.dtcc.com/-/media/Files/pdf/2024/10/11/a9503.pdf#page=1) |
+| January 8, 2025 | January 10 | January 9 | [Nasdaq day-of-mourning notice](https://classic.nasdaqtrader.com/TraderNews.aspx?id=ECA2024-632) |
+| October 10, 2025 | October 13 | October 14 | [NSCC Columbus Day 2025](https://www.dtcc.com/-/media/Files/pdf/2025/9/3/a9637.pdf#page=1) |
+| November 10, 2025 | November 11 | November 12 | [NSCC Veterans Day 2025](https://www.dtcc.com/-/media/Files/pdf/2025/10/2/a9648.pdf#page=1) |
+
+The notice lookup now includes the four holiday-session trade dates
+paired with their preceding trade dates, plus January 8. All nine
+dated trade-to-settlement pairs match both broker calendars. A
+synthetic January 8 sale remained pending that day and released cash on
+January 9, when clearing was open and NYSE trading was closed. On the
+four preceding-to-bank-holiday trade dates, the shared replay ledger's
+next-session rule would schedule settlement one calendar day early.
+The audit checks calendar dates and synthetic cash availability.
+Account credit times and any impact on the frozen replay remain
+unmeasured. [Shared replay ledger](../../src/buddycore/ledger.py) · [Settlement lookup tests](../../tests/test_settlement_calendar.py)
+
+The latest Alpaca calendar receipt arrived at
+`2026-12-05T03:44:36.566723Z`. The private
+`approved-market-calendar-v1/report.json` has SHA-256
+`0c305dca4487a62fbe2ad37351836340adb87a7ffd6424f99215dff5ff673e51`.
+
+```sh
+uv run --no-sync python scripts/audit_approved_market_calendar.py
+```
+
 ## Cash confirmation after restart
 
 A separate synthetic sale left $100 pending after a one-share fill and
