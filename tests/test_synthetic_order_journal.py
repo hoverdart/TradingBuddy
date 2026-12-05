@@ -1008,6 +1008,38 @@ def test_order_timeline_checks_quotes_against_each_stage_clock(tmp_path, opening
     assert report["order_journal_sha256"] == journal.evidence_digest(late)
 
 
+def test_html_timeline_preserves_the_snapshot_and_keeps_journal_text_inert(tmp_path, opening):
+    path = tmp_path / "timeline.sqlite3"
+    run_id = "synthetic</script><script>unexpected()</script>"
+    journal = SyntheticOrderJournal.initialize(path, run_id, opening)
+    command = Path(__file__).resolve().parents[1] / "scripts/show_synthetic_order_timeline.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(command),
+            "--order-journal",
+            str(path),
+            "--run-id",
+            run_id,
+            "--as-of",
+            DECISION.isoformat(),
+            "--format",
+            "html",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.startswith("<!doctype html>\n")
+    assert run_id not in result.stdout
+    _, marker, script = result.stdout.partition(
+        '<script type="application/json" id="timeline-data">'
+    )
+    assert marker
+    assert json.loads(script.split("</script>", 1)[0]) == journal.timeline(DECISION)
+
+
 def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
     tmp_path, closing_fixture, partial_fill
 ):

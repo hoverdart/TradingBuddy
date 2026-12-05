@@ -17,6 +17,9 @@ def main():
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--as-of", required=True, type=datetime.fromisoformat)
     parser.add_argument(
+        "--format", choices=("json", "html"), default="json", help="output format (default: json)"
+    )
+    parser.add_argument(
         "--quote-tape", type=Path, help="JSON Lines file of separate synthetic quote receipts"
     )
     args = parser.parse_args()
@@ -34,9 +37,16 @@ def main():
                         if line.strip()
                     ),
                 )
+        if args.format == "html":
+            template_path = Path(__file__).with_name("synthetic_order_timeline.html")
+            template = template_path.read_text(encoding="utf-8")
+            payload = json.dumps(report, allow_nan=False).replace("<", "\\u003c")
+            output = template.replace("__TIMELINE_REPORT__", payload, 1)
+        else:
+            output = json.dumps(report, indent=2, sort_keys=True)
     except (OSError, TypeError, ValueError, sqlite3.Error) as error:
         parser.error(str(error))
-    print(json.dumps(report, indent=2, sort_keys=True))
+    print(output)
 
 
 if __name__ == "__main__":

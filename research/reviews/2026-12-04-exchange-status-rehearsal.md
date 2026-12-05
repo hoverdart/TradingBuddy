@@ -332,6 +332,19 @@ the later audit cutoff. A separate tape verifies the recorded match and
 its timing. Broker quote provenance remains unverified.
 [Quote matching](../../src/tradingbuddy/research/synthetic_quote_evidence.py)
 
+Add `--format html` and redirect the output to a local file to browse
+the same snapshot. Open the file in a browser and select a checkpoint
+to see the orders, cash, and receipts available at that time. The quote
+table labels the evidence against the report cutoff and displays the
+stage time and quote receipt time separately.
+[HTML report template](../../scripts/synthetic_order_timeline.html)
+
+```sh
+uv run --no-sync python scripts/show_synthetic_order_timeline.py \
+  --order-journal /path/to/orders.sqlite3 --run-id synthetic-restart \
+  --as-of 2027-02-01T14:32:03Z --format html > timeline.html
+```
+
 ## Scheduled shutdown on a shortened session
 
 The offline session control uses the NYSE calendar. Regular sessions

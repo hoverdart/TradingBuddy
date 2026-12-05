@@ -3064,3 +3064,12 @@ quote matched after the activation event. A book at the fill timestamp
 had a different bid size, so the exact fill quote matched only after
 its later receipt. An earlier audit cutoff kept that match hidden.
 [Quote receipts in the fill timeline](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)
+
+### E240. The local timeline exposes both clocks in one view
+
+The HTML export uses the same synthetic journal snapshot as the JSON
+report. In the browser, moving from the fill back to activation removed
+the fill from the checkpoint and showed the original $404 reserve. At
+the fill checkpoint, the quote table showed two receipts that arrived
+after their corresponding stages and within the report cutoff.
+[Local fill timeline](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)

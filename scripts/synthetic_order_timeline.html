@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Synthetic order timeline · TradingBuddy</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162b28;
+      --muted: #4d645e;
+      --page: #f0f4f1;
+      --paper: #fcfdfb;
+      --line: #c9d6d0;
+      --accent: #145d4c;
+      --selected: #dcece5;
+      --warning: #793a16;
+      --focus: #146c9d;
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); }
+    ::selection { background: var(--selected); color: var(--ink); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    h1, h2, h3, p, dl, dd { margin: 0; }
+    h1 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.035em; }
+    h2 { font-size: 1.3rem; line-height: 1.25; letter-spacing: -.024em; }
+    h3 { font-size: 1rem; letter-spacing: -.012em; }
+    button { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; }
+    .shell { max-width: 81rem; margin-inline: auto; padding-inline: 2rem; }
+    .top { border-bottom: 1px solid var(--line); background: var(--paper); }
+    .top .shell { display: flex; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; padding-block: .85rem; }
+    .brand { color: var(--accent); font-weight: 750; letter-spacing: -.02em; }
+    .quiet, dt { color: var(--muted); font-size: .875rem; }
+    .head { padding-block: 2.2rem 1.5rem; }
+    .head .quiet { margin-top: .45rem; overflow-wrap: anywhere; }
+    .layout { display: grid; grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); }
+    nav { padding: .95rem .9rem; border: 1px solid var(--line); border-right: 0; }
+    nav h2 { font-size: 1rem; margin: 0 .55rem .8rem; }
+    .steps { list-style: none; margin: 0; padding: 0; }
+    .steps li + li { margin-top: .25rem; }
+    .step {
+      display: grid; width: 100%; text-align: left; gap: .1rem; border: 1px solid transparent;
+      border-radius: .45rem; background: transparent; padding: .55rem .65rem; color: var(--ink);
+    }
+    .step:hover { border-color: var(--line); background: var(--paper); }
+    .step[aria-current="step"] { border-color: #9dbfaf; background: var(--selected); color: var(--accent); }
+    .step-name { font-size: .875rem; font-weight: 650; }
+    .time, .num, code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .step .time { color: var(--muted); font-size: .8rem; }
+    .view { min-width: 0; border: 1px solid var(--line); background: var(--paper); padding: 1.5rem; }
+    .view-head { display: flex; justify-content: space-between; gap: .75rem 1rem; align-items: start; flex-wrap: wrap; }
+    #selection-time { margin-top: .3rem; }
+    .pager { display: flex; gap: .35rem; }
+    .pager button { background: var(--paper); color: var(--ink); border: 1px solid var(--line); padding: .45rem .7rem; border-radius: .4rem; font-size: .875rem; }
+    .pager button:hover:not(:disabled) { background: var(--selected); border-color: #9dbfaf; }
+    .pager button:disabled { background: var(--page); color: var(--muted); }
+    .screen-reader { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .balances { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: .85rem; margin-top: 1.25rem; border-block: 1px solid var(--line); }
+    .balances div { padding-inline: .75rem; min-width: 0; }
+    .balances div:first-child { padding-left: 0; }
+    .balances div + div { border-left: 1px solid var(--line); }
+    .balances dd { font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
+    .balances dd + dd { margin-top: .25rem; }
+    .pane { margin-top: 1.5rem; }
+    .pane > h3 { margin-bottom: .55rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .875rem; text-align: left; }
+    th, td { padding: .55rem .65rem .55rem 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+    th { font-size: .8125rem; font-weight: 650; color: var(--muted); }
+    td { overflow-wrap: anywhere; }
+    .field-label { display: none; color: var(--muted); font-size: .8125rem; }
+    .receipts-list { border-top: 1px solid var(--line); }
+    .receipt { padding-block: .75rem; border-bottom: 1px solid var(--line); }
+    .receipt-head { display: flex; gap: .25rem .7rem; flex-wrap: wrap; align-items: baseline; }
+    .receipt-head code { font-size: .8rem; overflow-wrap: anywhere; }
+    .receipt-meta { display: flex; gap: .4rem 1.3rem; flex-wrap: wrap; margin-top: .25rem; }
+    .receipt-meta dd { font-size: .8125rem; }
+    .quote-table { margin-top: .65rem; }
+    .quote-table td:first-child { white-space: nowrap; }
+    .quote-table td:nth-child(3) { min-width: 8rem; }
+    .proof { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+    .matched { color: var(--accent); font-weight: 650; }
+    .late { color: var(--warning); font-weight: 650; }
+    footer { padding-block: 1rem 1.6rem; }
+    footer details { font-size: .875rem; }
+    footer summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+    footer .proof { display: block; margin-top: .4rem; }
+    @media (max-width: 46rem) {
+      .shell { padding-inline: 1rem; }
+      .head { padding-block: 1.45rem 1rem; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      nav { border-right: 1px solid var(--line); border-bottom: 0; padding: .8rem; }
+      .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+      .steps li + li { margin-top: 0; }
+      .view { padding: 1rem; }
+    }
+    @media (max-width: 33rem) {
+      .balances { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .7rem; }
+      .balances div:nth-child(3) { padding-left: 0; border-left: 0; }
+      .balances div:nth-child(even) { padding-right: 0; }
+      .orders, .quote-table { display: block; }
+      :is(.orders, .quote-table) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      :is(.orders, .quote-table) tbody { display: block; border-top: 1px solid var(--line); }
+      :is(.orders, .quote-table) tbody tr { display: grid; gap: .45rem .65rem; border-bottom: 1px solid var(--line); padding-block: .65rem; }
+      :is(.orders, .quote-table) td { display: block; border: 0; padding: 0; }
+      :is(.orders, .quote-table) .field-label { display: block; }
+      .orders tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .quote-table tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+      .orders td:first-child, .quote-table td:last-child { grid-column: 1 / -1; }
+      .quote-table td:first-child { white-space: normal; }
+    }
+  </style>
+</head>
+<body>
+  <div class="top"><div class="shell"><span class="brand">TradingBuddy</span><span class="quiet">Synthetic replay · Read only</span></div></div>
+  <main class="shell">
+    <header class="head"><h1>Order timeline</h1><p class="quiet" id="run"></p></header>
+    <div class="layout">
+      <nav aria-labelledby="checkpoints-heading">
+        <h2 id="checkpoints-heading">Checkpoints</h2>
+        <ol class="steps" id="steps"></ol>
+      </nav>
+      <section class="view" id="checkpoint" aria-labelledby="selection">
+        <div class="view-head">
+          <div><h2 id="selection"></h2><p id="selection-time" class="quiet time"></p></div>
+          <div class="pager" role="group" aria-label="Move between checkpoints">
+            <button type="button" id="previous">Previous</button>
+            <button type="button" id="next">Next</button>
+          </div>
+        </div>
+        <p class="screen-reader" aria-live="polite" id="announcement"></p>
+        <dl class="balances" id="balances"></dl>
+        <section class="pane" aria-labelledby="orders-heading"><h3 id="orders-heading">Orders</h3><div id="orders"></div></section>
+        <section class="pane" aria-labelledby="receipts-heading"><h3 id="receipts-heading">New receipts</h3><div id="receipts"></div></section>
+      </section>
+    </div>
+    <footer><details><summary>Journal evidence hash</summary><code class="proof" id="hash"></code></details></footer>
+    <noscript><p>Enable JavaScript to browse the checkpoints, or export the timeline as JSON.</p></noscript>
+  </main>
+  <script type="application/json" id="timeline-data">__TIMELINE_REPORT__</script>
+  <script>
+    const report = JSON.parse(document.getElementById('timeline-data').textContent);
+    const stages = [
+      ['Decision', 'quote_at_decision', 'decision_quote'],
+      ['Submission', 'quote_at_submission', 'submission_quote'],
+      ['Fill', 'quote_at_fill', 'fill_quote'],
+    ];
+    const quoteStatuses = {
+      observed_by_stage: ['On time', 'matched'],
+      observed_after_stage: ['Arrived later', 'late'],
+      matching_receipt_not_observed: ['No matching tape receipt', 'quiet'],
+      quote_not_recorded: ['Quote not recorded', 'quiet'],
+    };
+    const orderLabel = {planned: 'Planned', open: 'Open', filled: 'Filled', cancelled: 'Cancelled', cash_denied: 'Cash denied', sales_pending: 'Sales pending'};
+    const get = id => document.getElementById(id);
+    const utc = stamp => stamp.replace('T', ' ').replace(/(?:\+00:00|Z)$/, 'Z');
+    const dollars = value => '$' + value;
+    const receiptLabel = receipt => receipt.record_type === 'fill' ? 'Fill' : receipt.action === 'activate' ? 'Activation' : 'Cancellation';
+    function node(tag, value = null, className = '') {
+      const element = document.createElement(tag);
+      if (value !== null) element.textContent = value;
+      if (className) element.className = className;
+      return element;
+    }
+    function table(headers, rows, className) {
+      const wrapper = node('div', null, 'table-wrap');
+      const result = node('table', null, className);
+      const head = result.createTHead();
+      const heading = head.insertRow();
+      for (const header of headers) {
+        const cell = node('th', header);
+        cell.scope = 'col';
+        heading.append(cell);
+      }
+      const body = result.createTBody();
+      result.setAttribute('role', 'table');
+      head.setAttribute('role', 'rowgroup');
+      heading.setAttribute('role', 'row');
+      body.setAttribute('role', 'rowgroup');
+      for (const values of rows) {
+        const row = body.insertRow();
+        row.setAttribute('role', 'row');
+        values.forEach((value, index) => {
+          const cell = row.insertCell();
+          cell.setAttribute('role', index === 0 ? 'rowheader' : 'cell');
+          const label = node('span', headers[index], 'field-label');
+          label.setAttribute('aria-hidden', 'true');
+          cell.append(label, value);
+        });
+      }
+      wrapper.append(result);
+      return wrapper;
+    }
+    function description(list, title, values) {
+      const group = node('div');
+      group.append(node('dt', title));
+      for (const value of values) group.append(node('dd', value, 'num'));
+      list.append(group);
+    }
+    function quoteTable(receipt) {
+      const evidence = report.fill_quote_evidence?.find(item => item.fill_id === receipt.fill_id);
+      if (!evidence && stages.every(([, quoteKey]) => !receipt[quoteKey])) return null;
+      const rows = stages.map(([stage, quoteKey, evidenceKey]) => {
+        const quote = receipt[quoteKey];
+        const match = evidence?.[evidenceKey];
+        const [label, tone] = match ? quoteStatuses[match.status] : ['Quote tape not supplied', 'quiet'];
+        const book = quote ? node('div', `${quote.bid} bid / ${quote.ask} ask`, 'num') : node('span', 'Quote not recorded', 'quiet');
+        if (quote) book.append(node('div', `Size ${quote.bid_size ?? '—'} / ${quote.ask_size ?? '—'}`, 'quiet'));
+        const proof = node('div');
+        if (quote || match) proof.append(node('span', label, tone));
+        if (match?.stage_at_utc) proof.append(node('div', `Stage ${utc(match.stage_at_utc)}`, 'proof'));
+        if (match?.available_at_utc) {
+          proof.append(node('div', `Available ${utc(match.available_at_utc)}`, 'proof'));
+          if (match.vendor_response_hash) proof.append(node('code', match.vendor_response_hash, 'proof'));
+        }
+        return [stage, book, proof];
+      });
+      return table(['Stage', 'Recorded book', 'Receipt evidence at report cutoff'], rows, 'quote-table');
+    }
+    function receiptView(receipt) {
+      const fill = receipt.record_type === 'fill';
+      const article = node('article', null, 'receipt');
+      const head = node('div', null, 'receipt-head');
+      head.append(node('strong', receiptLabel(receipt)), node('code', fill ? receipt.fill_id : receipt.event_id));
+      const meta = node('dl', null, 'receipt-meta');
+      description(meta, 'Event (UTC)', [utc(receipt.event_time)]);
+      description(meta, 'Available (UTC)', [utc(receipt.available_at)]);
+      if (fill) description(meta, 'Fill', [`${receipt.quantity} @ ${dollars(receipt.price)}`]);
+      article.append(head, meta);
+      const quotes = fill && quoteTable(receipt);
+      if (quotes) article.append(quotes);
+      return article;
+    }
+    function checkpointLabel(point) {
+      if (point.receipts.length) return point.receipts.map(receiptLabel).join(' + ');
+      if (point.orders.some(order => utc(order.intent.available_at) === utc(point.as_of_utc))) return 'Decision';
+      return 'Report cutoff';
+    }
+    let selection = report.checkpoints.length - 1;
+    get('run').textContent = `Run ${report.run_id} · Report through ${utc(report.as_of_utc)}`;
+    get('hash').textContent = report.order_journal_sha256;
+    const controls = report.checkpoints.map((point, index) => {
+      const item = node('li');
+      const button = node('button', null, 'step');
+      button.type = 'button';
+      button.setAttribute('aria-controls', 'checkpoint');
+      button.append(node('span', checkpointLabel(point), 'step-name'), node('span', utc(point.as_of_utc).split(' ')[1], 'time'));
+      button.addEventListener('click', () => show(index));
+      item.append(button);
+      get('steps').append(item);
+      return button;
+    });
+    function show(index) {
+      selection = index;
+      const point = report.checkpoints[index];
+      controls.forEach((button, position) => {
+        if (position === index) button.setAttribute('aria-current', 'step');
+        else button.removeAttribute('aria-current');
+      });
+      get('previous').disabled = index === 0;
+      get('next').disabled = index === controls.length - 1;
+      get('selection').textContent = checkpointLabel(point);
+      get('selection-time').textContent = utc(point.as_of_utc);
+      get('announcement').textContent = `${checkpointLabel(point)}, ${utc(point.as_of_utc)}`;
+      const balances = get('balances');
+      balances.replaceChildren();
+      description(balances, 'Settled cash', [dollars(point.cash.settled_cash)]);
+      description(balances, 'Held shares', [String(point.cash.position?.shares ?? 0)]);
+      const pending = point.cash.pending.map(credit => `${dollars(credit.amount)} · due ${credit.settles_on}`);
+      description(balances, 'Pending sale credits', pending.length ? pending : ['—']);
+      description(balances, 'Session date (ET)', [point.cash.session_date]);
+      get('orders').replaceChildren(table(
+        ['Order ID', 'Side', 'Status', 'Remaining', 'Limit', 'Reserved'],
+        point.orders.map(order => [
+          node('code', order.intent.client_order_id), order.intent.side, orderLabel[order.status],
+          node('span', order.remaining, 'num'), node('span', dollars(order.intent.price_constraint), 'num'), node('span', dollars(order.reserved_cash), 'num'),
+        ]),
+        'orders'
+      ));
+      const receipts = get('receipts');
+      receipts.classList.toggle('receipts-list', point.receipts.length > 0);
+      receipts.replaceChildren(...(point.receipts.length ? point.receipts.map(receiptView) : [node('p', 'No receipts became visible at this checkpoint.', 'quiet')]));
+    }
+    function move(offset) {
+      const target = selection + offset;
+      if (target < 0 || target >= controls.length) return;
+      const trigger = document.activeElement;
+      show(target);
+      if (trigger?.disabled) controls[target].focus();
+    }
+    get('previous').addEventListener('click', () => move(-1));
+    get('next').addEventListener('click', () => move(1));
+    show(selection);
+  </script>
+</body>
+</html>
