@@ -20,7 +20,7 @@ import pytest
 from buddycore.accounting import CashAccount, CashCredit, Position
 from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import Fill, MarketObservation, Quote
-from buddycore.halt import HaltJournal, HealthSample
+from buddycore.halt import HaltJournal, HealthSample, _evidence_digest
 from buddycore.risk import EntryLimits, EntryRequest, size_entry
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.research import settlement_calendar
@@ -43,7 +43,10 @@ from tradingbuddy.research.synthetic_order_reconciliation import (
     SyntheticOpenOrder,
     reconcile_recovered_order,
 )
-from tradingbuddy.research.synthetic_resume_readiness import check_synthetic_resume
+from tradingbuddy.research.synthetic_resume_readiness import (
+    check_synthetic_resume,
+    verify_synthetic_resume_sources,
+)
 from tradingbuddy.research.synthetic_shutdown import (
     SyntheticShutdownCheck,
     _payload_sha256,
@@ -1010,6 +1013,16 @@ def test_exchange_resume_and_account_recovery_must_both_clear_before_cash_is_exp
     assert attempts[0].inputs.account_blockers == ("snapshot_precedes_exchange_resume",)
     (ready_attempt,) = HaltJournal(halts_path, RUN).audit("fresh-account-state")
     assert ready_attempt.outcome == "ready" and ready_attempt.preceding_inputs_complete
+    (halted_attempt,) = HaltJournal(halts_path, RUN).audit("while-halted")
+    assert halted_attempt.inputs is not None and halted_attempt.inputs.source_evidence is not None
+    status_rows = halted_attempt.inputs.source_evidence["exchange_receipts"]
+    assert [row["message"]["sc"] for row in status_rows] == ["2"]
+    assert verify_synthetic_resume_sources(halted_attempt, restored)
+    assert all(verify_synthetic_resume_sources(item, restored) for item in attempts)
+    assert verify_synthetic_resume_sources(ready_attempt, restored)
+    other = SyntheticOrderJournal.initialize(tmp_path / "empty-orders.sqlite3", RUN, opening)
+    with pytest.raises(ValueError, match="disagrees with the order journal"):
+        verify_synthetic_resume_sources(ready_attempt, other)
 
 
 def test_receipts_stay_fixed_through_the_durable_readiness_write(tmp_path, opening, monkeypatch):
@@ -1027,11 +1040,76 @@ def test_receipts_stay_fixed_through_the_durable_readiness_write(tmp_path, openi
     monkeypatch.setattr(halts, "check", probe_lock)
     status = exchange_status("3", 100, 100)
     at = DECISION + timedelta(milliseconds=200)
+    unavailable = independent_snapshot(at)
     check = resume_check(
-        orders, halts, "test-frozen-receipts", at=at, statuses=[status], snapshot=None
+        orders, halts, "test-frozen-receipts", at=at, statuses=[status], snapshot=unavailable
     )
     assert check.reasons == ("snapshot_unavailable",)
+    (attempt,) = halts.audit("test-frozen-receipts")
+    assert attempt.inputs is not None and attempt.inputs.source_evidence is not None
+    assert attempt.inputs.source_evidence["snapshot"] is None
+    assert verify_synthetic_resume_sources(attempt, orders)
     assert orders.append(update("activate", 100, 100))
+
+
+def test_readiness_cli_replays_source_records_and_rejects_rehashed_inputs(
+    tmp_path, opening, partial_fill
+):
+    orders_path = tmp_path / "orders.sqlite3"
+    halts_path = tmp_path / "readiness.sqlite3"
+    orders = SyntheticOrderJournal.initialize(orders_path, RUN, opening)
+    halts = HaltJournal.initialize(halts_path, RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    assert orders.append(update("cancel", 1500, 1600))
+    snapshot = independent_snapshot(DECISION + timedelta(milliseconds=1800), reserved=0, orders=())
+    statuses = [exchange_status("3", 100, 120)]
+    check = resume_check(
+        orders, halts, "ready", at=snapshot.available_at, statuses=statuses, snapshot=snapshot
+    )
+    assert check.allowed
+    script = Path(__file__).resolve().parents[1] / "scripts/audit_synthetic_readiness.py"
+    command = [
+        sys.executable,
+        str(script),
+        "--halt-journal",
+        str(halts_path),
+        "--run-id",
+        RUN,
+        "--decision-id",
+        "ready",
+    ]
+    no_orders = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    assert no_orders.returncode == 3
+    assert json.loads(no_orders.stdout)["source_status"] == "order_journal_required"
+    command.extend(("--order-journal", str(orders_path)))
+    verified = subprocess.run(command, capture_output=True, text=True, timeout=10, check=True)
+    assert json.loads(verified.stdout)["source_status"] == "verified"
+
+    with closing(sqlite3.connect(halts_path)) as connection, connection:
+        (original,) = connection.execute("SELECT payload FROM readiness_evidence").fetchone()
+    for source in ("exchange", "account"):
+        inputs = json.loads(original)
+        proof = inputs["source_evidence"]
+        if source == "exchange":
+            proof["exchange_receipts"][0]["message"]["sc"] = "2"
+        else:
+            proof["snapshot"]["settled_cash"] = "999"
+        payload = json.dumps(inputs)
+        digest = _evidence_digest(
+            RUN, 1, "ready", snapshot.available_at.isoformat(), "ready", (), payload
+        )
+        with closing(sqlite3.connect(halts_path)) as connection, connection:
+            connection.execute(
+                "UPDATE readiness_evidence SET payload = ?, sha256 = ?", (payload, digest)
+            )
+        (unchanged_summary,) = halts.audit("ready")
+        assert unchanged_summary.outcome == "ready"
+        rejected = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        assert rejected.returncode == 3
+        report = json.loads(rejected.stdout)
+        assert report["status"] == "unverifiable"
+        assert "does not reproduce the recorded check" in report["detail"]
 
 
 def test_shutdown_cancellation_leaves_a_confirmed_position_unresolved(

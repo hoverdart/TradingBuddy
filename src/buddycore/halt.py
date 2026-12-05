@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from buddycore.contracts import utc
 from buddycore.sqlite_recovery import committed_snapshot, stage_new_journal
@@ -46,6 +46,9 @@ class ReadinessInputs(BaseModel):
     session_blocker: str | None
     exchange_blocker: str | None
     account_blockers: tuple[str, ...]
+    source_evidence: dict[str, JsonValue] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 @dataclass(frozen=True)
@@ -334,6 +337,7 @@ class HaltJournal:
         session_blocker: str | None = None,
         exchange_blocker: str | None = None,
         account_blockers: tuple[str, ...] = (),
+        source_evidence: dict[str, JsonValue] | None = None,
     ) -> Readiness:
         if not decision_id.strip():
             raise ValueError("Decision identifier is required")
@@ -357,6 +361,7 @@ class HaltJournal:
             session_blocker=session_blocker,
             exchange_blocker=exchange_blocker,
             account_blockers=account_blockers,
+            source_evidence=source_evidence,
         )
         payload = inputs.model_dump_json()
         try:

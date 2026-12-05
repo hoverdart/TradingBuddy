@@ -9,11 +9,14 @@ from pydantic import TypeAdapter
 
 from buddycore.halt import HaltJournal, ReadinessAudit
 from tradingbuddy.data.access import _check
+from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+from tradingbuddy.research.synthetic_resume_readiness import verify_synthetic_resume_sources
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--halt-journal", type=Path, required=True)
+    parser.add_argument("--order-journal", type=Path, help="Verify retained restart evidence")
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--decision-id", required=True)
     args = parser.parse_args()
@@ -25,6 +28,20 @@ def main() -> int:
         report["attempts"] = TypeAdapter(tuple[ReadinessAudit, ...]).dump_python(
             attempts, mode="json"
         )
+        source_status = None
+        if args.order_journal is not None:
+            orders = SyntheticOrderJournal(args.order_journal, args.run_id)
+            if orders.path == journal.path:
+                raise ValueError("Readiness source verification requires a separate order journal")
+            verified = [verify_synthetic_resume_sources(attempt, orders) for attempt in attempts]
+            source_status = "verified" if verified and all(verified) else "incomplete_inputs"
+        elif any(
+            attempt.inputs is not None and attempt.inputs.source_evidence is not None
+            for attempt in attempts
+        ):
+            source_status = "order_journal_required"
+        if source_status is not None:
+            report["source_status"] = source_status
     except (OSError, ValueError, TypeError, sqlite3.Error) as error:
         status = "unverifiable"
         report["detail"] = str(error)
@@ -33,7 +50,7 @@ def main() -> int:
             status = "decision_not_found"
         elif any(
             attempt.inputs is None or not attempt.preceding_inputs_complete for attempt in attempts
-        ):
+        ) or source_status in {"incomplete_inputs", "order_journal_required"}:
             status = "incomplete_inputs"
         else:
             status = "verified"

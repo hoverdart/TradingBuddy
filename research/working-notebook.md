@@ -4304,3 +4304,17 @@ the same ID to be checked on retry. Changing a duplicate's saved
 outcome to ready failed replay even after recomputing its hash. The
 clock check also recovered a difference of one nanosecond.
 [Readiness audit command](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E307. Restart readiness replays the exchange and account sources
+
+The combined synthetic restart check now commits the visible exchange
+messages, account snapshot and age limit with the gate result. A hash
+binds the order history through the decision cutoff. The audit rebuilds
+the exchange and account blockers and checks the reconciled cash.
+
+In the drill, a later cancellation left the earlier halt decision
+reproducible. A future account snapshot stayed out of the saved
+decision. Rewriting the exchange status code or account cash caused
+the audit to reject the receipt even after its hash was recomputed.
+A different order journal with the same run ID also failed verification.
+[Restart source audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

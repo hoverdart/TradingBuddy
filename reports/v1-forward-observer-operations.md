@@ -1371,8 +1371,8 @@ latched shutdown. It reports every attempt for the requested ID.
 
 ```sh
 uv run python scripts/audit_synthetic_readiness.py \
-  --halt-journal /path/to/halt.sqlite3 --run-id synthetic-restart \
-  --decision-id fresh-account-state
+  --halt-journal /path/to/halt.sqlite3 --run-id drill \
+  --decision-id fault
 ```
 
 Exit status 0 means the archived gate result reproduced. A reproduced
@@ -1380,9 +1380,22 @@ block or halt also exits 0. Exit status 3 covers missing inputs,
 missing decisions, and inconsistent receipts. Journals from before the
 upgrade can still record new attempts. The command identifies older
 attempts with missing inputs and later attempts that depend on that
-history. Exchange, session and account blockers replay as the inputs
-provided by those gates. Verifying their source records requires their
-own timestamped evidence.
+history.
+
+For the combined restart check, supply the order journal as well.
+The command replays the exchange status and account reconciliation at
+the original cutoff. It uses exchange messages and the account
+snapshot visible then, the recorded snapshot age limit, and a hash of
+the committed order history through that cutoff. It also checks the
+cash projection. `source_status` reports whether this evidence could
+be verified. The separate session-calendar gate still supplies its
+recorded blocker to the journal.
+
+```sh
+uv run python scripts/audit_synthetic_readiness.py \
+  --halt-journal /path/to/halt.sqlite3 --order-journal /path/to/orders.sqlite3 \
+  --run-id synthetic-restart --decision-id fresh-account-state
+```
 
 The freshness check uses two clocks. Data has to be available at
 the decision cutoff, and its market event has to be recent. On
