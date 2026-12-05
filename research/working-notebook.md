@@ -2718,3 +2718,12 @@ failed, as did one with a changed quote condition. The deployed recovery
 job verified 13,055 XLF rows across all 15 due windows. Those rows retain
 their historical retrieval clocks and leave replay availability empty.
 [Forward calendar quote integrity](../reports/v1-forward-observer-operations.md#calendar-quote-fields-checked-against-the-original-response)
+
+### E205. Bar values need their own integrity check
+
+The registered minute-grid check passed scratch data with a changed
+normalized volume and a separate fixture with invalid OHLC values.
+The recovery checker now detects both by comparing the archive to its
+original response and applying the standard bar quality rules. The
+deployed job verified all 3,900 archived XLF and SPY minute bars.
+[Forward minute-bar integrity](../reports/v1-forward-observer-operations.md#forward-minute-bars-checked-against-original-responses)

@@ -166,6 +166,25 @@ because the preceding page still advertised a continuation. The raw
 response and drill receipt are in `data/quarantine/alpaca-readiness/`
 inside the private deployment. [Alpaca historical quotes API](https://docs.alpaca.markets/us/reference/stockquotes-1)
 
+### Forward minute bars checked against original responses
+
+The recovery checker now runs the registered minute-grid check and then
+rebuilds each bar page from the original provider response. It verifies
+prices, volume and clock fields against the normalized page, checks
+pagination and receipt order, and applies the regular-session bar quality
+rules. Test snapshots with a rehashed volume change or an invalid OHLC
+row passed the minute grid and failed the recovery check.
+
+A manual launch of the deployed recovery job at 8:50 p.m. Eastern on
+December 4 verified all 3,900 XLF and SPY bars across 10 due snapshots.
+It also verified all 15 quote windows and four active intervals and
+exited 0 after the initial check. The archived rows carry both the
+assumed bar-end availability and the actual later retrieval time. All
+22 Huber registration hashes verified in the checkout and deployment.
+The recovery receipt has SHA-256
+`8235839c6fdbee92203c09232dc01f27cb204a40bcb55b82f5015facd2440157`.
+[Recovery checker](../scripts/check_forward_health.py) · [Bar integrity tests](../tests/test_forward_health.py)
+
 ### Same-day collection retry
 
 On the research Mac, `org.tradingbuddy.forward-collection-recovery`

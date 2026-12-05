@@ -26,7 +26,9 @@ from collect_forward_quotes import WINDOWS
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.calendar import schedule
+from tradingbuddy.data.collect import bar_parameters
 from tradingbuddy.data.snapshots import normalize, sha256, verify_snapshot, write_json
+from tradingbuddy.data.validate import validate_bars
 
 COLLECTORS = (
     "opening-structure-observer",
@@ -49,11 +51,133 @@ def archive_path(root, relative):
     return path
 
 
-def quote_archive_clock(value):
+def archive_clock(value):
     stamp = pd.Timestamp(value)
     if pd.isna(stamp) or stamp.utcoffset() != timedelta(0):
-        raise ValueError("calendar quote archive timestamp must be UTC")
+        raise ValueError("archive timestamp must be UTC")
     return stamp
+
+
+def read_bound_page(path, checksums, raw_name, normalized_name):
+    raw_file = (path / raw_name).read_bytes()
+    normalized_file = (path / normalized_name).read_bytes()
+    if (
+        hashlib.sha256(raw_file).hexdigest() != checksums[raw_name]
+        or hashlib.sha256(normalized_file).hexdigest() != checksums[normalized_name]
+    ):
+        raise ValueError("page bytes disagree with the verified manifest")
+    return raw_file, pd.read_parquet(BytesIO(normalized_file))
+
+
+def verify_normalized_fields(frame, source, label):
+    try:
+        # Parquet decodes list-valued quote conditions as arrays.
+        pd.testing.assert_frame_equal(
+            frame,
+            source,
+            check_exact=False,
+            check_like=True,
+            check_dtype=not frame.empty,
+            rtol=0,
+            atol=0,
+        )
+    except AssertionError as error:
+        raise ValueError(
+            f"normalized {label} fields disagree with the provider response"
+        ) from error
+
+
+def verify_forward_bar_snapshot(path, checksum, params, day, close):
+    manifest = verify_snapshot(path)
+    symbol = params["symbols"]
+    if (
+        manifest["checksum"] != checksum
+        or manifest["request_parameters"] != params
+        or manifest["kind"] != "bars"
+        or manifest["symbol"] != symbol
+        or manifest["feed"] != "sip"
+        or manifest["adjustment"] != "raw"
+        or manifest["vendor"] != "alpaca"
+    ):
+        raise ValueError("bar snapshot provenance disagrees")
+    previous_receipt = archive_clock(manifest["retrieval_time_utc"])
+    checked_at = pd.Timestamp.now(tz="UTC")
+    if not close <= previous_receipt <= checked_at:
+        raise ValueError("bar snapshot retrieval clock is outside the completed session")
+    pages, checksums = manifest["pages"], manifest["checksums"]
+    request, seen_tokens, frames = params, set(), []
+    for index, page in enumerate(pages):
+        raw_name = f"raw/{index:06}.json"
+        normalized_name = f"normalized/{index:06}.parquet"
+        if (
+            page["raw_file"] != raw_name
+            or page["request_parameters"] != request
+            or raw_name not in checksums
+            or normalized_name not in checksums
+        ):
+            raise ValueError("bar page provenance disagrees")
+        receipt = archive_clock(page["retrieval_time_utc"])
+        if not previous_receipt <= receipt <= checked_at:
+            raise ValueError("bar page receipts are outside collection order or range")
+        previous_receipt = receipt
+        raw, frame = read_bound_page(path, checksums, raw_name, normalized_name)
+        payload = json.loads(raw)
+        source = normalize(
+            Page(raw, payload, request, page["retrieval_time_utc"]), "bars", symbol, "sip", "raw"
+        )
+        if page["record_count"] != len(source):
+            raise ValueError("bar page count disagrees with the provider response")
+        verify_normalized_fields(frame, source, "bar")
+        frames.append(frame)
+        token = payload.get("next_page_token")
+        terminal = token in (None, "")
+        if terminal != (index == len(pages) - 1):
+            raise ValueError("incomplete bar pagination")
+        if not terminal:
+            if not isinstance(token, str) or token in seen_tokens:
+                raise ValueError("invalid or repeated bar continuation token")
+            seen_tokens.add(token)
+            request = {**params, "page_token": token}
+    if not frames or 2 * len(frames) != len(checksums):
+        raise ValueError("bar snapshot has missing or unregistered pages")
+    frame = pd.concat(frames, ignore_index=True)
+    if len(frame) != manifest["record_count"]:
+        raise ValueError("bar snapshot count disagrees with the verified pages")
+    quality = validate_bars(frame, day, day)
+    if not quality["quality_pass"] or quality["missing_minutes"]:
+        raise ValueError("bar data failed the regular-session quality check")
+    return len(frame)
+
+
+def check_bar_archive(root, now, due):
+    if check(root, now):
+        return 1
+    verified = rows = 0
+    for session, timing in due.iterrows():
+        day = session.date().isoformat()
+        for symbol in ("XLF", "SPY"):
+            folder = root / BAR_ARCHIVE / day / symbol
+            try:
+                marker = json.loads((folder / "snapshot.json").read_bytes())
+                path = _check(root / marker["path"], collection=True)
+                if path.parent != folder:
+                    raise ValueError("snapshot outside session directory")
+                rows += verify_forward_bar_snapshot(
+                    path,
+                    marker["checksum"],
+                    bar_parameters(symbol, "sip", day, day),
+                    day,
+                    timing.close,
+                )
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                print(f"{day} {symbol} bar field verification failed: {error}")
+            else:
+                verified += 1
+    expected = 2 * len(due)
+    print(
+        f"{verified}/{expected} due bar snapshots verified against provider responses ({rows} rows)"
+    )
+    return int(verified != expected)
 
 
 def verify_calendar_quote_snapshot(path, params, day):
@@ -69,7 +193,7 @@ def verify_calendar_quote_snapshot(path, params, day):
         raise ValueError("quote snapshot request provenance disagrees")
 
     previous, end = pd.Timestamp(params["start"]), pd.Timestamp(params["end"])
-    collection_started = quote_archive_clock(manifest["retrieval_time_utc"])
+    collection_started = archive_clock(manifest["retrieval_time_utc"])
     checked_at = pd.Timestamp.now(tz="UTC")
     if not end <= collection_started <= checked_at:
         raise ValueError("calendar quote retrieval starts outside the observation period")
@@ -86,17 +210,11 @@ def verify_calendar_quote_snapshot(path, params, day):
             or normalized_name not in checksums
         ):
             raise ValueError("quote page provenance disagrees")
-        receipt = quote_archive_clock(page["retrieval_time_utc"])
+        receipt = archive_clock(page["retrieval_time_utc"])
         if not previous_receipt <= receipt <= checked_at:
             raise ValueError("calendar quote page receipts out of collection order or range")
         previous_receipt = receipt
-        raw_file = (path / raw_name).read_bytes()
-        normalized_file = (path / normalized_name).read_bytes()
-        if (
-            hashlib.sha256(raw_file).hexdigest() != checksums[raw_name]
-            or hashlib.sha256(normalized_file).hexdigest() != checksums[normalized_name]
-        ):
-            raise ValueError("quote page bytes disagree with the verified manifest")
+        raw_file, frame = read_bound_page(path, checksums, raw_name, normalized_name)
         raw = gzip.decompress(raw_file)
         payload = json.loads(raw)
         quotes = payload["quotes"]
@@ -116,7 +234,6 @@ def verify_calendar_quote_snapshot(path, params, day):
                 raise ValueError("calendar quote timestamps out of request order or range")
             previous = stamps[-1]
 
-        frame = pd.read_parquet(BytesIO(normalized_file))
         if len(frame) != len(stamps) or page["record_count"] != len(stamps):
             raise ValueError("calendar quote page counts disagree")
         if len(stamps) and not pd.DatetimeIndex(frame.event_time).equals(stamps):
@@ -144,21 +261,7 @@ def verify_calendar_quote_snapshot(path, params, day):
             feed,
             "not_applicable",
         )
-        try:
-            # Parquet decodes list-valued conditions as arrays.
-            pd.testing.assert_frame_equal(
-                frame,
-                source,
-                check_exact=False,
-                check_like=True,
-                check_dtype=not frame.empty,
-                rtol=0,
-                atol=0,
-            )
-        except AssertionError as error:
-            raise ValueError(
-                "normalized quote fields disagree with the provider response"
-            ) from error
+        verify_normalized_fields(frame, source, "quote")
         count += len(stamps)
 
         token = payload["next_page_token"]
@@ -338,7 +441,7 @@ def archive_status(root, now):
     active_due = active_due[active_due.close - active_due.open == timedelta(minutes=390)]
 
     verifiers = {
-        "opening-structure-observer": (BAR_ARCHIVE, lambda _: check(root, now)),
+        "opening-structure-observer": (BAR_ARCHIVE, lambda _: check_bar_archive(root, now, due)),
         "forward-calendar-quotes": (QUOTE_ARCHIVE, lambda path: check_calendar_quotes(path, due)),
         "huber-account-active": (active.ARCHIVE, lambda path: check_active(path, active_due)),
     }

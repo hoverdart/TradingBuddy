@@ -131,6 +131,61 @@ def test_bar_coverage_validates_minutes(tmp_path, sessions, capsys, problem, dia
     assert diagnostic in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    ("problem", "diagnostic"),
+    [
+        (None, "2/2 due bar snapshots verified against provider responses (780 rows)"),
+        ("volume_drift", "normalized bar fields disagree with the provider response"),
+        ("raw_ohlc", "bar data failed the regular-session quality check"),
+        ("early_receipt", "bar page receipts are outside collection order or range"),
+        ("bad_token", "bar page provenance disagrees"),
+    ],
+)
+def test_forward_bar_health_uses_original_response_fields(
+    tmp_path, sessions, capsys, problem, diagnostic
+):
+    day = "2026-11-30"
+    timing = sessions.iloc[0]
+    minutes = pd.date_range(timing.open, timing.close, freq="min", inclusive="left")
+
+    class Client:
+        def pages(self, kind, params):
+            selected = params["symbols"] == "XLF"
+            rows = [
+                {"t": t.isoformat(), "o": 50, "h": 50, "l": 50, "c": 50, "v": 1} for t in minutes
+            ]
+            if selected and problem == "raw_ohlc":
+                rows[0]["h"] = 49
+            first = {"bars": {params["symbols"]: rows[:200]}, "next_page_token": "page2"}
+            yield Page(json.dumps(first).encode(), first, params, datetime.now(UTC).isoformat())
+            final = {"bars": {params["symbols"]: rows[200:]}, "next_page_token": None}
+            body = json.dumps(final).encode()
+            if selected and problem == "volume_drift":
+                rows[200]["v"] = 2
+            received = (
+                timing.close if selected and problem == "early_receipt" else datetime.now(UTC)
+            )
+            token = "wrong" if selected and problem == "bad_token" else "page2"
+            yield Page(body, final, {**params, "page_token": token}, received.isoformat())
+
+    for symbol in ("XLF", "SPY"):
+        folder = tmp_path / health.BAR_ARCHIVE / day / symbol
+        snapshot = fetch_snapshot(Client(), folder, "bars", bar_parameters(symbol, "sip", day, day))
+        write_json(
+            folder / "snapshot.json",
+            {
+                "path": str(snapshot.relative_to(tmp_path)),
+                "checksum": verify_snapshot(snapshot)["checksum"],
+            },
+        )
+    now = timing.close + timedelta(minutes=20)
+    assert health.check(tmp_path, now) == 0
+    capsys.readouterr()
+    status = health.archive_status(tmp_path, now)
+    assert status["opening-structure-observer"] is (problem is None)
+    assert diagnostic in capsys.readouterr().out
+
+
 def test_quote_collector_recovers_interrupt_and_empty_window(
     tmp_path, sessions, monkeypatch, capsys
 ):

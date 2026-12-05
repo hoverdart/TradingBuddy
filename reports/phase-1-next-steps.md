@@ -80,6 +80,12 @@ including eight XLF and SPY raw SIP minute-bar snapshots, 12 scheduled XLF
 quote windows and three active-interval archives.
 [Observer runbook](v1-forward-observer-operations.md#same-day-collection-retry)
 
+The December 4 deployed recovery check reconciled all 3,900 archived
+XLF and SPY minute bars with their original responses. Its independent
+bar quality check covers prices, volume, page receipts and pagination
+alongside the registered minute grid.
+[Forward minute-bar integrity](v1-forward-observer-operations.md#forward-minute-bars-checked-against-original-responses)
+
 ## November 26 dataset preparation
 
 The user approved the collection report, XLF, and the three coverage-based
