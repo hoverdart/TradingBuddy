@@ -145,6 +145,53 @@ def test_spy_publication_brackets_the_first_target_with_verified_receipts(tmp_pa
     assert later["receipt_bracket_seconds"] == 2.0
 
 
+def test_spy_publication_preserves_price_versions_and_orders_page_regressions(tmp_path):
+    parse = closing.parse_time
+    session = date(2026, 12, 4)
+    archive = tmp_path / closing.SPY_ARCHIVE / str(session)
+
+    def capture(name, second, *, day="Dec 04 2026", price="110.57", status=200):
+        destination = archive / name / "SPY.json"
+        destination.parent.mkdir(parents=True)
+        received = f"2026-12-04T21:00:0{second}Z"
+        receipt = record(page(symbol="SPY", day=day, price=price), received, symbol="SPY")
+        write_json(destination, {**receipt, "status_code": status})
+
+    capture("first", 1)
+    capture("stale-again", 2, day="Dec 03 2026")
+    capture("same-price", 3)
+    capture("revised-price", 4, price="110.58")
+    capture("http-error", 5, status=503)
+
+    stale = publication.audit(
+        tmp_path, session, parse("2026-12-04T21:00:02Z"), include_versions=True
+    )
+    assert stale["first_target_receipt"]["observed_close_price"] == "110.57"
+    assert stale["latest_verified_page"]["status"] == "earlier_close_label"
+    assert stale["verified_earlier_labels_after_first_target"] == 1
+    assert len(stale["target_close_versions"]) == 1
+
+    revised = publication.audit(
+        tmp_path, session, parse("2026-12-04T21:00:05Z"), include_versions=True
+    )
+    assert [row["observed_close_price"] for row in revised["target_close_versions"]] == [
+        "110.57",
+        "110.58",
+    ]
+    assert revised["latest_verified_page"] == revised["target_close_versions"][-1]
+    assert revised["observations"][-1]["status"] == "unverifiable_response"
+
+    capture("stale-with-revision", 4, day="Dec 03 2026")
+    ambiguous = publication.audit(
+        tmp_path, session, parse("2026-12-04T21:00:04Z"), include_versions=True
+    )
+    assert ambiguous["latest_verified_page"]["status"] == "conflicting_verified_pages"
+
+    capture("conflicting-price", 4, price="110.59")
+    with pytest.raises(ValueError, match="Conflicting target close prices"):
+        publication.audit(tmp_path, session, parse("2026-12-04T21:00:04Z"), include_versions=True)
+
+
 def test_spy_arca_official_close_waits_for_all_pages_and_the_issuer(tmp_path):
     parse = closing.parse_time
     session = date(2026, 12, 3)

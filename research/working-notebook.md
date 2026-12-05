@@ -2635,3 +2635,11 @@ matched IEX boundary. SPY was narrower in midpoint basis points at 54.
 The opening follow-up fixes 1,800 boundaries per session on December 7–10
 and counts only seconds where both ETFs have a usable quote when comparing
 their widths. [Spread-unit opening study](reviews/2026-12-04-iex-spread-units.md#december-7-to-10-opening-study)
+
+### E196. The latest issuer page can go stale after the target first appears
+
+The SPY close publication audit now records the first receipt for each
+observed price version and the latest verified page. A synthetic sequence
+showed the prior session again after the expected date had arrived. The
+sequence kept the first receipt and separately recorded the stale page.
+[SPY close publication check](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)

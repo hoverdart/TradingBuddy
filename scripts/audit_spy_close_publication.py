@@ -4,6 +4,7 @@ import argparse
 import json
 from datetime import UTC, date, datetime
 from hashlib import sha256
+from itertools import groupby
 from pathlib import Path
 
 import observe_sector_closes as issuer
@@ -17,10 +18,11 @@ from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/spy-close-publication-v1")
+VERSION_ARCHIVE = Path("data/quarantine/spy-close-publication-versions-v1")
 SYMBOL = "SPY"
 
 
-def observed_responses(archive, session, at):
+def observed_responses(archive, session, at, *, include_versions=False):
     result = []
     for path in capture_paths(archive):
         if path.parents[1].name < session.isoformat():
@@ -42,11 +44,13 @@ def observed_responses(archive, session, at):
             "body_sha256": record["sha256"],
         }
         try:
-            observed_day, _ = issuer.observed_close(record, SYMBOL)
+            observed_day, price = issuer.observed_close(record, SYMBOL)
         except (EOFError, KeyError, OSError, TypeError, ValueError):
             evidence["status"] = "unverifiable_response"
         else:
             evidence["observed_session_et"] = observed_day
+            if include_versions:
+                evidence["observed_close_price"] = price
             if observed_day == session.isoformat():
                 evidence["status"] = "target_close_visible"
             else:
@@ -59,14 +63,53 @@ def observed_responses(archive, session, at):
     return sorted(result, key=lambda item: (item[0], item[1]["receipt_sha256"]))
 
 
-def audit(root, session, at):
+def publication_versions(responses):
+    versions = []
+    latest_page = None
+    stale_after_first_target = 0
+    for received, group in groupby(responses, key=lambda item: item[0]):
+        verified = [row for _, row in group if "observed_close_price" in row]
+        if not verified:
+            continue
+        states = {(row["observed_session_et"], row["observed_close_price"]) for row in verified}
+        latest_page = (
+            verified[0]
+            if len(states) == 1
+            else {
+                "received_at_utc": received.isoformat(),
+                "status": "conflicting_verified_pages",
+                "receipts": verified,
+            }
+        )
+        if versions:
+            stale_after_first_target += sum(
+                row["status"] == "earlier_close_label" for row in verified
+            )
+        targets = [row for row in verified if row["status"] == "target_close_visible"]
+        if len({row["observed_close_price"] for row in targets}) > 1:
+            raise ValueError("Conflicting target close prices share one receipt time")
+        if targets and (
+            not versions
+            or targets[0]["observed_close_price"] != versions[-1]["observed_close_price"]
+        ):
+            versions.append(targets[0])
+    return {
+        "target_close_versions": versions,
+        "verified_earlier_labels_after_first_target": stale_after_first_target,
+        "latest_verified_page": latest_page,
+    }
+
+
+def audit(root, session, at, *, include_versions=False):
     at = utc(at)
     day = session.isoformat()
     calendar = schedule(day, day)
     if calendar.empty:
         raise ValueError("Expected a scheduled SPY session")
     close = calendar.close.iloc[0]
-    responses = observed_responses(checked_path(root / issuer.SPY_ARCHIVE), session, at)
+    responses = observed_responses(
+        checked_path(root / issuer.SPY_ARCHIVE), session, at, include_versions=include_versions
+    )
     first_target = next(
         ((time, row) for time, row in responses if row["status"] == "target_close_visible"), None
     )
@@ -89,6 +132,8 @@ def audit(root, session, at):
     }
     if last_stale and first_target:
         report["receipt_bracket_seconds"] = (first_target[0] - last_stale[0]).total_seconds()
+    if include_versions:
+        report.update(publication_versions(responses))
     return report
 
 
@@ -97,6 +142,7 @@ def main():
     parser.add_argument("--session", required=True, type=date.fromisoformat)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--as-of", type=parse_time)
+    parser.add_argument("--include-versions", action="store_true")
     parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
     try:
@@ -107,9 +153,10 @@ def main():
         at = args.as_of if args.as_of is not None else now
         if at > now:
             raise ValueError("The archive check requires a current or earlier clock")
-        report = audit(root, args.session, at)
+        report = audit(root, args.session, at, include_versions=args.include_versions)
         if args.retain:
-            save = root / ARCHIVE / str(args.session) / f"{at:%Y%m%dT%H%M%S.%fZ}.json"
+            archive = VERSION_ARCHIVE if args.include_versions else ARCHIVE
+            save = root / archive / str(args.session) / f"{at:%Y%m%dT%H%M%S.%fZ}.json"
             publish(checked_path(save), report)
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.error(str(error))

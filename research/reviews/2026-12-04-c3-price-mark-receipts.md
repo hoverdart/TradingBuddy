@@ -359,6 +359,27 @@ different clocks. The decision's `available_at` comes from the first
 verified receipt for the date it requires.
 [Issuer receipt audit](../../scripts/audit_spy_close_publication.py)
 
+The version check tracks three separate facts about the same page. The
+first target receipt fixes when the requested date was first observed.
+Each new price for that date carries its own receipt clock. The latest
+verified page shows which date the issuer displayed at the most recent
+successful check. A failed response leaves the last verified page in
+place. An earlier date shown after the target arrived is recorded as a
+later stale response. Conflicting target prices received at exactly the
+same clock leave that version unresolved.
+
+```sh
+uv run --no-sync python scripts/audit_spy_close_publication.py \
+  --session 2026-12-04 --include-versions --retain
+```
+
+The version receipts use a separate `spy-close-publication-versions-v1`
+archive. The original receipt at 7:05 p.m. Eastern reproduced with the
+existing report format. At 7:54 p.m. the newest verified page in the
+archive still showed December 3, with zero verified December 4 price
+versions. A synthetic sequence checked the stale label after the first
+target, a later price revision, and conflicting responses at one clock.
+
 ### Exchange close messages and the issuer field
 
 NYSE says Arca sends its official closing price with sale condition
