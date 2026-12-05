@@ -31,6 +31,15 @@ SPY_END = "2027-02-01"
 WINDOWS = ("manual", "before-open", "after-close")
 TRANSIENT_HTTP = {408, 500, 502, 503, 504}
 TRANSIENT_TRANSPORT = {"ConnectTimeout", "ConnectionError", "ReadTimeout", "Timeout"}
+RESPONSE_HEADERS = (
+    "age",
+    "cache-control",
+    "cache-status",
+    "date",
+    "etag",
+    "last-modified",
+    "x-cache",
+)
 SECTORS = {
     "XLB": "materials",
     "XLC": "communication-services",
@@ -93,11 +102,15 @@ def official_close(body, symbol):
 def fetch_page(client, symbol):
     url = fund_url(symbol)
     status, error, body = None, None, b""
+    headers = {}
     started = datetime.now(UTC)
     try:
         response = client.get(url, timeout=(5, 12), allow_redirects=False)
         received = datetime.now(UTC)
         status, body = response.status_code, response.content
+        headers = {
+            name: response.headers[name] for name in RESPONSE_HEADERS if name in response.headers
+        }
     except requests.RequestException as failure:
         received = datetime.now(UTC)
         error = type(failure).__name__
@@ -107,6 +120,7 @@ def fetch_page(client, symbol):
         "observed_at_utc": received.isoformat(),
         "status_code": status,
         "transport_error": error,
+        "response_headers": headers,
         "sha256": hashlib.sha256(body).hexdigest(),
         "body_gzip": base64.b64encode(gzip.compress(body, mtime=0)).decode("ascii"),
     }

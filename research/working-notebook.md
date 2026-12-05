@@ -2957,3 +2957,12 @@ credit due October 15 and the January 8, 2025 fixture recovered one due
 January 9. Evidence arriving one microsecond after the opening decision
 blocked journal creation. Evidence at the cutoff was accepted.
 [Published dates in the synthetic order journal](reviews/2026-12-04-equity-settlement-calendar.md#published-dates-in-the-synthetic-order-journal)
+
+### E229. A new HTTP response can still show the previous close
+
+At 10:59 p.m. Eastern on December 4, State Street's SPY page still showed
+the December 3 close. The body matched the prior sample. The HTTP date
+was within the local receipt second and the response requested no cache
+storage. The collector now retains these headers with its raw receipt.
+The next-open audit still uses the actual receipt of the requested close.
+[SPY issuer close receipts](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)

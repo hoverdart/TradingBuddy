@@ -396,6 +396,19 @@ check is Saturday at 8:45 a.m. Eastern. The 10:05 p.m. version audit
 receipt has SHA-256
 `d1308ca4d2797c926772c8ebcc7af7d76e8a869cabca027a71d85cd38286b561`.
 
+The collector now preserves selected HTTP cache and validation headers.
+The first receipt with the new fields arrived at `03:59:02.058973 UTC`.
+It still showed December 3 and repeated the 10:05 p.m. body's hash. Its
+HTTP `Date` was `03:59:02 GMT`, and its `Cache-Control` value was
+`private, no-cache, no-store, must-revalidate`. The response carried no
+`Age`, `Cache-Status` or `X-Cache` header. Those observations establish
+the page we received and the cache directives that accompanied it. The
+origin's price publication time remains unknown. Earlier receipts remain
+readable, and the version audit uses the local receipt time for price
+availability. The new version audit receipt has SHA-256
+`c18b3e9ea926e4ea50b49423260d7c31cc5696e421a8e9da8d52f78ec1f7bfa0`.
+[HTTP caching specification](https://www.rfc-editor.org/rfc/rfc9111#section-5.1)
+
 The CTA Symbol File for the next SIP session arrived at
 `01:17:40.618081 UTC`. Its SPY primary market previous close and
 consolidated close both agreed with the December 4 Arca official-close

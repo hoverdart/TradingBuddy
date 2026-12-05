@@ -43,6 +43,8 @@ def observed_responses(archive, session, at, *, include_versions=False):
             "receipt_sha256": sha256(raw).hexdigest(),
             "body_sha256": record["sha256"],
         }
+        if include_versions and "response_headers" in record:
+            evidence["response_headers"] = record["response_headers"]
         try:
             observed_day, price = issuer.observed_close(record, SYMBOL)
         except (EOFError, KeyError, OSError, TypeError, ValueError):

@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import requests
 
 from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.snapshots import write_json
@@ -64,6 +65,42 @@ def test_close_requires_intact_response_and_a_completed_session():
         closing.observed_close({**original, "sha256": "changed"}, "XLC")
     with pytest.raises(ValueError, match="Backward clock"):
         closing.observed_close({**original, "requested_at_utc": "2026-12-04T13:00:01Z"}, "XLC")
+
+
+def test_spy_cache_headers_provide_context_without_backdating_the_close(tmp_path, monkeypatch):
+    now = closing.parse_time("2026-12-04T21:00:05Z")
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return now.astimezone(tz)
+
+    class Client:
+        def get(self, *_args, **_kwargs):
+            response = requests.Response()
+            response.status_code = 200
+            response._content = page(symbol="SPY", day="Dec 04 2026")
+            response.headers.update(
+                {"Age": "3", "Date": "Fri, 04 Dec 2026 21:00:02 GMT", "Set-Cookie": "discard"}
+            )
+            return response
+
+    monkeypatch.setattr(closing, "datetime", Clock)
+    observed = closing.fetch_page(Client(), "SPY")
+    session = date(2026, 12, 4)
+    path = tmp_path / closing.SPY_ARCHIVE / str(session) / "run" / "SPY.json"
+    path.parent.mkdir(parents=True)
+    write_json(path, observed)
+
+    before = publication.audit(tmp_path, session, now - timedelta(seconds=1), include_versions=True)
+    assert before["first_target_receipt"] is None
+    latest = publication.audit(tmp_path, session, now, include_versions=True)[
+        "first_target_receipt"
+    ]
+    assert latest["received_at_utc"] == now.isoformat()
+    assert latest["response_headers"] == {"age": "3", "date": "Fri, 04 Dec 2026 21:00:02 GMT"}
+    basic = publication.audit(tmp_path, session, now)["first_target_receipt"]
+    assert "response_headers" not in basic
 
 
 def test_audit_keeps_the_first_receipt_and_preserves_a_later_correction(tmp_path):
