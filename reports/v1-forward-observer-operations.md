@@ -343,6 +343,12 @@ The separate December 4 drill still verifies eight later page receipts
 against the same tape bytes. Both checks leave original market reception
 unknown.
 
+The deployed recovery job completed at `02:29:30.107134 UTC` on December
+5 for the December 4 session. All three archive checks passed on its
+initial pass. It verified 10 bar snapshots, 15 quote windows and four
+active tapes. The retained receipt has SHA-256
+`b2cd3834c1982331dd167402bfae4e4063d6f26be7a8a936a63e986323ef483a`.
+
 Read the recovery logs in the private deployment:
 
 ```sh
