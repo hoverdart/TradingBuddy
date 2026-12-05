@@ -146,14 +146,20 @@ again reported 40 shares for SPY, 100 for XLF, and one-cent increments
 for both. These are CTA share assignments. The Alpaca stream's size
 units still need their own evidence.
 
-The 8:42 p.m. Eastern follow-up is loaded to check for a regenerated
-edition. The deployed auditor reproduced the 8:17 receipt, and a manual
-launch outside the capture window exited 0. The initial audit receipt
-has SHA-256 `de2876a5be282b3da2be148027451d776ae3df05abcf99a4d46135e91b1531be`.
+The scheduled 8:42 p.m. Eastern follow-up observed a regenerated
+edition, `CTA.Symbol.File.20261204.203425.csv`. Its filename shows
+8:34:25 p.m. Eastern. The local listing arrived at 8:42:03.975955 p.m.,
+and the verified body arrived at 8:42:05.716616 p.m. The two editions
+contained identical 7,732-row bodies. The revised audit receipt has
+SHA-256 `07a353210b85e357d9613f524643104145de229382b56bdff017870efe0d917d`.
+The initial audit receipt has SHA-256
+`de2876a5be282b3da2be148027451d776ae3df05abcf99a4d46135e91b1531be`.
 
 ```sh
 uv run --no-sync python scripts/observe_cta_symbol_file.py \
   --file-date 2026-12-04 --audit --as-of 2026-12-05T01:17:41.024069Z --retain
+uv run --no-sync python scripts/observe_cta_symbol_file.py \
+  --file-date 2026-12-04 --audit --as-of 2026-12-05T01:42:06.185615Z --retain
 ```
 
 ## Matching historical offer clocks
@@ -230,3 +236,38 @@ uv run --no-sync python scripts/audit_cta_odd_lot_playback.py --retain
 
 The report receipt has SHA-256
 `0ff7bc168d8b24e48aeab0920982c1c6509b49a2020fe5ada35cd15173c6d067`.
+
+## A production CQS packet sample
+
+Databento publishes a raw CQS capture for September 21, 2026. The audit
+read the first 4 MiB of the compressed A-side file and discarded any
+partial trailing packet. All 72,419 complete CQS blocks passed CTA's
+checksum, including the 54,034 blocks with the specified one-byte pad.
+The vendor capture clocks ran from 9:30:00.000000782 to
+9:30:00.092159462 a.m. Eastern.
+[Databento CQS capture](https://sample-pcaps-dl.databento.com/cta/20260921/ny4-cta-cqs-a-20260921T133000.pcap.zst)
+· [Databento capture clock documentation](https://databento.com/blog/cta-utp-sip-pcaps)
+· [CQS block framing](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=15)
+
+| ETF | Observed quote messages | Messages carrying both offers |
+| --- | ---: | ---: |
+| SPY | 883 | 6 |
+| XLF | 153 | 0 |
+
+The six SPY messages had a four-share odd-lot offer one cent below the
+national offer, which showed either 80 or 200 shares. In all six, the
+national offer came from the long NBBO appendage and the odd-lot offer
+came from the participant quote identified by BOLO indicator `J`.
+All 153 XLF quote messages carried BOLO indicator `L`, marking both odd-lot
+sides absent at those updates. The hardware packet times belong to the
+vendor's Secaucus capture. The HTTP receipt records TradingBuddy's
+December acquisition. TradingBuddy's live receipt time remains unknown.
+[CQS quote appendage order](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=45)
+· [CQS BOLO indicator table](https://www.ctaplan.com/publicdocs/ctaplan/CQS_Pillar_Output_Specification_ETH.pdf#page=54)
+
+```sh
+uv run --no-sync python scripts/audit_cta_production_capture.py --retain
+```
+
+The report receipt has SHA-256
+`1f6a1c207457f8adb1a5d0f0ce6df560339f542fd498481b1ac7da0b8c9a4f76`.

@@ -25,7 +25,7 @@ ODD_LOT_HEADER = Struct(">11sccBB")
 ODD_LOT_SIDE = Struct(">cQB")
 
 
-def messages(payload, count, sequence):
+def messages(payload, count, sequence, *, allow_padding=False):
     wire = BytesIO(payload)
     for offset in range(count):
         header = wire.read(MESSAGE_HEADER.size)
@@ -39,7 +39,8 @@ def messages(payload, count, sequence):
         if len(body) != remaining:
             raise ValueError("Incomplete CQS message body")
         yield (category + kind).decode("ascii"), participant, sequence + offset, body
-    if wire.read(1):
+    tail = wire.read()
+    if tail and not (allow_padding and tail == b"\x00" and len(payload) % 2 == 0):
         raise ValueError("CQS message count leaves unread block bytes")
 
 

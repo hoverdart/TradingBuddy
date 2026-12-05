@@ -53,3 +53,46 @@ def verify_response(record, url, cutoff):
     if record["body_sha256"] != sha256(body).hexdigest():
         raise ValueError("HTTP response body checksum mismatch")
     return body, received
+
+
+def request_prefix(url, *, prefix_bytes):
+    byte_range = f"bytes=0-{prefix_bytes - 1}"
+    started = now_utc()
+    with requests.get(
+        url,
+        headers={"Range": byte_range, "Accept-Encoding": "identity"},
+        allow_redirects=False,
+        timeout=(4, 12),
+        stream=True,
+    ) as response:
+        if response.status_code != 206:
+            raise ValueError(f"Server did not serve the bounded range: HTTP {response.status_code}")
+        body = response.raw.read(prefix_bytes + 1)
+        return {
+            "url": url,
+            "range_requested": byte_range,
+            "requested_at_utc": started.isoformat(),
+            "received_at_utc": now_utc().isoformat(),
+            "http_status": response.status_code,
+            "headers": {
+                field: response.headers[field]
+                for field in ("Content-Range", "Content-Type", "Date", "ETag", "Last-Modified")
+                if field in response.headers
+            },
+            "body_sha256": sha256(body).hexdigest(),
+            "body": base64.b64encode(body).decode("ascii"),
+        }
+
+
+def verify_prefix(record, url, compressed_bytes, *, prefix_bytes):
+    body, received = verify_response(record, url, now_utc())
+    last_byte = prefix_bytes - 1
+    if (
+        body is None
+        or len(body) != prefix_bytes
+        or record["http_status"] != 206
+        or record["range_requested"] != f"bytes=0-{last_byte}"
+        or record["headers"].get("Content-Range") != f"bytes 0-{last_byte}/{compressed_bytes}"
+    ):
+        raise ValueError("HTTP prefix does not match the fixed byte range")
+    return body, received

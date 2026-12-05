@@ -4,7 +4,7 @@ import zlib
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
-from struct import pack
+from struct import pack, pack_into
 
 import pytest
 
@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_alpaca_cta_quote_clock as clocks  # noqa: E402
 import audit_cta_odd_lot_playback as playback  # noqa: E402
 import audit_cta_offer_reference as offers  # noqa: E402
+import audit_cta_production_capture as production  # noqa: E402
 import audit_odd_lot_quote_fields as audit  # noqa: E402
 
 
@@ -49,6 +50,31 @@ def test_cta_playback_reports_checksum_failure_separately_from_quote_fields():
     ]
     with pytest.raises(ValueError, match="Incomplete CQS block payload"):
         playback.inspect_fixture(good[:-1])
+
+    assert len(list(playback.messages(message + b"\x00", 1, 42, allow_padding=True))) == 1
+    with pytest.raises(ValueError, match="unread block bytes"):
+        list(playback.messages(message + b"\x01", 1, 42, allow_padding=True))
+
+
+def test_cta_production_comparison_reads_national_and_odd_lot_appendages():
+    body = bytearray(63)
+    body[58:63] = b"UC \x00\x01"
+    pack_into(">QI", body, 25, 100_300_000, 100)
+    national_bid = pack(">ccQI4s", b"V", b"R", 100_200_000, 100, b"    ")
+    national_offer = pack(">ccQI4s", b"V", b"R", 100_250_000, 200, b"    ")
+    triggering_odd_offer = pack(">cQB4s", b"P", 100_240_000, 9, b"    ")
+    appended_best_offer = pack(">cQB4s", b"Z", 100_210_000, 7, b"    ")
+    message = body + national_bid + national_offer + triggering_odd_offer + appended_best_offer
+
+    assert production.quote_details(message, b"P") == {
+        "national_indicator": "U",
+        "bolo_indicator": "C",
+        "national_offer_minus_odd_lot_cents": "4",
+        "national_offer_shares": 200,
+        "odd_lot_offer_shares": 7,
+    }
+    with pytest.raises(ValueError, match="counts disagree"):
+        production.quote_details(message[:-1], b"P")
 
 
 def test_bolo_prefix_omits_partial_line_and_distinguishes_blank_zero_and_positive(monkeypatch):

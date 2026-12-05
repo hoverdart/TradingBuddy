@@ -2691,3 +2691,21 @@ positive odd-lot sides inside the participant quote and the explicit
 absence markers in the round-lot block. Production capture remains a
 separate evidence requirement.
 [Public CQS wire playback](reviews/2026-12-04-odd-lot-quote-fields.md#public-cqs-wire-playback)
+
+### E202. Six production SPY messages carried both offers
+
+All 72,419 complete blocks in a bounded September 21 vendor capture
+passed CTA's checksum. During the first 92 milliseconds after the
+regular open, six SPY messages paired a four-share odd-lot offer with
+a national offer one cent higher. All 153 XLF quote messages marked
+both odd-lot sides absent at those updates. The vendor capture clock
+and the project's later HTTP receipt are both retained.
+[Production CQS packet sample](reviews/2026-12-04-odd-lot-quote-fields.md#a-production-cqs-packet-sample)
+
+### E203. The second December 7 CTA reference edition arrived at 8:42 p.m.
+
+The scheduled December 4 probe verified the 8:34:25 p.m. Eastern edition
+at 8:42:05.716616 p.m. Eastern. Its 7,732-row body matched the 8:13:25
+p.m. edition byte for byte. Both list a 40-share round lot for SPY, a
+100-share lot for XLF, and a one-cent price increment for each.
+[Dated CTA symbol reference](reviews/2026-12-04-odd-lot-quote-fields.md#dated-lot-sizes-and-quote-increments)

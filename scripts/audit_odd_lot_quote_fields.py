@@ -1,7 +1,6 @@
 """Inventory fields in the retained quote samples nominated for the odd-lot study."""
 
 import argparse
-import base64
 import csv
 import json
 import zlib
@@ -13,7 +12,6 @@ from pathlib import Path
 
 import audit_xlf_basket_quotes as basket
 import pandas as pd
-import requests
 from check_forward_coverage import DEFAULT_ROOT
 from compare_iex_opening_quotes import (
     PREFLIGHT,
@@ -25,7 +23,7 @@ from compare_iex_opening_quotes import (
     verified_quote_capture,
 )
 from probe_sector_quote_clock import checked_path
-from public_http_receipt import now_utc, verify_response
+from public_http_receipt import request_prefix, verify_prefix
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.cta_odd_lots import publication_batches
@@ -66,48 +64,13 @@ def nyse_url(channel):
 
 
 def capture_gzip_prefix(destination, url, compressed_bytes, *, prefix_bytes):
-    byte_range = f"bytes=0-{prefix_bytes - 1}"
-    requested_at = now_utc()
-    with requests.get(
-        url,
-        headers={"Range": byte_range, "Accept-Encoding": "identity"},
-        allow_redirects=False,
-        timeout=(4, 12),
-        stream=True,
-    ) as response:
-        if response.status_code != 206:
-            raise ValueError(f"NYSE did not serve the bounded range: HTTP {response.status_code}")
-        body = response.raw.read(prefix_bytes + 1)
-        received_at = now_utc()
-        record = {
-            "url": url,
-            "range_requested": byte_range,
-            "requested_at_utc": requested_at.isoformat(),
-            "received_at_utc": received_at.isoformat(),
-            "http_status": response.status_code,
-            "headers": {
-                field: response.headers[field]
-                for field in ("Content-Range", "Content-Type", "Date", "ETag", "Last-Modified")
-                if field in response.headers
-            },
-            "body_sha256": sha256(body).hexdigest(),
-            "body": base64.b64encode(body).decode("ascii"),
-        }
+    record = request_prefix(url, prefix_bytes=prefix_bytes)
     verified_gzip_prefix(record, url, compressed_bytes, prefix_bytes=prefix_bytes)
     publish(destination, record)
 
 
 def verified_gzip_prefix(record, url, compressed_bytes, *, prefix_bytes):
-    body, received = verify_response(record, url, now_utc())
-    last_byte = prefix_bytes - 1
-    if (
-        body is None
-        or len(body) != prefix_bytes
-        or record["http_status"] != 206
-        or record["range_requested"] != f"bytes=0-{last_byte}"
-        or record["headers"].get("Content-Range") != f"bytes 0-{last_byte}/{compressed_bytes}"
-    ):
-        raise ValueError("NYSE prefix does not match the fixed byte range")
+    body, received = verify_prefix(record, url, compressed_bytes, prefix_bytes=prefix_bytes)
     stream = zlib.decompressobj(16 + zlib.MAX_WBITS)
     decoded = stream.decompress(body, NYSE_PREFIX_LIMIT)
     if len(decoded) == NYSE_PREFIX_LIMIT or b"\n" not in decoded:
