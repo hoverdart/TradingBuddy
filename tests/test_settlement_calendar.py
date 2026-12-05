@@ -86,6 +86,28 @@ def test_sale_proceeds_stay_pending_on_the_trading_only_holiday():
     assert purchase.settled_cash == 0
 
 
+def test_one_session_is_too_early_for_a_2019_monthly_spy_sale():
+    july_1 = date(2019, 7, 1)
+    july_2 = date(2019, 7, 2)
+    july_3 = date(2019, 7, 3)
+    evidence = published_settlement_date(july_1, as_of=datetime(2019, 7, 1, 13, 32, tzinfo=UTC))
+    assert evidence is not None and evidence.settles_on == july_3
+    opening = CashAccount(
+        session_date=july_1,
+        settled_cash=0,
+        position=Position(symbol="SYNTHETIC_SPY", shares=1),
+    )
+    sale = opening.sell("SYNTHETIC_SPY", 1, Decimal(100), Decimal(0), evidence.settles_on)
+    first_session = sale.advance(july_2)
+    assert first_session.settled_cash == 0
+    assert first_session.pending == sale.pending
+    with pytest.raises(ValueError, match="settled cash"):
+        first_session.buy("SYNTHETIC_SPY", 1, Decimal(100), Decimal(0))
+    settlement = first_session.advance(july_3)
+    assert settlement.pending == ()
+    assert settlement.settled_cash == Decimal(100)
+
+
 def test_notice_allows_synthetic_cash_release_on_a_settlement_only_day():
     trade = date(2025, 1, 8)
     notice = datetime(2025, 1, 1, 5, tzinfo=UTC)

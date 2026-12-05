@@ -3257,3 +3257,13 @@ March 1 cutoff and 200 immediately after. April 1 moved from 100 to
 clocks give different historical capacity checks. Local receipt of the
 earlier event remains unverified.
 [Displayed depth around the cutoff](reviews/2026-12-03-spy-whole-share-sizing.md#displayed-depth-around-the-cutoff)
+
+### E260. The 2019 monthly dates settle before the following opening
+
+Both paper calendar endpoints agreed on settlement across all 252 NYSE
+sessions in 2019, including the 14 checked FINRA pairs. Four full-year
+dates settled a day later than two exchange sessions would indicate.
+Each of the twelve SPY monthly dates settled on the second exchange
+session. The July 1 synthetic cash check kept sale proceeds pending on
+July 2. Actual cash release times still require broker receipts.
+[2019 SPY settlement audit](reviews/2026-12-04-equity-settlement-calendar.md#settlement-on-the-2019-monthly-spy-grid)

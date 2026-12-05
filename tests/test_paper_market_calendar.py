@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_market_calendar as approved_calendar  # noqa: E402
+import audit_spy_historical_settlement as spy_calendar  # noqa: E402
 import check_paper_market_calendar as market_calendar  # noqa: E402
 
 MARKET = {"mic": "XNYS"}
@@ -91,6 +92,29 @@ def test_approved_calendar_separates_settlement_from_market_hours():
         {"trade_date_et": "2025-01-08", "v2": "2025-01-09", "v3": "2025-01-10"}
     ]
     assert settlement["before_next_exchange_session"] == []
+
+
+def test_historical_settlement_keeps_missing_and_divergent_endpoint_dates_unresolved():
+    trade = date(2019, 7, 1)
+    due = date(2019, 7, 3)
+    expected = {
+        trade: (datetime(2019, 7, 1, 13, 30, tzinfo=UTC), datetime(2019, 7, 1, 20, tzinfo=UTC))
+    }
+    first = {trade: due}
+    statuses = (
+        (first, "agrees", "2019-07-03", True),
+        ({trade: date(2019, 7, 2)}, "endpoint_disagreement", None, None),
+        ({}, "missing_settlement_date", None, None),
+    )
+    for second, status, agreed, verified in statuses:
+        row = spy_calendar.settlement_comparison(
+            expected, {"v2": first, "v3": second}, {trade: due}
+        )[trade]
+        assert row["status"] == status
+        assert row["agreed_settlement_date_et"] == agreed
+        assert row["matches_second_exchange_session"] is verified
+        assert row["published_notice"]["settlement_date_et"] == "2019-07-03"
+        assert row["published_notice"]["matches_paper"] is verified
 
 
 @pytest.mark.parametrize(

@@ -68,6 +68,12 @@ The original local receipt time of the earlier event is also unknown.
 Both capacities describe historical displayed quantity at one price.
 Queue priority, additional depth, and actual fills remain unverified.
 
+For sales on the same 2019 grid, both paper calendars put regular-way
+settlement before the following monthly opening. A sale still leaves its
+proceeds pending until settlement. Both reference budgets in the table
+start with fully settled cash.
+[2019 settlement evidence](2026-12-04-equity-settlement-calendar.md#settlement-on-the-2019-monthly-spy-grid)
+
 ## Reproduction
 
 ```bash

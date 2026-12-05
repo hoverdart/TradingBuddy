@@ -16,6 +16,7 @@ class PublishedSettlementDate:
 # The notices specify the publication date. The lookup uses the start of the
 # following New York day as a conservative availability bound.
 _FINRA_2019 = "https://www.finra.org/sites/default/files/notice_doc_file_ref/Information-Notice-122118.pdf#page=3"
+_FINRA_JULY_2019 = _FINRA_2019.replace("#page=3", "#page=2")
 _NSCC_COLUMBUS_2024 = "https://www.dtcc.com/-/media/Files/pdf/2024/9/11/a9492.pdf#page=1"
 _NSCC_VETERANS_2024 = "https://www.dtcc.com/-/media/Files/pdf/2024/10/11/a9503.pdf#page=1"
 _NASDAQ_MOURNING = "https://classic.nasdaqtrader.com/TraderNews.aspx?id=ECA2024-632"
@@ -29,6 +30,16 @@ _NSCC_VETERANS_2026 = (
 )
 
 _NOTICES = (
+    (
+        _FINRA_JULY_2019,
+        datetime(2018, 12, 22, 5, tzinfo=UTC),
+        (
+            ("2019-06-28", "2019-07-02"),
+            ("2019-07-01", "2019-07-03"),
+            ("2019-07-02", "2019-07-05"),
+            ("2019-07-03", "2019-07-08"),
+        ),
+    ),
     (
         _FINRA_2019,
         datetime(2018, 12, 22, 5, tzinfo=UTC),

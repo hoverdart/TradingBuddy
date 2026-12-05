@@ -143,6 +143,40 @@ each due-date balance as a single group. A partial release within a group
 requires more detailed settlement evidence.
 [Snapshot reconciliation](../../src/tradingbuddy/research/synthetic_order_reconciliation.py)
 
+## Settlement on the 2019 monthly SPY grid
+
+The regular-way standard in 2019 was T+2. The SEC's T+1 change took effect
+for covered trades on May 28, 2024. The existing synthetic allocation
+rehearsal uses next-session settlement, so that assumption would release
+cash too early on the twelve 2019 monthly SPY dates.
+[SEC T+2 rule](https://www.sec.gov/files/rules/final/2017/34-80295.pdf#page=1) · [SEC T+1 compliance guide](https://www.sec.gov/investment/settlement-cycle-small-entity-compliance-guide-15c6-1-15c6-2-204-2) · [Synthetic SPY allocation rehearsal](2026-12-04-spy-allocation-rehearsal.md)
+
+Both Alpaca paper calendar endpoints returned all 252 NYSE core sessions
+in 2019, matched their trading hours, and agreed on all 252 settlement
+dates. The dates agreed with 14 FINRA pairs checked around Independence
+Day, Columbus Day, and Veterans Day. On four dates, counting two exchange
+sessions leads the paper settlement date by one day. FINRA confirms each
+later date. [Alpaca v2 calendar](https://docs.alpaca.markets/us/reference/legacycalendar-1) · [Alpaca v3 calendar](https://docs.alpaca.markets/us/reference/calendar-2) · [FINRA July dates](https://www.finra.org/sites/default/files/notice_doc_file_ref/Information-Notice-122118.pdf#page=2) · [FINRA bank holidays](https://www.finra.org/sites/default/files/notice_doc_file_ref/Information-Notice-122118.pdf#page=3)
+
+On all twelve fixed SPY openings, the two calendar endpoints place
+regular-way settlement on the second following exchange session and
+before the next monthly opening. For the July 1 sale date, FINRA also
+explicitly shows July 3. A synthetic sale using that notice left the
+proceeds pending on July 2 and released them on July 3 in the day-level
+cash ledger. The API receipts were acquired on December 5, 2026 UTC.
+They provide a retrospective date check. Actual broker release times and
+interest treatment while a sale is pending remain unverified.
+[Cash ledger test](../../tests/test_settlement_calendar.py)
+
+```bash
+uv run --no-sync python scripts/audit_spy_historical_settlement.py
+shasum -a 256 data/quarantine/spy-historical-settlement-v1/coverage.json
+```
+
+The offline report validates the archived response bytes, preserves both
+source hashes, and leaves a missing or disagreeing date unresolved. Its
+SHA-256 is `fb1efb13ae58ba03abd225805e4b998b45e96a1812e89a7a26e9c9834f5eb749`.
+
 ## What the Alpaca paper account exposes
 
 On December 4 the read-only check retrieved the pinned Alpaca paper
