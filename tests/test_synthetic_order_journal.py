@@ -7,7 +7,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from hashlib import sha256
@@ -43,6 +43,9 @@ from tradingbuddy.research.synthetic_order_reconciliation import (
 )
 from tradingbuddy.research.synthetic_resume_readiness import check_synthetic_resume
 from tradingbuddy.research.synthetic_shutdown import (
+    SyntheticShutdownCheck,
+    _payload_sha256,
+    _receipt_name,
     check_synthetic_shutdown,
     latest_synthetic_shutdown_check,
 )
@@ -1491,10 +1494,33 @@ assert latest_synthetic_shutdown_check(halt, 'daily', receipts) == report
     finally:
         moved_orders.rename(orders_path)
 
-    # Reconciliation can attach evidence to a legacy receipt without rewriting it.
+    # A legacy order-only receipt needs its original account evidence before it clears.
     (proof,) = receipts.glob("order-evidence-*.json")
+    (account_proof,) = receipts.glob("account-evidence-*.json")
     newest = max(receipts.glob("shutdown-*.json"))
     retained_confirmation = newest.read_bytes()
+    retained_account_proof = account_proof.read_bytes()
+    payload = json.loads(retained_account_proof)
+    assert payload["snapshot"] == snapshot.model_dump(mode="json")
+    assert payload["snapshot_age_limit_microseconds"] == 2_000_000
+    account_proof.write_text(json.dumps({**payload, "snapshot_age_limit_microseconds": 2_000_001}))
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stdout
+    assert "does not match the retained check" in json.loads(status.stdout)["detail"]
+
+    stale_inputs = {key: value for key, value in payload.items() if key != "evidence_sha256"}
+    stale_inputs["snapshot_age_limit_microseconds"] = 1
+    account_proof.write_text(
+        json.dumps({**stale_inputs, "evidence_sha256": _payload_sha256(stale_inputs)})
+    )
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stdout
+    assert "does not reproduce a flat account" in json.loads(status.stdout)["detail"]
+
+    account_proof.unlink()
+    status = subprocess.run(command, text=True, capture_output=True, timeout=10)
+    assert status.returncode == 3, status.stdout
+    assert "snapshot and age limit were not retained" in json.loads(status.stdout)["detail"]
     proof.unlink()
     status = subprocess.run(command, text=True, capture_output=True, timeout=10)
     assert status.returncode == 3, status.stdout
@@ -1508,6 +1534,7 @@ assert latest_synthetic_shutdown_check(halt, 'daily', receipts) == report
         receipt_directory=receipts,
     )
     assert newest.read_bytes() == retained_confirmation
+    assert account_proof.read_bytes() == retained_account_proof
     assert subprocess.run(command, text=True, capture_output=True, timeout=10).returncode == 0
 
     # A receipt cannot independently clear a shutdown whose journal is unavailable.
@@ -1524,6 +1551,63 @@ assert latest_synthetic_shutdown_check(halt, 'daily', receipts) == report
     assert alert["operator_attention_required"] is True
     assert alert["reasons"] == ["shutdown_receipt_unverifiable"]
     assert alert["held_shares"] is None and alert["open_order_count"] is None
+
+
+def test_operator_replays_account_evidence_before_clearing_flat_claim(
+    tmp_path, opening, partial_fill
+):
+    orders = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite", RUN, opening)
+    halt = HaltJournal.initialize(tmp_path / "halt.sqlite", RUN)
+    assert orders.append(update("activate", 100, 100))
+    assert orders.append(partial_fill)
+    halted_at = DECISION + timedelta(milliseconds=800)
+    assert halt.record_shutdown("daily", at=halted_at) == halted_at
+    checked = DECISION + timedelta(seconds=1)
+    report = SyntheticShutdownCheck(RUN, "daily", checked, halted_at, "confirmed_flat", (), 0, 0)
+    receipt = tmp_path / _receipt_name(RUN, "daily", checked)
+    receipt.write_text(json.dumps(asdict(report), default=str))
+    order_digest = orders.evidence_digest(checked)
+    (tmp_path / f"order-evidence-{receipt.name}").write_text(
+        json.dumps({"order_journal_sha256": order_digest})
+    )
+    snapshot = independent_snapshot(
+        checked - timedelta(milliseconds=10), held=0, reserved=0, orders=()
+    )
+    inputs = {
+        "shutdown_receipt_sha256": _payload_sha256(asdict(report)),
+        "order_journal_sha256": order_digest,
+        "snapshot_age_limit_microseconds": 2_000_000,
+        "snapshot": snapshot.model_dump(mode="json"),
+    }
+    (tmp_path / f"account-evidence-{receipt.name}").write_text(
+        json.dumps({**inputs, "evidence_sha256": _payload_sha256(inputs)})
+    )
+
+    status = subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).resolve().parents[1] / "scripts/check_synthetic_shutdown_status.py"),
+            "--halt-journal",
+            str(halt.path),
+            "--order-journal",
+            str(orders.path),
+            "--receipt-directory",
+            str(tmp_path),
+            "--run-id",
+            RUN,
+            "--shutdown-id",
+            "daily",
+        ],
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert status.returncode == 3, status.stderr
+    result = json.loads(status.stdout)
+    assert result["state"] == "account_unverified"
+    assert result["operator_attention_required"] is True
+    assert result["held_shares"] is None and result["open_order_count"] is None
+    assert "does not reproduce a flat account" in result["detail"]
 
 
 def test_exit_rejects_cancellation_received_after_its_decision(

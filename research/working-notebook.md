@@ -4241,3 +4241,20 @@ committed opening record or halt identity. Two simultaneous
 initializers published one journal with the winning run identity.
 A process kill can leave a private staging directory behind.
 [Offline halt rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E303. The shutdown reader reproduces the flat-account decision
+
+The offline status command accepted a retained flat claim with a
+matching journal digest even though replay showed one held share and
+an open order. A flat confirmation now retains its exact post-halt
+account snapshot and age limit alongside the journal evidence. The
+reader reconciles that snapshot against the journal at the recorded
+cutoff before clearing the alert.
+
+In the synthetic drill, a matching pair of digests could still
+describe a contradictory account snapshot. The command returned
+status 3 and left both quantities unknown. The command also rejected
+a snapshot that exceeded its saved age limit. Replaying the original
+valid snapshot, cutoff and age limit restored a legacy receipt's
+verification and preserved its original bytes.
+[Operator status after restart](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)

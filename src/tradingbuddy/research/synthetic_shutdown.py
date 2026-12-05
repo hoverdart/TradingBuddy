@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from buddycore.contracts import utc
 from buddycore.halt import HaltJournal
@@ -36,6 +36,24 @@ class SyntheticShutdownCheck:
     open_order_count: int | None = None
 
 
+MICROSECOND = timedelta(microseconds=1)
+
+
+class ShutdownAccountEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    shutdown_receipt_sha256: str
+    order_journal_sha256: str
+    snapshot_age_limit_microseconds: int = Field(strict=True, gt=0, le=timedelta.max // MICROSECOND)
+    snapshot: SyntheticAccountSnapshot
+    evidence_sha256: str
+
+
+def _payload_sha256(payload: dict) -> str:
+    raw = json.dumps(payload, default=str, allow_nan=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 def _receipt_prefix(run_id: str, shutdown_id: str) -> str:
     scope = json.dumps([run_id, shutdown_id], ensure_ascii=True).encode()
     return f"shutdown-{hashlib.sha256(scope).hexdigest()}-"
@@ -46,10 +64,10 @@ def _receipt_name(run_id: str, shutdown_id: str, checked_at: datetime) -> str:
     return f"{_receipt_prefix(run_id, shutdown_id)}{timestamp}.json"
 
 
-def _order_evidence_path(path: Path) -> Path:
-    companion = path.with_name(f"order-evidence-{path.name}")
+def _evidence_path(path: Path, kind: Literal["order", "account"]) -> Path:
+    companion = path.with_name(f"{kind}-evidence-{path.name}")
     if _check(companion, collection=True) != companion or companion.is_symlink():
-        raise ValueError("Unexpected shutdown order evidence path")
+        raise ValueError(f"Unexpected shutdown {kind} evidence path")
     return companion
 
 
@@ -111,18 +129,42 @@ def latest_synthetic_shutdown_check(
 def verify_shutdown_order_evidence(
     report: SyntheticShutdownCheck, order_journal: SyntheticOrderJournal, receipt_directory: Path
 ) -> None:
-    """Verify the order-journal evidence behind a retained flat-account check."""
+    """Reconstruct a retained flat-account check from its journal and account snapshot."""
     if report.state != "confirmed_flat" or order_journal.run_id != report.run_id:
         raise ValueError("Shutdown order evidence scope disagrees")
     root = _check(receipt_directory, collection=True)
-    path = _order_evidence_path(
-        root / _receipt_name(report.run_id, report.shutdown_id, report.checked_at)
-    )
-    if not path.is_file():
+    receipt = root / _receipt_name(report.run_id, report.shutdown_id, report.checked_at)
+    order_path = _evidence_path(receipt, "order")
+    if not order_path.is_file():
         raise ValueError("Shutdown order evidence was not retained")
-    expected = {"order_journal_sha256": order_journal.evidence_digest(report.checked_at)}
-    if json.loads(path.read_bytes()) != expected:
+    order_digest = order_journal.evidence_digest(report.checked_at)
+    if json.loads(order_path.read_bytes()) != {"order_journal_sha256": order_digest}:
         raise ValueError("Shutdown order evidence disagrees with the journal")
+
+    account_path = _evidence_path(receipt, "account")
+    if not account_path.is_file():
+        raise ValueError("Shutdown account snapshot and age limit were not retained")
+    evidence = ShutdownAccountEvidence.model_validate_json(account_path.read_bytes(), strict=True)
+    inputs = evidence.model_dump(mode="json", exclude={"evidence_sha256"})
+    if (
+        evidence.evidence_sha256 != _payload_sha256(inputs)
+        or evidence.shutdown_receipt_sha256 != _payload_sha256(asdict(report))
+        or evidence.order_journal_sha256 != order_digest
+    ):
+        raise ValueError("Shutdown account evidence does not match the retained check")
+    snapshot = evidence.snapshot
+    if report.halted_at is None or snapshot.event_time <= report.halted_at:
+        raise ValueError("Shutdown account snapshot precedes the recorded halt")
+    check = reconcile_recovered_order(
+        order_journal,
+        snapshot,
+        as_of=report.checked_at,
+        max_snapshot_age=timedelta(microseconds=evidence.snapshot_age_limit_microseconds),
+    )
+    if not check.ready_for_new_decision or snapshot.held_shares or snapshot.open_orders:
+        raise ValueError("Shutdown account evidence does not reproduce a flat account")
+    if order_journal.evidence_digest(report.checked_at) != order_digest:
+        raise ValueError("Shutdown order evidence changed during account verification")
 
 
 def check_synthetic_shutdown(
@@ -167,8 +209,24 @@ def check_synthetic_shutdown(
         )
         if receipt is not None:
             if state == "confirmed_flat" and receipt_directory is not None:
-                proof = {"order_journal_sha256": order_journal.evidence_digest(cutoff)}
-                _retain_receipt(_order_evidence_path(receipt), proof, sync_directory=True)
+                assert snapshot is not None
+                order_digest = order_journal.evidence_digest(cutoff)
+                _retain_receipt(
+                    _evidence_path(receipt, "order"),
+                    {"order_journal_sha256": order_digest},
+                    sync_directory=True,
+                )
+                inputs = {
+                    "shutdown_receipt_sha256": _payload_sha256(asdict(report)),
+                    "order_journal_sha256": order_digest,
+                    "snapshot_age_limit_microseconds": max_snapshot_age // MICROSECOND,
+                    "snapshot": snapshot.model_dump(mode="json"),
+                }
+                _retain_receipt(
+                    _evidence_path(receipt, "account"),
+                    {**inputs, "evidence_sha256": _payload_sha256(inputs)},
+                    sync_directory=True,
+                )
             _retain_receipt(receipt, asdict(report), sync_directory=receipt_directory is not None)
         return report
 
