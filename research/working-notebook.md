@@ -3732,6 +3732,11 @@ cutoff. From the checkout, inspect the private archive with
 uv run --no-sync python scripts/audit_opening_funding_basis.py
 ```
 
+The private `opening-funding-basis-coverage-v1/coverage.json`
+has SHA-256 `cf1715ae4d5a171f5e0c277246d8b9cbe3d6c0e4aff131f818f158e787ab8516`.
+The precheck `before-december-7-opening-v1/coverage.json` has
+SHA-256 `52630491a607dc1e277a5d6f660a438b44178bf38eb7166a90368206ef19cf7c`.
+
 ### E287. The prior Treasury curve as an XLF opening input
 
 **Candidate.** Test whether reducing hypothetical XLF size when the
@@ -3787,7 +3792,33 @@ SHA-256 `0c699ce69a62ad129da2b8a37e26881288f36ee891573bc37f6e3325f684c64b`.
 The December 5 `before-december-7-opening-v1/coverage.json` has
 SHA-256 `c77c117c43967846cb340d812bfe9cb02d7b3a72a03d069a2c8c93af83dadcab`.
 
-The private `opening-funding-basis-coverage-v1/coverage.json`
-has SHA-256 `cf1715ae4d5a171f5e0c277246d8b9cbe3d6c0e4aff131f818f158e787ab8516`.
-The precheck `before-december-7-opening-v1/coverage.json` has
-SHA-256 `52630491a607dc1e277a5d6f660a438b44178bf38eb7166a90368206ef19cf7c`.
+### E288. A publisher manifest identifies the current Treasury release
+
+The Treasury site uses a separate current-month XML file alongside
+its current JSON. A December 5 inspection found both files and the
+site's current-month CSV matched their individual byte counts and
+SHA-256 hashes in the Treasury publication manifest. All three
+contained the December 4 maturities and agreed on the values. The
+older XML query in E287 had ended on December 3 in the initial
+check. The manifest timestamps the current bundle. It leaves the
+first publication time of each historical row unresolved.
+[Treasury manifest](https://home.treasury.gov/api/rates/manifest.json) · [Current JSON](https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json) · [Current-month XML](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/xml/current-month.xml)
+
+The observer verifies the current JSON and current-month XML
+against the manifest. It checks that the date and maturities agree,
+then records when the raw responses had been saved and verified
+locally. The first manual run established that both December 4
+maturities were locally available by 09:09:09 UTC on December 5.
+An offline read recovered the same result from the stored bytes.
+
+The private scheduler loaded checks for December 7–11 at 9:45 a.m.
+Eastern plus a 10:12 review. The review makes another request only
+if the expected pair missed the 10:00 cutoff. The outside-window
+preflight exited successfully. Scheduled observations remain pending.
+
+```sh
+uv run --no-sync python scripts/observe_opening_treasury_curve.py status
+```
+
+The private `opening-treasury-curve-observations-v1/2026-12-07/manual.committed.json`
+has SHA-256 `b7d3e613158e942b893b466a693c8624470286505d3650f81b802132acf45666`.

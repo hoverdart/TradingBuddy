@@ -1,11 +1,16 @@
+import base64
+import json
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_opening_treasury_curve as treasury  # noqa: E402
+import observe_opening_treasury_curve as observer  # noqa: E402
+from treasury_curve_source import BASE, CURRENT, CURRENT_XML, MANIFEST, RATE_TYPE  # noqa: E402
 
 
 def feed(*rows, next_link=False):
@@ -88,3 +93,151 @@ def test_monthly_requests_stop_at_the_last_historical_month():
         "202601",
         "202602",
     ]
+
+
+PUBLISHED = "2026-12-04T20:46:00Z"
+OPENING = date(2026, 12, 7)
+REQUIRED = date(2026, 12, 4)
+
+
+def encode(value):
+    return json.dumps(value).encode()
+
+
+def artifacts(*, effective=REQUIRED, xml_two_year="1.0", update_manifest=None):
+    current = encode(
+        {
+            "schema_version": 1,
+            "render_mode": "rate_type",
+            "legacy_type": RATE_TYPE,
+            "rate_type": "par_yield_curve",
+            "complete": True,
+            "effective_date": effective.isoformat(),
+            "published_at": PUBLISHED,
+            "current": {"Date": effective.strftime("%m/%d/%Y"), "2 Yr": "1.0", "10 Yr": "2.0"},
+        }
+    )
+    xml = feed((effective.isoformat(), xml_two_year, "2.0"))
+    parts = {CURRENT: current, CURRENT_XML: xml}
+    manifest = {
+        "schema_version": 1,
+        "pipeline": "dfu-rates-publisher",
+        "manifest_path": MANIFEST,
+        "complete": True,
+        "effective_date": effective.isoformat(),
+        "published_at": PUBLISHED,
+        "artifacts": [
+            {"path": path, "bytes": len(body), "sha256": sha256(body).hexdigest()}
+            for path, body in parts.items()
+        ],
+    }
+    if update_manifest is not None:
+        update_manifest(manifest)
+    return {**parts, MANIFEST: encode(manifest)}
+
+
+def response_records(parts, received):
+    return {
+        path: {
+            "url": f"{BASE}{path}",
+            "requested_at_utc": (received - timedelta(seconds=1)).isoformat(),
+            "received_at_utc": received.isoformat(),
+            "http_status": 200,
+            "error": None,
+            "body_sha256": sha256(body).hexdigest(),
+            "body": base64.b64encode(body).decode(),
+        }
+        for path, body in parts.items()
+    }
+
+
+@pytest.mark.parametrize("delay", [timedelta(0), timedelta(microseconds=1)])
+def test_observer_uses_verified_archive_time_at_opening_cutoff(monkeypatch, tmp_path, delay):
+    cutoff = observer.opening_cutoff(OPENING)
+    records = response_records(artifacts(), cutoff - timedelta(seconds=1))
+    monkeypatch.setattr(observer, "request", lambda url: records[url.removeprefix(BASE)])
+    monkeypatch.setattr(observer, "now_utc", lambda: cutoff + delay)
+    observer.capture(tmp_path, "before_cutoff", OPENING, REQUIRED)
+    result = observer.audit(tmp_path, OPENING, REQUIRED, cutoff)
+    assert result["expected_pair_visible_by_cutoff"] is (not delay)
+    late = observer.audit(tmp_path, OPENING, REQUIRED, cutoff + delay)
+    assert late["first_verified_pair_at_utc"] == (cutoff + delay).isoformat()
+    assert late["attempts"]["before_cutoff"]["status"] == "expected_pair"
+    assert late["expected_pair_visible_by_cutoff"] is (not delay)
+
+
+def test_wrong_treasury_date_is_distinct_from_unverified_release():
+    cutoff = observer.opening_cutoff(OPENING)
+    parts = artifacts(effective=date(2026, 12, 3))
+    report = observer.inspect(response_records(parts, cutoff), cutoff, REQUIRED)
+    assert report["status"] == "different_effective_date"
+    assert report["effective_date"] == "2026-12-03"
+
+
+def test_rejects_mixed_release_hashes_clocks_and_values():
+    cutoff = observer.opening_cutoff(OPENING)
+    versions = (
+        (artifacts(xml_two_year="1.01"), "disagree on the pair"),
+        (
+            artifacts(
+                update_manifest=lambda manifest: manifest.update(
+                    published_at="2026-12-04T21:01:00Z"
+                )
+            ),
+            "publication clocks disagree",
+        ),
+        ({**artifacts(), CURRENT_XML: b"modified XML"}, "does not match the manifest"),
+        (
+            artifacts(
+                update_manifest=lambda manifest: manifest["artifacts"].append(
+                    manifest["artifacts"][0]
+                )
+            ),
+            "lacks a unique entry",
+        ),
+    )
+    for parts, error in versions:
+        report = observer.inspect(response_records(parts, cutoff), cutoff, REQUIRED)
+        assert report["status"] == "unverified_release"
+        assert error in report["error"]
+
+
+def test_scheduled_windows_are_bounded_and_manual_archive_is_immutable(monkeypatch, tmp_path):
+    at_opening = datetime(2026, 12, 7, 14, 45, tzinfo=UTC)
+    assert observer.due_slot(at_opening) == "before_cutoff"
+    assert observer.due_slot(at_opening.replace(hour=15, minute=12)) == "review"
+    assert observer.due_slot(at_opening.replace(hour=15, minute=25)) is None
+    assert observer.due_slot(at_opening.replace(day=14)) is None
+    records = response_records(artifacts(), at_opening)
+    monkeypatch.setattr(observer, "request", lambda url: records[url.removeprefix(BASE)])
+    monkeypatch.setattr(observer, "now_utc", lambda: at_opening)
+    observer.capture(tmp_path, "manual", OPENING, REQUIRED)
+    responses = tmp_path / "manual.responses.json"
+    responses.write_bytes(responses.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="archive checksum mismatch"):
+        observer.audit(tmp_path, OPENING, REQUIRED, at_opening)
+
+
+@pytest.mark.parametrize("expected", [True, False])
+def test_review_uses_an_existing_timely_pair_or_records_a_late_one(monkeypatch, tmp_path, expected):
+    before = datetime(2026, 12, 7, 14, 45, tzinfo=UTC)
+    review = before.replace(hour=15, minute=12)
+    priors = {OPENING: REQUIRED}
+    folder = tmp_path / observer.ARCHIVE / OPENING.isoformat()
+    effective = REQUIRED if expected else date(2026, 12, 3)
+    early = response_records(artifacts(effective=effective), before)
+    monkeypatch.setattr(observer, "request", lambda url: early[url.removeprefix(BASE)])
+    monkeypatch.setattr(observer, "now_utc", lambda: before)
+    observer.capture(folder, "before_cutoff", OPENING, REQUIRED)
+
+    late = response_records(artifacts(), review)
+    monkeypatch.setattr(observer, "request", lambda url: late[url.removeprefix(BASE)])
+    monkeypatch.setattr(observer, "now_utc", lambda: review)
+    observed = observer.observe(tmp_path, "run-due", None, priors, review)
+    assert observed["opening"]["expected_pair_visible_by_cutoff"] is expected
+    if expected:
+        assert observed["attempt_status"] == "already_verified_by_cutoff"
+        assert not (folder / "review.responses.json").exists()
+    else:
+        assert observed["attempt_status"] == "expected_pair"
+        assert observed["opening"]["first_verified_pair_at_utc"] == review.isoformat()

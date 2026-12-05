@@ -4,8 +4,8 @@ import argparse
 import json
 from bisect import bisect_left
 from collections import Counter
-from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from datetime import date, timedelta
+from decimal import InvalidOperation
 from itertools import pairwise
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -14,6 +14,7 @@ from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_spy_cash_rate_coverage import OBSERVATION_LOOKBACK, archived_response
 from check_forward_coverage import DEFAULT_ROOT
 from probe_sector_quote_clock import checked_path
+from treasury_curve_source import FIELDS, RATE_TYPE, treasury_rows
 
 from tradingbuddy.config import read_config
 from tradingbuddy.data.access import _check
@@ -22,16 +23,12 @@ from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/opening-treasury-curve-coverage-v1")
 TREASURY = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml"
-ATOM = "{http://www.w3.org/2005/Atom}"
-DATA = "{http://schemas.microsoft.com/ado/2007/08/dataservices}"
-METADATA = "{http://schemas.microsoft.com/ado/2007/08/dataservices/metadata}"
-FIELDS = {"2y": "BC_2YEAR", "10y": "BC_10YEAR"}
 SIX_WEEK_INPUT_START = date(2025, 2, 18)
 
 
 def month_params(month):
     return {
-        "data": "daily_treasury_yield_curve",
+        "data": RATE_TYPE,
         "field_tdr_date_value_month": month.strftime("%Y%m"),
     }
 
@@ -41,36 +38,6 @@ def month_starts(start, end):
     while month <= end:
         yield month
         month = (month + timedelta(days=32)).replace(day=1)
-
-
-def treasury_rows(body, month):
-    feed = ET.fromstring(body)
-    if feed.tag != f"{ATOM}feed" or any(
-        link.get("rel") == "next" for link in feed.findall(f"{ATOM}link")
-    ):
-        raise ValueError("Expected one unpaginated monthly Treasury Atom feed")
-    rows = {}
-    for entry in feed.findall(f"{ATOM}entry"):
-        properties = entry.find(f"{ATOM}content/{METADATA}properties")
-        if properties is None:
-            raise ValueError("Treasury curve entry lacks its properties")
-        raw_date = properties.findtext(f"{DATA}NEW_DATE")
-        if raw_date is None:
-            raise ValueError("Treasury curve entry lacks its source date")
-        session = datetime.strptime(raw_date, "%Y-%m-%dT00:00:00").date()
-        if session.replace(day=1) != month or session in rows:
-            raise ValueError(f"Unexpected or duplicate Treasury curve date {session}")
-        maturities = {}
-        for maturity, field in FIELDS.items():
-            value = properties.findtext(f"{DATA}{field}")
-            if value is None or value == "":
-                continue
-            level = Decimal(value)
-            if not level.is_finite():
-                raise ValueError(f"Invalid Treasury {maturity} yield on {session}")
-            maturities[maturity] = level
-        rows[session] = maturities
-    return rows
 
 
 def coverage(days, previous, rows):
