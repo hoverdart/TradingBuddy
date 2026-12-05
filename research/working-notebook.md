@@ -6941,3 +6941,22 @@ microsecond after the matched cutoff out of the report. The current
 scheduled archive shows six pending pairs. These checks measure input
 coverage and leave the continuation rule and market evaluation open.
 [Paired receipt audit](reviews/2026-12-05-eia-crude-inventory.md#pair-release-and-comparison-receipts-at-the-same-offset)
+
+### E420. Capture enough minutes for the draft continuation clock
+
+The C20 draft proposes a three-minute XLE reference range after the
+first verified EIA receipt, followed by a one-minute close above the
+range high. It gives both hypothetical arms the same clock and market
+inputs on the release day. The draw gate distinguishes the candidate
+arm. The trigger, execution assumptions and scoring window still
+require registration before evaluation.
+
+The timing check showed that a receipt just after the 10:36 poll
+would require data through 10:43 Eastern. A receipt at the 10:38
+eligibility boundary would require data through 10:44. The Mac now
+captures that supplemental interval. The paired coverage audit still
+uses its original window. A synthetic replay retained the later bar
+with the original projections intact. The worker acknowledged all
+channels in the live preflight, loaded its twelve triggers and has
+zero scheduled captures so far.
+[Timing proposal and coverage check](reviews/2026-12-05-eia-crude-inventory.md#draft-timing-for-a-same-release-continuation-comparison)

@@ -278,3 +278,46 @@ a publisher receipt one microsecond after the window. The private
 `eia-matched-receipts-20261205.w9Wh5crk/complete-pair.json` report has
 SHA-256
 `e64c34141048362ac41d3ad26bf8418fc9d61ba6ce32a10e9f8acc1e991cef8b`.
+
+### Draft timing for a same-release continuation comparison
+
+The proposal starts its reference at the first whole minute at or
+after the first verified EIA receipt in the existing eight-minute
+publisher window. The draft takes the high of three completed XLE
+IEX bars and asks whether the next completed minute closes above it.
+It places the decision clock one minute after that confirmation bar
+ends so the observation plan can include delayed bars. Both proposed
+arms share the release session, decision clock and market inputs. The
+inventory draw would be the only difference between them. These are
+draft parameters. Execution rules and prospective evaluation remain
+unresolved.
+[C20 timing proposal](../proposals/c20-eia-continuation-clock-v1.json)
+
+| Hypothetical receipt | Draft decision (Eastern) | Observe through (Eastern) |
+| --- | --- | --- |
+| Just after the 10:31 poll | 10:37 | 10:38 |
+| Just after the 10:36 poll | 10:42 | 10:43 |
+| At the 10:38 eligibility boundary | 10:43 | 10:44 |
+
+The Mac now records supplemental IEX frames through 10:44 a.m.
+Eastern and keeps the existing 45-second update grace after the
+capture. The publisher receipt window and primary paired audit still
+end at 10:38. The synthetic replay retained the new 10:43 bar with
+the primary quote, bar and publisher projections unchanged. The
+previous combined archive reproduced byte for byte.
+
+The twelve LaunchAgent triggers verified at their original times.
+The live transport preflight acknowledged quotes, bars and updates
+with the extended window. There were six pending release pairs and
+zero scheduled market captures at verification. The draft clock
+check uses neither sampled market outcomes nor an execution path.
+
+```sh
+uv run python scripts/plan_eia_continuation_clock.py
+```
+
+The private `eia-continuation-clock-20261205.bJH0mc53/clock-plan.json`
+report has SHA-256
+`d88b44b45d53cedb3a28f05fd8b5a895f7421faf3ceeded479e5dfde4d009b1b`.
+The deployment receipt has SHA-256
+`a9080c4f450798c75d7009401adb3ddd97d4953ad4848847de5eed651a26e454`.

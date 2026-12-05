@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "kind": "eia_continuation_timing_feasibility",
+  "proposal_id": "c20-eia-continuation-clock-v1",
+  "lead_id": "C20",
+  "authored_at": "2026-12-05T22:36:48.313367+00:00",
+  "status": "draft",
+  "hypothesis": "Compare a proposed XLE continuation setup gated on a reported commercial crude inventory draw against the same setup on the same EIA release sessions without the draw gate.",
+  "reference": "After the first timely verified EIA receipt, start at the first whole minute at or after that receipt. Take the high of three consecutive completed XLE IEX bars. The proposed trigger is one following completed minute whose close is strictly above that high.",
+  "comparator": "Run both hypothetical arms on the release session using the same clock, continuation condition and market inputs. The prior-session quote comparison remains a coverage diagnostic.",
+  "timing": {
+    "publisher_window_minutes": 8,
+    "reference_minutes": 3,
+    "confirmation_minutes": 1,
+    "decision_lag_minutes": 1,
+    "postdecision_observation_minutes": 1
+  },
+  "unresolved": [
+    "Formal registration and the final trigger and clock choices.",
+    "Quote freshness and spread bounds, executable entry, stop, exit, size, costs and failed-fill handling.",
+    "Independent release count, prospective scoring dates and pass criteria."
+  ]
+}

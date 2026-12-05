@@ -27,6 +27,7 @@ from tradingbuddy.research.alpaca_bar_revisions import project_bar_revisions
 ARCHIVE = Path("data/quarantine/eia-release-iex-observer-v1")
 BEFORE = timedelta(minutes=1)
 AFTER = timedelta(minutes=8)
+SUPPLEMENTAL_AFTER = timedelta(minutes=14)
 BAR_GRACE = timedelta(seconds=45)
 CHECKPOINT_MINUTES = (0, 1, 6, 8)
 
@@ -50,6 +51,10 @@ def plan():
                 "end_utc": end.isoformat(),
             }
     return result
+
+
+def planned_capture_end(slot):
+    return pd.Timestamp(slot["mark_utc"]) + SUPPLEMENTAL_AFTER
 
 
 def market_from_frames(frames, session, start, end, *, include_bars):
@@ -170,8 +175,10 @@ def verify(attempt, slot, *, preflight=False, captured_by=None):
     frames_bytes = checked(attempt / "frames.jsonl").read_bytes()
     frame_digest = sha256(frames_bytes).hexdigest()
     start, end = pd.Timestamp(slot["start_utc"]), pd.Timestamp(slot["end_utc"])
+    capture_end = pd.Timestamp(manifest["window_end_at"])
     include_bars = "requested_bars" in manifest or "requested_updated_bars" in manifest
-    deadline = end + (BAR_GRACE if include_bars else stream.GRACE)
+    deadline = capture_end + (BAR_GRACE if include_bars else stream.GRACE)
+    allowed_ends = (end, planned_capture_end(slot)) if include_bars else (end,)
     if include_bars and (
         manifest.get("requested_bars") != list(SYMBOLS)
         or manifest.get("requested_updated_bars") != list(SYMBOLS)
@@ -189,7 +196,7 @@ def verify(attempt, slot, *, preflight=False, captured_by=None):
         or not manifest["websockets_version"]
         or (frames_bytes and not frames_bytes.endswith(b"\n"))
         or pd.Timestamp(manifest["window_start_at"]) != start
-        or pd.Timestamp(manifest["window_end_at"]) != end
+        or capture_end not in allowed_ends
         or finished < started
         or (not preflight and not start - stream.START_LEAD <= started < start)
     ):
@@ -216,7 +223,9 @@ def verify(attempt, slot, *, preflight=False, captured_by=None):
     if subscribed > start or finished < deadline:
         return {**report, "status": "window_not_covered"}, None
     session = date.fromisoformat(slot["session_date_et"])
-    evidence = market_from_frames(frames[3:], session, start, end, include_bars=include_bars)
+    evidence = market_from_frames(
+        frames[3:], session, start, capture_end, include_bars=include_bars
+    )
     quotes, versions = evidence
     mark = pd.Timestamp(slot["mark_utc"])
     checkpoints = {}
@@ -225,11 +234,18 @@ def verify(attempt, slot, *, preflight=False, captured_by=None):
         checkpoints[str(minutes)] = market_checkpoint(evidence, start, end, cutoff)
     report.update(
         status="observed",
-        quote_updates={symbol: len(rows) for symbol, rows in quotes.items()},
+        quote_updates={
+            symbol: sum(row[0] < end for row in rows) for symbol, rows in quotes.items()
+        },
         checkpoints=checkpoints,
     )
     if versions is not None:
         report["completed_bars_after_capture"] = bar_grid(versions, start, end, finished)
+        if capture_end > end:
+            report["supplemental_observation_end_utc"] = capture_end.isoformat()
+            report["supplemental_completed_bars_after_capture"] = bar_grid(
+                versions, end, capture_end, finished
+            )
     return report, evidence
 
 
@@ -265,7 +281,15 @@ def main():
     try:
         slots = plan()
         if args.mode == "plan":
-            print(json.dumps(list(slots.values()), indent=2))
+            print(
+                json.dumps(
+                    [
+                        {**slot, "planned_capture_end_utc": planned_capture_end(slot).isoformat()}
+                        for slot in slots.values()
+                    ],
+                    indent=2,
+                )
+            )
             return 0
         clock = now_utc()
         preflight = args.mode == "preflight"
@@ -293,7 +317,8 @@ def main():
             else directory / str(day)
         )
         if args.mode in ("run-due", "preflight") and not attempt.exists():
-            start, end = (eia.stamp(slot[field]) for field in ("start_utc", "end_utc"))
+            start = eia.stamp(slot["start_utc"])
+            end = planned_capture_end(slot)
             asyncio.run(
                 stream.capture_quote_window(
                     attempt,

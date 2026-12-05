@@ -54,6 +54,11 @@ def market_evidence(root, slot, audit_clock):
         return {"status": "pending"}, None
     attempt = root / market.ARCHIVE / slot["session_date_et"]
     try:
+        if (
+            audit_clock < market.planned_capture_end(slot) + market.BAR_GRACE
+            and not checked(attempt / "manifest.json").exists()
+        ):
+            return {"status": "pending"}, None
         report, evidence = market.verify(attempt, slot, captured_by=audit_clock)
     except UNREADABLE as error:
         return {"status": "invalid_archive", "reason": str(error)}, None
