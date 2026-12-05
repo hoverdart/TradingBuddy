@@ -36,6 +36,13 @@ def test_check_keeps_each_schedule_and_unfinished_capture_separate(tmp_path):
     (attempt / "manifest.json").write_text(json.dumps(manifest))
     assert check(35) == {opening: "not_observed", reference: "not_observed", history: "pending"}
     (attempt / "manifest.json").unlink()
+    assert check(59) == {opening: "not_observed", reference: "not_observed", history: "incomplete"}
+    start = {
+        "session_date_et": session.isoformat(),
+        "feed": "iex",
+        "started_at": opened.isoformat(),
+    }
+    (attempt / probe.CAPTURE_START_FILE).write_text(json.dumps(start))
     assert check(59) == {opening: "incomplete", reference: "not_observed", history: "incomplete"}
 
 
@@ -60,6 +67,7 @@ def test_full_report_replays_the_original_visibility_of_iex_verification(tmp_pat
     }
     path = tmp_path / "saved.json"
     path.write_text(json.dumps(saved))
+    (attempt.parent / "iex-orphan").mkdir()
     verification = attempt / "verification.json"
     # A legacy result without recorded publication cannot enter a saved view.
     verification.write_text(json.dumps(result))
@@ -78,6 +86,54 @@ def test_full_report_replays_the_original_visibility_of_iex_verification(tmp_pat
     path.write_text(json.dumps(saved))
     with pytest.raises(ValueError, match="does not reproduce.*c2_iex_opening_quotes"):
         receipts.verify_saved_report(path, tmp_path, available)
+
+
+def test_history_cli_uses_the_clocked_capture_and_refuses_a_different_manifest(
+    tmp_path, monkeypatch, capsys
+):
+    session = receipts.SESSIONS[0]
+    opened, finished = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
+    checked = opened + timedelta(minutes=59)
+    attempt = receipts.opening_archive(tmp_path, session, receipts.MODEL_MINUTES) / "iex-test"
+    attempt.mkdir(parents=True)
+    (attempt.parent / "iex-orphan").mkdir()
+    manifest = json.dumps({"started_at": opened.isoformat(), "finished_at": finished.isoformat()})
+    (attempt / "manifest.json").write_text(manifest)
+    report = {"stream_manifest_sha256": "0" * 64, "quote_record_comparison": {}, "cutoffs": []}
+
+    def compare(archive, actual_session, opening, deadline, minutes, client, **options):
+        assert (archive, actual_session, opening, deadline) == (attempt, session, opened, finished)
+        assert minutes == receipts.MODEL_MINUTES and client is None
+        assert options == {"preflight": False, "verification_as_of": checked}
+        return report
+
+    monkeypatch.setattr(receipts.quote_history, "now_utc", lambda: checked)
+    monkeypatch.setattr(receipts.quote_history, "compare", compare)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "compare",
+            "--root",
+            str(tmp_path),
+            "--session",
+            str(session),
+            "--require-published-verification",
+        ],
+    )
+    destination = attempt / "quote-history-reconciliation.json"
+    with pytest.raises(SystemExit) as failure:
+        receipts.quote_history.main()
+    assert failure.value.code == 2
+    assert (
+        "Opening capture changed during historical quote reconciliation" in capsys.readouterr().err
+    )
+    assert not destination.exists()
+
+    report["stream_manifest_sha256"] = sha256(manifest.encode()).hexdigest()
+    receipts.quote_history.main()
+    assert json.loads(destination.read_bytes()) == report
+    assert publication.marker_for(destination).is_file()
 
 
 @pytest.mark.parametrize(

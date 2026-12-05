@@ -1538,6 +1538,7 @@ def test_full_opening_cutoff_cli_archives_readiness_separately(
     archive = probe.opening_archive(tmp_path, date_et, minutes) / "iex-fixture"
     archive.mkdir(parents=True)
     _, _, deadline = save_opening(archive, minutes, omit_final_spy=omit_final, final_delay_ms=delay)
+    (archive.parent / "iex-orphan").mkdir()
 
     class Clock(datetime):
         @classmethod
@@ -1586,11 +1587,20 @@ def test_batch_waits_until_verifier_schedule_then_distinguishes_absence_and_ambi
     assert [row["visible_bar_count"] for row in missing] == [0, 0]
 
     parent = probe.opening_archive(tmp_path, day, probe.MODEL_MINUTES)
-    (parent / "iex-first").mkdir(parents=True)
+    first = parent / "iex-first"
+    first.mkdir(parents=True)
+    report, code = opening_batch.audit(tmp_path, day, day, due)
+    assert report["counts"] == {"missing": 1} and code == 1
+    assert report["abstentions_by_reason"] == {"opening_capture_missing": 2}
+
+    marker = {"session_date_et": date_key, "feed": "iex", "started_at": open_at.isoformat()}
+    (first / probe.CAPTURE_START_FILE).write_text(json.dumps(marker))
     report, code = opening_batch.audit(tmp_path, day, day, due)
     assert report["counts"] == {"unfinished": 1} and code == 1
     assert report["abstentions_by_reason"] == {"opening_capture_unfinished": 2}
-    (parent / "iex-second").mkdir()
+    second = parent / "iex-second"
+    second.mkdir()
+    (second / probe.CAPTURE_START_FILE).write_text(json.dumps(marker))
     report, code = opening_batch.audit(tmp_path, day, day, due)
     assert report["sessions"][date_key]["attempt_count"] == 2
     assert report["counts"] == {"ambiguous": 1} and code == 1
@@ -1611,6 +1621,11 @@ def test_opening_audits_ignore_attempts_started_after_the_replay_clock(tmp_path)
 
     later = parent / "iex-future"
     later.mkdir()
+    assert opening_batch.audit(tmp_path, day, day, checked_at) == original_batch
+    assert (
+        employment_cutoffs.opening_at_entry(tmp_path, day, checked_at, opening, deadline)
+        == original_context
+    )
     later_start = checked_at + timedelta(microseconds=1)
     (later / probe.CAPTURE_START_FILE).write_text(
         json.dumps(

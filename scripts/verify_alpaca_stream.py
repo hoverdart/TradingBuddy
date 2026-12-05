@@ -70,7 +70,8 @@ def opening_attempt_receipt(archive, session, as_of):
     try:
         raw = safe_read(archive / "manifest.json")
     except FileNotFoundError:
-        return "unfinished", None
+        # A directory can exist before the collector records a start.
+        return ("unfinished" if started is not None else "pending"), None
 
     metadata = json.loads(raw)
     finished = parse_utc(metadata["finished_at"])
@@ -860,24 +861,26 @@ def main():
         parser.error("Quote connection auditing is separate from --require-cutoff")
     try:
         opening, deadline = opening_bounds(args.session, minutes=args.minutes)
-        if datetime.now(UTC) < deadline:
+        checked_at = datetime.now(UTC)
+        if checked_at < deadline:
             raise ValueError("The opening capture window is still pending")
         root = _check(args.root, collection=True)
-        parent = opening_archive(root, args.session, args.minutes)
-        if _check(parent, collection=True) != parent:
-            raise ValueError("The stream archive path contains a symlink")
-        attempts = sorted(parent.glob(f"{FEED}-*"))
-        if len(attempts) != 1:
-            raise ValueError(f"Expected one opening capture, found {len(attempts)}")
-        (archive,) = attempts
+        archive, manifest, blocker = opening_capture(root, args.session, checked_at, args.minutes)
+        if blocker:
+            raise ValueError(f"Opening capture unavailable: {blocker}")
+        expected_manifest = sha256(manifest).hexdigest()
         if args.audit_quote_connections:
             result = quote_connection_audit(
                 archive, args.session, opening, deadline, minutes=args.minutes
             )
+            if result["manifest_sha256"] != expected_manifest:
+                raise ValueError("Opening capture changed during quote connection verification")
             publish_timed_report(archive / "quote-connection-audit.json", result)
             print(json.dumps(result, sort_keys=True))
             return int(result["quote_observations"]["status"] != "verified")
         result = verify_attempt(archive, args.session, opening, deadline, minutes=args.minutes)
+        if result["manifest_sha256"] != expected_manifest:
+            raise ValueError("Opening capture changed during verification")
         destination = archive / "verification.json"
         publish_timed_report(destination, result)
         if args.require_cutoff:

@@ -1646,6 +1646,32 @@ The private `auction-launch-margin-20261205T122322637114Z.json`
 receipt has SHA-256
 `f786110700a796a339d14a8ce1b586bf0739bd54c7943452dfe2ef6fb70bc3ae`.
 
+#### Select IEX opening attempts by their recorded clocks
+
+The scheduled verifier, quote connection audit, historical quote
+comparison and combined reporter use the same attempt selection. An
+empty attempt directory carries no recorded start. A start receipt
+becomes visible at its own timestamp and identifies an unfinished
+attempt until a completed manifest is visible. Two visible attempts
+still block verification. The verifier and the quote comparison also
+check that the manifest they use matches the one selected at the
+start of the check.
+
+The native 30-minute verifier reproduced the December 4 receipt in a
+scratch copy with an empty attempt directory present. The 10:00 a.m.
+bar decision remained blocked by late input. A separate synthetic
+45-minute run verified the capture, published the connection audit
+and reconciled historical quotes against the same manifest. A second
+recorded start made the connection audit fail. The refreshed combined
+readers reproduced all 14 retained opening reports and their hashes.
+
+Seven Mac jobs loaded the refreshed entry points with all 21 calendar
+triggers preserved. The live December 7–11 observations remain pending.
+The private receipt `opening-clocked-attempts-20261205T194211269414Z.json`
+has SHA-256
+`9ce8854c99f0f23eca8bf22ccb7c8ac970171ac917f592884a69f2f703cf460c`.
+[IEX verification](../scripts/verify_alpaca_stream.py) · [Historical quote comparison](../scripts/compare_iex_opening_quotes.py)
+
 #### December 11 delayed VWAP close receipts
 
 A separate delayed SIP job at 9:44 a.m. Eastern subscribes to both

@@ -28,11 +28,10 @@ from probe_alpaca_stream import (
     RESEARCH_MINUTES,
     SYMBOLS,
     decode_message,
-    opening_archive,
     opening_bounds,
 )
 from quote_record_identity import compare_quote_records, quote_key
-from verify_alpaca_stream import safe_read, verify_attempt
+from verify_alpaca_stream import opening_capture, safe_read, verify_attempt
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials
@@ -304,6 +303,8 @@ def main():
         parser.error("--require-published-verification requires --session")
     try:
         root = _check(args.root, collection=True)
+        checked_at = now_utc()
+        manifest = None
         if args.preflight:
             archive = root / PREFLIGHT
             session = PREFLIGHT_SESSION
@@ -312,13 +313,9 @@ def main():
         else:
             session, minutes = args.session, args.minutes or MODEL_MINUTES
             opening, deadline = opening_bounds(session, minutes=minutes)
-            parent = opening_archive(root, session, minutes)
-            if _check(parent, collection=True) != parent:
-                raise ValueError("Opening capture path contains a symlink")
-            attempts = sorted(parent.glob("iex-*"))
-            if len(attempts) != 1:
-                raise ValueError("Select a session with one verified opening capture")
-            (archive,) = attempts
+            archive, manifest, blocker = opening_capture(root, session, checked_at, minutes)
+            if blocker:
+                raise ValueError(f"Opening capture unavailable: {blocker}")
         if _check(archive, collection=True) != archive:
             raise ValueError("Opening capture path contains a symlink")
         client = HistoricalReceiptClient(Credentials.from_environment()) if args.fetch else None
@@ -330,8 +327,13 @@ def main():
             minutes,
             client,
             preflight=args.preflight,
-            verification_as_of=now_utc() if args.require_published_verification else None,
+            verification_as_of=checked_at if args.require_published_verification else None,
         )
+        if (
+            manifest is not None
+            and report["stream_manifest_sha256"] != sha256(manifest).hexdigest()
+        ):
+            raise ValueError("Opening capture changed during historical quote reconciliation")
         destination = archive / "quote-history-reconciliation.json"
         publish_timed_report(destination, report)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError) as error:

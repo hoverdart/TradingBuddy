@@ -6312,3 +6312,19 @@ reproduced at SHA-256
 It binds both earlier ALFRED coverage reports and the eight Board cover
 and calendar receipts.
 [Release-clock audit](../scripts/audit_opening_sloos_release_clock.py)
+
+### E395. Require a recorded start for an unfinished IEX capture
+
+The opening readers now wait for a start receipt or a completed
+manifest before a capture can enter their view. An empty directory
+left before the start receipt no longer changes the original opening
+report. Two clocked attempts still stop the verifier. The verified
+result must use the manifest selected at the check clock.
+
+The refreshed readers reproduced all 14 retained reports. The native
+verifier preserved December 4's late-bar finding from a scratch copy.
+A separate 45-minute synthetic run passed capture verification and
+quote reconciliation with an empty directory present. The seven Mac
+jobs kept all 21 scheduled triggers. The market observations remain
+pending.
+[Opening attempt selection and release evidence](../reports/v1-forward-observer-operations.md#select-iex-opening-attempts-by-their-recorded-clocks)
