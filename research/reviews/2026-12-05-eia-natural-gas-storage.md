@@ -239,3 +239,26 @@ that private archive, `control.json` has SHA-256
 `644a219ce662a0233936e69ecd0b6989a6e68216446f3dc7ec19c1d40f216888`
 and `pilot.json` has SHA-256
 `a861b303ac3c736482a6034893496ec91489aaacf3bd243b56c2dc2335f52262`.
+
+### Capture the seasonal context before the December 10 release
+
+The Mac is scheduled to refresh NOAA's observed heating file on
+December 8 at 1:20 p.m. Eastern, with a backup at the same time on
+December 9. The backup fetches only if the primary attempt has yet to
+publish complete context. Both attempts use the same archived EIA
+workbook and NOAA normals. The observer requires all seven days in
+the December 4 weather week, verifies both fixed references, and
+records when the derived report was saved locally. A complete report
+published at or after the December 10 release is ineligible as
+pre-release context. [NOAA observations](https://ftp.cpc.ncep.noaa.gov/htdocs/degree_days/weighted/daily_data/2026/UtilityGas.Heating.txt) · [EIA release schedule](https://ir.eia.gov/ngs/schedule.html)
+
+The deployed preflight reproduced the November 27 control from the
+saved references and NOAA observation. Launchd showed both triggers
+loaded at 10:20 a.m. Pacific. An off-window test exited normally.
+Both December 4 captures were pending at verification. The private
+deployment check has SHA-256
+`77d6d2f4c20ac26c6cb63528e8137116ccad67e35cd3492c6d404d70fc8b86c0`.
+
+```sh
+uv run --with xlrd==2.0.2 python scripts/observe_eia_gas_seasonal_context.py status
+```

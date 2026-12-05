@@ -7039,3 +7039,15 @@ Friday, so the audit withheld the weekly weather total. December 5
 receipts verified these inputs for the research archive. They were
 unavailable at the December 3 release clock.
 [Seasonal input sources and receipt audit](reviews/2026-12-05-eia-natural-gas-storage.md#seasonal-storage-and-heating-weather)
+
+### E427. Schedule the pre-release seasonal context capture
+
+The Mac will look for all seven days of the December 4 NOAA weather
+week on December 8 at 1:20 p.m. Eastern. A December 9 backup runs if
+the primary has yet to publish complete context. The worker reuses
+the verified EIA workbook and NOAA normals and preserves the time the
+completed report became available. A synthetic backup published at the
+December 10 release cutoff was excluded from pre-release context.
+The private preflight verified the November 27 control and launchd
+loaded both future triggers.
+[Schedule and verification](reviews/2026-12-05-eia-natural-gas-storage.md#capture-the-seasonal-context-before-the-december-10-release)
