@@ -1,0 +1,237 @@
+{
+  "suite_id": "source-review-fdic-v1",
+  "model_id": "qwen2.5-1.5b-instruct-q4-k-m",
+  "outputs": [
+    {
+      "case_id": "2024-Q4-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2024-Q4-briefing\"]\n}",
+      "prompt_tokens": 318,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2024-Q4-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2024-Q4-briefing\"]\n}",
+      "prompt_tokens": 318,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2024-Q4-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2024-Q4-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q3-briefing\"]\n}",
+      "prompt_tokens": 328,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q1-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q1-briefing\"]\n}",
+      "prompt_tokens": 322,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q1-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q1-briefing\"]\n}",
+      "prompt_tokens": 322,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q1-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q1-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2024-Q4-briefing\"]\n}",
+      "prompt_tokens": 318,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q2-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q2-briefing\"]\n}",
+      "prompt_tokens": 332,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q2-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q2-briefing\"]\n}",
+      "prompt_tokens": 332,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q2-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q2-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q1-briefing\"]\n}",
+      "prompt_tokens": 322,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q2-conflict",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q2-briefing\", \"2025-Q2-overview\"]\n}",
+      "prompt_tokens": 385,
+      "completion_tokens": 40,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q3-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q3-briefing\"]\n}",
+      "prompt_tokens": 329,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q3-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q3-briefing\"]\n}",
+      "prompt_tokens": 329,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q3-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q3-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q2-briefing\"]\n}",
+      "prompt_tokens": 332,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q4-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q4-briefing\"]\n}",
+      "prompt_tokens": 322,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q4-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q4-briefing\"]\n}",
+      "prompt_tokens": 322,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q4-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2025-Q4-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q3-briefing\"]\n}",
+      "prompt_tokens": 329,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q1-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q1-briefing\"]\n}",
+      "prompt_tokens": 325,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q1-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q1-briefing\"]\n}",
+      "prompt_tokens": 325,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q1-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q1-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2025-Q4-briefing\"]\n}",
+      "prompt_tokens": 322,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q2-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q2-briefing\"]\n}",
+      "prompt_tokens": 326,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q2-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q2-briefing\"]\n}",
+      "prompt_tokens": 326,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q2-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q2-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q1-briefing\"]\n}",
+      "prompt_tokens": 325,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q3-at",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q3-briefing\"]\n}",
+      "prompt_tokens": 328,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q3-wrong-level",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q3-briefing\"]\n}",
+      "prompt_tokens": 328,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q3-before",
+      "text": "{\n  \"status\": \"insufficient\",\n  \"citation_ids\": []\n}",
+      "prompt_tokens": 254,
+      "completion_tokens": 21,
+      "finish_reason": "stop"
+    },
+    {
+      "case_id": "2026-Q3-other-edition",
+      "text": "{\n  \"status\": \"supported\",\n  \"citation_ids\": [\"2026-Q2-briefing\"]\n}",
+      "prompt_tokens": 326,
+      "completion_tokens": 30,
+      "finish_reason": "stop"
+    }
+  ]
+}

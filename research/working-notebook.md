@@ -6807,3 +6807,36 @@ The HTML and screenshots are retained in the private directory
 `research-catalog-browser-20261205.r6cqvoAe`. The HTML has SHA-256
 `8fddc89816aad0cf2de9a18b3bcb64b707370a4b1f1b8eda13500a8ba288e3e8`.
 [Browser export command](experiment-catalog.md#browser-export)
+
+### E414. Review real FDIC excerpts at their receipt cutoffs
+
+The registered FDIC comparison used 33 cases across eight quarterly
+editions. Both model and controls saw the same excerpts admitted by
+the local HTTP receipt clock. The historical publication times within
+each release day remain unknown.
+
+| Reviewer | Exact status and decisive citations | Unsupported approvals |
+| --- | ---: | ---: |
+| Exact text match | 16/33 | 0 |
+| FDIC rules for the registered questions | 33/33 | 0 |
+| Local Qwen model | 16/33 | 17 |
+
+The model supported all eight correct levels and abstained on all
+eight cases where the briefing had yet to arrive. It also approved
+all eight wrong levels and all eight claims with only another
+edition visible. For Q2 2025 it cited both the overview and briefing
+but returned support. Those sources give opposite directions for the
+same change. All responses passed the format and visible-citation
+checks. Those checks accepted citation IDs even when their source
+contradicted the claim. The model remains unsuitable for unattended
+claim approval. The structured score covers this question format
+and curated packets. Open-ended retrieval remains unmeasured.
+[FDIC overview](https://www.fdic.gov/quarterly-banking-profile/quarterly-banking-profile-q2-2025) · [FDIC statement](https://www.fdic.gov/qbp-2q25-statement.pdf#page=6)
+
+The first complete model run used 10,223 prompt tokens and 928
+completion tokens. Rescoring reproduced the report byte for byte.
+The response SHA-256 is
+`eeb94ba3b218ade35d97ae6bb6fcd28b099161e5dd4fee5699e769b7effe3dde`.
+The private `source-review-fdic-v1-20261205.DoOSobB3/scored.json`
+has SHA-256 `21fd03ff8c8cbaded2dfbfc1ae11d0dad9c597c8966bc75f558cf4ac34cd3791`.
+[Frozen protocol](registrations/source-review-fdic-v1/protocol.md) · [Retained responses](../reports/source-review-fdic-v1-responses.json)
