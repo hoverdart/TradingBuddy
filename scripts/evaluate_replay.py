@@ -10,6 +10,7 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.evaluation import evaluate_approved, verify_approved_inputs
 from tradingbuddy.reports import replay_markdown
 from tradingbuddy.research.replay_evidence import verify_execution_evidence
+from tradingbuddy.research.replay_fill_trace import FillTraceRequest
 
 
 def main() -> None:
@@ -36,6 +37,12 @@ def main() -> None:
         type=datetime.fromisoformat,
         help="explain the saved entry decision at an offset-aware ISO minute cutoff",
     )
+    parser.add_argument("--trace-fill-id", help="trace both legs linked to a saved fill ID")
+    parser.add_argument(
+        "--trace-fill-as-of",
+        type=datetime.fromisoformat,
+        help="show fill evidence visible at this offset-aware ISO cutoff",
+    )
     parser.add_argument("--trend-challenger", action="store_true")
     parser.add_argument(
         "--include-execution-evidence",
@@ -53,6 +60,10 @@ def main() -> None:
         parser.error("--wash-sale-as-of requires --verify-sources")
     if args.explain_entry_at is not None and not args.verify_sources:
         parser.error("--explain-entry-at requires --verify-sources")
+    if (args.trace_fill_id is None) != (args.trace_fill_as_of is None):
+        parser.error("--trace-fill-id and --trace-fill-as-of must be used together")
+    if args.trace_fill_id is not None and not args.verify_sources:
+        parser.error("fill trace requires --verify-sources")
     try:
         if args.verify_evidence is not None:
             saved = _check(args.verify_evidence, collection=True)
@@ -62,6 +73,11 @@ def main() -> None:
                 verify_sources=args.verify_sources,
                 wash_sale_as_of=args.wash_sale_as_of,
                 explain_entry_at=args.explain_entry_at,
+                fill_trace=(
+                    FillTraceRequest(fill_id=args.trace_fill_id, as_of=args.trace_fill_as_of)
+                    if args.trace_fill_id is not None
+                    else None
+                ),
             )
             print(json.dumps(receipt, indent=2))
             return

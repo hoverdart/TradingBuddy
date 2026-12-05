@@ -1198,6 +1198,7 @@ def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
         _session_times,
         _verify_scenario,
     )
+    from tradingbuddy.research.replay_fill_trace import FillTraceRequest, project_verified_fill
 
     _, enriched_path, _ = saved_execution_reports
     report = SavedReport.model_validate_json(enriched_path.read_bytes())
@@ -1251,6 +1252,11 @@ def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
         report.entry_observations,
     )
     _verify_scenario(*args, verify_sizing=True)
+    query = FillTraceRequest(fill_id=buy.fill_id, as_of=sale.checked_at)
+    traces = project_verified_fill(report, report.entry_observations, query)["scenarios"]
+    projected = next(row for row in traces if row["scenario"] == list(scenario.identity()))
+    assert projected["exit"]["execution"]["result"]["status"] == "execution_bar_unavailable"
+    assert projected["exit"]["execution"]["fill"] is None
     scenario.net_change_usd = Decimal(0)
     with pytest.raises(ValueError, match="net_change_usd disagrees with the fill ledger"):
         _verify_scenario(*args, verify_sizing=True)
@@ -1317,6 +1323,72 @@ def test_saved_wash_sale_flags_use_approved_fills_and_observation_cutoffs(
     closed = verify(available + timedelta(days=31), "--verify-sources")
     assert closed["completed_simulated_history_through_et"] == sale["session_date"]
     assert closed["simulated_loss_sales"][0]["simulated_history_status"] == "history_unverified"
+
+
+def test_fill_trace_projects_both_legs_only_after_their_clocks(
+    saved_execution_reports, monkeypatch, capsys
+):
+    _, enriched_path, _ = saved_execution_reports
+    report = json.loads(enriched_path.read_bytes())
+    evidence = next(
+        row["execution_evidence"]
+        for row in report["scenarios"]
+        if row["hypothesis"] == "H1"
+        and row["arm"] == "strategy"
+        and not row["profit_stop"]
+        and row["primary"]
+    )
+    buy, sell = evidence["fills"]
+    (stop,) = evidence["exits"]
+    buy_at = datetime.fromisoformat(buy["available_at"])
+    stop_at = datetime.fromisoformat(stop["at"])
+    sell_at = datetime.fromisoformat(sell["available_at"])
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+
+    def verify(fill_id, as_of, *, verify_sources=True):
+        args = [str(command), "exploration", "--verify-evidence", str(enriched_path)]
+        if verify_sources:
+            args.append("--verify-sources")
+        args.extend(["--trace-fill-id", fill_id, "--trace-fill-as-of", as_of.isoformat()])
+        monkeypatch.setattr(sys, "argv", args)
+        runpy.run_path(str(command), run_name="__main__")
+        return json.loads(capsys.readouterr().out)["source_verification"]["fill_trace"]
+
+    def primary(trace):
+        return next(
+            row for row in trace["scenarios"] if row["scenario"] == ["H1", "strategy", False, 5]
+        )
+
+    with pytest.raises(SystemExit) as failure:
+        verify(buy["fill_id"], buy_at, verify_sources=False)
+    assert failure.value.code == 2
+    assert "fill trace requires --verify-sources" in capsys.readouterr().err
+
+    before_buy = verify(buy["fill_id"], buy_at - timedelta(microseconds=1))
+    assert before_buy["status"] == "fill_unavailable" and before_buy["scenarios"] == []
+    assert before_buy["entry_observations"] == {}
+    entry = verify(buy["fill_id"], buy_at)
+    assert len(entry["scenarios"]) > 1
+    assert primary(entry)["entry"]["execution"]["fill"]["fill_id"] == buy["fill_id"]
+    assert primary(entry)["exit"] is None
+    refs = primary(entry)["entry"]["inputs"]["observation_ids"]
+    assert all(
+        entry["entry_observations"][ref] == report["entry_observations"][ref] for ref in refs
+    )
+
+    pending = primary(verify(buy["fill_id"], stop_at))["exit"]
+    assert datetime.fromisoformat(pending["decision"]["at"]) == stop_at
+    assert pending["decision"] == {**stop, "at": pending["decision"]["at"]}
+    assert pending["execution"]["intent"]["client_order_id"] == stop["exit_order_id"]
+    assert pending["execution"]["result"] is None
+    assert pending["execution"]["fill"] is None
+
+    before_sale = verify(sell["fill_id"], sell_at - timedelta(microseconds=1))
+    assert before_sale["status"] == "fill_unavailable"
+    sale = primary(verify(sell["fill_id"], sell_at))
+    assert sale["entry"]["execution"]["fill"]["fill_id"] == buy["fill_id"]
+    assert sale["exit"]["execution"]["result"]["status"] == "filled"
+    assert sale["exit"]["execution"]["fill"]["fill_id"] == sell["fill_id"]
 
 
 def test_wash_sale_screen_waits_for_replacement_and_full_simulated_window(saved_execution_reports):

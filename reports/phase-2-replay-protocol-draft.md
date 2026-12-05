@@ -274,6 +274,22 @@ uv run python scripts/evaluate_replay.py validation \
   --explain-entry-at 2026-01-30T10:00:00-05:00
 ```
 
+Use a `fill_id` from a scenario's `execution_evidence.fills` to trace a
+specific trade. Either the buy or sell ID locates the same entry and exit
+chain. The audit verifies the full saved report and its approved sources
+before returning the trace. Each matching scenario carries its own
+hypothesis, arm, profit-stop flag and slippage setting. Entry observations
+retain their ordered references and source hashes. The exit includes its
+stop evidence when applicable. A known exit decision can appear while
+its execution result and fill are still pending. The query uses the
+historical bar-end availability assumption and requires a timezone offset.
+
+```sh
+uv run python scripts/evaluate_replay.py validation \
+  --verify-evidence /path/to/replay.json --verify-sources \
+  --trace-fill-id "$fill_id" --trace-fill-as-of 2026-02-04T15:43:00Z
+```
+
 The approved-source check also reconstructs the ordered event stream.
 It verifies entry expirations, sizing rejections, exit decisions, risk
 halts, failed exits and unresolved positions at their recorded cutoffs.

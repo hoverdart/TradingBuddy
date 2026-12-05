@@ -6474,3 +6474,34 @@ uv run --no-sync python scripts/audit_opening_fdic_margins.py
 The private `opening-fdic-margins-v1/coverage.json` has SHA-256
 `57a8a9a1a053449ac3ca6479a75d720341c944e1150c8384dbabfb307b0dd0f1`.
 [Source audit](../scripts/audit_opening_fdic_margins.py) · [Candidate log](claims.yaml)
+
+### E401. Trace a verified replay fill back to its inputs
+
+The saved-report audit now takes a buy or sell fill ID and an explicit
+cutoff. It returns the trade for each matching scenario after checking
+the full report against its approved snapshot. Each entry includes its
+intent, ordered input hashes, source observations and simulated fill.
+The exit links the decision, stop evidence when applicable, execution
+check and fill. Shared input bars appear once in the trace.
+
+The synthetic check withholds the buy one microsecond before its
+availability. It shows the stop decision and the sell intent at the
+stop cutoff, then admits the sell evidence at the later fill cutoff.
+A separate failed-exit fixture keeps the attempt and its unavailable
+bar status without a fill.
+
+Both retained queries used the first chronological H1 trade at the
+primary slippage setting and matched the prior report and input
+bindings. The exploration query used the buy ID at the stop decision.
+It returned the stop and sell intent while both the execution check
+and sell fill were still pending. The validation query used the sell
+ID at its fill time and returned both completed legs. Each primary
+trace linked 32 approved entry bars. The fill ID matched eight
+exploration scenarios and six validation scenarios.
+
+| Retained query | SHA-256 |
+| --- | --- |
+| `fill-trace-first-h1-exploration.json` | `72939a67a89a3d60d3d435cd49687b6e51b448a51641d51176116b9da26bd85e` |
+| `fill-trace-first-h1-validation.json` | `195d8d1b95df0155a498a6bc771d4d51f5b959868ca7e578c70497a193ff489f` |
+
+[Verified fill trace command](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

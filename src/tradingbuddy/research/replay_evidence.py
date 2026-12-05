@@ -42,6 +42,7 @@ from tradingbuddy.evaluation import (
 )
 from tradingbuddy.features import MINUTE, TracedMinutes
 from tradingbuddy.research.replay_decision_evidence import EntryExplanation, verify_decision_policy
+from tradingbuddy.research.replay_fill_trace import FillTraceRequest, project_verified_fill
 from tradingbuddy.research.replay_wash_sale_evidence import replay_wash_sale_flags
 from tradingbuddy.strategies.mandate import (
     CENT,
@@ -679,8 +680,9 @@ def verify_execution_evidence(
     verify_sources: bool = False,
     wash_sale_as_of: datetime | None = None,
     explain_entry_at: datetime | None = None,
+    fill_trace: FillTraceRequest | None = None,
 ) -> dict:
-    """Verify saved execution evidence and optionally audit the approved decision cutoffs."""
+    """Verify saved execution evidence and optionally inspect approved replay cutoffs."""
     try:
         report = SavedReport.model_validate_json(raw)
     except ValidationError as error:
@@ -706,6 +708,8 @@ def verify_execution_evidence(
         if not verify_sources or sources is None:
             raise ValueError("entry explanation requires source-verified entry evidence")
         explain_entry_at = utc(explain_entry_at)
+    if fill_trace is not None and (not verify_sources or sources is None):
+        raise ValueError("fill trace requires source-verified entry evidence")
     if schema != EXECUTION_EVIDENCE_SCHEMA:
         if sources is None or any(
             digest != observation_digest(source.model_dump(mode="json"))
@@ -771,4 +775,9 @@ def verify_execution_evidence(
         receipt["source_verification"] = _check_approved_sources(
             report, wash_sale_as_of=wash_sale_as_of, explain_entry_at=explain_entry_at
         )
+        if fill_trace is not None:
+            assert sources is not None
+            receipt["source_verification"]["fill_trace"] = project_verified_fill(
+                report, sources, fill_trace
+            )
     return receipt
