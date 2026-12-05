@@ -207,6 +207,14 @@ report bytes. The checks establish internal consistency for recorded
 events and checks. Minutes that never reached sizing are outside this
 trace.
 
+Every embedded entry, sizing rejection, stop and execution bar must
+also follow the historical minute clock. Its UTC event and exchange
+timestamps equal the aligned minute start. The bar becomes available
+at minute end under the historical bar-end assumption and must be
+visible at the cutoff that used it. The bar retains its New York
+session date. The observed receipt field stays empty, and the
+retrospective retrieval falls between minute end and verification.
+
 The verifier derives the buy and sell order, decision and risk IDs
 from the scenario and decision clock. It checks that each saved intent
 represents a proposed whole-share order at that clock, with a purchase

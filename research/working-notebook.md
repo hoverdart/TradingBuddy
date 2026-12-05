@@ -6199,3 +6199,25 @@ replay the scope in effect and collectively verified all 14 archived
 reports with their original hashes intact. The restored reports still
 show the December 7–11 observations pending at their original clocks.
 [Opening preflight replay receipts](../reports/v1-forward-observer-operations.md#replaying-the-first-two-opening-preflights)
+
+### E391. Verify the historical bar clock inside saved replay evidence
+
+The saved-report verifier now requires aligned UTC minute timestamps,
+the New York session date and availability at minute end. It checks
+the historical availability label, the empty observed receipt field
+and the retrospective retrieval time. A synthetic report with a
+shifted event timestamp passed the previous verifier after its input
+hashes were rebuilt. The new verifier rejected seven timestamp and
+receipt rewrites with valid replacement hashes.
+
+| Approved split | Entry catalog bars | Entry bar references | Execution bar references | Stop bar references |
+| --- | ---: | ---: | ---: | ---: |
+| Exploration | 31,485 | 335,771 | 6,158 | 1,451 |
+| Validation | 15,582 | 255,743 | 4,603 | 1,033 |
+
+The clock checks passed for both retained Phase 2 reports. Both report
+hashes matched the prior source-verification receipt. The checks ran
+on the saved source records directly. Historical local receipt times
+remain unknown. The private `embedded-bar-clock-verification-20261205T191436744735Z.json`
+receipt has SHA-256 `8cf0482aae3ec0c6ad9734667648b1d7c9b07d81401da0fc1ead701083f98a9f`.
+[Saved replay verification protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

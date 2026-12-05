@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from buddycore.contracts import Fill, OrderIntent
+from buddycore.contracts import Fill, MarketObservation, OrderIntent
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.data.approved_replay import load_approved_bars, load_replay_session
 from tradingbuddy.data.calendar import expected_minutes
@@ -856,6 +856,56 @@ def test_saved_execution_checks_intent_metadata_and_unfilled_attempt_order(saved
             verify_execution_evidence(json.dumps(modified).encode(), split="exploration")
 
 
+def rewrite_entry_observation(report, old_digest, **changes):
+    from tradingbuddy.evaluation import entry_inputs_digest, observation_digest
+
+    observation = report["entry_observations"].pop(old_digest)
+    observation.update(changes)
+    observation = MarketObservation.model_validate(observation).model_dump(mode="json")
+    new_digest = observation_digest(observation)
+    report["entry_observations"][new_digest] = observation
+    for row in report["scenarios"]:
+        evidence = row["execution_evidence"]
+        for check in (*evidence["entries"], *evidence["rejections"]):
+            identifiers = [
+                new_digest if digest == old_digest else digest
+                for digest in check["observation_ids"]
+            ]
+            check["observation_ids"] = identifiers
+            check["inputs_sha256"] = entry_inputs_digest(identifiers)
+
+
+def test_saved_evidence_enforces_historical_bar_clocks_without_a_dataset(saved_execution_reports):
+    from tradingbuddy.research.replay_evidence import verify_execution_evidence
+
+    _, enriched_path, _ = saved_execution_reports
+    raw = enriched_path.read_bytes()
+    report = json.loads(raw)
+    digest, observation = min(
+        report["entry_observations"].items(), key=lambda row: row[1]["bar"]["start"]
+    )
+    start = datetime.fromisoformat(observation["bar"]["start"])
+    end = datetime.fromisoformat(observation["bar"]["end"])
+    step = timedelta(microseconds=1)
+    changes = (
+        {"event_time": (start + step).isoformat()},
+        {"exchange_timestamp": (start + step).isoformat()},
+        {"available_at": (end + step).isoformat()},
+        {"received_time": end.isoformat()},
+        {"availability_basis": "observed_receipt", "received_time": end.isoformat()},
+        {"retrieval_time": (end - step).isoformat()},
+        {"retrieval_time": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
+    )
+    verify_execution_evidence(raw, split="exploration")
+    for change in changes:
+        rewritten = deepcopy(report)
+        rewrite_entry_observation(rewritten, digest, **change)
+        with pytest.raises(
+            ValueError, match="source observation violates the historical bar clock"
+        ):
+            verify_execution_evidence(json.dumps(rewritten).encode(), split="exploration")
+
+
 def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenance(
     saved_execution_reports, tmp_path, monkeypatch, capsys
 ):
@@ -1030,16 +1080,8 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
     rejects_rewritten(modified, "snapshot manifest disagrees with the approved split")
 
     modified = json.loads(raw)
-    old, observation = modified["entry_observations"].popitem()
-    observation["vendor_response_hash"] = "rewritten entry source"
-    new = evaluation.observation_digest(observation)
-    modified["entry_observations"][new] = observation
-    for row in modified["scenarios"]:
-        evidence = row["execution_evidence"]
-        for check in (*evidence["entries"], *evidence["rejections"]):
-            identifiers = [new if digest == old else digest for digest in check["observation_ids"]]
-            check["observation_ids"] = identifiers
-            check["inputs_sha256"] = evaluation.entry_inputs_digest(identifiers)
+    old = next(reversed(modified["entry_observations"]))
+    rewrite_entry_observation(modified, old, vendor_response_hash="rewritten entry source")
     rejects_rewritten(modified, "disagrees with the approved minute")
 
     for change in ("rewrite", "omit", "pretend_closed"):

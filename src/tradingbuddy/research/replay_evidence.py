@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
 from hashlib import sha256
@@ -162,17 +162,28 @@ class SavedReport(BaseModel):
 def _check_source(
     observation: MarketObservation, symbol: str, session: date | None, cutoff: datetime
 ) -> None:
+    bar = observation.bar
     if (
         observation.feed != "sip"
         or observation.adjustment != "raw"
         or observation.symbol != symbol
+        or observation.instrument_id != symbol
         or observation.session_date != session
-        or observation.bar is None
-        or observation.bar.end - observation.bar.start != MINUTE
+        or bar is None
         or observation.available_at > cutoff
-        or (observation.received_time is not None and observation.received_time > cutoff)
     ):
         raise ValueError("source observation is incompatible with the intent or cutoff")
+    if (
+        bar.start != bar.start.replace(second=0, microsecond=0)
+        or bar.end - bar.start != MINUTE
+        or not bar.start == observation.event_time == observation.exchange_timestamp
+        or bar.start.astimezone(EASTERN).date() != session
+        or observation.available_at != bar.end
+        or observation.availability_basis != HISTORICAL_BAR_AVAILABILITY
+        or observation.received_time is not None
+        or not bar.end <= observation.retrieval_time <= datetime.now(UTC)
+    ):
+        raise ValueError("source observation violates the historical bar clock")
 
 
 def _check_attempt(
