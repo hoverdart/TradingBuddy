@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from buddycore.contracts import utc
+from buddycore.sqlite_recovery import committed_snapshot
 
 
 @dataclass(frozen=True)
@@ -95,10 +96,12 @@ class HaltJournal:
             connection.execute("INSERT INTO identity VALUES (1, ?)", (run_id,))
         return journal
 
-    def _connect(self) -> sqlite3.Connection:
-        connection = sqlite3.connect(f"{self.path.as_uri()}?mode=rw", uri=True, timeout=1)
+    def _connect(self, mode: str = "rw") -> sqlite3.Connection:
+        timeout = 1 if mode == "rw" else 5
+        connection = sqlite3.connect(f"{self.path.as_uri()}?mode={mode}", uri=True, timeout=timeout)
         try:
-            connection.execute("PRAGMA synchronous=FULL")
+            if mode == "rw":
+                connection.execute("PRAGMA synchronous=FULL")
         except sqlite3.Error:
             connection.close()
             raise
@@ -152,7 +155,7 @@ class HaltJournal:
         """Retrieve the committed shutdown event for this run and identifier."""
         if not shutdown_id.strip():
             raise ValueError("Shutdown identifier is required")
-        with closing(sqlite3.connect(f"{self.path.as_uri()}?mode=ro", uri=True)) as connection:
+        with committed_snapshot(self._connect) as connection:
             self._require_identity(connection)
             return self._shutdown_record(connection, shutdown_id)
 

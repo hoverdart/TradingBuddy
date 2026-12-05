@@ -1341,8 +1341,18 @@ the four durable records were ready, halted, blocked and blocked.
 The rehearsal does not run in the observer or call a broker. The
 v0 execution stub remains disabled.
 
+The synthetic order replay and shutdown reader also recover a writer
+interrupted before SQLite commits. The drill forced a rollback
+journal onto disk, then killed the process before commit. The next
+read restored the committed partial fill and its cash reservation.
+A retry committed the interrupted cancellation once. A separate
+halt-journal case restored the existing shutdown and discarded the
+interrupted shutdown record. Routine reads use SQLite's read-only
+mode. SQLite opens the existing file writable when it needs to
+roll back an interrupted write.
+
 ```sh
-uv run pytest tests/test_halt_journal.py
+uv run pytest tests/test_halt_journal.py tests/test_synthetic_order_journal.py
 ```
 
 The freshness check uses two clocks. Data has to be available at

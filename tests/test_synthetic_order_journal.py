@@ -258,6 +258,100 @@ print(json.dumps([
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+@pytest.mark.parametrize("kind", ["order", "halt"])
+def test_cold_read_recovers_an_interrupted_sqlite_write(tmp_path, opening, partial_fill, kind):
+    path = tmp_path / f"{kind}.sqlite3"
+    # This large synthetic identifier and the child's small page cache force SQLite to spill
+    # dirty pages to disk before commit, making the interruption deterministic.
+    interrupted_id = "synthetic-interrupted-" + "x" * 160_000
+    stopped_at = DECISION + timedelta(seconds=4)
+    cancel = update("cancel", 5000, 5300).model_copy(update={"event_id": interrupted_id})
+    if kind == "order":
+        order_journal = SyntheticOrderJournal.initialize(path, RUN, opening)
+        assert order_journal.append(update("activate", 100, 100))
+        assert order_journal.append(partial_fill)
+        retained = order_journal.evidence_digest(cancel.available_at)
+        payload = cancel.model_dump_json()
+    else:
+        halt_journal = HaltJournal.initialize(path, RUN)
+        assert halt_journal.record_shutdown("daily", at=stopped_at) == stopped_at
+        payload = interrupted_id
+
+    writer_code = """
+import sqlite3
+import sys
+from datetime import datetime
+from pathlib import Path
+from threading import Event
+from buddycore.halt import HaltJournal
+from tradingbuddy.research.limit_rehearsal import OrderUpdate
+from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+
+class InterruptBeforeCommit(sqlite3.Connection):
+    def execute(self, sql, parameters=(), /):
+        cursor = super().execute(sql, parameters)
+        if sql.lstrip().startswith(('INSERT INTO receipts', 'INSERT INTO checks')):
+            print('inserted before commit', flush=True)
+            Event().wait()
+        return cursor
+
+def connect(self, mode='rw'):
+    connection = sqlite3.connect(f'{self.path.as_uri()}?mode={mode}', uri=True,
+                                 factory=InterruptBeforeCommit)
+    connection.execute('PRAGMA synchronous=FULL')
+    connection.execute('PRAGMA cache_size=1')
+    return connection
+
+kind, path, run_id, stopped_at = sys.argv[1:]
+payload = sys.stdin.read()
+if kind == 'order':
+    SyntheticOrderJournal._connect = connect
+    SyntheticOrderJournal(Path(path), run_id).append(OrderUpdate.model_validate_json(payload))
+else:
+    HaltJournal._connect = connect
+    HaltJournal(Path(path), run_id).record_shutdown(payload, at=datetime.fromisoformat(stopped_at))
+"""
+    writer = subprocess.Popen(
+        [sys.executable, "-c", writer_code, kind, str(path), RUN, stopped_at.isoformat()],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        writer.stdin.write(payload)
+        writer.stdin.close()
+        assert select.select([writer.stdout], [], [], 10)[0], "Writer never staged the update"
+        assert writer.stdout.readline().strip() == "inserted before commit"
+        assert writer.poll() is None
+    finally:
+        if writer.poll() is None:
+            writer.kill()
+        writer.wait(timeout=10)
+        writer.stdout.close()
+        writer.stderr.close()
+    assert writer.returncode == -signal.SIGKILL
+    with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as connection:
+        with pytest.raises(sqlite3.OperationalError) as error:
+            connection.execute("SELECT 1 FROM sqlite_schema").fetchone()
+    assert error.value.sqlite_errorcode == sqlite3.SQLITE_READONLY_ROLLBACK
+
+    if kind == "order":
+        reopened = SyntheticOrderJournal(path, RUN)
+        wallet, (order,), fills = reopened.replay(cancel.available_at)
+        assert (wallet.shares, order.status, order.reserved_cash) == (1, "open", Decimal(303))
+        assert fills == (partial_fill,)
+        assert reopened.evidence_digest(cancel.available_at) == retained
+        assert reopened.append(cancel)
+        assert not reopened.append(cancel)
+        assert reopened.replay(cancel.available_at)[1][0].status == "cancelled"
+    else:
+        reopened = HaltJournal(path, RUN)
+        assert reopened.shutdown_evidence("daily") == (stopped_at, ("session_shutdown",))
+        assert reopened.shutdown_evidence(interrupted_id) is None
+    assert not path.with_name(f"{path.name}-journal").exists()
+
+
 def test_concurrent_identical_delivery_commits_once_and_conflicts_preserve_state(
     tmp_path, opening, partial_fill
 ):

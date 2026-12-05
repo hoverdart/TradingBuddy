@@ -4208,3 +4208,20 @@ The five afternoon market samples remain pending.
 
 The private `treasury-release-pilot-deployment-v2/deployment.json`
 has SHA-256 `59ec27e2bf9e4d29e030012536a49f0a1b2a133c92051f8f7efe97fead7f401c`.
+
+### E301. SQLite recovery preserves the last committed order and halt
+
+The restart drill killed a synthetic writer after SQLite had
+written rollback pages and before its next transaction committed.
+An ordinary read-only connection returned
+`SQLITE_READONLY_ROLLBACK`. The replay and shutdown readers now
+let SQLite roll back that interrupted transaction before exposing
+the committed snapshot.
+
+The reopened order journal still held the partial fill and the
+reservation for three remaining shares. The interrupted
+cancellation appeared only after a retry committed it. A second
+retry found it already present. The separate halt journal kept
+its committed shutdown and recovered without the interrupted
+shutdown record. Both drills used synthetic journals.
+[Offline halt rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

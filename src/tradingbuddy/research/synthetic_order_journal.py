@@ -13,6 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, UTCDateTime, utc
+from buddycore.sqlite_recovery import committed_snapshot
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
 from tradingbuddy.research.settlement_calendar import (
@@ -258,8 +259,7 @@ class SyntheticOrderJournal:
         return True
 
     def _snapshot(self) -> tuple[SyntheticLimitFixture, tuple[Receipt, ...]]:
-        with closing(self._connect("ro")) as connection, connection:
-            connection.execute("BEGIN")
+        with committed_snapshot(self._connect) as connection:
             return self._load(connection)
 
     def replay_at(self, *cutoffs: datetime):
