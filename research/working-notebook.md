@@ -3935,3 +3935,60 @@ uv run --no-sync python scripts/audit_opening_candidate_calendar.py
 The private `opening-candidate-calendar-v1/coverage.json` records
 each opening's cutoff and source-date evidence. Its SHA-256 is
 `40949d77e22d2dfb72dfd6d67c25b1cf7dd39b7a5232520282786d1aff6781a6`.
+
+### E292. A weekly financial stress input for the XLF open
+
+**Candidate.** At the existing 10:00 a.m. Eastern XLF decision,
+test whether reducing hypothetical size when the Chicago Fed's
+NFCI risk subindex is high adds to the unchanged opening rule.
+Use the first value published for each reference Friday and carry
+it until a newer first release is locally available. A release on
+the decision date needs a verified receipt before the cutoff. Keep
+the threshold, freshness limit and size reduction open. Use the
+same eligible dates for the unchanged rule, the candidate and a
+constant-size control matched on intended development exposure.
+[Chicago Fed risk subindex](https://www.chicagofed.org/research/data/nfci/about)
+
+The weekly composite includes VIX, the Treasury curve slope and
+an overnight funding spread among its inputs. A comparison with
+the individual daily inputs can test whether the weekly composite
+adds information. Group any future uncertainty estimates by
+release week because several openings can share one reading.
+[Chicago Fed indicator list](https://www.chicagofed.org/-/media/publications/nfci/nfci-indicators-list-pdf.pdf)
+
+The Chicago Fed normally publishes Wednesday at 8:30 a.m. Eastern
+for the previous Friday, with Thursday releases in some holiday
+weeks. The audit checked the ALFRED release calendar and original
+date vintages. The 87 new reference weeks observed during the
+approved dates appeared five calendar days after the reference
+Friday 74 times and six days after it 13 times. At the May 29,
+2026 comparison vintage, 86 of those 87 values differed from their
+first observed value. The full comparison vintage and the shorter
+batch agreed over their shared dates.
+[Chicago Fed release schedule and revision notes](https://www.chicagofed.org/research/data/nfci/current-data) · [ALFRED release dates](https://alfred.stlouisfed.org/release/downloaddates?rid=221)
+
+| Approved split | Openings | Earlier calendar-day vintage available | Distinct reference Fridays used | Opening-date vintage adds a newer week |
+| --- | ---: | ---: | ---: | ---: |
+| Exploration | 334 | 334 | 71 | 70 |
+| Validation | 83 | 83 | 18 | 17 |
+
+Across the two splits, the 412 regular openings used 88 distinct
+earlier reference Fridays, including the carry-in at the start.
+The strictly earlier vintage's observation was 6 to 13 calendar
+days old. ALFRED date vintages alone leave the 10:00 receipt
+question open for the 87 same-date updates.
+
+The December 5 local preflight found that ALFRED still ended on
+November 27. The Chicago Fed calendar schedules the December 4
+reference week for December 9 at 8:30 a.m. Eastern. Its receipt by
+the 10:00 opening cutoff remains pending.
+[Chicago Fed release calendar](https://www.chicagofed.org/research/data/data-release-calendar)
+
+```sh
+uv run --no-sync python scripts/audit_opening_nfci_risk.py
+```
+
+The private `opening-nfci-risk-vintages-v1/coverage.json` has SHA-256
+`d35a797b3a30ff9799bec04f880a101d2fef7a2213cb3d3a5c7df500d44f7d79`.
+The same folder's `before-december-9-release-v1/coverage.json` has
+SHA-256 `75a8cd7738515dcbc937c008ee3dd576ef7d4d0398b7dff5f38e89d673dfa7b5`.

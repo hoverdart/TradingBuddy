@@ -1,16 +1,16 @@
 """Check prior-equity-session Treasury pairs against dated ALFRED H.15 vintages."""
 
 import argparse
-import csv
 import json
-from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from datetime import timedelta
+from decimal import InvalidOperation
 from hashlib import sha256
-from io import StringIO
 from itertools import batched, pairwise
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
 
+from alfred_vintage_source import BATCH_SIZE, vintage_request
+from alfred_vintage_source import vintage_observations as vintage_yields
 from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_opening_treasury_curve import ARCHIVE as TREASURY_ARCHIVE
 from audit_opening_treasury_curve import treasury_history
@@ -26,39 +26,6 @@ from tradingbuddy.research.registration import publish
 ARCHIVE = Path("data/quarantine/opening-treasury-alfred-vintages-v1")
 SERIES = {"2y": "DGS2", "10y": "DGS10"}
 DAY = timedelta(days=1)
-BATCH_SIZE = 12  # The public graph silently truncates larger and mixed-series requests.
-
-
-def vintage_request(series, vintages, start, end):
-    return {
-        "id": ",".join([series] * len(vintages)),
-        "cosd": ",".join([start.isoformat()] * len(vintages)),
-        "coed": ",".join([end.isoformat()] * len(vintages)),
-        "vintage_date": ",".join(day.isoformat() for day in vintages),
-    }
-
-
-def vintage_yields(body, series, vintages, start, end):
-    rows = csv.reader(StringIO(body.decode("utf-8-sig")))
-    expected = ["observation_date", *(f"{series}_{d:%Y%m%d}" for d in vintages)]
-    if next(rows, None) != expected:
-        raise ValueError(f"ALFRED did not return every requested {series} vintage in order")
-    versions, seen = {vintage: {} for vintage in vintages}, set()
-    for observed_date, *rates in rows:
-        observed = date.fromisoformat(observed_date)
-        if observed in seen or not start <= observed <= end or len(rates) != len(vintages):
-            raise ValueError(f"Duplicate or malformed {series} row on {observed}")
-        seen.add(observed)
-        for vintage, rate in zip(vintages, rates, strict=True):
-            if rate in ("", "."):
-                continue
-            value = Decimal(rate)
-            if observed > vintage or not value.is_finite():
-                raise ValueError(
-                    f"Invalid {series} observation on {observed} for vintage {vintage}"
-                )
-            versions[vintage][observed] = value
-    return versions
 
 
 def opening_check(day, prior, history, versions):
