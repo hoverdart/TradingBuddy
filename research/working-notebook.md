@@ -3506,3 +3506,14 @@ began 141 minutes after the first missing Alpaca bar's scheduled
 minute and describes Tiingo's own service. The exchange activity
 and the notice leave the cause of Alpaca's full-day gap unresolved.
 [Public venue and vendor records](../reports/phase-1-approved-replay-clock.md#public-venue-and-vendor-records-for-march-10)
+
+### E279. The March 10 IEX gap persists across request variants
+
+A single date-spanning minute request per feed reproduced the
+original day-by-day coverage across March 7, 10, and 11, 2025.
+On March 10, the seven ETFs had zero IEX minute or hourly bars.
+The SIP queries returned 4,012 minutes and 112 positive-volume
+hourly bars. At the open, both timestamp offsets and date-specific
+ticker mapping produced the same gap. These checks leave the
+source of the missing historical IEX bars unresolved.
+[Bar request comparison](../reports/phase-1-approved-replay-clock.md#combined-and-exact-opening-bar-requests)

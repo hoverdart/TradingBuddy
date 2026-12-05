@@ -382,6 +382,36 @@ uv run --no-sync python scripts/audit_iex_gap_bar_timeframes.py --instrument-scr
 The retained `opening-gap-bar-timeframe-screen.json` has SHA-256
 `03c4441a0f8b5728cf32ecb5f03e906c082580349b8717ceb80e85e17b11b7b2`.
 
+#### Combined and exact-opening bar requests
+
+A fresh query per feed ran from midnight Eastern on March 7
+through the end of March 11. The combined one-minute queries
+reproduced all 16,307 minute records from the original separate
+daily requests, matching coverage at every bar timestamp and its
+positive-volume status. The hourly requests covered the same span.
+Each column totals the same seven ETFs, including extended hours.
+[Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars) · [Request audit](../scripts/audit_iex_gap_request_shapes.py)
+
+| Session (ET) | IEX minute bars | SIP minute bars | IEX positive-volume hourly bars | SIP positive-volume hourly bars |
+| --- | ---: | ---: | ---: | ---: |
+| March 7, 2025 | 2,435 | 3,651 | 51 | 103 |
+| March 10, 2025 | 0 | 4,012 | 0 | 112 |
+| March 11, 2025 | 2,407 | 3,802 | 51 | 105 |
+
+At the March 10 open, the audit requested the same exact minute
+three ways. It used UTC, the equivalent Eastern offset, and UTC
+with ticker mapping as of the session date. Each variant returned
+zero IEX bars and one SIP bar for each of the seven symbols. The
+gap persists under the tested request boundaries and ticker mapping.
+Its cause and the original times of receipt remain unconfirmed.
+
+```sh
+uv run --no-sync python scripts/audit_iex_gap_request_shapes.py
+```
+
+The retained `iex-gap-request-shapes-v1/coverage.json` has SHA-256
+`1913ad2e241ee9587a008e272d5de1db9c97218a1ffbc4a0b37491021bc557e3`.
+
 ### IEX trades reported by both historical feeds during the gap
 
 The trade check used the same seven symbols and only the first

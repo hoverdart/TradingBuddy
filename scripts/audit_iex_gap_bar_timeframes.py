@@ -74,12 +74,8 @@ def bar_coverage(rows, expected):
     }
 
 
-def read_timeframe(
-    path, feed, timeframe, start, end, expected, client, *, regular_session=None, symbols=SYMBOLS
-):
-    if _check(path, collection=True) != path:
-        raise ValueError("Bar archive path contains a symlink")
-    request = {
+def bar_request(feed, timeframe, start, end, symbols):
+    return {
         "symbols": ",".join(symbols),
         "feed": feed,
         "timeframe": timeframe,
@@ -90,24 +86,39 @@ def read_timeframe(
         "start": start.isoformat(),
         "end": (end - pd.Timedelta(nanoseconds=1)).isoformat(),
     }
+
+
+def read_bar_window(path, request, end, client, *, expected_sha256=None):
+    if _check(path, collection=True) != path:
+        raise ValueError("Bar archive path contains a symlink")
     raw = archived_response_bytes(path, "bars", request, client)
+    fingerprint = sha256(raw).hexdigest()
+    if expected_sha256 is not None and fingerprint != expected_sha256:
+        raise ValueError("Changed historical bar receipt")
     capture = json.loads(raw)
     payloads = decode_archived_pages(capture, path.name, "bars", request, parse_float=Decimal)
-    rows = market_rows(payloads, "bars", symbols=symbols)
+    rows = market_rows(payloads, "bars", symbols=request["symbols"].split(","))
     clocks = [timestamp({"t": page["retrieved_at_utc"]}) for page in capture["pages"]]
     if clocks != sorted(clocks) or not end <= clocks[0] <= clocks[-1] <= pd.Timestamp.now(tz="UTC"):
         raise ValueError("Bar archive retrieval receipts are outside the comparison clock")
+    return rows, {
+        "request": request,
+        "archive_sha256": fingerprint,
+        "page_receipts_utc": [clock.isoformat() for clock in clocks],
+    }
+
+
+def read_timeframe(
+    path, feed, timeframe, start, end, expected, client, *, regular_session=None, symbols=SYMBOLS
+):
+    request = bar_request(feed, timeframe, start, end, symbols)
+    rows, receipt = read_bar_window(path, request, end, client)
     coverage = {symbol: bar_coverage(rows[symbol], expected) for symbol in symbols}
     if regular_session is not None:
         for symbol, results in coverage.items():
             del results["expected_bars"]
             results["session_segments"] = minute_segments(rows[symbol], regular_session)
-    return {
-        "request": request,
-        "archive_sha256": sha256(raw).hexdigest(),
-        "page_receipts_utc": [clock.isoformat() for clock in clocks],
-        "symbols": coverage,
-    }
+    return {**receipt, "symbols": coverage}
 
 
 def minute_segments(rows, session):

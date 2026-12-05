@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_approved_feed_coverage as audit  # noqa: E402
 import audit_iex_dst_bar_coverage as dst  # noqa: E402
 import audit_iex_gap_bar_timeframes as timeframes  # noqa: E402
+import audit_iex_gap_request_shapes as shapes  # noqa: E402
 import audit_iex_gap_screen_trades as screen_trades  # noqa: E402
 import audit_iex_gap_session_quote_grid as gap_grid  # noqa: E402
 import audit_iex_opening_gap_quotes as quotes  # noqa: E402
@@ -326,6 +327,46 @@ def test_clock_transition_cases_use_approved_sessions_on_both_sides():
     assert [row.open.hour for row in march.values()] == [14, 13, 13]
     truncated = dst.transition_cases(schedule("2025-03-07", "2025-03-10"))
     assert list(truncated["2025-03-10"]) == ["before", "first_with_new_offset"]
+
+
+def test_gap_opening_request_variants_preserve_the_same_inclusive_utc_bounds(tmp_path, monkeypatch):
+    opening = pd.Timestamp("2025-03-10T13:30:00Z")
+    requests = []
+
+    def read_window(path, request, end, client):
+        requests.append(request)
+        assert end == opening + pd.Timedelta(minutes=1)
+        return {"XLF": []}, {}
+
+    monkeypatch.setattr(shapes, "read_bar_window", read_window)
+    result = shapes.opening_variants(
+        tmp_path, "iex", "2025-03-10", opening, ("XLF",), {"XLF": []}, None
+    )
+
+    assert list(result) == ["utc", "eastern_offset", "mapped_as_of_session"]
+    utc, eastern, mapped = requests
+    assert eastern["start"] == "2025-03-10T09:30:00-04:00"
+    assert eastern["end"] == "2025-03-10T09:30:59.999999999-04:00"
+    assert pd.Timestamp(eastern["start"]) == pd.Timestamp(utc["start"]) == opening
+    assert pd.Timestamp(eastern["end"]) == pd.Timestamp(utc["end"])
+    assert mapped == utc | {"asof": "2025-03-10"}
+    assert eastern == utc | {key: eastern[key] for key in ("start", "end")}
+
+
+def test_gap_request_shapes_count_minutes_that_move_or_lose_positive_volume():
+    opening = pd.Timestamp("2025-03-10T13:30:00Z")
+    minute = pd.Timedelta(minutes=1)
+    baseline = [(opening, {"v": 4}), (opening + minute, {"v": 5})]
+    repeated = [(opening + minute, {"v": 0}), (opening + 2 * minute, {"v": 5})]
+    assert shapes.compare_minutes(baseline, repeated) == {
+        "original_records": 2,
+        "recheck_records": 2,
+        "original_only_minutes": 1,
+        "recheck_only_minutes": 1,
+        "positive_volume_status_changes": 1,
+    }
+    with pytest.raises(ValueError, match="Duplicate minute"):
+        shapes.compare_minutes(baseline, repeated + repeated)
 
 
 def test_soxx_tape_c_minute_trade_eligibility_keeps_price_and_volume_separate():
