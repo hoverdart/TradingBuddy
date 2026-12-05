@@ -2595,3 +2595,11 @@ after losing its final minute. The approved split loader now checks the
 entire exchange minute grid and rejects that case before returning the
 data. The complete 210-minute session passed the same check.
 [Approved split minute-grid check](../reports/phase-1-approved-replay-clock.md#the-approved-split-requires-the-full-scheduled-minute-grid)
+
+### E191. A spread can rank differently in cents and basis points
+
+At 11:10 a.m. Eastern on December 4, XLF's median IEX spread was 1 cent
+and 1.762580 basis points. SPY's was 5 cents and 0.684397 basis points
+on the same receipt grid. C12 records a future comparison using the
+effective tick for each symbol and date. That input remains unresolved.
+[Spread-unit receipt pilot](reviews/2026-12-04-iex-spread-units.md)

@@ -20,7 +20,13 @@ from compare_iex_opening_quotes import (
     stream_rows,
     verified_quote_capture,
 )
-from opening_quote_clock import BOOK_FIELDS, LatestBook, boundary_state, later_book
+from opening_quote_clock import (
+    BOOK_FIELDS,
+    LatestBook,
+    boundary_state,
+    later_book,
+    price_only_state,
+)
 from probe_alpaca_stream import MODEL_MINUTES, opening_bounds
 from probe_sector_quote_clock import checked_path
 from reconcile_c3_late_quotes import historical_archive
@@ -75,13 +81,15 @@ class ReceiptGrid:
         ):
             latest.books[key] = (received, levels_present)
 
-    def boundaries(self):
+    def boundaries(self, *, price_only=False):
         latest = None
         boundaries = []
         for index, incoming in enumerate(self.slots, start=1):
             if incoming is not None:
                 latest = later_book(latest, LatestBook(incoming.event_ns, incoming.books.copy()))
             state = boundary_state(latest, self.start + index * SECOND)
+            if price_only:
+                state = price_only_state(latest, state)
             keys = frozenset(latest.books) if latest is not None else frozenset()
             boundaries.append((state, keys))
         return boundaries

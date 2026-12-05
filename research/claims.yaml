@@ -258,3 +258,27 @@ entries:
   - Market data and order arrival clocks are different
   - Displayed size can change before an order reaches the venue
   forward_evidence_shown: false
+- source_url: https://www.sec.gov/files/rules/exorders/2026/34-105656.pdf
+  date: '2026-12-04'
+  creator: TradingBuddy notebook, prompted by SEC Rule 612
+  claim: 'C12 asks whether a spread filter admits different decisions when it measures
+    the spread in effective quote increments or in basis points of midpoint. The IEX
+    receipt pilot showed that measured cents and basis points can rank XLF and SPY
+    differently at the same time. The effective tick comparison remains open.'
+  entry_pseudocode: 'Future test only. Freeze the symbol set, single feed, receipt grid,
+    quote eligibility, and thresholds. At each decision, measure the same visible price
+    pair in effective ticks and midpoint basis points. Keep spread eligibility unresolved
+    when the increment or its publication receipt is missing.'
+  exit_pseudocode: 'Unresolved. Set common exits and a transaction-cost method before any
+    separately authorized strategy evaluation.'
+  conditions:
+  - Outside v0 and existing XLF registrations
+  - Retain the official assignment for each symbol and session with its observed publication clock
+  - Use the same quote and exposure requirements for both units
+  - Separate a displayed spread from venue-wide and consolidated execution evidence
+  expected_failure_modes:
+  - Whole-cent observed prices are treated as proof of the effective tick
+  - A later assignment is used at an earlier decision
+  - Sparse or carried quotes distort comparisons between samples
+  - A tick regime change also changes the set of securities that meet a threshold
+  forward_evidence_shown: false

@@ -2,6 +2,7 @@ import base64
 import json
 import sys
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import audit_c3_historical_trade_counts as historical_counts  # noqa: E402
 import audit_c3_mark_receipts as c3  # noqa: E402
 import audit_c3_quote_cadence as cadence  # noqa: E402
 import audit_iex_queue_coverage as queues  # noqa: E402
+import audit_iex_spread_units as spreads  # noqa: E402
 import c3_opening_trade_counts as trade_counts  # noqa: E402
 import check_c3_action_receipts as actions  # noqa: E402
 import observe_c3_late_iex_quotes as late_stream  # noqa: E402
@@ -66,6 +68,43 @@ def test_displayed_size_grid_preserves_earliest_duplicate_receipt_for_unsorted_i
     assert count == 2
     assert grid[0][0]["first_receipt_at_utc"] == early.isoformat()
     assert queues.boundary_books(reversed(records), start, end) == (count, grid)
+
+
+def test_spread_units_keep_price_agreements_and_exclude_unavailable_or_invalid_books():
+    start = pd.Timestamp("2026-12-04T20:29:00Z")
+    cutoff = start + pd.Timedelta(seconds=6)
+    book = {"bp": 100, "bs": 20, "bx": "V", "ap": Decimal("100.01"), "as": 15, "ax": "V"}
+
+    def record(event_ms, receipt_ms, **changes):
+        return (
+            start + pd.Timedelta(milliseconds=event_ms),
+            {**book, **changes},
+            start + pd.Timedelta(milliseconds=receipt_ms),
+        )
+
+    records = [
+        record(1100, 1200),
+        record(1100, 1900, bs=40),
+        record(3100, 3200, ap=100),
+        record(4100, 4200),
+        record(4100, 4300, ap=Decimal("100.02")),
+        record(5100, 5200, bp=500, ap=Decimal("500.005")),
+        record(5900, 6001),
+    ]
+    result = spreads.summarize_spreads(queues.receipt_grid(records, start, cutoff))
+    assert result == {
+        "boundary_statuses": {
+            "conflicting_quotes": 1,
+            "no_visible_quote": 1,
+            "two_sided_quote": 3,
+            "unusable_quote": 1,
+        },
+        "price_agreements_despite_full_book_conflicts": 2,
+        "measured_boundaries_carried_from_an_earlier_second": 1,
+        "measured_boundaries_with_both_prices_on_penny_grid": 2,
+        "spread_width_counts_by_cents": {"0.5": 1, "1": 2},
+        "median_midpoint_spread_bps": "0.999950",
+    }
 
 
 def test_queue_history_comparison_waits_for_terminal_page(tmp_path, monkeypatch):
