@@ -19,6 +19,7 @@ from buddycore.accounting import CashAccount, CashCredit, Position
 from buddycore.contracts import Fill, MarketObservation, Quote
 from buddycore.halt import HaltJournal, HealthSample
 from tradingbuddy.data.access import RestrictedDataError
+from tradingbuddy.research import settlement_calendar
 from tradingbuddy.research.alpaca_trading_status import StatusReceipt
 from tradingbuddy.research.limit_rehearsal import OrderUpdate
 from tradingbuddy.research.spy_allocation_rehearsal import (
@@ -428,6 +429,93 @@ def test_reconciliation_requires_an_available_complete_snapshot_and_resolved_pla
     assert check_snapshot(unavailable, reported, reported.available_at).reasons == (
         "journal_unavailable",
     )
+
+
+def published_sale(opening, session):
+    decision = datetime(session.year, session.month, session.day, 14, 32, tzinfo=UTC)
+    cash = CashAccount(
+        session_date=session, settled_cash=0, position=Position(symbol=SYMBOL, shares=4)
+    )
+    return {
+        "opening": AllocationAccount(cash),
+        "intent": opening.intent.model_copy(
+            update={
+                "side": "sell",
+                "price_constraint": Decimal(99),
+                "session_date": session,
+                "event_time": decision,
+                "available_at": decision,
+                "submission_deadline": decision + timedelta(seconds=5),
+            }
+        ),
+        "close_at": decision + timedelta(hours=5),
+    }
+
+
+@pytest.mark.parametrize(
+    ("trade", "due"),
+    [(date(2024, 10, 11), date(2024, 10, 15)), (date(2025, 1, 8), date(2025, 1, 9))],
+)
+def test_reopened_journal_recovers_published_settlement_credit(
+    tmp_path, opening, partial_fill, trade, due, monkeypatch
+):
+    sale = published_sale(opening, trade)
+    decision = sale["intent"].available_at
+    path = tmp_path / "published.sqlite3"
+    writer = SyntheticOrderJournal.initialize_with_published_settlement(path, RUN, **sale)
+    activation = update("activate", 100, 100).model_copy(
+        update={
+            "session_date": trade,
+            "event_time": decision + timedelta(milliseconds=100),
+            "available_at": decision + timedelta(milliseconds=100),
+        }
+    )
+    fill = partial_fill.model_copy(
+        update={
+            "session_date": trade,
+            "event_time": decision + timedelta(milliseconds=300),
+            "available_at": decision + timedelta(milliseconds=400),
+        }
+    )
+    assert writer.append(activation)
+    assert writer.append(fill)
+
+    monkeypatch.delitem(settlement_calendar._PUBLISHED_DATES, trade)
+    recovered = SyntheticOrderJournal(path, RUN)
+    before, after = recovered.replay_at(fill.event_time, fill.available_at)
+    assert before[0].cash.pending == ()
+    assert after[0].cash.settled_cash == 0
+    assert after[0].cash.pending == (CashCredit(settles_on=due, amount=100),)
+    assert not recovered.append(fill)
+    assert recovered.replay(fill.available_at) == after
+
+
+def test_published_settlement_required_at_decision_before_journal_creation(
+    tmp_path, opening, monkeypatch
+):
+    path = tmp_path / "published.sqlite3"
+    trade = date(2025, 1, 8)
+    sale = published_sale(opening, trade)
+    decision = sale["intent"].available_at
+    evidence = settlement_calendar.published_settlement_date(trade, as_of=decision)
+    assert evidence is not None
+
+    monkeypatch.delitem(settlement_calendar._PUBLISHED_DATES, trade)
+    with pytest.raises(ValueError, match="No published settlement date"):
+        SyntheticOrderJournal.initialize_with_published_settlement(path, RUN, **sale)
+    assert not path.exists()
+
+    late = replace(evidence, available_at=decision + timedelta(microseconds=1))
+    monkeypatch.setitem(settlement_calendar._PUBLISHED_DATES, trade, late)
+    with pytest.raises(ValueError, match="No published settlement date"):
+        SyntheticOrderJournal.initialize_with_published_settlement(path, RUN, **sale)
+    assert not path.exists()
+
+    monkeypatch.setitem(
+        settlement_calendar._PUBLISHED_DATES, trade, replace(evidence, available_at=decision)
+    )
+    journal = SyntheticOrderJournal.initialize_with_published_settlement(path, RUN, **sale)
+    assert journal.replay(decision)[1][0].status == "planned"
 
 
 def test_settlement_date_alone_does_not_release_recovered_sale_cash(

@@ -108,6 +108,23 @@ The latest Alpaca calendar receipt arrived at
 uv run --no-sync python scripts/audit_approved_market_calendar.py
 ```
 
+## Published dates in the synthetic order journal
+
+The journal can initialize from a published settlement date. It looks
+up the New York trading date at the opening instruction's UTC
+`available_at` and stores the date in the journal's hashed fixture.
+Missing or late evidence prevents journal creation. Recovery uses the
+stored date to rebuild the pending sale credit from persisted fills.
+[Synthetic order journal](../../src/tradingbuddy/research/synthetic_order_journal.py)
+
+The reopened journal recovered a credit due October 15 for a synthetic
+October 11, 2024 sale and a credit due January 9 for a synthetic
+January 8, 2025 sale. Each credit appeared when its fill became visible,
+and a repeated fill receipt left the same single credit. A separate
+fixture rejected evidence one microsecond after the decision cutoff and
+accepted evidence at the cutoff. Broker credit times remain unobserved.
+[Journal replay tests](../../tests/test_synthetic_order_journal.py)
+
 ## Cash confirmation after restart
 
 A separate synthetic sale left $100 pending after a one-share fill and

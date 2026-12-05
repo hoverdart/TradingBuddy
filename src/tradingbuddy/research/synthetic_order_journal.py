@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from buddycore.contracts import Fill, OrderIntent, UTCDateTime, utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
+from tradingbuddy.research.settlement_calendar import published_settlement_date
 from tradingbuddy.research.spy_allocation_rehearsal import SYMBOL, AllocationAccount
 
 Receipt = Fill | OrderUpdate
@@ -118,6 +119,33 @@ class SyntheticOrderJournal:
             raise ValueError("A synthetic journal run identifier is required")
         self.path = _check(path, collection=True)
         self.run_id = run_id
+
+    @classmethod
+    def initialize_with_published_settlement(
+        cls,
+        path: Path,
+        run_id: str,
+        *,
+        opening: AllocationAccount,
+        intent: OrderIntent,
+        close_at: datetime,
+        exit_intent: OrderIntent | None = None,
+    ):
+        """Pin a published settlement date at the opening decision for offline replay."""
+        settlement = published_settlement_date(opening.cash.session_date, as_of=intent.available_at)
+        if settlement is None:
+            raise ValueError("No published settlement date available at the synthetic decision")
+        return cls.initialize(
+            path,
+            run_id,
+            SyntheticLimitFixture(
+                opening=opening,
+                intent=intent,
+                close_at=close_at,
+                settles_on=settlement.settles_on,
+                exit_intent=exit_intent,
+            ),
+        )
 
     @classmethod
     def initialize(cls, path: Path, run_id: str, fixture: SyntheticLimitFixture):

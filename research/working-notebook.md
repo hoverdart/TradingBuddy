@@ -2948,3 +2948,12 @@ past the next trading session. The January 9, 2025 day of mourning
 settled January 8 trades one day before the next trading session. The
 published-date lookup and synthetic cash test now cover that case.
 [Approved settlement dates](reviews/2026-12-04-equity-settlement-calendar.md#trading-and-settlement-on-the-approved-dates)
+
+### E228. The synthetic order journal recovers published settlement dates
+
+The journal can freeze a published settlement date at the opening
+decision. After reopening, the October 11, 2024 fixture recovered a
+credit due October 15 and the January 8, 2025 fixture recovered one due
+January 9. Evidence arriving one microsecond after the opening decision
+blocked journal creation. Evidence at the cutoff was accepted.
+[Published dates in the synthetic order journal](reviews/2026-12-04-equity-settlement-calendar.md#published-dates-in-the-synthetic-order-journal)
