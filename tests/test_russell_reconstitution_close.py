@@ -1,6 +1,7 @@
 import base64
 import json
 import sys
+from collections import Counter
 from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -9,6 +10,7 @@ from urllib.parse import urlencode
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import observe_iwm_reconstitution_holdings as holdings  # noqa: E402
 import observe_russell_reconstitution_close as observer  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
 
@@ -18,6 +20,101 @@ DECEMBER_11 = date(2026, 12, 11)
 def encoded(payload):
     raw = json.dumps(payload).encode()
     return base64.b64encode(raw).decode(), sha256(raw).hexdigest()
+
+
+def holdings_response(timing, isins, *, returned_date=None):
+    date_label = returned_date or timing["requested_holdings_date_et"]
+    fields = {
+        "asOfDate": int(date_label.replace("-", "")),
+        "assetClass": ["Equity"] * len(isins),
+        "isin": isins,
+        "cusip": [None] * len(isins),
+        "ticker": [None] * len(isins),
+        "unitsHeld": [1] * len(isins),
+    }
+    data = {"dataPointsByNameMap": {key: {"value": value} for key, value in fields.items()}}
+    component = {"containersByNameMap": {"all": data}}
+    body, digest = encoded(
+        {
+            "productId": "239710",
+            "fundName": holdings.FUND,
+            "componentsByNameMap": {"holdings": component},
+        }
+    )
+    requested = holdings.stamp(timing["launch_at_utc"])
+    return {
+        "url": timing["source_url"],
+        "requested_at_utc": requested.isoformat(),
+        "received_at_utc": (requested + timedelta(seconds=1)).isoformat(),
+        "http_status": 200,
+        "error": None,
+        "body_sha256": digest,
+        "body": body,
+    }
+
+
+def test_iwm_holdings_comparisons_wait_for_exact_dates_published_before_open(tmp_path, monkeypatch):
+    opening_days = holdings.DATES
+    clocks = [holdings.plan(day) for day in opening_days]
+    assert [clock["requested_holdings_date_et"] for clock in clocks] == [
+        "2026-12-09",
+        "2026-12-10",
+        "2026-12-11",
+    ]
+    first, second, third = clocks
+    common, before_only, after_only = "US0000000001", "US0000000002", "US0000000003"
+    for day, clock, isins, delay in zip(
+        opening_days,
+        clocks,
+        ([common, before_only], [common, after_only], [common]),
+        (timedelta(seconds=2), timedelta(seconds=2), timedelta(minutes=1)),
+        strict=True,
+    ):
+        published = holdings.stamp(clock["launch_at_utc"]) + delay
+        monkeypatch.setattr(publication, "now_utc", lambda published=published: published)
+        publication.publish_timed_report(
+            holdings.path_for(tmp_path, day),
+            {"timing": clock, "source": holdings_response(clock, isins)},
+        )
+    prior = holdings.stamp(second["launch_at_utc"]) + timedelta(seconds=1, microseconds=999_999)
+    assert holdings.audit(tmp_path, prior)["comparisons"]["preceding_session"]["status"] == (
+        "awaiting_exact_dated_holdings"
+    )
+    at_publication = holdings.audit(tmp_path, prior + timedelta(microseconds=1))["comparisons"]
+    assert at_publication["preceding_session"] == {
+        "opening_sessions_et": [first["session_date_et"], second["session_date_et"]],
+        "status": "compared_disclosed_equity_isins",
+        "common_isins": 1,
+        "only_in_earlier_holdings": 1,
+        "only_in_later_holdings": 1,
+        "duplicate_isins_excluded": 0,
+    }
+    after = holdings.audit(tmp_path, holdings.stamp(third["receipt_due_utc"]))
+    assert after["slots"][third["session_date_et"]]["status"] == "publication_at_or_after_open"
+    assert after["comparisons"]["reconstitution_session"]["status"] == (
+        "awaiting_exact_dated_holdings"
+    )
+
+
+def test_iwm_holdings_never_substitutes_another_date_or_matches_ambiguous_isins():
+    timing = holdings.plan(DECEMBER_11)
+    expected = date.fromisoformat(timing["requested_holdings_date_et"])
+    latest = holdings.stamp(timing["receipt_due_utc"])
+    common, duplicate = "US0000000001", "US0000000002"
+    stale = holdings_response(timing, [common], returned_date="2026-12-09")
+    summary, ids = holdings.inspect_source(stale, expected, latest)
+    assert summary["status"] == "requested_holdings_date_unavailable" and ids is None
+    good = holdings_response(timing, [common, duplicate, duplicate, None])
+    summary, ids = holdings.inspect_source(good, expected, latest)
+    assert summary["equity_rows_without_isin"] == 1
+    assert summary["equity_rows_with_duplicate_isin"] == 2
+    assert holdings.compare(ids, Counter([common, duplicate])) == {
+        "status": "compared_disclosed_equity_isins",
+        "common_isins": 1,
+        "only_in_earlier_holdings": 0,
+        "only_in_later_holdings": 0,
+        "duplicate_isins_excluded": 1,
+    }
 
 
 def test_russell_checks_three_distinct_clocks_on_both_sessions(tmp_path):

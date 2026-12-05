@@ -5742,3 +5742,44 @@ exploration receipt SHA-256 is
 The validation receipt SHA-256 is
 `b53031946c3fff735ebfb8af23229d2d076a008c62c429127d096fe0a6d4acb0`.
 [Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E367. Observe dated IWM holdings around the Russell close
+
+FTSE Russell's preliminary November release identified 125 expected
+Russell 2000 additions, including 10 from Russell Midcap and 51 from
+Russell Microcap. It separately identified nine expected moves from
+the Russell 2000 to the Russell 1000. Those totals describe preliminary
+index changes. The iShares IWM holdings table exposes dated fund
+positions with ISINs and can supply separate evidence of portfolio
+changes. iShares describes the source as its investment book of record.
+[FTSE Russell preliminary release](https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-begins-december-2026-semi-annual-russell-us-indexes-reconstitution) · [iShares holding definitions](https://www.ishares.com/us/products/239710/ishares-russell-2000-etf#holdings)
+
+The date-specific table returned 1,959 equity rows for December 3,
+with 1,956 well-formed ISINs. The issuer's latest CSV had the same equity
+row count, with five missing tickers and no ISIN column. A request to
+the table for December 4 returned a December 3 label and no holdings
+rows. The report records that requested date as unavailable.
+
+| Holdings dates | Common equity ISINs | Earlier file only | Later file only |
+| --- | ---: | ---: | ---: |
+| June 25 and 26, prior reconstitution | 1,779 | 123 | 240 |
+| December 2 and 3, adjacent dates | 1,955 | 1 | 1 |
+
+These are retrospective issuer-file comparisons observed on December 5.
+They quantify the displayed portfolio identifiers. Index membership,
+cash positions, auction orders and anonymous equity rows require
+separate evidence. The June and December pairs serve different purposes.
+[iShares latest-holdings CSV](https://www.ishares.com/us/products/239710/ishares-russell-2000-etf/latest-holdings.csv)
+
+The private collector is loaded at 9:29 a.m. Eastern on December 10,
+11 and 14. It requests holdings dated December 9, 10 and 11 respectively.
+Each response must match its requested date and be retained before
+9:30. The pair ending December 10 measures the preceding session's
+change. The pair ending December 11 measures the fund's disclosed
+change across the reconstitution close. The opening receipts are pending.
+[SEC holdings disclosure timing](https://www.sec.gov/investment/exchange-traded-funds-small-entity-compliance-guide) · [IWM holdings recorder](../scripts/observe_iwm_reconstitution_holdings.py)
+
+The Mac preflight decoded the original dated responses, exercised a
+synthetic capture and verified all three installed launch times. Its
+private summary is `iwm-holdings/preflight-20261205T170621580147Z/summary.json`
+with SHA-256 `280f3ddcb1c5330d1d5f9d0e8396b1c78533ad60c0351fdf9e1b892eb8caef35`.

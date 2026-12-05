@@ -407,8 +407,10 @@ entries:
   - Compare identical clocks and the same feed for each ETF across the two sessions
   - Preserve original publication and effective dates as separate observations
   - Treat June and December reconstitutions as different regimes until compared
+  - For fund holdings context, require the previous session's dated iShares disclosure retained before the next regular open
   expected_failure_modes:
   - Treating Russell 3000 additions and deletions as a complete Russell 2000 constituent change list
+  - Treating IWM equity holdings changes as direct evidence of index membership or auction orders
   - Attributing a broad-market spread change to the IWM reconstitution
   - Treating a delayed auction record as available at the pre-close quote cutoff
   - Treating a single adjacent-session comparison as causal evidence
