@@ -491,3 +491,27 @@ entries:
   - Using HTTP Last-Modified or the release calendar as a receipt clock.
   - Attributing a sector-equity move to crude stocks when other release fields or events may matter.
   forward_evidence_shown: false
+- source_url: https://ir.eia.gov/ngs/ngs.html
+  date: '2026-12-05'
+  creator: U.S. Energy Information Administration. C21 comparison proposed by TradingBuddy.
+  claim: 'C21 asks whether negative Lower 48 implied natural gas storage flow adds
+    information to a fixed FCG quote-midpoint recovery setup after the weekly EIA release.
+    The comparator uses the same FCG setup on the same eligible release dates without
+    the flow condition. XLE and SPY are separate context series.'
+  entry_pseudocode: 'Candidate only. Require a verified EIA release and a pre-release
+    FCG midpoint. Require a post-receipt midpoint below the reference followed by
+    a midpoint above it at a fixed cutoff. Use implied flow in the conditioned arm.
+    Leave quote clocks, spread and freshness bounds, and executable entry unresolved.'
+  exit_pseudocode: 'Freeze identical sizing, exit, costs, and failed-fill handling
+    in both arms before evaluation.'
+  conditions:
+  - Keep reported implied flow, net working-gas stock change and their flags separately.
+  - Bind both machine-readable files to one edition and use the later receipt clock.
+  - Treat each weekly edition as one event. Account for seasonality before evaluation.
+  - Keep the idea outside v0 and choose FCG from its published equity mandate.
+  expected_failure_modes:
+  - Substituting net stock change for implied flow after a reclassification.
+  - Substituting the printed release time or HTTP metadata for observed availability.
+  - Calling a routine seasonal withdrawal a forecast surprise.
+  - Treating the ETF as physical gas exposure or a midpoint observation as a fill.
+  forward_evidence_shown: false

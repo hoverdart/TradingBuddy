@@ -49,17 +49,17 @@ def inside_capture(day, clock):
     )
 
 
-def endpoint(filename):
-    return f"{ORIGIN}/wpsr/{filename}"
+def endpoint(filename, *, product="wpsr"):
+    return f"{ORIGIN}/{product}/{filename}"
 
 
-def redirect_endpoint(filename):
-    return f"{ORIGIN}/secure/wpsr/{filename}"
+def redirect_endpoint(filename, *, product="wpsr"):
+    return f"{ORIGIN}/secure/{product}/{filename}"
 
 
-def request_file(filename):
+def request_file(filename, *, product="wpsr"):
     """Follow a normal public release redirect and omit its signed query from the receipt."""
-    url = endpoint(filename)
+    url = endpoint(filename, product=product)
     kwargs = {
         "timeout": (4, 8),
         "allow_redirects": False,
@@ -71,10 +71,11 @@ def request_file(filename):
         response = requests.get(url, **kwargs)
         if response.status_code in REDIRECTS:
             target = urlsplit(response.headers.get("Location", ""))
-            if target._replace(query="", fragment="").geturl() != redirect_endpoint(filename):
+            expected = redirect_endpoint(filename, product=product)
+            if target._replace(query="", fragment="").geturl() != expected:
                 error = "unexpected_redirect"
             else:
-                redirected = redirect_endpoint(filename)
+                redirected = expected
                 response = requests.get(target.geturl(), **kwargs)
     except (requests.RequestException, ValueError) as exc:
         error = type(exc).__name__

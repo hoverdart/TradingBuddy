@@ -1,0 +1,87 @@
+# C21. Weekly natural gas storage and FCG
+
+Would a reported withdrawal of natural gas add information to a fixed
+FCG price-recovery setup after the EIA storage release? A draft comparison
+would require FCG's midpoint to be below its pre-release reference after
+the verified EIA receipt and above that reference at a fixed later cutoff.
+Both arms would use the same release dates, clock and market inputs. One
+arm would require a negative published Lower 48 implied flow. The other would ignore the
+flow direction. XLE and SPY would give separate energy and broad-market
+context. Quote windows, freshness, spread bounds, entry, exit and costs
+remain open. [Candidate ledger](../claims.yaml)
+
+FCG holds equities. Its prospectus includes natural gas midstream
+businesses and oil and gas producers that meet the index's eligibility
+criteria. Nasdaq described the May 1, 2026 change as an index rename
+with FUM unchanged. Any historical review would track dated methodology
+changes and portfolio exposure separately from the name. The EIA
+release is weekly, so the release is the unit of observation. A withdrawal
+is seasonal and can be anticipated. A later study would need to address
+seasonality and require timestamped expectations for any surprise claim.
+[Fund prospectus](https://www.sec.gov/Archives/edgar/data/1329377/000144554626003275/etf1_fcg497k.htm) · [Nasdaq index notice](https://www.nasdaqtrader.com/TraderNews.aspx?id=fpnews2026-17)
+
+## Verify the source before observing the market
+
+EIA distinguishes the net change in working-gas stocks from implied
+flow, which excludes reportable reclassifications. The audit keeps
+both values and the JSON flags for revisions and reclassifications.
+It matches the release date, reference week, prior week, Lower 48
+scope, units and four reported values across the CSV and JSON. The
+files are two encodings from the same publisher. Their agreement checks
+edition and parsing consistency. The audit gates on the later receipt
+and keeps the release label and HTTP metadata separate.
+[EIA definitions](https://ir.eia.gov/ngs/notes.html) · [Revision policy](https://ir.eia.gov/ngs/revisions.html)
+
+The December 3 release reported 3,834 Bcf for the week ending November
+27 and 3,858 Bcf for the prior week. Both files reported −24 Bcf for net
+change and implied flow. The two original HTTP receipts were complete
+on December 5 at `22:48:57.060024 UTC`. The release label was December
+3 at `15:30 UTC`, while both HTTP `Last-Modified` headers were
+`14:36:43 UTC` that day. The as-of check withheld both values at the
+release label. The first public delivery time remains unknown. A
+second fetch returned identical source body hashes. Offline replay of
+the original pair reproduced the same report byte for byte.
+[EIA release page](https://ir.eia.gov/ngs/ngs.html)
+
+The private `eia-natural-gas-storage-20261205.Ojx3HV/verified.json`
+has SHA-256
+`11a26c8b0a4b54365538f7b3d60992916e6bcfa2ccb855496e7fa211468ecdd8`.
+
+```sh
+uv run python scripts/audit_eia_natural_gas_storage.py \
+  --archive data/quarantine/eia-natural-gas-storage-20261205.Ojx3HV \
+  --release-date 2026-12-03 --week-ending 2026-11-27
+```
+
+The report page lists December 10 as the next release. The standard
+time is Thursday at 10:30 a.m. Eastern, with published exceptions.
+The public CSV and JSON endpoints serve the latest edition. The
+receipt pilot covered one edition retrieved after its release day.
+Receipt-timed visibility during the release remains unverified.
+[EIA release schedule](https://ir.eia.gov/ngs/schedule.html)
+
+## Historical quote coverage around the release label
+
+The pilot collected separate historical IEX and SIP windows for FCG,
+XLE and SPY, one minute on each side of 10:30 a.m. Eastern. December 2
+was the preceding regular session and also the EIA petroleum release
+day. The pilot retained it and added December 1 as the preceding full
+session without either EIA release. All 18 symbol, feed and session
+windows returned quote data. [December 2 petroleum release](https://www.eia.gov/petroleum/supply/weekly/) · [EIA petroleum schedule](https://www.eia.gov/petroleum/supply/weekly/schedule.php)
+
+| Session | Feed | FCG seconds sampled before / after | FCG median spread before / after (bps) |
+| --- | --- | --- | --- |
+| December 3 natural gas release | IEX | 35 / 48 | 13.98 / 6.99 |
+| December 3 natural gas release | SIP | 21 / 46 | 3.50 / 3.50 |
+| December 2 petroleum release | IEX | 29 / 49 | 10.17 / 6.77 |
+| December 2 petroleum release | SIP | 25 / 48 | 3.39 / 3.39 |
+| December 1 comparison | IEX | 54 / 56 | 3.43 / 3.42 |
+| December 1 comparison | SIP | 55 / 58 | 3.43 / 3.42 |
+
+Each sampled second uses its latest unambiguous, usable quote update.
+Seconds without an eligible update contribute no spread observation.
+The feeds use separate historical event clocks and the original quote
+receipt times are unknown. Filters and quote windows for a prospective
+study remain open. The private `quotes-extended.json` report in the same
+archive reproduced byte for byte and has SHA-256
+`82b9e632955a0111eea7f96ed28ad2b99a39dddc9e2f0fda1a2296a504247ab7`.

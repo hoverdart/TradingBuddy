@@ -6975,3 +6975,19 @@ The report records the selected frame hash and receipt time for each
 usable minute. Two runs reproduced the same report byte for byte.
 Quote limits and execution assumptions remain open.
 [Synthetic rehearsal and evidence](reviews/2026-12-05-eia-crude-inventory.md#rehearse-the-draft-setup-from-synthetic-receipts)
+
+### E422. Check the EIA natural gas storage files for an FCG candidate
+
+C21 asks whether negative Lower 48 implied flow adds information to a
+fixed post-release FCG recovery setup. EIA reports implied flow and net
+stock change separately because reportable reclassifications can change
+stock levels. The audit verifies the same release and reference periods
+across CSV and JSON and keeps the two figures, revision flags and
+receipt times. The December 3 files agreed at −24 Bcf for both fields.
+The December 5 receipts could verify the retained edition. Replaying
+the December 3 release clock withheld the figures. Historical FCG
+quote coverage differed between IEX and SIP at that clock. The pilot
+kept the December 2 petroleum release comparison and added December 1
+as a session without either EIA release. Receipt timing during the
+gas release remains open.
+[Natural gas storage source review](reviews/2026-12-05-eia-natural-gas-storage.md)
