@@ -94,6 +94,23 @@ def test_opening_reference_capacity_can_survive_a_gap_in_the_opening_range():
     assert opening_reference["max_complete_trailing_lookback_minutes"] == 23
 
 
+def test_entry_inputs_keep_h1_after_a_gap_and_require_the_h2_session_prefix():
+    minutes = expected_minutes("2026-05-29", "2026-05-29")
+    present = minutes.delete(100)
+    positive = present.difference(minutes[[34]])
+    assert audit.entry_input_coverage(minutes, present, positive) == {
+        "h1_cutoffs": 329,
+        "h1_ready": 326,
+        "h2_cutoffs": 65,
+        "h1_ready_at_h2_cutoffs": 64,
+        "h2_complete_prefix": 14,
+        "h2_ready": 13,
+    }
+
+    early = expected_minutes("2024-11-29", "2024-11-29")
+    assert not any(audit.entry_input_coverage(early, early, early).values())
+
+
 def test_trade_classification_keeps_a_half_open_iex_minute():
     minute = pd.Timestamp("2026-05-29T13:30:00Z")
     odd = {"x": "V", "c": ["@", "I"]}

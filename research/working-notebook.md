@@ -2966,3 +2966,14 @@ was within the local receipt second and the response requested no cache
 storage. The collector now retains these headers with its raw receipt.
 The next-open audit still uses the actual receipt of the requested close.
 [SPY issuer close receipts](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)
+
+### E230. A later missing minute can block H2 for the rest of the session
+
+H2 needs the full session history through its current candle. H1 can
+resume after a gap once its current pair is complete, provided its
+opening range was complete. On the approved exploration dates, IEX XLF
+bars supplied H1's inputs at 17,674 of the 21,385 scheduled H2 cutoffs
+and supplied H2's inputs at 6,385. SIP covered all those cutoffs for both
+rules. These counts describe completed-bar coverage under the historical
+clock. The original delivery times remain unknown.
+[Full-window input audit](../reports/phase-1-approved-replay-clock.md#h1-and-h2-input-coverage-through-the-entry-window)

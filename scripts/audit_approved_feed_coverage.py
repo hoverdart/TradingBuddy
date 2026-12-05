@@ -18,7 +18,9 @@ from tradingbuddy.data.collect import SnapshotReuse, bar_parameters
 from tradingbuddy.data.snapshots import sha256, verify_snapshot
 from tradingbuddy.data.validate import validate_bars
 from tradingbuddy.evaluation import load_approved_replay_inputs
+from tradingbuddy.features import FIVE_MINUTES
 from tradingbuddy.research.registration import publish
+from tradingbuddy.strategies.replay import entry_minute
 
 ARCHIVE = Path("data/quarantine/approved-feed-coverage-v1")
 VALIDATION_ARCHIVE = Path("data/quarantine/iex-huber-quote-validation-v1")
@@ -129,29 +131,72 @@ def summarize_opening_references(days):
     return summary
 
 
-def compare_coverage(calendar, series, start, end, *, opening_references=False):
+def entry_input_coverage(expected, present, positive):
+    opening, closing = expected[0], expected[-1] + MINUTE
+    missing = expected.difference(present)
+    first_gap = missing[0] if len(missing) else closing
+    has_opening_range = first_gap >= opening + 30 * MINUTE
+    positive = set(expected.intersection(positive))
+    present = set(expected.intersection(present))
+    totals = {
+        "h1_cutoffs": 0,
+        "h1_ready": 0,
+        "h2_cutoffs": 0,
+        "h1_ready_at_h2_cutoffs": 0,
+        "h2_complete_prefix": 0,
+        "h2_ready": 0,
+    }
+    for current in expected[30:]:
+        cutoff = current + MINUTE
+        if not entry_minute(opening, closing, cutoff):
+            continue
+        h1_ready = has_opening_range and current in positive and current - MINUTE in present
+        totals["h1_cutoffs"] += 1
+        totals["h1_ready"] += h1_ready
+        elapsed = cutoff - opening
+        if elapsed < 7 * FIVE_MINUTES or elapsed % FIVE_MINUTES:
+            continue
+        complete = cutoff <= first_gap
+        totals["h2_cutoffs"] += 1
+        totals["h1_ready_at_h2_cutoffs"] += h1_ready
+        totals["h2_complete_prefix"] += complete
+        totals["h2_ready"] += complete and current in positive
+    return totals
+
+
+def compare_coverage(calendar, series, start, end, *, opening_references=False, entry_inputs=False):
     reports = {}
     for feed, frames in series.items():
-        usable = {}
+        usable, present = {}, {}
         for symbol, frame in frames.items():
             regular = frame.loc[frame.regular_session]
             check_historical_bar_clock(regular)
             if not validate_bars(regular, start, end)["quality_pass"]:
                 raise ValueError(f"Unusable regular-session bar data for {symbol} {feed}")
             usable[symbol] = pd.DatetimeIndex(regular.loc[regular.volume.gt(0), "event_time"])
+            if entry_inputs:
+                present[symbol] = pd.DatetimeIndex(regular.event_time)
         by_series = {**usable, "paired": usable["XLF"].intersection(usable["SPY"])}
+        if entry_inputs:
+            present["paired"] = present["XLF"].intersection(present["SPY"])
         reports[feed] = {tag: {"sessions": {}} for tag in by_series}
         for session, row in calendar.iterrows():
             day = session.date().isoformat()
             expected = pd.date_range(row.open, row.close, freq="min", inclusive="left")
             for tag, available in by_series.items():
-                reports[feed][tag]["sessions"][day] = day_coverage(
-                    expected, available, opening_references=opening_references
-                )
+                result = day_coverage(expected, available, opening_references=opening_references)
+                if entry_inputs:
+                    result["entry_inputs"] = entry_input_coverage(expected, present[tag], available)
+                reports[feed][tag]["sessions"][day] = result
         for value in reports[feed].values():
             value.update(summarize(value["sessions"]))
             if opening_references:
                 value["opening_reference_summary"] = summarize_opening_references(value["sessions"])
+            if entry_inputs:
+                counts = Counter()
+                for day in value["sessions"].values():
+                    counts.update(day["entry_inputs"])
+                value["entry_input_summary"] = dict(counts)
     return reports
 
 
@@ -179,7 +224,7 @@ def scoped_iex_frames(repo, archive, split, start, end, *, fetch=False):
     return frames, evidence
 
 
-def audit_split(repo, archive, split, *, fetch=False, opening_references=False):
+def audit_split(repo, archive, split, *, fetch=False, opening_references=False, entry_inputs=False):
     approved = load_approved_replay_inputs(
         split, config_dir=repo / "configs", data_dir=repo / "data"
     )
@@ -203,7 +248,12 @@ def audit_split(repo, archive, split, *, fetch=False, opening_references=False):
         "session_count": len(calendar),
         "sources": evidence,
         "coverage": compare_coverage(
-            calendar, sources, start, end, opening_references=opening_references
+            calendar,
+            sources,
+            start,
+            end,
+            opening_references=opening_references,
+            entry_inputs=entry_inputs,
         ),
     }
 
@@ -212,8 +262,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("split", choices=(*SPLITS, "both"), nargs="?", default="both")
     parser.add_argument("--fetch", action="store_true", help="Collect absent IEX exploration bars")
-    parser.add_argument(
+    audits = parser.add_mutually_exclusive_group()
+    audits.add_argument(
         "--opening-reference-windows", action="store_true", help="Check common H1 and C5 inputs"
+    )
+    audits.add_argument(
+        "--entry-input-windows", action="store_true", help="Check H1 and H2 entry input coverage"
     )
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     args = parser.parse_args()
@@ -224,12 +278,17 @@ def main():
             raise ValueError("Use an existing private coverage root without archive symlinks")
         select = SPLITS if args.split == "both" else (args.split,)
         repo = Path(__file__).resolve().parents[1]
+        variant, key, suffix = "minute", "complete_sessions_by_window", ""
+        if args.opening_reference_windows:
+            variant, key, suffix = (
+                "opening_reference",
+                "opening_reference_summary",
+                "-opening-references",
+            )
+        elif args.entry_input_windows:
+            variant, key, suffix = "entry_input", "entry_input_summary", "-entry-inputs"
         result = {
-            "scope": (
-                "approved_dates_historical_opening_reference_coverage"
-                if args.opening_reference_windows
-                else "approved_dates_historical_minute_coverage"
-            ),
+            "scope": f"approved_dates_historical_{variant}_coverage",
             "original_provider_receipt_times": "unobserved",
             "splits": {
                 split: audit_split(
@@ -238,24 +297,19 @@ def main():
                     split,
                     fetch=args.fetch,
                     opening_references=args.opening_reference_windows,
+                    entry_inputs=args.entry_input_windows,
                 )
                 for split in select
             },
         }
-        if args.opening_reference_windows:
+        if suffix:
             result["availability_basis"] = "historical_bar_end_assumption"
-        suffix = "-opening-references" if args.opening_reference_windows else ""
         receipt = _check(archive / f"{args.split}{suffix}.json", collection=True)
         publish(receipt, result)
     except (OSError, RuntimeError, TypeError, KeyError, ValueError) as error:
         parser.error(str(error))
     for split, entry in result["splits"].items():
         for feed, rows in entry["coverage"].items():
-            key = (
-                "opening_reference_summary"
-                if args.opening_reference_windows
-                else "complete_sessions_by_window"
-            )
             print(split, feed, json.dumps({label: values[key] for label, values in rows.items()}))
 
 

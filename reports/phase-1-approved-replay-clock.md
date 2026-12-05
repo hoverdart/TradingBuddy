@@ -228,6 +228,50 @@ report SHA-256 is
 uv run --no-sync python scripts/audit_approved_feed_coverage.py
 ```
 
+### H1 and H2 input coverage through the entry window
+
+The audit checks the frozen XLF rule's minute inputs throughout the
+scheduled entry window. Each full session contributes 329 H1 checkpoints
+from 10:01 a.m. to 3:29 p.m. and 65 H2 checkpoints from 10:05 a.m. to
+3:25 p.m. Eastern. Early-close sessions contribute zero checkpoints.
+H1 needs the opening range and its current pair. H2 needs an unbroken
+sequence from the open through the current five-minute candle so it can
+build session VWAP. Both require positive volume on the last completed
+minute. A zero-volume minute still counts as present in the earlier
+history. [Session policy](../src/tradingbuddy/strategies/replay.py) ·
+[H1 inputs](../src/tradingbuddy/strategies/opening_range.py) ·
+[H2 inputs](../src/tradingbuddy/strategies/wick_rejection.py)
+
+The report compares both sets of inputs at the same scheduled H2 times.
+It also records the complete H1 grid and separate SPY and paired-feed
+diagnostics. The comparison uses the historical bar-end clock. Original
+receipt times remain unobserved.
+
+| Split and XLF feed | H1 inputs on own grid | H1 inputs on H2 grid | H2 inputs on H2 grid |
+| --- | ---: | ---: | ---: |
+| Exploration SIP | 108,241 / 108,241 | 21,385 / 21,385 | 21,385 / 21,385 |
+| Exploration IEX | 90,252 / 108,241 | 17,674 / 21,385 | 6,385 / 21,385 |
+| Validation SIP | 27,307 / 27,307 | 5,395 / 5,395 | 5,395 / 5,395 |
+| Validation IEX | 25,595 / 27,307 | 5,036 / 5,395 | 2,710 / 5,395 |
+
+In IEX exploration, 293 of 329 full sessions had all first 35 XLF
+minutes with positive volume. Later gaps still reduced H2's eligible
+input checkpoints. For example, October 10, 2025 had the first 35
+minutes and met H1's requirements at 63 of the 65 H2 checkpoints. Only
+the first checkpoint had all of H2's inputs. When comparing the rules on
+IEX, a common observation set would require H2's full history at each
+shared cutoff.
+
+```sh
+uv run --no-sync python scripts/audit_approved_feed_coverage.py --entry-input-windows
+```
+
+The retained `approved-feed-coverage-v1/both-entry-inputs.json` receipt
+has SHA-256
+`f728157e3e0b79ef20417e055ee2efb075546e153285162f7be0dedf4cffc4c3`.
+The original minute-coverage and opening-reference receipts reproduced
+byte for byte.
+
 ## Trade evidence at missing IEX opening minutes
 
 For each ETF and approved session with an IEX gap in the first 35
