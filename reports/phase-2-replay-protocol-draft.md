@@ -173,6 +173,14 @@ uv run python scripts/evaluate_replay.py exploration --output data/replay-explor
 ```
 
 The command writes a Markdown scenario comparison and JSON event/fill traces.
+Add `--include-execution-evidence` to an output run to retain the
+attempts, source observations, exit decisions, and ledger fills in
+`replay.json`. The report records the approved manifest hash and replay
+implementation. Within each scenario, use the exit's entry fill ID and
+sell order ID to find the matching ledger fill and execution attempt.
+The attempt preserves its check time and outcome even when it has no
+fill. Historical source records keep their declared bar-end availability
+assumption.
 
 On December 1, the approved exploration and validation splits ran again in
 fresh output directories. All 32 scenarios in each split matched their

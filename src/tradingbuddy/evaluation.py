@@ -125,6 +125,52 @@ def _summarize(results: tuple[ReplayResult, ...], infrastructure: Decimal) -> di
     }
 
 
+def _execution_evidence(results: tuple[ReplayResult, ...]) -> dict:
+    attempts = []
+    exits = []
+    for result in results:
+        for attempt in result.execution_attempts:
+            observation = attempt.observation
+            attempts.append(
+                {
+                    "intent": attempt.intent.model_dump(mode="json"),
+                    "execution_start": attempt.execution_start.isoformat(),
+                    "checked_at": attempt.checked_at.isoformat(),
+                    "status": attempt.status,
+                    "observation": observation.model_dump(mode="json") if observation else None,
+                    "fill_id": attempt.fill_id,
+                }
+            )
+        for event in result.events:
+            evidence = event.exit_evidence
+            if evidence is None:
+                continue
+            observation = evidence.stop_observation
+            exits.append(
+                {
+                    "at": event.at.isoformat(),
+                    "reason": event.reason,
+                    "entry_fill_id": evidence.entry_fill_id,
+                    "exit_order_id": evidence.exit_order_id,
+                    "stop_price": str(evidence.stop_price)
+                    if evidence.stop_price is not None
+                    else None,
+                    "stop_observation": observation.model_dump(mode="json")
+                    if observation
+                    else None,
+                }
+            )
+    return {
+        "attempts": attempts,
+        "exits": exits,
+        "fills": [
+            posting.fill.model_dump(mode="json")
+            for result in results
+            for posting in result.postings
+        ],
+    }
+
+
 def _scenario_matrix(
     sessions: Iterable[Session],
     *,
@@ -133,6 +179,7 @@ def _scenario_matrix(
     infrastructure_start: date,
     infrastructure_end: date,
     arms: Arms = ARMS,
+    include_execution_evidence: bool = False,
 ) -> dict:
     materialized = tuple((day, tuple(observations)) for day, observations in sessions)
     if not materialized:
@@ -150,16 +197,17 @@ def _scenario_matrix(
                 profit_stop=profit_stop,
                 feed=feed,
             )
-            rows.append(
-                {
-                    "hypothesis": hypothesis if arm in ("strategy", "random") else None,
-                    "arm": arm,
-                    "profit_stop": profit_stop,
-                    "slippage_bps_per_side": slippage,
-                    "primary": slippage == PRIMARY,
-                    **_summarize(results, infrastructure),
-                }
-            )
+            row = {
+                "hypothesis": hypothesis if arm in ("strategy", "random") else None,
+                "arm": arm,
+                "profit_stop": profit_stop,
+                "slippage_bps_per_side": slippage,
+                "primary": slippage == PRIMARY,
+                **_summarize(results, infrastructure),
+            }
+            if include_execution_evidence:
+                row["execution_evidence"] = _execution_evidence(results)
+            rows.append(row)
     return {
         "spread_bps": str(spread_bps),
         "infrastructure_baseline_usd": "0.00",
@@ -275,9 +323,10 @@ def evaluate_approved(
     config_dir: Path = Path("configs"),
     data_dir: Path = Path("data"),
     trend_challenger: bool = False,
+    include_execution_evidence: bool = False,
 ) -> dict:
     inputs = load_approved_replay_inputs(split, config_dir=config_dir, data_dir=data_dir)
-    return {
+    report = {
         "split": split,
         "registration": "v1-slower-trend-challenger" if trend_challenger else "v0.1.0",
         "snapshot_checksum": inputs.manifest["checksum"],
@@ -290,5 +339,13 @@ def evaluate_approved(
             infrastructure_start=inputs.start,
             infrastructure_end=inputs.end,
             arms=TREND_ARMS if trend_challenger else ARMS,
+            include_execution_evidence=include_execution_evidence,
         ),
     }
+    if include_execution_evidence:
+        report["execution_evidence"] = {
+            "schema": "minute_replay_execution_evidence_v1",
+            "implementation": inputs.approval["implementation"],
+            "snapshot_manifest_sha256": inputs.approval["snapshot_manifests"][split],
+        }
+    return report

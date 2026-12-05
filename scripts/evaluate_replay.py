@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from tradingbuddy.data.access import _check
 from tradingbuddy.evaluation import evaluate_approved, verify_approved_inputs
 from tradingbuddy.reports import replay_markdown
 
@@ -15,21 +16,33 @@ def main() -> None:
     mode.add_argument("--output", type=Path, help="new report directory")
     mode.add_argument("--verify-inputs", action="store_true", help="print a data checks receipt")
     parser.add_argument("--trend-challenger", action="store_true")
+    parser.add_argument(
+        "--include-execution-evidence",
+        action="store_true",
+        help="include the source observations, intents, and fills in replay.json",
+    )
     args = parser.parse_args()
     if args.verify_inputs and args.trend_challenger:
         parser.error("--trend-challenger requires --output")
-    if args.output is not None and args.output.exists():
-        parser.error("output directory already exists")
+    if args.verify_inputs and args.include_execution_evidence:
+        parser.error("--include-execution-evidence requires --output")
     try:
         if args.verify_inputs:
             print(json.dumps(verify_approved_inputs(args.split), indent=2))
             return
-        report = evaluate_approved(args.split, trend_challenger=args.trend_challenger)
+        output = _check(args.output, collection=True)
+        if output.exists():
+            parser.error("output directory already exists")
+        report = evaluate_approved(
+            args.split,
+            trend_challenger=args.trend_challenger,
+            include_execution_evidence=args.include_execution_evidence,
+        )
     except (RuntimeError, ValueError, OSError, KeyError) as error:
         parser.error(str(error))
-    args.output.mkdir()
-    (args.output / "replay.json").write_text(json.dumps(report, indent=2) + "\n")
-    (args.output / "replay.md").write_text(replay_markdown(report))
+    output.mkdir()
+    (output / "replay.json").write_text(json.dumps(report, indent=2) + "\n")
+    (output / "replay.md").write_text(replay_markdown(report))
 
 
 if __name__ == "__main__":

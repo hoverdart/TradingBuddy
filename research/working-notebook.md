@@ -5102,3 +5102,14 @@ current minute also breached the stop, its observation took priority.
 Removing the sell execution bar preserved the exit evidence and left
 the position unresolved.
 [Exit evidence and precedence](../reports/phase-2-replay-protocol-draft.md#signals-and-exits)
+
+### E341. Trace exits from a retained offline report
+
+The evaluator can retain execution attempts, exit decisions, and
+ledger fills alongside the approved manifest hash in its JSON report.
+The synthetic CLI fixture exercised a purchase rejected by its price
+cap and a later stop. The saved report linked the stop observation to
+the entry fill, sell intent, and subsequent execution bar. Removing
+the optional evidence fields yielded the original JSON, and both runs
+produced the same Markdown.
+[Replay evidence export](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

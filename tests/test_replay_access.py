@@ -435,6 +435,27 @@ def test_evaluator_cli_verifies_approved_inputs_without_running_scenarios(
     assert receipt["sessions"] == 1
     assert receipt["bars"] == 210
 
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--include-execution-evidence"])
+    with pytest.raises(SystemExit) as failure:
+        runpy.run_path(str(command), run_name="__main__")
+    assert failure.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--include-execution-evidence requires --output" in captured.err
+
+    reserved_output = tmp_path / "reserved-output"
+    reserved_output.symlink_to(data / "holdout", target_is_directory=True)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(command), "exploration", "--output", str(reserved_output / "report")],
+    )
+    with pytest.raises(SystemExit) as failure:
+        runpy.run_path(str(command), run_name="__main__")
+    assert failure.value.code == 2
+    assert "Restricted dataset path" in capsys.readouterr().err
+
+    monkeypatch.setattr(sys, "argv", [str(command), "exploration", "--verify-inputs"])
     manifest.write_text(manifest.read_text() + "\n")
     with pytest.raises(SystemExit) as failure:
         runpy.run_path(str(command), run_name="__main__")
@@ -442,6 +463,67 @@ def test_evaluator_cli_verifies_approved_inputs_without_running_scenarios(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "manifest does not match the frozen approval" in captured.err
+
+
+def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(tmp_path, monkeypatch):
+    day = "2026-09-25"
+    frame = session_frame(day).assign(high=100, low=99.9)
+    frame.loc[[30, 35], ["high", "close"]] = 101
+    frame.loc[[30, 35], "low"] = 99.8
+    frame.loc[32, ["high", "vendor_response_hash"]] = [105, "capped-entry-page"]
+    frame.loc[40, ["low", "vendor_response_hash"]] = [97.0, "stop-page"]
+    _, manifest = write_bound_exploration(tmp_path, frame, day)
+    manifest_hash = sha256(manifest.read_bytes()).hexdigest()
+    data = tmp_path / "data"
+    data.mkdir()
+    (tmp_path / "approved").rename(data / "approved")
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+    monkeypatch.chdir(tmp_path)
+
+    def run_report(directory, *flags):
+        args = [str(command), "exploration", "--output", str(tmp_path / directory), *flags]
+        monkeypatch.setattr(sys, "argv", args)
+        runpy.run_path(str(command), run_name="__main__")
+        return json.loads((tmp_path / directory / "replay.json").read_bytes())
+
+    basic = run_report("basic")
+    enriched = run_report("enriched", "--include-execution-evidence")
+    assert enriched.pop("execution_evidence") == {
+        "schema": "minute_replay_execution_evidence_v1",
+        "implementation": "minute-mandate-v1",
+        "snapshot_manifest_sha256": manifest_hash,
+    }
+    cash = next(row for row in enriched["scenarios"] if row["arm"] == "cash")
+    assert cash["execution_evidence"] == {"attempts": [], "exits": [], "fills": []}
+    primary = next(
+        row
+        for row in enriched["scenarios"]
+        if row["hypothesis"] == "H1" and row["arm"] == "strategy" and row["primary"]
+    )
+    trace = primary["execution_evidence"]
+    capped, entered, exited = trace["attempts"]
+    assert capped["status"] == "price_constraint" and capped["fill_id"] is None
+    assert capped["observation"]["vendor_response_hash"] == "capped-entry-page"
+    buy, sell = trace["fills"]
+    assert entered["fill_id"] == buy["fill_id"]
+    assert exited["fill_id"] == sell["fill_id"]
+    assert sell["broker_order_id"] == exited["intent"]["client_order_id"]
+    (exit_event,) = trace["exits"]
+    assert exit_event["reason"] == "stop"
+    assert exit_event["entry_fill_id"] == buy["fill_id"]
+    assert exit_event["exit_order_id"] == sell["broker_order_id"]
+    assert exit_event["stop_price"] == "99.8"
+    assert exit_event["stop_observation"]["vendor_response_hash"] == "stop-page"
+    assert pd.Timestamp(exit_event["stop_observation"]["available_at"]) == pd.Timestamp(
+        exit_event["at"]
+    )
+    assert pd.Timestamp(exited["execution_start"]) > pd.Timestamp(exit_event["at"])
+    for row in enriched["scenarios"]:
+        row.pop("execution_evidence")
+    assert basic == enriched
+    assert (tmp_path / "basic" / "replay.md").read_bytes() == (
+        tmp_path / "enriched" / "replay.md"
+    ).read_bytes()
 
 
 def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):
