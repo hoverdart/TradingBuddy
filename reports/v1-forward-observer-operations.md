@@ -1553,7 +1553,7 @@ receipt has SHA-256
 
 #### December 7 morning standing repo
 
-The standalone observer queries the New York Fed's dated repo results
+The observer queries the New York Fed's dated repo results
 for the December 7 morning operation. Launchd loaded checks for 8:28,
 8:33, 8:42, 9:55 and 10:05 a.m. Eastern. The first check starts before
 the 8:30 a.m. operation close. The later checks retain separate
@@ -1568,6 +1568,16 @@ December 5 at `13:33:24.272822 UTC`. The deployed reader withheld it
 one microsecond earlier and classified it as late for the December 4
 opening. The December 7 operation result is pending.
 
+The December 7 opening report retains the first verified receipt time
+and the latest verified result available by 10:00 a.m. Eastern. Later
+responses appear in the audit trail separately. In the replay fixture,
+an early award of $100 was replaced by $200 before the cutoff. The
+opening kept $200 when a $300 revision arrived after the cutoff.
+
+The deployed reporter reproduced three earlier opening reports and
+its new December 7 preflight. The reporter and the collector kept
+their four and five calendar triggers, respectively.
+
 ```sh
 uv run --no-sync python scripts/observe_opening_standing_repo.py status
 ```
@@ -1575,6 +1585,11 @@ uv run --no-sync python scripts/observe_opening_standing_repo.py status
 The private `opening-standing-repo-v1/prospective/deployment-20261205T133325493335Z.json`
 receipt has SHA-256
 `736e2cc2ce78c9917d962bd17bef23ba63785fdddbf0220553b2efbb9df0be4d`.
+The report rollout receipt `report-rollout-20261205T133630473957Z.json`
+has SHA-256
+`45e3abf97c7a44ffb884f390dfc322b3d2b898c00ca45d3001c8bafc1f9b777b`.
+The retained opening preflight `20261205T133634702010Z.json` has SHA-256
+`70dab90ead026e214e421bdd2a5d21e0bb9408b21d66654f61f0386583fc8d2e`.
 
 #### IEX quote agreement checks
 

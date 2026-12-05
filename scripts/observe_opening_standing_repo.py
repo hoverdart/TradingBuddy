@@ -98,14 +98,17 @@ def audit(root, session, as_of):
                 **inspect(raw, session, slot, available),
             }
     cutoff = cutoff_for(session)
-    first = min(
-        (
-            stamp(row["available_at_utc"])
-            for row in attempts.values()
-            if row["status"] == "verified_result"
-        ),
-        default=None,
+    verified = sorted(
+        (stamp(row["available_at_utc"]), slot)
+        for slot, row in attempts.items()
+        if row["status"] == "verified_result"
     )
+    first = verified[0][0] if verified else None
+    eligible = [slot for available, slot in verified if available <= cutoff]
+    selected = None
+    if eligible:
+        slot = eligible[-1]
+        selected = {"slot": slot, **attempts[slot]}
     if first is not None:
         status = "verified_by_cutoff" if first <= cutoff else "observed_late"
     else:
@@ -115,6 +118,7 @@ def audit(root, session, as_of):
         "opening_cutoff_utc": cutoff.isoformat(),
         "status": status,
         "first_verified_result_at_utc": first.isoformat() if first is not None else None,
+        "latest_verified_result_by_cutoff": selected,
         "attempts": attempts,
     }
 

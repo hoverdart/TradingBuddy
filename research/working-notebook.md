@@ -4977,3 +4977,10 @@ uv run --no-sync python scripts/audit_opening_standing_repo.py
 
 The private `opening-standing-repo-v1/coverage.json` has SHA-256
 `27c1e7cfcbcaaed787d4a0517e7d0fc39855aa521534bbec245693b87738bb4c`.
+
+The December 7 opening report records both the first verified repo
+receipt time and the latest verified version visible by the cutoff.
+The report reproduced its original cutoff version after a synthetic
+post-cutoff revision arrived. The deployed December 7 preflight and
+three earlier opening reports reproduced from their archives.
+[Opening report and rollout](../reports/v1-forward-observer-operations.md#december-7-morning-standing-repo)

@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import observe_opening_standing_repo as observer  # noqa: E402
+import opening_context_receipts as context_receipts  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
 from standing_repo_source import FULL_ALLOTMENT_START, MORNING_START, morning_results  # noqa: E402
 
@@ -42,6 +43,25 @@ def result(day, *, accepted=0, **fields):
         ],
         **fields,
     }
+
+
+def publish_attempt(root, monkeypatch, slot, body, available, *, requested=None):
+    day = observer.OPENING
+    response = {
+        "url": observer.results_url(day),
+        "http_status": 200,
+        "error": None,
+        "requested_at_utc": (requested or available - timedelta(seconds=2)).isoformat(),
+        "received_at_utc": (available - timedelta(seconds=1)).isoformat(),
+        "body": base64.b64encode(body).decode(),
+        "body_sha256": sha256(body).hexdigest(),
+    }
+    path = observer.receipt_path(root, day, slot)
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    publication.publish_timed_report(
+        path, {"opening_session_et": day.isoformat(), "slot": slot, "response": response}
+    )
+    return path
 
 
 def test_morning_repo_checks_regime_and_ignores_exercises_and_afternoon():
@@ -92,21 +112,74 @@ def test_cutoff_uses_local_publication_and_keeps_zero_distinct_from_missing(
     cutoff = observer.cutoff_for(day)
     available = cutoff + timedelta(microseconds=publication_delay)
     raw_body = raw(result(day, accepted=award)) if award is not None else raw()
-    response = {
-        "url": observer.results_url(day),
-        "http_status": 200,
-        "error": None,
-        "requested_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
-        "received_at_utc": (cutoff - timedelta(seconds=1)).isoformat(),
-        "body": base64.b64encode(raw_body).decode(),
-        "body_sha256": sha256(raw_body).hexdigest(),
-    }
-    slot = "before_cutoff"
-    path = observer.receipt_path(tmp_path, day, slot)
-    monkeypatch.setattr(publication, "now_utc", lambda: available)
-    publication.publish_timed_report(
-        path, {"opening_session_et": day.isoformat(), "slot": slot, "response": response}
+    publish_attempt(
+        tmp_path,
+        monkeypatch,
+        "before_cutoff",
+        raw_body,
+        available,
+        requested=cutoff - timedelta(seconds=2),
     )
     assert observer.audit(tmp_path, day, cutoff - timedelta(microseconds=1))["attempts"] == {}
     assert observer.audit(tmp_path, day, cutoff)["status"] == at_cutoff
-    assert observer.audit(tmp_path, day, available)["status"] == later_status
+    replay = observer.audit(tmp_path, day, available)
+    assert replay["status"] == later_status
+    selected = replay["latest_verified_result_by_cutoff"]
+    if later_status == "verified_by_cutoff":
+        assert selected["operation"]["accepted_usd"] == 0
+    else:
+        assert selected is None
+
+
+def test_opening_report_replays_the_latest_cutoff_version_after_a_late_revision(
+    tmp_path, monkeypatch
+):
+    day = observer.OPENING
+    cutoff = observer.cutoff_for(day)
+    early = cutoff - timedelta(minutes=86)
+    last = cutoff - timedelta(minutes=4)
+    late = cutoff + timedelta(minutes=6)
+    key = "nyfed_morning_standing_repo"
+    before_scope = context_receipts.STANDING_REPO_SCHEDULE_START - timedelta(microseconds=1)
+    assert key not in context_receipts.opening_context_status(tmp_path, day, before_scope)
+    assert key not in context_receipts.opening_context_status(
+        tmp_path, day + timedelta(days=1), cutoff
+    )
+
+    publish_attempt(
+        tmp_path, monkeypatch, "after_operation_close", raw(result(day, accepted=100)), early
+    )
+    publish_attempt(tmp_path, monkeypatch, "before_cutoff", raw(result(day, accepted=200)), last)
+    saved = tmp_path / "saved-report.json"
+    saved.write_text(
+        json.dumps(
+            {
+                "scope": "scheduled_opening_research_input_receipts",
+                "checked_at_utc": cutoff.isoformat(),
+                "available_at_utc": (cutoff + timedelta(microseconds=1)).isoformat(),
+                "sessions": [
+                    {
+                        "session_date_et": day.isoformat(),
+                        "opening_context": context_receipts.opening_context_status(
+                            tmp_path, day, cutoff
+                        ),
+                    }
+                ],
+            }
+        )
+    )
+    new_receipt = publish_attempt(
+        tmp_path, monkeypatch, "after_cutoff", raw(result(day, accepted=300)), late
+    )
+    at_review = context_receipts.opening_context_status(tmp_path, day, late)[key]["evidence"]
+    assert at_review["first_verified_result_at_utc"] == early.isoformat()
+    assert at_review["latest_verified_result_by_cutoff"]["operation"]["accepted_usd"] == 200
+    assert at_review["attempts"]["after_cutoff"]["operation"]["accepted_usd"] == 300
+    replay = context_receipts.verify_saved_context(saved, tmp_path, late, (day,))
+    assert replay["verified_context_status"][day.isoformat()][key] == "verified_by_cutoff"
+
+    new_receipt.write_text("{}")
+    assert (
+        context_receipts.opening_context_status(tmp_path, day, late)[key]["status"] == "unverified"
+    )
+    assert context_receipts.verify_saved_context(saved, tmp_path, late, (day,)) == replay

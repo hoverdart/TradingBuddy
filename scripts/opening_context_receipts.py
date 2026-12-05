@@ -11,6 +11,7 @@ import observe_opening_dealer_fails as dealer_fails
 import observe_opening_funding_rates as funding
 import observe_opening_h41_liquidity as h41
 import observe_opening_nfci_risk as nfci
+import observe_opening_standing_repo as standing_repo
 import observe_opening_treasury_auction as treasury_auction
 import observe_opening_treasury_curve as treasury
 from probe_sector_quote_clock import checked_path
@@ -23,6 +24,7 @@ H41_SCHEDULE_START = datetime(2026, 12, 5, 12, tzinfo=UTC)
 H8_SCHEDULE_START = datetime(2026, 12, 5, 12, 37, tzinfo=UTC)
 TREASURY_AUCTION_SCHEDULE_START = datetime(2026, 12, 5, 13, 5, tzinfo=UTC)
 DEALER_FAILS_SCHEDULE_START = datetime(2026, 12, 5, 13, 19, tzinfo=UTC)
+STANDING_REPO_SCHEDULE_START = datetime(2026, 12, 5, 13, 36, tzinfo=UTC)
 
 
 def availability_status(ready, clock, cutoff, checked_at):
@@ -75,6 +77,15 @@ def weekly_risk_status(root, session, cutoff, checked_at):
     except UNREADABLE as error:
         return {"status": "unverified", "reason": str(error)}
     return {"status": publisher, "source_statuses": statuses, "evidence": evidence}
+
+
+def morning_repo_status(root, session, cutoff, checked_at):
+    try:
+        evidence = standing_repo.audit(root, session, checked_at)
+        verify_cutoff(evidence, session, cutoff)
+    except UNREADABLE as error:
+        return {"status": "unverified", "reason": str(error)}
+    return {"status": evidence["status"], "evidence": evidence}
 
 
 def joint_cutoff_coverage(context, cutoff, checked_at):
@@ -172,6 +183,10 @@ def opening_context_status(root, session, checked_at):
             ready_field="pair_available_by_cutoff",
             timely_clock="first_verified_pair_at_utc",
             late_clock="first_verified_pair_at_utc",
+        )
+    if session == standing_repo.OPENING and checked_at >= STANDING_REPO_SCHEDULE_START:
+        report["nyfed_morning_standing_repo"] = morning_repo_status(
+            root, session, cutoff, checked_at
         )
     return report
 
