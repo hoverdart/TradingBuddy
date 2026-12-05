@@ -125,6 +125,41 @@ The report SHA-256 is
 Use `--fetch` to capture the four public files into quarantine.
 [Sample reconciliation](../../scripts/audit_spy_nyse_eod_samples.py)
 
+### SIP trade records behind the sample differences
+
+The follow-up traced all three mismatches in the public exchange
+samples, two for SPY and one for XLV. It queried historical Tape B
+trades from one minute before the scheduled core close to midnight
+Eastern, giving 40,471 trade records across six response pages. A
+trade can set the daily close under the published condition rules
+only when all its conditions permit that update. The trace examines
+the last trade that can update an established close, with the strictest
+condition taking precedence. [Alpaca bar aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+| Session and symbol | Arca closing trade (UTC) | Last close-updating trade (UTC) | Conditions beyond regular sale |
+| --- | --- | --- | --- |
+| October 7 SPY | `20:00:00.108551577` | `20:00:00.511288738` | None |
+| October 8 SPY | `20:00:00.111102571` | `20:00:00.811200` | Closing trade and cross trade |
+| October 7 XLV | `20:00:00.055085123` | `20:00:00.112274962` | Intermarket sweep |
+
+In all three cases the final close-updating trade came from SIP venue
+`T`, followed the NYSE Arca closing trade, and matched the raw daily
+bar. The archived records had no unknown conditions. Four repeated
+trade records shared the venue, identifier, price, size and conditions
+of earlier records and kept their own event timestamps in the trace.
+The current documented rule reproduces the three observed bar closes
+from historical event order. The original delivery times and which
+rule version ran in 2019 remain unknown.
+
+```sh
+uv run --no-sync python scripts/trace_sip_daily_closes.py
+shasum -a 256 data/quarantine/nyse-eod-sip-close-conditions-v1/coverage.json
+```
+
+The retained report has SHA-256
+`7729b179574b25bcf4eb9c6a69575d556381537d8b2d0c3af8fb99585b291388`.
+[Close-condition trace](../../scripts/trace_sip_daily_closes.py)
+
 ## Reproduction
 
 ```bash

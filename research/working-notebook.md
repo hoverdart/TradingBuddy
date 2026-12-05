@@ -3131,3 +3131,13 @@ bars agreed on 21. For XLV on October 7 the daily close equaled the two
 exchange midpoint fields. The exchange close and closing trade agreed
 at a different price. No original delivery clocks were recovered.
 [Sector close and midpoint comparison](reviews/2026-12-03-sector-close-auctions.md#public-nyse-reports-for-two-sector-sessions)
+
+### E247. Later eligible SIP trades reproduce three daily bar differences
+
+The two SPY and one XLV daily closes that differed from the exchange
+samples all match the last trade that can update the daily close under
+Alpaca's published Tape B conditions. In each case a venue `T` trade
+followed the Arca closing trade. The XLV trade had an Intermarket Sweep
+condition. The reconstruction uses historical event clocks and leaves
+original delivery times and the 2019 rule version open.
+[Daily close trace](reviews/2026-12-03-spy-volatility-inputs.md#sip-trade-records-behind-the-sample-differences)

@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_spy_arca_after_close_trades as late_close  # noqa: E402
 import audit_spy_nyse_eod_samples as eod  # noqa: E402
 import audit_spy_official_close_coverage as official  # noqa: E402
+import trace_sip_daily_closes as daily_close  # noqa: E402
 
 
 def test_audit_keeps_late_arca_corrections_within_the_terminal_receipt_clock(tmp_path):
@@ -149,3 +150,38 @@ def test_nyse_sample_rejects_missing_and_duplicate_cohort_rows():
         eod.select_rows([first], ("XLV", "XLF"))
     with pytest.raises(ValueError, match="duplicate NYSE report row for XLV"):
         eod.select_rows([first, first, second], ("XLV", "XLF"))
+
+
+def test_daily_close_trace_preserves_repeat_clocks_and_withholds_ambiguous_prices():
+    start = pd.Timestamp("2019-10-07T20:00:00Z")
+    end = start + pd.Timedelta(minutes=1)
+
+    def trade(seconds, identity, price, conditions):
+        return (
+            start + pd.Timedelta(seconds=seconds),
+            {"i": identity, "x": "T", "z": "B", "p": price, "s": 100, "c": conditions},
+        )
+
+    rows = [
+        trade(0, 1, 120, [" ", "6"]),
+        trade(1, 1, 120, [" ", "6"]),
+        trade(2, 2, 121, ["6", "I"]),
+        trade(3, 3, 122, ["P"]),
+    ]
+    raw, official_price = Fraction(120), Fraction(119)
+    report = daily_close.trace_rows(rows, start, end, raw, official_price)
+    assert report["repeated_trade_records_with_consistent_terms"] == 1
+    assert report["last_close_updating_event_utc"] == rows[1][0].isoformat()
+    assert report["count_by_daily_close_condition"] == {
+        "updates_close": 2,
+        "excluded": 1,
+        "first_only": 1,
+    }
+    assert report["matches_raw_daily_bar"] is True
+    assert report["matches_nyse_primary_close"] is False
+    with_unknown = [*rows, trade(4, 4, 118, ["?"])]
+    unresolved = daily_close.trace_rows(with_unknown, start, end, raw, official_price)
+    assert unresolved["matches_raw_daily_bar"] is None
+    with_tie = [*rows[:2], trade(1, 5, 118, ["6"]), *rows[2:]]
+    unresolved = daily_close.trace_rows(with_tie, start, end, raw, official_price)
+    assert unresolved["matches_raw_daily_bar"] is None

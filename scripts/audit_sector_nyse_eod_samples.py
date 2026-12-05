@@ -55,11 +55,8 @@ def sector_nyse_prices(text, xml, day, identities):
     return prices
 
 
-def audit(root):
-    root = _check(root, collection=True)
-    nyse_archive = sip.checked_path(root / nyse.ARCHIVE)
+def bound_sector_sip(root):
     sip_report = bound_report(root / sip.ARCHIVE / "coverage.json", SIP_REPORT_HASH)
-    nyse_report = bound_report(nyse_archive / "coverage.json", NYSE_REPORT_HASH)
     sip_sources = sip_report["source_hashes"]
     raw = sip.checked_path(root / sip.DAILY_ARCHIVE / "raw.json")
     auction = sip.checked_path(root / sip.ARCHIVE / "auctions.json")
@@ -75,6 +72,14 @@ def audit(root):
     auction_rows = sip.closing_rows(
         sip.archived_pages(auction, "auctions", sip.auction_request(), None), closes
     )
+    return closes, raw_prices, auction_rows, sip_sources
+
+
+def audit(root):
+    root = _check(root, collection=True)
+    nyse_archive = sip.checked_path(root / nyse.ARCHIVE)
+    nyse_report = bound_report(nyse_archive / "coverage.json", NYSE_REPORT_HASH)
+    closes, raw_prices, auction_rows, sip_sources = bound_sector_sip(root)
 
     result, identities = {}, {}
     for day in nyse.DATES:

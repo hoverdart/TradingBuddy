@@ -89,6 +89,13 @@ It reuses the four HTTP receipts captured by the SPY sample audit and
 the two source archives from the sector closing-trade audit.
 [Sector sample reconciliation](../../scripts/audit_sector_nyse_eod_samples.py)
 
+The October 7 XLV daily close also matched the last eligible trade in
+the archived SIP sequence under Alpaca's published daily conditions.
+The trade came from venue `T` about 112 ms after the scheduled close
+and carried the Intermarket Sweep condition. The Arca closing trade
+occurred about 55 ms after the scheduled close.
+[Three-case SIP trade trace](2026-12-03-spy-volatility-inputs.md#sip-trade-records-behind-the-sample-differences)
+
 ## Reproduction
 
 The archive uses `GET https://data.alpaca.markets/v2/stocks/auctions`
