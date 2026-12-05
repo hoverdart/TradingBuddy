@@ -316,6 +316,27 @@ uv run --no-sync python scripts/audit_forward_retrieval_cutoffs.py \
 The private first-week retrieval report has SHA-256
 `01450c00594745c9f85ea49bcd78b412440a3e7a1bf5ca3de7ef63b116ae3a25`.
 
+The version 2 audit keeps evidence for each symbol and quote window
+when another snapshot is missing or fails verification. It also
+records the first successful retained health check for each collector.
+Missing, unverifiable, or later snapshots remain visible as status
+rows, and the command exits 3 when it cannot verify every requested
+snapshot clock as of the audit time. A historical cutoff with five
+later page receipts returns a partial report without opening their
+market-data pages.
+
+At the December 4 scheduled 3:30 p.m. Pacific check, the replay
+verified eight of ten bar clocks and 12 of 15 quote-window clocks.
+The five later snapshots were excluded. The next-day replay
+reproduced every snapshot and all-archive health timestamp in the
+original report. The version 2 receipts are retained alongside the
+original under `data/quarantine/forward-retrieval-cutoffs-v2/`.
+
+| Retained audit clock | SHA-256 |
+| --- | --- |
+| December 4, 23:30 UTC | `58a0e57c82032f2bf475647ebb2fdd55b604d961af361bcebd9f91009a15b6de` |
+| December 5, 11:44 UTC | `98da9bb9726a21fcd856a6388f0aa310319127765184676bdb116ac5f6aa372f` |
+
 #### Calendar quote fields checked against the original response
 
 The calendar quote checker now hashes the original response and Parquet

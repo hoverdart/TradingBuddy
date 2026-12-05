@@ -295,6 +295,8 @@ def calendar_quote_snapshot(archive, day, role):
             manifest = json.loads(marker.read_bytes())
             if manifest["status"] == "complete" and manifest["record_count"] > 0:
                 snapshots.append(path)
+    if not snapshots:
+        raise FileNotFoundError("No complete nonempty calendar quote snapshot")
     if len(snapshots) != 1:
         raise ValueError(f"expected one complete nonempty snapshot, found {len(snapshots)}")
     return snapshots[0]

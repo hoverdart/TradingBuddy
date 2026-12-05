@@ -15,9 +15,10 @@ from tradingbuddy.data.access import _check
 from tradingbuddy.data.collect import bar_parameters
 from tradingbuddy.research.registration import publish
 
-ARCHIVE = Path("data/quarantine/forward-retrieval-cutoffs-v1")
+ARCHIVE = Path("data/quarantine/forward-retrieval-cutoffs-v2")
 PACIFIC = ZoneInfo("America/Los_Angeles")
 COVERAGE_CHECK = time(15, 30)
+UNREADABLE = (EOFError, KeyError, OSError, TypeError, ValueError, zlib.error)
 
 
 def checked(path):
@@ -38,16 +39,24 @@ def terminal_status(received, scheduled, as_of):
 def snapshot_evidence(path, verify, scheduled, as_of):
     manifest = checked(path / "manifest.json")
     raw = manifest.read_bytes()
+    pages = json.loads(raw)["pages"]
+    if not isinstance(pages, list) or not pages:
+        raise ValueError("Snapshot manifest has no terminal page")
+    declared_terminal = health.archive_clock(pages[-1]["retrieval_time_utc"])
+    if declared_terminal > as_of:
+        return terminal_status(declared_terminal, scheduled, as_of)
     terminal = verify()
-    if raw != manifest.read_bytes():
-        raise ValueError("Snapshot manifest changed during the receipt-clock audit")
+    if terminal != declared_terminal or raw != manifest.read_bytes():
+        raise ValueError(
+            "Snapshot manifest or terminal page disagrees with the receipt-clock audit"
+        )
     result = terminal_status(terminal, scheduled, as_of)
-    if terminal <= as_of:
-        result["manifest_sha256"] = sha256(raw).hexdigest()
+    result["manifest_sha256"] = sha256(raw).hexdigest()
     return result
 
 
 def bar_evidence(root, day, symbol, timing, scheduled, as_of):
+    health.archive_path(root, health.BAR_ARCHIVE / day / symbol)
     path, checksum = health.forward_bar_snapshot(root, day, symbol)
     params = bar_parameters(symbol, "sip", day, day)
     return snapshot_evidence(
@@ -59,6 +68,7 @@ def bar_evidence(root, day, symbol, timing, scheduled, as_of):
 
 
 def quote_evidence(archive, day, role, timing, scheduled, as_of):
+    health.archive_path(archive, Path(day) / role)
     path = health.calendar_quote_snapshot(archive, day, role)
     params = health.calendar_quote_parameters(timing, role)
     return snapshot_evidence(
@@ -66,44 +76,76 @@ def quote_evidence(archive, day, role, timing, scheduled, as_of):
     )
 
 
-def earliest_archived_coverage(folder, day, due_count, due_at, as_of):
-    verified = []
-    for path in sorted(folder.glob("*.json")):
-        raw = checked(path).read_bytes()
-        receipt = json.loads(raw)
-        finished = health.archive_clock(receipt["completed_at_utc"])
-        if finished > as_of:
-            continue
-        cutoff = health.archive_clock(receipt["coverage_cutoff_at_utc"])
-        initial = receipt["initial_archive_checks"]
-        final = receipt["final_archive_checks"]
-        if (
-            receipt["scope"] != "forward_collection_coverage"
-            or receipt["session_date_et"] != day
-            or receipt["due_sessions"] != due_count
-            or not due_at <= cutoff <= finished
-            or any(
-                not isinstance(checks, dict)
-                or checks.keys() != set(health.COLLECTORS)
-                or any(value is not None and type(value) is not bool for value in checks.values())
-                for checks in (initial, final)
-            )
-        ):
-            raise ValueError(f"Invalid retained forward health receipt for {day}")
-        if all(final.values()):
-            verified.append(
-                (
-                    finished,
-                    path.name,
-                    {
-                        "completed_at_utc": finished.isoformat(),
-                        "coverage_cutoff_at_utc": cutoff.isoformat(),
-                        "initial_archive_checks": initial,
-                        "receipt_sha256": sha256(raw).hexdigest(),
-                    },
-                )
-            )
-    return min(verified)[2] if verified else None
+def read_coverage_receipt(path, day, due_count, due_at, as_of):
+    raw = checked(path).read_bytes()
+    receipt = json.loads(raw)
+    finished = health.archive_clock(receipt["completed_at_utc"])
+    if finished > as_of:
+        return None
+    cutoff = health.archive_clock(receipt["coverage_cutoff_at_utc"])
+    initial = receipt["initial_archive_checks"]
+    final = receipt["final_archive_checks"]
+    if (
+        receipt["scope"] != "forward_collection_coverage"
+        or receipt["session_date_et"] != day
+        or receipt["due_sessions"] != due_count
+        or not due_at <= cutoff <= finished
+        or any(
+            not isinstance(checks, dict)
+            or checks.keys() != set(health.COLLECTORS)
+            or any(value is not None and type(value) is not bool for value in checks.values())
+            for checks in (initial, final)
+        )
+    ):
+        raise ValueError(f"Invalid retained forward health receipt for {day}")
+    return (
+        finished,
+        path.name,
+        {
+            "completed_at_utc": finished.isoformat(),
+            "coverage_cutoff_at_utc": cutoff.isoformat(),
+            "initial_archive_checks": initial,
+            "receipt_sha256": sha256(raw).hexdigest(),
+        },
+        final,
+    )
+
+
+def archive_health_evidence(folder, day, due_count, due_at, as_of):
+    verified, errors = [], {}
+    try:
+        paths = sorted(path for path in checked(folder).iterdir() if path.suffix == ".json")
+    except FileNotFoundError:
+        paths = []
+    except UNREADABLE as error:
+        paths = []
+        errors["receipt_directory"] = str(error)
+    for path in paths:
+        try:
+            if row := read_coverage_receipt(path, day, due_count, due_at, as_of):
+                verified.append(row)
+        except UNREADABLE as error:
+            errors[path.name] = str(error)
+    ordered = sorted(verified)
+    return {
+        "first_retained_all_archives_verified": next(
+            (evidence for _, _, evidence, final in ordered if all(final.values())), None
+        ),
+        "first_retained_check_by_collector": {
+            job: next((evidence for _, _, evidence, final in ordered if final[job]), None)
+            for job in health.COLLECTORS
+        },
+        "unverified_health_receipts": errors,
+    }
+
+
+def snapshot_status(read, *args):
+    try:
+        return read(*args)
+    except FileNotFoundError as error:
+        return {"status": "missing", "reason": str(error), "terminal_page_received_at_utc": None}
+    except UNREADABLE as error:
+        return {"status": "unverified", "reason": str(error), "terminal_page_received_at_utc": None}
 
 
 def audit(root, through, as_of):
@@ -111,9 +153,8 @@ def audit(root, through, as_of):
     if through not in due.index.date:
         raise ValueError("The ending date must be a due exchange session in the registered window")
     due = due.loc[: through.isoformat()]
-    quote_archive = health.archive_path(root, health.QUOTE_ARCHIVE)
-    health.archive_path(root, health.BAR_ARCHIVE)
-    receipt_archive = health.archive_path(root, health.RECEIPTS)
+    quote_archive = root / health.QUOTE_ARCHIVE
+    receipt_archive = root / health.RECEIPTS
     sessions = {}
     totals = {"bars": Counter(), "calendar_quotes": Counter()}
     for count, timing in enumerate(due.itertuples(), start=1):
@@ -123,13 +164,15 @@ def audit(root, through, as_of):
             raise ValueError("The audit clock precedes the ending session's scheduled check")
         date_text = day.isoformat()
         bars = {
-            symbol: bar_evidence(root, date_text, symbol, timing, scheduled, as_of)
+            symbol: snapshot_status(bar_evidence, root, date_text, symbol, timing, scheduled, as_of)
             for symbol in ("XLF", "SPY")
         }
         quotes = {}
         if timing.close - timing.open == timedelta(minutes=390):
             quotes = {
-                role: quote_evidence(quote_archive, date_text, role, timing, scheduled, as_of)
+                role: snapshot_status(
+                    quote_evidence, quote_archive, date_text, role, timing, scheduled, as_of
+                )
                 for role in health.WINDOWS
             }
         totals["bars"].update(row["status"] for row in bars.values())
@@ -138,7 +181,7 @@ def audit(root, through, as_of):
             "scheduled_coverage_check_at_utc": scheduled.isoformat(),
             "bars": bars,
             "calendar_quotes": quotes,
-            "first_retained_all_archives_verified": earliest_archived_coverage(
+            **archive_health_evidence(
                 receipt_archive / date_text,
                 date_text,
                 count,
@@ -151,6 +194,11 @@ def audit(root, through, as_of):
         "as_of_utc": as_of.isoformat(),
         "original_market_receipt_times": "unknown",
         "terminal_receipt_establishes_archive_publication": False,
+        "all_snapshot_clocks_verified": all(
+            status in {"by_scheduled_check", "after_scheduled_check"}
+            for counts in totals.values()
+            for status in counts
+        ),
         "summary": {kind: dict(counts) for kind, counts in totals.items()},
         "sessions": sessions,
     }
@@ -171,10 +219,14 @@ def main():
         if args.retain:
             filename = f"{args.through}-{args.as_of.isoformat().replace(':', '')}.json"
             publish(checked(root / ARCHIVE / filename), report)
-    except (OSError, EOFError, KeyError, TypeError, ValueError, zlib.error) as error:
+    except UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))
+    health_receipts_valid = not any(
+        row["unverified_health_receipts"] for row in report["sessions"].values()
+    )
+    return 0 if report["all_snapshot_clocks_verified"] and health_receipts_valid else 3
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

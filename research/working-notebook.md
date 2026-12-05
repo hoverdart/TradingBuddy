@@ -4984,3 +4984,15 @@ The report reproduced its original cutoff version after a synthetic
 post-cutoff revision arrived. The deployed December 7 preflight and
 three earlier opening reports reproduced from their archives.
 [Opening report and rollout](../reports/v1-forward-observer-operations.md#december-7-morning-standing-repo)
+
+### E335. Preserve forward coverage evidence through partial collection
+
+The forward retrieval audit now reports failed inputs alongside
+the snapshots it could verify and keeps the first successful
+retained check for each collector. A replay at the December 4
+scheduled cutoff verified 8 of 10 bar snapshots and 12 of 15 quote
+windows. The five later snapshots became verifiable in the
+next-day replay, which matched the earlier retained full report
+on every common field. Terminal HTTP receipt still measures the
+end of download. Original market receipt times remain unknown.
+[Forward retrieval audit](../reports/v1-forward-observer-operations.md#first-week-retrieval-cutoffs)

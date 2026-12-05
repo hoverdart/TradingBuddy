@@ -1,7 +1,7 @@
 import json
 import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256 as hash_bytes
 from pathlib import Path
 
@@ -72,18 +72,23 @@ def test_recovery_receipt_preserves_initial_and_final_archive_checks(
 def test_terminal_receipt_uses_the_inclusive_scheduled_check_and_hides_future_clock(tmp_path):
     scheduled = datetime(2026, 12, 4, 23, 30, tzinfo=UTC)
     just_after = scheduled + timedelta(microseconds=1)
-    (tmp_path / "manifest.json").write_text("{}")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"pages": [{"retrieval_time_utc": scheduled.isoformat()}]}))
 
     exact = retrieval.snapshot_evidence(tmp_path, lambda: scheduled, scheduled, just_after)
     assert exact["status"] == "by_scheduled_check"
     assert exact["terminal_page_received_at_utc"] == scheduled.isoformat()
-    assert exact["manifest_sha256"] == hash_bytes(b"{}").hexdigest()
+    assert exact["manifest_sha256"] == hash_bytes(manifest.read_bytes()).hexdigest()
 
+    manifest.write_text(json.dumps({"pages": [{"retrieval_time_utc": just_after.isoformat()}]}))
     late = retrieval.snapshot_evidence(tmp_path, lambda: just_after, scheduled, just_after)
     assert late["status"] == "after_scheduled_check"
     assert late["terminal_page_received_at_utc"] == just_after.isoformat()
 
-    hidden = retrieval.snapshot_evidence(tmp_path, lambda: just_after, scheduled, scheduled)
+    def unexpected():
+        pytest.fail("future snapshot pages were opened")
+
+    hidden = retrieval.snapshot_evidence(tmp_path, unexpected, scheduled, scheduled)
     assert hidden == {"status": "after_audit_clock", "terminal_page_received_at_utc": None}
 
 
@@ -102,14 +107,73 @@ def test_first_retained_coverage_uses_completion_clock_and_keeps_the_retry(tmp_p
         "initial_archive_checks": initial,
         "final_archive_checks": ready,
     }
-    path = tmp_path / "coverage.json"
+    earlier = started + timedelta(seconds=30)
+    path = tmp_path / "all_verified.json"
     path.write_text(json.dumps(receipt))
-    assert retrieval.earliest_archived_coverage(tmp_path, "2026-12-04", 5, due_at, started) is None
+    partial = tmp_path / "only_quotes.json"
+    partial.write_text(
+        json.dumps(
+            {
+                **receipt,
+                "completed_at_utc": earlier.isoformat(),
+                "final_archive_checks": {**initial, "forward-calendar-quotes": True},
+            }
+        )
+    )
+    (tmp_path / "damaged.json").write_text("{")
+    before = retrieval.archive_health_evidence(tmp_path, "2026-12-04", 5, due_at, started)
+    assert before["first_retained_all_archives_verified"] is None
+    assert before["first_retained_check_by_collector"] == dict.fromkeys(health.COLLECTORS)
 
-    result = retrieval.earliest_archived_coverage(tmp_path, "2026-12-04", 5, due_at, finished)
+    report = retrieval.archive_health_evidence(tmp_path, "2026-12-04", 5, due_at, finished)
+    result = report["first_retained_all_archives_verified"]
     assert result["completed_at_utc"] == finished.isoformat()
     assert result["initial_archive_checks"] == initial
     assert result["receipt_sha256"] == sha256(path)
+    by_collector = report["first_retained_check_by_collector"]
+    assert by_collector["opening-structure-observer"] == result
+    assert by_collector["forward-calendar-quotes"]["receipt_sha256"] == sha256(partial)
+    assert "damaged.json" in report["unverified_health_receipts"]
+
+
+def test_partial_cutoff_audit_retains_healthy_and_missing_inputs(tmp_path, monkeypatch, capsys):
+    day = date(2026, 11, 30)
+    as_of = "2026-12-01T00:00:00Z"
+    marker = tmp_path / health.BAR_ARCHIVE / day.isoformat() / "XLF" / "snapshot.json"
+    marker.parent.mkdir(parents=True)
+    marker.symlink_to(tmp_path / "holdout" / "snapshot.json")
+    original_bar_evidence = retrieval.bar_evidence
+
+    def bar_evidence(root, day, symbol, timing, scheduled, as_of):
+        if symbol == "XLF":
+            return original_bar_evidence(root, day, symbol, timing, scheduled, as_of)
+        return {
+            "status": "by_scheduled_check",
+            "terminal_page_received_at_utc": scheduled.isoformat(),
+        }
+
+    monkeypatch.setattr(retrieval, "bar_evidence", bar_evidence)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "audit",
+            "--root",
+            str(tmp_path),
+            "--through",
+            day.isoformat(),
+            "--as-of",
+            as_of,
+            "--retain",
+        ],
+    )
+    assert retrieval.main() == 3
+    shown = json.loads(capsys.readouterr().out)
+    (saved,) = (tmp_path / retrieval.ARCHIVE).glob("*.json")
+    assert shown == json.loads(saved.read_bytes())
+    assert shown["all_snapshot_clocks_verified"] is False
+    assert shown["summary"]["bars"] == {"by_scheduled_check": 1, "unverified": 1}
+    assert shown["summary"]["calendar_quotes"] == {"missing": 3}
 
 
 @pytest.fixture
