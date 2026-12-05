@@ -382,6 +382,29 @@ receipt has SHA-256
 The December 4 observation has SHA-256
 `59a02afc9ddd45732704e705a2b36ccc7aa51eba18072e36dab0dececf35e812`.
 
+#### December 11 to 18 AC assertion handoff
+
+The active assertion expires at 5:00 p.m. Pacific on December 11.
+The successor LaunchAgent is loaded to start at 4:55 p.m. Pacific that
+day and release its AC-only assertion at 5:00 p.m. Pacific on December
+18. The five-minute overlap lets the active assertion carry the Mac
+through the handoff. The assertion allows the display to sleep. The
+job also checks its absolute time window on login, so a launch before
+the handoff or after the end exits immediately. [Apple launchd timing](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html) · [Assertion helper](../scripts/hold_collection_awake.sh)
+
+The native preflight observed a short-lived instance acquire and
+release `PreventSystemSleep` under launchd. It verified 13 loaded
+collection launches inside the planned window, including the 6:29
+a.m. Pacific IWM holdings request on December 14, the December 18
+expiration captures and delayed auction readout, and the 4:40 p.m.
+Pacific distribution checks. The Mac was on AC at installation. The handoff remains
+scheduled, and those collection receipts are pending.
+
+The private `power-readiness/dec11-to-dec18-handoff-20261205T173015537252Z.json`
+receipt records the loaded calendars, active predecessor and native
+test. Its SHA-256 is
+`20103e1bb3522fe4ca27b59ec1c56573f2af2c3f416333cade1b33ddf8149dae`.
+
 #### Calendar quote fields checked against the original response
 
 The calendar quote checker now hashes the original response and Parquet

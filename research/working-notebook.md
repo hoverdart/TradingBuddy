@@ -5855,3 +5855,14 @@ December 11. The Mac's active AC sleep assertion covered that time when
 checked. Both scheduled closing comparisons are pending. Preflight
 SHA-256 `fb98501a6ac7b7db4f8a3f9b2616d478ec710503b3ffcf3a8f15447f8c519185`.
 [Shared SPY quote method](reviews/2026-12-04-expiration-close-quotes.md#shared-spy-quote-on-december-11)
+
+### E371. Close the December collection wake-coverage gap
+
+The active Mac assertion ended December 11 at 5:00 p.m. Pacific. The
+loaded handoff starts at 4:55 p.m. and expires December 18 at 5:00 p.m.
+It uses a temporary AC-only assertion. The native launchd fixture
+acquired it and released it at its deadline. Thirteen loaded launches
+fall inside the planned window, including the December 14 IWM holdings
+request and the December 18 expiration observers. The handoff and
+market receipts are awaiting their scheduled clocks.
+[December assertion handoff](../reports/v1-forward-observer-operations.md#december-11-to-18-ac-assertion-handoff)
