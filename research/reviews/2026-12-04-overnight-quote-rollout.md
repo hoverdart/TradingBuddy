@@ -175,6 +175,30 @@ the archived response is visible. A response that finishes after the
 audit clock stays out of that view. A rejected request becomes visible
 on its own receipt clock. [Delayed quote recorder](../../scripts/observe_overnight_delayed_quotes.py) · [Boundary tests](../../tests/test_overnight_quote_rollout.py)
 
+### Historical receipt integrity
+
+The historical audit now validates the cutoff, decodes the quote pages,
+and hashes the same archived bytes. The delayed SIP comparison checks
+that digest before decoding the historical pages. A fixture replaced the
+archive between reads. The audit reported the first version consistently,
+and the comparison rejected a replacement after its initial check.
+
+New historical captures record both the HTTP response body receipt and
+the completed page handoff. Replay first exposes a complete paginated
+capture at its final page handoff. Older archives with handoff clocks
+still replay. These clocks record local historical retrieval. Original
+quote receipt times come from the separate delayed stream.
+[Historical audit](../../scripts/audit_overnight_quote_rollout.py) · [Delayed SIP comparison](../../scripts/compare_overnight_delayed_quotes.py)
+
+The December 5 private runtime check reproduced the legacy quote and
+venue reference reports exactly. Both installed profiles processed a
+two-page fixture with decimal quotes and withheld it until the final
+handoff. The five overnight jobs and four other scheduled research jobs
+still matched the installed calendars and arguments. The live launch
+windows are pending. The private `runtime-preflight-20261205T161216124505Z.json`
+receipt has SHA-256
+`ad467d747199ee005d1a3ba476a4b7485d5f8f2aba2c6f965d9d1b87df1820ce`.
+
 ### December 4 daytime transport check
 
 The installed recorder received two-sided quotes for both ETFs. The

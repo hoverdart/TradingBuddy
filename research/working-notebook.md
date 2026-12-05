@@ -5630,3 +5630,14 @@ The private receipts are under `russell-reconstitution-close-v1`.
 | `decimal-runtime-preflight-20261205T160338014214Z.json` | `08f83c2a4dd9197c406a42bb4a58da737e5c9dca0b091675fa5caa809ac973ca` |
 
 [Russell close recorder](../scripts/observe_russell_reconstitution_close.py)
+
+### E358. Bind overnight quote evidence to its archive version
+
+The scheduled historical audit now derives the page clocks, quote
+counts and digest from one archive version. New SIP and BOATS captures
+will distinguish local HTTP body receipt from final page handoff. A
+synthetic two-page capture stayed invisible at the second page's body
+receipt and became visible at its handoff. The updated Mac runners
+also reproduced the original reference and venue reports exactly. The
+December 6–7 live rollout observations are pending.
+[Overnight receipt verification](reviews/2026-12-04-overnight-quote-rollout.md#historical-receipt-integrity)

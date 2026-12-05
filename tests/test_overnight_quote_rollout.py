@@ -201,6 +201,60 @@ def test_overnight_coverage_does_not_fill_another_feed_or_the_regular_grid(tmp_p
     assert regular["observed_event_dates_et"] == ["2026-12-07"]
 
 
+def test_historical_rollout_binds_cutoff_quotes_and_digest_to_one_archive(tmp_path, monkeypatch):
+    session = rollout.SESSIONS["launch"]
+    periods, opening, closing = rollout.windows(session)
+    mark, _ = periods["overnight_boundary"]
+    handoff = mark + timedelta(minutes=17)
+    path = tmp_path / "overnight_boundary-sip.json"
+    quote_archive(path, "sip", mark, [mark])
+    original = path.read_bytes()
+    read_bytes = Path.read_bytes
+
+    def read_then_replace(target):
+        raw = read_bytes(target)
+        if target == path:
+            quote_archive(path, "sip", mark, [])
+            replacement = json.loads(read_bytes(path))
+            replacement["pages"][0]["retrieved_at_utc"] = (
+                handoff + timedelta(seconds=1)
+            ).isoformat()
+            path.write_text(json.dumps(replacement))
+        return raw
+
+    monkeypatch.setattr(Path, "read_bytes", read_then_replace)
+    args = (tmp_path, "overnight_boundary", "sip", mark, opening, closing, handoff, None)
+    result = rollout.inspect_window(*args)
+    assert result["status"] == "verified_archive"
+    assert result["receipt_sha256"] == sha256(original).hexdigest()
+    assert result["symbols"]["SPY"]["after"]["quote_updates"] == 1
+    assert rollout.inspect_window(*args)["status"] == "not_observed"
+
+
+def test_historical_body_receipt_does_not_advance_page_availability(tmp_path):
+    session = rollout.SESSIONS["launch"]
+    periods, opening, closing = rollout.windows(session)
+    mark, _ = periods["overnight_boundary"]
+    handoff = mark + timedelta(minutes=17)
+    body = handoff - timedelta(microseconds=1)
+    path = tmp_path / "overnight_boundary-sip.json"
+    quote_archive(path, "sip", mark, [mark])
+    capture = json.loads(path.read_bytes())
+    capture["pages"][0]["response_received_at_utc"] = body.isoformat()
+    path.write_text(json.dumps(capture))
+    args = (tmp_path, "overnight_boundary", "sip", mark, opening, closing)
+    assert rollout.inspect_window(*args, body, None)["status"] == "not_observed"
+    observed = rollout.inspect_window(*args, handoff, None)
+    assert observed["http_body_receipts_utc"] == [body.isoformat()]
+    assert observed["last_page_retrieved_at_utc"] == handoff.isoformat()
+    capture["pages"][0]["response_received_at_utc"] = (
+        handoff + timedelta(microseconds=1)
+    ).isoformat()
+    path.write_text(json.dumps(capture))
+    with pytest.raises(ValueError, match="HTTP body receipt disagrees"):
+        rollout.inspect_window(*args, handoff, None)
+
+
 def test_overnight_snapshot_rows_keep_the_event_date_and_unknown_receipt():
     session = rollout.SESSIONS["launch"]
     periods, opening, _ = rollout.windows(session)
@@ -332,6 +386,19 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
     }
     assert compared["delayed_window_end"]["symbols"]["XLF"]["stream_only"] == 0
     assert compared["capture_deadline"]["symbols"]["XLF"]["stream_only"] == 1
+
+    history_path = historical / "overnight_boundary-sip.json"
+    inspect_window = rollout.inspect_window
+
+    def inspect_then_replace(*args):
+        proof = inspect_window(*args)
+        quote_archive(history_path, "sip", mark, [])
+        return proof
+
+    with monkeypatch.context() as mutation:
+        mutation.setattr(rollout, "inspect_window", inspect_then_replace)
+        with pytest.raises(ValueError, match="Historical SIP archive changed"):
+            compare.compare(tmp_path, now)
 
     (attempt / "manifest.json").write_text(
         json.dumps({**manifest, "interruption": "ConnectionClosedError"})

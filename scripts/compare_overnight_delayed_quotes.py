@@ -14,7 +14,7 @@ import audit_overnight_quote_rollout as rollout
 import observe_overnight_delayed_quotes as delayed
 from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import archived_pages, market_rows
+from check_sector_data_pilot import decode_archived_pages, market_rows
 from quote_record_identity import compare_quote_records, quote_key
 
 from buddycore.contracts import utc
@@ -58,15 +58,21 @@ def compare(root, at):
     if historical["status"] != "verified_archive":
         return {**result, "status": "incomplete", "historical_status": historical["status"]}
     history_path = safe_path(historical_directory / "overnight_boundary-sip.json")
-    pages = archived_pages(
-        history_path, "quotes", rollout.quote_request("sip", mark), None, parse_float=Decimal
-    )
-    rows = market_rows(pages, "quotes", symbols=delayed.SYMBOLS)
-    receipts = rollout.page_receipts(history_path)
+    historical_raw = history_path.read_bytes()
+    if sha256(historical_raw).hexdigest() != historical["receipt_sha256"]:
+        raise ValueError("Historical SIP archive changed during verification")
+    capture_pages = json.loads(historical_raw)
+    receipts = rollout.page_receipts(capture_pages)
     if receipts[0] <= deadline or any(a > b for a, b in pairwise(receipts)) or receipts[-1] > at:
         raise ValueError("Historical quote pages are outside the reconciliation clock")
-    if rollout.sha256(history_path) != historical["receipt_sha256"]:
-        raise ValueError("Historical SIP archive changed during verification")
+    pages = decode_archived_pages(
+        capture_pages,
+        history_path.name,
+        "quotes",
+        rollout.quote_request("sip", mark),
+        parse_float=Decimal,
+    )
+    rows = market_rows(pages, "quotes", symbols=delayed.SYMBOLS)
     historical_counts = {
         symbol: Counter(
             quote_key(event, row) for event, row in rows[symbol] if start <= event < end

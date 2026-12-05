@@ -4,19 +4,25 @@ import argparse
 import json
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from hashlib import sha256
 from itertools import pairwise
 from pathlib import Path
 
 from audit_employment_quote_window import HISTORICAL_DELAY, NEW_YORK, SYMBOLS, WINDOW, summarize
 from audit_xlf_basket_sources import safe_path
 from check_forward_coverage import DEFAULT_ROOT
-from check_sector_data_pilot import archived_pages, market_rows
+from check_sector_data_pilot import (
+    archived_body_receipts,
+    archived_response_bytes,
+    decode_archived_pages,
+    market_rows,
+)
 
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.alpaca import Credentials, FetchError, HistoricalClient, MissingCredentials
+from tradingbuddy.data.alpaca import Credentials, FetchError, MissingCredentials
+from tradingbuddy.data.alpaca_receipts import HistoricalReceiptClient
 from tradingbuddy.data.calendar import schedule
-from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/overnight-quote-rollout-v1")
@@ -75,14 +81,15 @@ def inspect_window(directory, window_name, feed, mark, opening, closing, at, cli
         if result["request"] != params or observed < due:
             raise ValueError("Archived quote refusal request disagrees")
         return {**metadata, "status": "request_failed", "failure": result}
-    if path.is_file():
-        receipts = page_receipts(path)
-        if any(receipt > at for receipt in receipts):
-            return {**metadata, "status": "not_observed"}
-    elif client is None:
+    existing = path.is_file()
+    if not existing and client is None:
         return {**metadata, "status": "not_observed"}
     try:
-        pages = list(archived_pages(path, "quotes", params, client, parse_float=Decimal))
+        raw = (
+            path.read_bytes()
+            if existing
+            else archived_response_bytes(path, "quotes", params, client)
+        )
     except FetchError as error:
         refusal = {
             "request": params,
@@ -94,9 +101,14 @@ def inspect_window(directory, window_name, feed, mark, opening, closing, at, cli
         }
         publish(failure, refusal)
         return {**metadata, "status": "request_failed", "failure": refusal}
-    receipts = page_receipts(path)
-    if receipts[0] < due or receipts != sorted(receipts):
+    capture = json.loads(raw)
+    receipts = page_receipts(capture)
+    if existing and any(receipt > at for receipt in receipts):
+        return {**metadata, "status": "not_observed"}
+    if not receipts or receipts[0] < due or receipts != sorted(receipts):
         raise ValueError("Historical quote receipt times disagree with the retrieval window")
+    body_receipts = archived_body_receipts(capture["pages"], receipts, due)
+    pages = list(decode_archived_pages(capture, path.name, "quotes", params, parse_float=Decimal))
     if any("next_page_token" not in page for page in pages):
         raise ValueError("Historical quote pagination metadata is absent")
     market = market_rows(pages, "quotes", symbols=SYMBOLS)
@@ -119,16 +131,16 @@ def inspect_window(directory, window_name, feed, mark, opening, closing, at, cli
         "status": "verified_archive",
         "start_utc_inclusive": start.isoformat(),
         "end_utc_exclusive": end.isoformat(),
-        "receipt_sha256": sha256(path),
+        "receipt_sha256": sha256(raw).hexdigest(),
         "page_count": len(pages),
         "last_page_retrieved_at_utc": receipts[-1].isoformat(),
+        **body_receipts,
         "symbols": summaries,
     }
 
 
-def page_receipts(path):
-    pages = json.loads(path.read_bytes())["pages"]
-    return [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in pages]
+def page_receipts(capture):
+    return [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in capture["pages"]]
 
 
 def audit(directory, session, at, client=None):
@@ -163,7 +175,7 @@ def main():
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
         directory = safe_path(root / ARCHIVE / args.phase)
-        client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
+        client = HistoricalReceiptClient(Credentials.from_environment()) if args.fetch else None
         report = audit(directory, SESSIONS[args.phase], cutoff, client)
         states = {
             source["status"] for group in report["windows"].values() for source in group.values()
