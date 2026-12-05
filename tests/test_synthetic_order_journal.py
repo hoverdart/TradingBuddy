@@ -923,6 +923,91 @@ def test_order_timeline_reconstructs_receipt_time_state_from_a_new_process(
     ]
 
 
+def test_order_timeline_checks_quotes_against_each_stage_clock(tmp_path, opening, partial_fill):
+    path = tmp_path / "quote-evidence.sqlite3"
+    journal = SyntheticOrderJournal.initialize(path, RUN, opening)
+    activation = update("activate", 100, 150)
+    assert journal.append(activation)
+    decision = Quote(timestamp=DECISION, bid=99, ask=101, bid_size=4, ask_size=4)
+    submission = decision.model_copy(update={"timestamp": activation.event_time})
+    at_fill = decision.model_copy(update={"timestamp": partial_fill.event_time})
+    assert journal.append(
+        partial_fill.model_copy(
+            update={
+                "quote_at_decision": decision,
+                "quote_at_submission": submission,
+                "quote_at_fill": at_fill,
+            }
+        )
+    )
+
+    def observation(quote, available, identifier):
+        return MarketObservation(
+            event_time=quote.timestamp,
+            available_at=available,
+            session_date=DECISION.date(),
+            instrument_id=SYMBOL,
+            symbol=SYMBOL,
+            feed="synthetic",
+            adjustment="raw",
+            exchange_timestamp=quote.timestamp,
+            received_time=available,
+            retrieval_time=available,
+            availability_basis="observed_receipt",
+            vendor_response_hash=identifier,
+            quote=quote,
+        )
+
+    late = partial_fill.available_at + timedelta(microseconds=1)
+    tape = (
+        observation(decision, activation.available_at, "repeated-decision-book"),
+        observation(decision, DECISION, "decision-book"),
+        observation(submission, activation.available_at, "late-submission-book"),
+        observation(
+            at_fill.model_copy(update={"bid_size": Decimal(1)}),
+            at_fill.timestamp,
+            "different-fill-size",
+        ),
+        observation(at_fill, late, "late-fill-book"),
+    )
+    at_receipt = journal.timeline(partial_fill.available_at, quote_tape=tape)[
+        "fill_quote_evidence"
+    ][0]
+    assert at_receipt["decision_quote"]["status"] == "observed_by_stage"
+    assert at_receipt["decision_quote"]["vendor_response_hash"] == "decision-book"
+    assert at_receipt["submission_quote"]["status"] == "observed_after_stage"
+    assert at_receipt["submission_quote"]["stage_at_utc"] == activation.event_time.isoformat()
+    assert at_receipt["fill_quote"]["status"] == "matching_receipt_not_observed"
+    assert "late-fill-book" not in json.dumps(at_receipt)
+
+    archive = tmp_path / "quotes.jsonl"
+    archive.write_text("\n".join(row.model_dump_json() for row in tape) + "\n")
+    command = Path(__file__).resolve().parents[1] / "scripts/show_synthetic_order_timeline.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(command),
+            "--order-journal",
+            str(path),
+            "--run-id",
+            RUN,
+            "--as-of",
+            late.isoformat(),
+            "--quote-tape",
+            str(archive),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    report = json.loads(result.stdout)
+    (checked,) = report["fill_quote_evidence"]
+    assert checked["fill_quote"]["status"] == "observed_after_stage"
+    assert checked["fill_quote"]["stage_at_utc"] == partial_fill.event_time.isoformat()
+    assert checked["fill_quote"]["available_at_utc"] == late.isoformat()
+    assert report["order_journal_sha256"] == journal.evidence_digest(late)
+
+
 def test_fresh_process_confirms_shutdown_from_the_same_entry_and_exit_history(
     tmp_path, closing_fixture, partial_fill
 ):

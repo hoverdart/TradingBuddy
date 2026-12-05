@@ -4,7 +4,7 @@ import json
 import os
 import sqlite3
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from contextlib import closing, contextmanager
 from datetime import date, datetime
 from hashlib import sha256
@@ -12,11 +12,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from buddycore.contracts import Fill, OrderIntent, UTCDateTime, utc
+from buddycore.contracts import Fill, MarketObservation, OrderIntent, UTCDateTime, utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
 from tradingbuddy.research.settlement_calendar import published_settlement_date
 from tradingbuddy.research.spy_allocation_rehearsal import SYMBOL, AllocationAccount
+from tradingbuddy.research.synthetic_quote_evidence import check_fill_quotes
 
 Receipt = Fill | OrderUpdate
 
@@ -258,7 +259,9 @@ class SyntheticOrderJournal:
             fixture, [receipt for receipt in receipts if receipt.available_at <= cutoff]
         )
 
-    def timeline(self, as_of: datetime) -> dict:
+    def timeline(
+        self, as_of: datetime, *, quote_tape: Iterable[MarketObservation] | None = None
+    ) -> dict:
         """Show the states and newly visible receipts at each cutoff in one journal snapshot."""
         cutoff = utc(as_of)
         fixture, receipts = self._snapshot()
@@ -292,13 +295,25 @@ class SyntheticOrderJournal:
                     "receipts": by_cutoff.get(at, []),
                 }
             )
-        return {
+        report = {
             "scope": "synthetic_order_journal_timeline",
             "run_id": self.run_id,
             "as_of_utc": cutoff.isoformat(),
             "order_journal_sha256": _evidence_hash(fixture, visible),
             "checkpoints": states,
         }
+        if quote_tape is not None:
+            intents = (
+                (fixture.intent, fixture.exit_intent) if fixture.exit_intent else (fixture.intent,)
+            )
+            report["fill_quote_evidence"] = check_fill_quotes(
+                quote_tape,
+                intents,
+                visible,
+                session=fixture.opening.cash.session_date,
+                cutoff=cutoff,
+            )
+        return report
 
     @contextmanager
     def hold_receipts(self):

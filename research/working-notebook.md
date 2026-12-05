@@ -3055,3 +3055,12 @@ receipts became visible together, releasing the remaining reservation.
 The later sale left $100 pending and zero shares. The timeline ties
 these checkpoints to the same journal hash used for shutdown checks.
 [Synthetic fill timeline](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)
+
+### E239. Matching a fill quote requires both the book and its receipt clock
+
+The timeline can check fill quote fields against a separate synthetic
+tape. The decision quote matched by its decision time. The submission
+quote matched after the activation event. A book at the fill timestamp
+had a different bid size, so the exact fill quote matched only after
+its later receipt. An earlier audit cutoff kept that match hidden.
+[Quote receipts in the fill timeline](reviews/2026-12-04-exchange-status-rehearsal.md#inspecting-a-synthetic-fill-timeline)

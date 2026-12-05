@@ -315,6 +315,23 @@ in the report comes from the saved fill receipt. The journal has no
 independent quote tape for that fixture.
 [Timeline and restart tests](../../tests/test_synthetic_order_journal.py)
 
+When a separate tape is available, pass `--quote-tape` with a JSON Lines
+file containing one synthetic quote `MarketObservation` per line.
+The comparison matches the exact timestamp, bid, ask and both sizes.
+For a matching receipt it reports the quote event and availability
+times, plus the source hash carried by the observation. The stage
+cutoffs are the order decision's availability, the synthetic activation
+event for submission, and the fill event. The requested audit cutoff
+also limits which tape receipts can appear in the report.
+
+The second replay fixture matched the decision quote at its cutoff.
+The submission quote arrived after the activation event. A quote at
+the fill timestamp had different displayed size from the saved quote.
+The exact match arrived after the fill receipt and became visible at
+the later audit cutoff. A separate tape verifies the recorded match and
+its timing. Broker quote provenance remains unverified.
+[Quote matching](../../src/tradingbuddy/research/synthetic_quote_evidence.py)
+
 ## Scheduled shutdown on a shortened session
 
 The offline session control uses the NYSE calendar. Regular sessions
