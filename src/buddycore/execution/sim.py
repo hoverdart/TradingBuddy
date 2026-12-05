@@ -102,7 +102,7 @@ class SubsequentMinuteSimulator:
             or bar.end - bar.start != timedelta(minutes=1)
             or bar.start != expected
             or not intent.available_at < expected
-            or not observation.available_at <= cutoff
+            or not bar.end <= observation.available_at <= cutoff
             or not observation.available_at < intent.submission_deadline
         ):
             return None

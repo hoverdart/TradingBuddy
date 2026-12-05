@@ -87,6 +87,8 @@ def _run_session(
             or bar.end in by_close
         ):
             raise ValueError("expected unique minute bars for this symbol and session")
+        if observation.available_at < bar.end:
+            raise ValueError("replay bar marked available before completion")
         by_close[bar.end] = observation
 
     account = account.advance(account.session_date)

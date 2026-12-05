@@ -129,6 +129,28 @@ manifest count each failed at the split loader. The per-session replay
 checks still apply when the clock is constructed.
 [Approved input loader](../src/tradingbuddy/evaluation.py) · [Minute-grid regression tests](../tests/test_replay_access.py)
 
+### Completed bars at feature, stop, and fill boundaries
+
+Synthetic fixtures found that an observation copied with an early
+`available_at` could reach the feature helper before its bar ended.
+The standalone stop and simulated fill helpers also accepted that
+inconsistent timestamp. The feature helper now waits for completion
+and rejects the malformed clock if it reaches the completed grid.
+The replay runner rejects it before processing the session, and the
+stop and fill helpers require bar completion before availability.
+An observation whose availability comes after completion still
+becomes visible at its recorded availability.
+
+The standalone H1 and H2 entry helper now also requires positive
+volume in the latest completed minute, matching the session runner.
+The synthetic regression checks exercise both rules with otherwise
+valid inputs at the exact cutoff. The approved historical audit
+uses each bar's existing bar-end availability assumption. It
+reproduced the retained report across 417 sessions and 161,730
+paired XLF and SPY minutes, including 324,294 clock cutoffs and
+8,340 feature boundary checks across both series.
+[Clock and decision tests](../tests/test_minute_replay_protocol.py)
+
 ## Binding the bytes used in replay
 
 The approval hashes now cover the exact experiment and risk bytes

@@ -3625,3 +3625,14 @@ uv run --no-sync python scripts/observe_cboe_term_close_week.py status
 
 The private `cboe-term-close-observations-v1/pilot-deployment-2026-12-05.json`
 has SHA-256 `1c1f2937ae38432ecc54ee06929a6aaef5873c6afa053209ffb19ca8e79ea595`.
+
+### E283. Synthetic replay rejects bars marked available before completion
+
+A copied minute observation with an inconsistent clock could
+previously enter the feature helper before its bar ended and
+change the stop or fill path. The feature helper now checks
+completion, the session runner rejects the bad clock, and the
+standalone stop and fill checks require completion before
+availability. The standalone H1 and H2 entry helper also rejects
+a zero-volume decision minute, matching the existing runner.
+[Replay boundary checks](../reports/phase-1-approved-replay-clock.md#completed-bars-at-feature-stop-and-fill-boundaries)

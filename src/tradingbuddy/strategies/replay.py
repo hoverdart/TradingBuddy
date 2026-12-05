@@ -49,6 +49,9 @@ def strategy_stop(
     opening: datetime,
     cutoff: datetime,
 ) -> Decimal | None:
+    current = minutes.get(cutoff - MINUTE)
+    if current is None or current.volume <= 0:
+        return None
     if hypothesis == "H3":
         history = trend_history(minutes, opening=opening, cutoff=cutoff)
         if history and sum(bar.close for bar in history[30:]) > sum(
@@ -98,7 +101,7 @@ def exit_reason(
             and observation.symbol == entry.symbol
             and observation.session_date == entry.session_date
             and bar.end - bar.start == MINUTE
-            and bar.end > entry.available_at
+            and entry.available_at < bar.end <= observation.available_at
             and bar.low <= stop_price
         ):
             return "stop"

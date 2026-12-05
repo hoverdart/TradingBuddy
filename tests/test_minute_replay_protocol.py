@@ -1,8 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from buddycore.contracts import Bar, MarketObservation, OrderIntent
 from buddycore.execution.sim import SubsequentMinuteSimulator
+from tradingbuddy.features import visible_minutes
 from tradingbuddy.strategies.replay import entry_stop, execution_minute, exit_reason
 
 OPEN = datetime(2024, 5, 24, 13, 30, tzinfo=UTC)
@@ -53,6 +56,40 @@ def test_h2_needs_six_prior_complete_candles_and_candidate_close():
     assert entry_stop("H2", observations[1:], as_of=OPEN + 35 * MINUTE, **args) is None
 
 
+@pytest.mark.parametrize(("hypothesis", "completed"), [("H1", 31), ("H2", 35)])
+def test_entry_requires_positive_volume_in_the_latest_completed_minute(hypothesis, completed):
+    observations = [minute(i) for i in range(completed)]
+    if hypothesis == "H1":
+        observations[30] = minute(30, high="103", close="102")
+    else:
+        observations[30] = minute(30, low="95")
+    current = observations[-1]
+    args = {"session_open": OPEN, "session_close": CLOSE, "as_of": current.available_at}
+
+    assert entry_stop(hypothesis, observations, **args) is not None
+    observations[-1] = current.model_copy(
+        update={"bar": current.bar.model_copy(update={"volume": 0})}
+    )
+    assert entry_stop(hypothesis, observations, **args) is None
+
+
+def test_minute_visibility_waits_for_completion_and_honors_a_later_receipt():
+    first, second = minute(0), minute(1)
+    cutoff = first.available_at
+    early_second = second.model_copy(update={"available_at": cutoff})
+    late_first = first.model_copy(update={"available_at": cutoff + timedelta(microseconds=1)})
+
+    assert visible_minutes([first, early_second], as_of=cutoff, session_open=OPEN) == {
+        first.bar.start: first.bar
+    }
+    assert visible_minutes([late_first], as_of=cutoff, session_open=OPEN) == {}
+    assert visible_minutes([late_first], as_of=late_first.available_at, session_open=OPEN) == {
+        first.bar.start: first.bar
+    }
+    with pytest.raises(ValueError, match="available before completion"):
+        visible_minutes([early_second], as_of=second.available_at, session_open=OPEN)
+
+
 def test_later_designated_minute_fills_and_exit_precedence():
     decision = OPEN + 31 * MINUTE
     expected = execution_minute(decision, additional_delay=timedelta(0))
@@ -78,6 +115,11 @@ def test_later_designated_minute_fills_and_exit_precedence():
     execution = minute(32)
     assert expected == execution.event_time
     assert simulator.fill(order, execution, as_of=expected, **kwargs) is None
+    made_available_early = execution.model_copy(update={"available_at": expected})
+    assert simulator.fill(order, made_available_early, as_of=expected, **kwargs) is None
+    assert (
+        simulator.fill(order, made_available_early, as_of=execution.available_at, **kwargs) is None
+    )
     assert simulator.fill(order, minute(31), as_of=expected, **kwargs) is None
     assert (
         simulator.fill(order, minute(32, volume=0), as_of=execution.available_at, **kwargs) is None
@@ -96,6 +138,10 @@ def test_later_designated_minute_fills_and_exit_precedence():
     horizon = fill.available_at + 20 * MINUTE
     stop = minute(52)
     assert exit_reason(fill, Decimal(99), stop, as_of=horizon, session_close=CLOSE) == "stop"
+    incomplete = minute(53).model_copy(update={"available_at": horizon})
+    assert (
+        exit_reason(fill, Decimal(99), incomplete, as_of=horizon, session_close=CLOSE) == "horizon"
+    )
     assert exit_reason(fill, Decimal(99), None, as_of=horizon, session_close=CLOSE) == "horizon"
     flatten = CLOSE - 7 * MINUTE
     late_fill = fill.model_copy(update={"available_at": flatten - MINUTE})
@@ -161,6 +207,9 @@ def test_synthetic_runner_settles_complete_exit_and_halts_on_missing_exit():
     assert missing_entry.events[0].reason == "entry_expired"
     assert not missing_entry.halted
     assert len(missing_entry.postings) == 2
+    future = bars[30].model_copy(update={"available_at": bars[30].event_time})
+    with pytest.raises(ValueError, match="available before completion"):
+        run_synthetic_session([*bars[:30], future, *bars[31:]], **kwargs)
 
 
 def test_approved_mandate_applies_fee_cap_and_protective_exit():

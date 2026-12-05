@@ -21,8 +21,10 @@ def visible_minutes(
         if observation.available_at > cutoff:
             continue
         bar = observation.bar
-        if bar is None or bar.start < opening:
+        if bar is None or bar.start < opening or bar.end > cutoff:
             continue
+        if observation.available_at < bar.end:
+            raise ValueError("minute bar marked available before completion")
         series = (
             observation.symbol,
             observation.feed,
