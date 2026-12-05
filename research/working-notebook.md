@@ -3497,3 +3497,12 @@ and volume to publish a bar. This explains the SOXX gaps in the
 retained historical responses. The separate March 2025 IEX gap
 still has no confirmed cause.
 [SOXX evidence and reproduction](../reports/phase-1-approved-replay-clock.md#soxxs-november-2024-sip-minutes)
+
+### E278. Public records narrow the March 10 IEX investigation
+
+Cboe Exchange, Inc. reports more than 7 million trades on IEX
+on March 10, 2025 across all three tapes. Tiingo's IEX REST notice
+began 141 minutes after the first missing Alpaca bar's scheduled
+minute and describes Tiingo's own service. The exchange activity
+and the notice leave the cause of Alpaca's full-day gap unresolved.
+[Public venue and vendor records](../reports/phase-1-approved-replay-clock.md#public-venue-and-vendor-records-for-march-10)

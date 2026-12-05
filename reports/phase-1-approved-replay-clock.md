@@ -415,6 +415,28 @@ uv run --no-sync python scripts/audit_iex_gap_screen_trades.py
 The retained `opening-gap-screen-trade-reconciliation.json` has SHA-256
 `6bb792361e7dbfabd1b92b176840097c2ef3a31f6901f49ff5f607948f08ad31`.
 
+#### Public venue and vendor records for March 10
+
+Cboe Exchange, Inc. reports 7,046,695 IEX trades and 701,360,843
+IEX shares on March 10, 2025, from consolidated tape records. All
+three tapes contributed trades. The same data reports 5,886,711 IEX
+trades on March 7 and 6,142,944 on March 11. These full-day totals
+confirm that the exchange traded on the affected date. They provide
+no minute-level receipt history for the seven ETFs.
+[Cboe historical market volume data](https://www.cboe.com/markets/us/equities/market-statistics/historical-market-volume/)
+
+Tiingo reported degradation on its own IEX REST endpoint from
+15:51 to 17:09 UTC, with its WebSocket service operating normally
+at the time of the initial notice. That reported window began
+2 hours 21 minutes after the 13:30 UTC opening. The opening bar
+is absent from Alpaca's later historical response. The Tiingo notice
+establishes the scope of its own incident. The cause of Alpaca's
+full-day gap remains unconfirmed.
+[Tiingo's incident report](https://status.tiingo.com/cm838pp0p000n37oltr8df3e4)
+
+The retained `march-10-iex-public-context-v1/coverage.json` has
+SHA-256 `841979aa5ecf134cc6bc8c667fb69a33a4885ad0065bc4abbb582fcea07974ca`.
+
 ## Quote coverage in the same IEX bar gaps
 
 The quote audit used the 53 symbol-minutes selected before looking
