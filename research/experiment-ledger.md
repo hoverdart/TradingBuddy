@@ -211,6 +211,14 @@ daily closes. The October 8 daily close equaled the price of a separate
 venue's closing trade. The full NYSE report archive remains unverified.
 [NYSE report sample comparison](reviews/2026-12-03-spy-volatility-inputs.md#public-nyse-eod-report-samples)
 
+The public CTA file index lists closing summaries for all 251 fixed SPY
+sessions. The retained August incident summary and October sample summaries
+all agreed with the Arca closing trades. The August summary agreed with the
+late official-close message. Under Arca's historical round-lot auction rule,
+all 251 archived auction records carry price evidence. Original cutoff
+availability remains open.
+[CTA summary and auction rule](reviews/2026-12-03-spy-volatility-inputs.md#cta-closing-summaries-and-the-round-lot-auction-rule)
+
 The two SPY daily bars and the XLV daily bar that differed from the
 public exchange reports all matched the last close-updating trade
 under Alpaca's documented conditions. In all three cases that trade

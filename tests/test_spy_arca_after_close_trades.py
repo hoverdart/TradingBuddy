@@ -12,9 +12,45 @@ from tradingbuddy.data.alpaca import Page
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_spy_arca_after_close_trades as late_close  # noqa: E402
+import audit_spy_cta_eod_summary as cta_summary  # noqa: E402
 import audit_spy_nyse_eod_samples as eod  # noqa: E402
 import audit_spy_official_close_coverage as official  # noqa: E402
 import trace_sip_daily_closes as daily_close  # noqa: E402
+
+
+def test_cta_close_summary_keeps_iterations_and_market_centers_separate():
+    session = date(2019, 8, 12)
+    close = datetime(2019, 8, 12, 20, tzinfo=UTC)
+    header = ",".join(cta_summary.COLUMNS)
+    rows = [
+        "Mon Aug 12 21:58:27 EDT 2019 prod",
+        header,
+        "ConsEOD,_16:15:11.827,_1.1,SPY   ,Equity,NSDQ,_,288.12,NYSE-ARCA",
+        "PartEOD,_16:15:11.827,_1.2,SPY   ,Equity,NYSE-ARCA,_,288.07,",
+        "ConsEOD,_21:05:56.521,_2.1,SPY   ,Equity,NYSE-ARCA,_,288.07,NYSE-ARCA",
+        "PartEOD,_21:05:56.521,_2.2,SPY   ,Equity,NYSE-ARCA,_,288.07,",
+        "total 4",
+    ]
+    result = cta_summary.read_summary("\n".join(rows).encode(), session, close)
+    first, late = result["iterations"]
+    assert result["row_count"] == 4
+    assert late["transmitted_at_utc"] == "2019-08-13T01:05:56.521000+00:00"
+    assert first["consolidated"]["last_participant"] == "NSDQ"
+    assert first["consolidated"]["price_usd"] == "288.12"
+    assert first["arca_participant"]["price_usd"] == late["consolidated"]["price_usd"] == "288.07"
+    cta_summary.compare_iteration(first, Fraction("288.12"), Fraction("288.07"), set(), None)
+    assert first["consolidated"]["matches_alpaca_raw_daily"] is True
+    assert first["arca_participant"]["matches_alpaca_raw_daily"] is False
+    assert first["arca_participant"]["matches_arca_official_close_message"] is None
+
+    for malformed, message in (
+        ([*rows[:-1], "total 3"], "Invalid CTA EOD summary row"),
+        ([*rows[:2], rows[2].replace(",_,", ",20190809,"), *rows[3:]], "carried-forward"),
+        ([*rows[:-1], rows[-2], "total 5"], "duplicate"),
+        ([*rows[:-2], "total 3"], "complete SPY close pair"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            cta_summary.read_summary("\n".join(malformed).encode(), session, close)
 
 
 def test_audit_keeps_late_arca_corrections_within_the_terminal_receipt_clock(tmp_path):

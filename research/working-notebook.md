@@ -3189,3 +3189,13 @@ Confirmation at the cutoff funded the $101 share, and a repeated
 confirmation left the account unchanged. The actual broker cash clock
 remains unverified.
 [Broker booking and balance confirmation](reviews/2026-12-04-spy-distribution-rehearsal.md#broker-booking-and-balance-confirmation)
+
+### E253. CTA summaries corroborate the Arca close on the three fixed dates
+
+The public CTA archive lists all 251 sessions in the SPY formation grid.
+Across the nine summary iterations downloaded for the August 12 incident
+and two October sample dates, both last-price fields agreed with the Arca
+closing trade and differed from the raw daily bar. The August summary also
+agreed with the late Arca official-close message. All 251 sessions had
+round-lot Arca closing trades. Direct summary comparisons cover three dates.
+[CTA closing summaries](reviews/2026-12-03-spy-volatility-inputs.md#cta-closing-summaries-and-the-round-lot-auction-rule)

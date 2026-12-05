@@ -49,10 +49,13 @@ def url_for(session):
 
 
 def capture(root, session):
+    return capture_summary(cxe_directory(root, session), url_for(session), session)
+
+
+def capture_summary(directory, url, session):
     started = now_utc()
-    attempt = checked_path(cxe_directory(root, session) / uuid4().hex)
+    attempt = checked_path(directory / uuid4().hex)
     attempt.mkdir(parents=True)
-    url = url_for(session)
     digest = sha256()
     size = 0
     with requests.get(
@@ -93,6 +96,17 @@ def capture(root, session):
         }
     publish(checked_path(attempt / "receipt.json"), receipt)
     return attempt
+
+
+def verified_body(path, record):
+    size = record["body_bytes"]
+    if type(size) is not int or not 0 <= size <= BODY_LIMIT:
+        raise ValueError("Invalid CTS summary receipt body size")
+    with checked_path(path.with_name("body")).open("rb") as source:
+        body = source.read(size + 1)
+    if len(body) != size or sha256(body).hexdigest() != record["body_sha256"]:
+        raise ValueError("CTS summary body disagrees with its receipt")
+    return body
 
 
 def read_cxe(body, session, *, selected_symbols=SYMBOLS):
@@ -175,13 +189,7 @@ def audit(root, session, as_of, *, retain=False, selected_symbols=SYMBOLS):
         return {**report, "status": "receipt_pending"}
     succeeded = [item for item in visible if item[2]["http_status"] == 200]
     received, path, record, digest = max(succeeded or visible, key=lambda item: item[:2])
-    size = record["body_bytes"]
-    if type(size) is not int or not 0 <= size <= BODY_LIMIT:
-        raise ValueError("Invalid CTS CXE receipt body size")
-    with checked_path(path.with_name("body")).open("rb") as source:
-        body = source.read(size + 1)
-    if len(body) != size or sha256(body).hexdigest() != record["body_sha256"]:
-        raise ValueError("CTS CXE body disagrees with its receipt")
+    body = verified_body(path, record)
     report |= {
         "url": record["url"],
         "archive_received_at_utc": received.isoformat(),

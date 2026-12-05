@@ -152,6 +152,55 @@ The report SHA-256 is
 Use `--fetch` to capture the four public files into quarantine.
 [Sample reconciliation](../../scripts/audit_spy_nyse_eod_samples.py)
 
+### CTA closing summaries and the round-lot auction rule
+
+The public CTA directory lists a dated closing summary for all **251**
+sessions in the fixed formation span. The audit downloaded the three dates
+already under review. August 12 was the documented SIP incident, and
+October 7 and 8 were the public NYSE ETF report samples. Each download
+passed the file total check. The consolidated and Arca participant records
+agreed with the Arca closing trade and differed from the Alpaca daily bar in
+all nine retained summary iterations.
+[CTA file inventory](https://ftp.nyse.com/cts_summary_files/) · [CTA summary documentation](https://www.ctaplan.com/files)
+
+| Session | Retained SPY summary iterations | First summary transmission (UTC) | CTA consolidated and Arca participant last price |
+| --- | ---: | --- | ---: |
+| 2019-08-12 | 1 | 2019-08-13 01:05:56.521 | $288.07 |
+| 2019-10-07 | 4 | 2019-10-07 20:15:06.857 | $293.08 |
+| 2019-10-08 | 4 | 2019-10-08 20:15:11.827 | $288.53 |
+
+The August summary agreed with the late Arca `M` message at
+`2019-08-13T00:08:12.113789Z`. The two October summaries also agreed with
+the corresponding NYSE ETF report's primary close field. The August file
+retained only one iteration. Nasdaq disclosed that the SIP incident included
+incorrect official closing prices and that its index process used
+consolidated closing values for Tapes A and B. The CTA rows report the last
+prices from the summary stream. The audit retains their transmission and
+download clocks separately. Original local receipt times remain unknown.
+[August CTA closing summary](https://ftp.nyse.com/cts_summary_files/CTA.Summary.EODSUM.20190812.csv) · [Nasdaq incident notice](https://www.nasdaqtrader.com/TraderNews.aspx?id=fpnews2019-24)
+
+The contemporaneous Arca rule defines the official close as the price of a
+closing auction of at least one round lot when such an auction occurs. Arca
+identifies those reports with condition `6`. All 251 sessions contain a
+qualifying Arca `6` record. August 12 is the only session whose Arca closing
+trade timestamp falls at least one minute after the scheduled close. This
+supports the auction price as a candidate for the official-close definition
+under the exchange rule. Direct CTA comparisons cover three sessions, and
+the other archived summaries and the original decision-time delivery remain
+unverified. The eventual strategy close definition stays open.
+[SEC approval and rule text](https://www.federalregister.gov/documents/2018/03/26/2018-06014/self-regulatory-organizations-nyse-arca-inc-order-approving-a-proposed-rule-change-to-amend-nyse) · [NYSE Arca condition reporting](https://public-inspection.federalregister.gov/2016-32036.pdf?1483623938=#page=2)
+
+```bash
+uv run --no-sync python scripts/audit_spy_cta_eod_summary.py --fetch
+uv run --no-sync python scripts/audit_spy_cta_eod_summary.py
+shasum -a 256 data/quarantine/spy-cta-eod-summary-v1/coverage.json
+```
+
+The private report has SHA-256
+`898aaa1dfa4a64a65d20c7be19be64723d50c56d0fbfad510ecb5b91d9a6309a`.
+It binds the public directory, three CTA summary files, both NYSE samples,
+and the original Alpaca receipts.
+
 ### SIP trade records behind the sample differences
 
 The follow-up traced all three mismatches in the public exchange
