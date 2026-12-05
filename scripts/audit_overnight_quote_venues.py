@@ -13,7 +13,7 @@ import observe_overnight_delayed_quotes as delayed
 from audit_xlf_basket_sources import safe_path
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import decode_archived_pages, market_rows, usable_quote
-from public_http_receipt import request, stamp, verify_response
+from public_http_receipt import request, verify_response
 
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
@@ -137,15 +137,10 @@ def delayed_venues(root, at):
     if at < deadline:
         return {"status": "pending"}
     attempt = safe_path(root / delayed.ARCHIVE / str(delayed.SESSION) / "capture")
-    manifest = safe_path(attempt / "manifest.json")
-    if not manifest.is_file():
+    published = delayed.read_published_capture(attempt, at)
+    if published is None:
         return {"status": "not_observed"}
-    raw = manifest.read_bytes()
-    if stamp(json.loads(raw)["finished_at_utc"]) > at:
-        return {"status": "not_observed"}
-    evidence, quotes = delayed.read_capture(attempt)
-    if raw != manifest.read_bytes():
-        raise ValueError("Delayed venue capture changed during verification")
+    evidence, quotes, manifest_hash, available = published
     if evidence["status"] != "verified_capture":
         return {"status": "incomplete"}
     return {
@@ -153,7 +148,8 @@ def delayed_venues(root, at):
         "feed": delayed.FEED,
         "venue_label_scope": "sip_stock_exchange_codes",
         "frames_sha256": evidence["frames_sha256"],
-        "manifest_sha256": sha256(raw).hexdigest(),
+        "manifest_sha256": manifest_hash,
+        "manifest_available_at_utc": available.isoformat(),
         "checkpoints": {
             label: {
                 "receipt_cutoff_utc": cutoff.isoformat(),

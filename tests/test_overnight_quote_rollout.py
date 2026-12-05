@@ -380,8 +380,40 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
     assert checkpoints["capture_deadline"]["symbols"]["SPY"]["after"]["quote_updates"] == 1
     assert report["first_post_boundary_quote_received_at_utc"]["XLF"] == (cutoff + tick).isoformat()
 
+    manifest_path = attempt / "manifest.json"
+    assert compare.compare(tmp_path, deadline, phase=phase)["reason"] == "capture_not_yet_available"
+    capture_available = deadline + tick
+    original_manifest = manifest_path.read_bytes()
+
+    class RecoveryClock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return capture_available.astimezone(tz)
+
+    with monkeypatch.context() as recovery:
+        recovery.setattr(timed, "now_utc", lambda: capture_available)
+        recovery.setattr(delayed, "datetime", RecoveryClock)
+        delayed.recover_capture_publication(attempt, phase=phase)
+    assert manifest_path.read_bytes() == original_manifest
+
+    read_bytes = Path.read_bytes
+
+    def guard_capture_reads(path):
+        if path == manifest_path or path == attempt / "frames.jsonl":
+            pytest.fail("Archive bytes were read before publication")
+        return read_bytes(path)
+
+    with monkeypatch.context() as early_reader:
+        early_reader.setattr(Path, "read_bytes", guard_capture_reads)
+        assert (
+            compare.compare(tmp_path, deadline, phase=phase)["reason"]
+            == "capture_not_yet_available"
+        )
+        if phase == "overnight-opening":
+            assert venues.delayed_venues(tmp_path, deadline)["status"] == "not_observed"
     if phase == "overnight-opening":
-        venue_report = venues.delayed_venues(tmp_path, deadline)
+        venue_report = venues.delayed_venues(tmp_path, capture_available)
+        assert venue_report["manifest_available_at_utc"] == capture_available.isoformat()
         checkpoints = venue_report["checkpoints"]
         assert checkpoints["delayed_window_end"]["symbols"]["XLF"]["after"]["quote_updates"] == 0
         assert checkpoints["capture_deadline"]["symbols"]["XLF"]["after"]["quote_updates"] == 1
@@ -391,8 +423,11 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
     window = delayed.HISTORICAL_WINDOWS[phase]
     unrelated = next(name for name in delayed.HISTORICAL_WINDOWS.values() if name != window)
     quote_archive(historical / f"{unrelated}-sip.json", "sip", mark, [mark])
-    assert compare.compare(tmp_path, deadline, phase=phase)["historical_status"] == "not_observed"
-    now = deadline
+    assert (
+        compare.compare(tmp_path, capture_available, phase=phase)["historical_status"]
+        == "not_observed"
+    )
+    now = capture_available
     elapsed = 0
 
     class Clock(datetime):
@@ -414,6 +449,7 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
     monkeypatch.setattr(compare, "sleep", publish_history)
     reconciliation = compare.compare_when_history_available(tmp_path, 60, phase=phase)
     assert reconciliation["status"] == "compared"
+    assert reconciliation["stream_manifest_available_at_utc"] == capture_available.isoformat()
     assert reconciliation["overnight_event_date_et"] == event_date
     compared = reconciliation["checkpoints"]
     assert compared["delayed_window_end"]["symbols"]["SPY"] == {
@@ -472,9 +508,20 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
         with pytest.raises(ValueError, match="Historical SIP archive changed"):
             compare.compare(tmp_path, now, phase=phase)
 
+    capture_marker = timed.marker_for(manifest_path)
+    marker_body = capture_marker.read_bytes()
+    capture_marker.write_text(
+        json.dumps({**json.loads(marker_body), "available_at_utc": (deadline - tick).isoformat()})
+    )
+    with pytest.raises(ValueError, match="publication precedes capture completion"):
+        compare.compare(tmp_path, now, phase=phase)
+    capture_marker.write_bytes(marker_body)
+
     (attempt / "manifest.json").write_text(
         json.dumps({**manifest, "interruption": "ConnectionClosedError"})
     )
+    with pytest.raises(ValueError, match="publication report checksum mismatch"):
+        compare.compare(tmp_path, now, phase=phase)
     assert delayed.verify(attempt, phase=phase)["status"] == "incomplete_capture"
 
     def verify_frames(changes, *, interruption):
@@ -511,13 +558,19 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
 
 
 @pytest.mark.parametrize(
-    ("history", "expected_sleeps"), [("not_observed", [15, 1]), ("request_failed", [])]
+    ("outcome", "expected_sleeps"),
+    [
+        ({"status": "incomplete", "historical_status": "not_observed"}, [15, 1]),
+        ({"status": "incomplete", "historical_status": "request_failed"}, []),
+        ({"status": "incomplete", "reason": "capture_manifest_missing"}, [15, 1]),
+        ({"status": "pending", "reason": "capture_not_yet_available"}, [15, 1]),
+        ({"status": "pending", "reason": "capture_window_open"}, []),
+    ],
 )
 def test_wait_for_overnight_history_is_bounded_and_refusal_is_terminal(
-    tmp_path, monkeypatch, history, expected_sleeps
+    tmp_path, monkeypatch, outcome, expected_sleeps
 ):
     sleeps = []
-    outcome = {"status": "incomplete", "historical_status": history}
     monkeypatch.setattr(compare, "compare", lambda *_, **__: outcome)
     monkeypatch.setattr(compare, "monotonic", lambda: sum(sleeps))
     monkeypatch.setattr(compare, "sleep", sleeps.append)
@@ -526,7 +579,7 @@ def test_wait_for_overnight_history_is_bounded_and_refusal_is_terminal(
 
 
 @pytest.mark.parametrize("phase", ["overnight-opening", "early-session"])
-def test_delayed_capture_preserves_the_band_values_and_later_receipts(tmp_path, phase):
+def test_delayed_capture_preserves_the_band_values_and_later_receipts(tmp_path, monkeypatch, phase):
     _, mark, end = delayed.marks(phase)
     early = phase == "early-session"
     expected_mark = "2026-12-07T09:00:00+00:00" if early else "2026-12-07T02:00:00+00:00"
@@ -614,4 +667,7 @@ def test_delayed_capture_preserves_the_band_values_and_later_receipts(tmp_path, 
         with pytest.raises(ValueError, match="receipt provenance"):
             delayed.read_capture(attempt)
     else:
-        assert venues.delayed_venues(tmp_path, deadline)["status"] == "verified_capture"
+        available = deadline + tick
+        monkeypatch.setattr(timed, "now_utc", lambda: available)
+        timed.publish_timed_report(attempt / "manifest.json", manifest)
+        assert venues.delayed_venues(tmp_path, available)["status"] == "verified_capture"

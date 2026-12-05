@@ -21,6 +21,7 @@ from observe_employment_iex_quotes import (
     retain_frame,
     subscribe,
 )
+from opening_receipt_publication import marker_for, publish_timed_report, read_timed_report
 from probe_alpaca_stream import StreamError, decode_message
 from probe_delayed_sip_trades import CAPTURE_GRACE, DELAY, FEED, URL, connection
 from verify_alpaca_stream import parse_utc
@@ -108,7 +109,11 @@ async def collect(
         "frames_sha256": sha256(frames.read_bytes()).hexdigest(),
         "interruption": interruption,
     }
-    publish(attempt / "manifest.json", manifest)
+    manifest_path = safe_path(attempt / "manifest.json")
+    if preflight:
+        publish(manifest_path, manifest)
+    else:
+        publish_timed_report(manifest_path, manifest)
 
 
 def reference_record(received, event, row):
@@ -190,6 +195,10 @@ def reference_report(records, acknowledgement, subscribed, start, mark, end, dea
 
 def read_capture(attempt, *, phase=PHASES[0]):
     manifest = json.loads(safe_path(attempt / "manifest.json").read_bytes())
+    return _read_capture(attempt, manifest, phase)
+
+
+def _read_capture(attempt, manifest, phase):
     raw = safe_path(attempt / "frames.jsonl").read_bytes()
     start, mark, end = marks(phase)
     deadline = end + DELAY + CAPTURE_GRACE
@@ -339,6 +348,32 @@ def verify(attempt, *, phase=PHASES[0]):
     return report
 
 
+def read_published_capture(attempt, as_of, *, phase=PHASES[0]):
+    path = safe_path(attempt / "manifest.json")
+    published = read_timed_report(path, as_of)
+    if published is None:
+        return None
+    raw, available = published
+    manifest = json.loads(raw)
+    if parse_utc(manifest["finished_at_utc"]) > available:
+        raise ValueError("Manifest publication precedes capture completion")
+    if manifest["mode"] != "capture":
+        raise ValueError("Published overnight manifest must describe a scheduled capture")
+    report, rows = _read_capture(attempt, manifest, phase)
+    return report, rows, sha256(raw).hexdigest(), available
+
+
+def recover_capture_publication(attempt, *, phase):
+    path = safe_path(attempt / "manifest.json")
+    if marker_for(path).exists():
+        return
+    manifest = json.loads(path.read_bytes())
+    if manifest["mode"] != "capture" or parse_utc(manifest["finished_at_utc"]) > datetime.now(UTC):
+        raise ValueError("Cannot recover publication for an unfinished scheduled capture")
+    _read_capture(attempt, manifest, phase)
+    publish_timed_report(path, manifest)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("capture", "preflight", "verify"))
@@ -364,7 +399,15 @@ def main():
                     phase=args.phase,
                 )
             )
-        report = verify(attempt, phase=args.phase)
+        if args.mode == "preflight":
+            report = verify(attempt, phase=args.phase)
+        else:
+            if args.mode == "verify":
+                recover_capture_publication(attempt, phase=args.phase)
+            published = read_published_capture(attempt, datetime.now(UTC), phase=args.phase)
+            if published is None:
+                raise ValueError("Overnight capture publication is not yet available")
+            report, _, _, _ = published
         publish(safe_path(attempt / "report.json"), report)
     except (*INCOMPLETE, MissingCredentials) as error:
         parser.error(str(error))

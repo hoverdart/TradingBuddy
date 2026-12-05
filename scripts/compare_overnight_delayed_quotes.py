@@ -43,13 +43,10 @@ def compare(root, at, *, phase=delayed.PHASES[0]):
     manifest = safe_path(attempt / "manifest.json")
     if not manifest.is_file():
         return {**result, "status": "incomplete", "reason": "capture_manifest_missing"}
-    raw_manifest = manifest.read_bytes()
-    clock = utc(datetime.fromisoformat(json.loads(raw_manifest)["finished_at_utc"]))
-    if clock > at:
+    published = delayed.read_published_capture(attempt, at, phase=phase)
+    if published is None:
         return {**result, "status": "pending", "reason": "capture_not_yet_available"}
-    capture, stream_rows = delayed.read_capture(attempt, phase=phase)
-    if raw_manifest != manifest.read_bytes():
-        raise ValueError("Delayed SIP quote manifest changed during verification")
+    capture, stream_rows, manifest_hash, available = published
     if capture["status"] != "verified_capture":
         return {**result, "status": "incomplete", "reason": "capture_not_verified"}
     _, opening, closing = rollout.windows(delayed.SESSION)
@@ -84,7 +81,8 @@ def compare(root, at, *, phase=delayed.PHASES[0]):
     result.update(
         status="compared",
         overnight_event_date_et=capture["overnight_event_date_et"],
-        stream_manifest_sha256=sha256(raw_manifest).hexdigest(),
+        stream_manifest_sha256=manifest_hash,
+        stream_manifest_available_at_utc=available.isoformat(),
         stream_frames_sha256=capture["frames_sha256"],
         historical_receipt_sha256=historical["receipt_sha256"],
         historical_page_receipts_utc=[receipt.isoformat() for receipt in receipts],
@@ -113,12 +111,15 @@ def compare(root, at, *, phase=delayed.PHASES[0]):
 
 
 def compare_when_history_available(root, wait_seconds, *, phase=delayed.PHASES[0]):
-    """Poll for the historical artifact while retaining the original stream checkpoints."""
+    """Poll for ready inputs while retaining the original stream checkpoints."""
     deadline = monotonic() + wait_seconds
     while True:
         report = compare(root, datetime.now(UTC), phase=phase)
         remaining = deadline - monotonic()
-        if report.get("historical_status") != "not_observed" or remaining <= 0:
+        awaiting_input = report.get("historical_status") == "not_observed" or report.get(
+            "reason"
+        ) in {"capture_manifest_missing", "capture_not_yet_available"}
+        if not awaiting_input or remaining <= 0:
             return report
         sleep(min(POLL_SECONDS, remaining))
 
@@ -156,7 +157,7 @@ def main():
         metavar="SECONDS",
         type=int,
         default=0,
-        help="Wait for the overnight historical SIP receipt to become available",
+        help="Wait for the overnight capture publication and historical SIP receipt",
     )
     args = parser.parse_args()
     if args.wait_for_history < 0:

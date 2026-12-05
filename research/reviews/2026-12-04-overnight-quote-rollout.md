@@ -279,8 +279,9 @@ clocks. The Blue Ocean archive stays separate.
 
 The private comparison is loaded for Monday at 6:53 a.m. Pacific,
 five minutes after the historical collector's scheduled start.
-If the historical SIP archive is still pending, the comparison checks
-again every 15 seconds for up to 15 minutes. It only reads the archives.
+If the delayed capture publication or historical SIP archive is still
+pending, the comparison checks again every 15 seconds for up to 15
+minutes. It only reads the archives.
 A provider refusal or an unverifiable stream capture ends the comparison
 with an incomplete status. Expiry also returns an incomplete status.
 The receipt cutoff for each stream checkpoint stays fixed while the
@@ -297,6 +298,27 @@ remains pending.
 ```sh
 uv run --no-sync python scripts/compare_overnight_delayed_quotes.py --wait-for-history 900
 ```
+
+### Publication of the delayed capture
+
+After closing and syncing the retained frames, the recorder publishes
+the capture manifest and a separate receipt for its SHA-256 and local
+availability time. Comparison and venue readers check the publication
+receipt before opening the manifest or frames. They decode the same
+manifest bytes bound by the receipt. A publication timestamp that
+precedes capture completion fails verification.
+
+If the recorder stopped after writing the manifest, the capture
+`verify` command can verify the frames and restore the missing marker at
+the current time. This records the recovery observation and preserves
+the exact archived manifest. The comparison only waits for the input.
+
+Both installed runtime profiles exercised the collector, exact-cutoff
+reader, later historical comparison and recovery for both phases.
+The native checks reverified the seven loaded schedules. The market
+captures are pending. The private
+`capture-publication-preflight-20261205T203140046839Z.json` receipt has
+SHA-256 `e1b9228cccdad3e26082249619cafba14238413a830d46ff0236572c8611ecdc`.
 
 ### Publication of the comparison result
 

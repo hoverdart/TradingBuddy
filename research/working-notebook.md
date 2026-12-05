@@ -6550,3 +6550,18 @@ overnight open and the 4 a.m. Eastern transition. They also reproduced
 the three retained subscription preflights. All seven launchd jobs
 matched their installed calendars. The live captures are pending.
 [Coverage rules and deployment receipt](reviews/2026-12-04-overnight-quote-rollout.md#coverage-at-each-cutoff)
+
+### E404. Verify when the overnight archive became readable
+
+The capture now records a separate publication clock for the exact
+manifest. Both comparison and venue readers withheld the manifest and
+frames before publication, even when capture had finished. They
+accepted the archive at the observed clock and rejected a changed
+manifest or a publication clock that preceded capture completion.
+
+Both private runtime profiles passed the synthetic collector-to-reader
+path for the overnight open and early-session transition. They
+reconciled the later historical quote and recovered a missing marker
+using the original manifest bytes and a later local clock. All seven
+loaded schedules verified. The live captures are pending.
+[Capture publication and deployment receipt](reviews/2026-12-04-overnight-quote-rollout.md#publication-of-the-delayed-capture)
