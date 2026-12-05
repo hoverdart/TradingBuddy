@@ -83,3 +83,34 @@ uv run --no-sync python scripts/audit_iex_native_tops.py --retain
 
 The retained sequence report has SHA-256
 `0a8eb173d6f52e622f48162349431e5e21feabb881f76e958a0b847608f34d83`.
+
+## Same-session Alpaca clock and size comparison
+
+Two separate Alpaca historical IEX requests covered the first 11 whole
+seconds of the August 22, 2023 sample. None of the Alpaca timestamps
+matched a native event, native send, or Databento capture timestamp
+exactly for the same symbol. The comparison then searched for the
+earliest and latest possible matches of the full ordered bid and ask
+price series. It compared size only at positions where both matches
+agreed. This aligns all 1,051 Alpaca rows uniquely within the two
+retained sequences, with one additional native XLF quote in the window.
+
+| Symbol | Native quotes | Alpaca quotes uniquely aligned | Both sizes equal floored 100-share lots | Aligned native quotes with a partial lot | Median Alpaca timestamp after native event |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SPY | 979 | 979 | 979 | 507 | 294.929 µs |
+| XLF | 73 | 72 | 72 | 7 | 307.018 µs |
+
+The observed size mapping agrees with Alpaca's historical round-lot
+documentation and the applicable 100-share convention. The spot check
+uses historical IEX REST data from 2023. Alpaca's original local frame
+receipts and the units of the December 2026 live stream remain unverified.
+The observed offsets describe these aligned sequences.
+[Alpaca historical quote size fields](https://docs.alpaca.markets/us/reference/stockquotesingle-1)
+· [SEC pre-November 2025 round-lot methodology](https://www.sec.gov/featured-topics/market-structure-analytics/market-activity-report-methodology)
+
+```sh
+uv run --no-sync python scripts/audit_iex_historical_quote_clocks.py --retain
+```
+
+The comparison receipt has SHA-256
+`ea5cf2261738f8fee9619b2094f0f2f16acf48e7336c449dc55fca078deefc9d`.

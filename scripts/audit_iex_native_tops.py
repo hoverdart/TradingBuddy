@@ -3,6 +3,7 @@
 import argparse
 import json
 from collections import Counter
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from struct import Struct, unpack_from
@@ -24,6 +25,17 @@ PREFIX_SIZE = 4 * 1024 * 1024
 SYMBOLS = ("SPY", "XLF")
 TRANSPORT = Struct("<BBHIIHHQQQ")
 QUOTE = Struct("<cBq8sIqqI")
+
+
+@dataclass(frozen=True)
+class TopsQuote:
+    event_ns: int
+    sent_ns: int
+    captured_ns: int
+    bid_shares: int
+    bid_price: int
+    ask_price: int
+    ask_shares: int
 
 
 def segment_messages(payload, count):
@@ -53,6 +65,7 @@ def inspect_packets(capture):
     previous_event = {}
     first_books = {}
     first_conflict = None
+    selected_quotes = {symbol: [] for symbol in SYMBOLS}
     repeated_timestamps = set()
     conflicting_timestamps = set()
     backwards_timestamps = Counter()
@@ -85,16 +98,20 @@ def inspect_packets(capture):
                 continue
             if len(message) != QUOTE.size:
                 raise ValueError("Unexpected IEX TOPS quote message length")
-            _, _, event, symbol_bytes, *terms = QUOTE.unpack(message)
+            _, _, event, symbol_bytes, bid_shares, bid, ask, ask_shares = QUOTE.unpack(message)
             symbol = symbol_bytes.decode("ascii").rstrip()
             if not symbol or not 0 < event <= sent:
                 raise ValueError("Invalid IEX TOPS quote symbol or event clock")
+            if symbol in selected_quotes:
+                selected_quotes[symbol].append(
+                    TopsQuote(event, sent, received, bid_shares, bid, ask, ask_shares)
+                )
             per_symbol[symbol] += 1
             if event < previous_event.get(symbol, 0):
                 backwards_timestamps[symbol] += 1
             previous_event[symbol] = event
             event_key = (symbol, event)
-            book = tuple(terms)
+            book = (bid_shares, bid, ask, ask_shares)
             if event_key in first_books:
                 repeated_timestamps.add(event_key)
                 earlier_book, earlier_sequence = first_books[event_key]
@@ -118,7 +135,7 @@ def inspect_packets(capture):
     port, channel, session = stream
     repeated = Counter(symbol for symbol, _ in repeated_timestamps)
     conflicting = Counter(symbol for symbol, _ in conflicting_timestamps)
-    return {
+    report = {
         "udp_destination_port": port,
         "iex_tp_channel": channel,
         "iex_tp_session_id": session,
@@ -144,19 +161,20 @@ def inspect_packets(capture):
             for symbol in SYMBOLS
         },
     }
+    return report, selected_quotes
 
 
-def audit(root, *, fetch):
+def read_sample(root, *, fetch):
     path = checked_path(root / ARCHIVE / f"{SESSION_DATE}-databento-4mib.http.json")
     fetched = fetch and not path.is_file()
     receipt = (
         request_prefix(URL, prefix_bytes=PREFIX_SIZE) if fetched else json.loads(path.read_bytes())
     )
     compressed, received = verify_prefix(receipt, URL, COMPRESSED_SIZE, prefix_bytes=PREFIX_SIZE)
-    result = inspect_packets(packets(decoded_prefix(compressed)))
+    result, selected_quotes = inspect_packets(packets(decoded_prefix(compressed)))
     if fetched:
         publish(path, receipt)
-    return {
+    report = {
         "scope": "databento_public_historical_iex_native_tops_prefix",
         "source_url": URL,
         "session_date_et": SESSION_DATE,
@@ -165,6 +183,7 @@ def audit(root, *, fetch):
         "receipt_sha256": sha256(path.read_bytes()).hexdigest(),
         **result,
     }
+    return report, selected_quotes
 
 
 def main():
@@ -177,7 +196,7 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing private quote archive")
-        report = audit(root, fetch=args.fetch)
+        report, _ = read_sample(root, fetch=args.fetch)
         if args.retain:
             publish(checked_path(root / ARCHIVE / f"{SESSION_DATE}-sequence-audit.json"), report)
         print(json.dumps(report, indent=2, sort_keys=True))

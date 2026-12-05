@@ -2754,3 +2754,12 @@ quotes had no repeated event timestamp within a symbol. A fixture
 verified that different books at one event time retain their native
 order. The December 2026 Alpaca conflicts still lack a native match.
 [Native IEX sequence check](reviews/2026-12-04-iex-quote-order.md#native-iex-sequence-check)
+
+### E209. Native and historical IEX prices can align on different clocks
+
+The August 2023 native and Alpaca IEX quotes shared no exact event-clock
+matches in the first 11 seconds. All 1,051 Alpaca rows aligned uniquely
+by the ordered bid and ask prices. At each aligned row, both reported
+Alpaca sizes equaled native shares rounded down to 100-share lots.
+That confirms the size representation for this historical sample.
+[Historical IEX quote clock and size comparison](reviews/2026-12-04-iex-quote-order.md#same-session-alpaca-clock-and-size-comparison)
