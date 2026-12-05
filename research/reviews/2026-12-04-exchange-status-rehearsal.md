@@ -156,6 +156,37 @@ the behavior of the replay on synthetic receipts. The archive still
 lacks an observed SPY or XLF halt-to-resume pair for this check.
 [NYSE reopening process](https://www.nyse.com/network/article/nyse-increases-resiliancy-during-extreme-volatility/)
 
+### Historical coverage on the two NYSE Arca examples
+
+The audit used the two previously matched exchange notices and requested
+one raw SIP minute-bar history per symbol for the regular session. Each
+request returned one page. It rounded the public scheduled trade
+resumption up to the next five-minute boundary and checked the following
+seven candles, clipping the count at the session close. Neither the
+schedule nor the later historical bars supplies the original subscriber
+receipt time. [Nasdaq field definitions](https://www.nasdaqtrader.com/Trader.aspx?id=TradeHaltCodes) ·
+[Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+
+| Case | Scheduled trade resumption, Eastern | Seven-candle window, Eastern | Usable minutes before close | Complete candles from the start |
+| --- | --- | --- | ---: | ---: |
+| DMXU, December 2 | 10:05:03 a.m. | 10:10–10:45 a.m. | 1 of 35 | 0 |
+| DGZ, December 3 | 3:32:49 p.m. | 3:35–4:10 p.m. | 2 of 25 | 0 |
+
+Each scheduled pause contained four whole minutes. The historical SIP
+response supplied no positive-volume bar in those minutes. DGZ's
+session ended ten minutes before the theoretical warmup could finish.
+DMXU had enough scheduled market time, but its bar history was sparse
+throughout the day. These two instruments illustrate different data
+constraints. The SPY/XLF warmup still needs a verified resumption.
+
+```sh
+uv run --no-sync python scripts/audit_arca_halt_warmup.py
+```
+
+The private `arca-halt-warmup-v1/coverage.json` receipt binds both RSS
+sources and both complete historical responses. Its SHA-256 is
+`0acb3713b1f3317d0b448bfe49e9827a871123eae01ec4dd541ccb6e36987071`.
+
 ## Shutdown and flat-account confirmation
 
 The offline shutdown procedure commits an entry halt before it reads

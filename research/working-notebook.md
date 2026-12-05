@@ -2988,3 +2988,14 @@ coverage until its receipt arrived. A repeat resume left the warmup
 clock intact and a second halt invalidated it. A wick rule with a
 post-resumption reference remains a research candidate.
 [Wick-rule resumption rehearsal](reviews/2026-12-04-exchange-status-rehearsal.md#wick-rule-inputs-after-a-halt)
+
+### E232. A scheduled reopening can leave too few usable bars
+
+The two previously documented Arca trading pauses showed different limits
+on a fresh seven-candle window. After DMXU's December 2 scheduled
+resumption, the selected 35 minutes contained one usable SIP bar.
+After DGZ's December 3 scheduled resumption, the session had just 25
+whole minutes available for warmup and two usable bars in that span.
+These are later historical bar counts from the scheduled resumption.
+The original status and bar receipt times remain unknown.
+[Arca halt coverage](reviews/2026-12-04-exchange-status-rehearsal.md#historical-coverage-on-the-two-nyse-arca-examples)

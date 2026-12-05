@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from audit_arca_halt_warmup import warmup_coverage  # noqa: E402
 from audit_halt_resumption import notices, sample_halts  # noqa: E402
 
 
@@ -48,3 +49,28 @@ def test_rejects_truncated_rss_and_a_mismatched_halt_date():
             rss(1, rss_item("OVERNIGHT", "T3", "19:50:00", "12/02/2026", "08:55:00", "09:00:00")),
             date(2026, 12, 2),
         )
+
+
+def test_halt_warmup_uses_whole_minutes_and_does_not_cross_the_close():
+    params = {
+        "opening": pd.Timestamp("2026-12-03T14:30:00Z"),
+        "closing": pd.Timestamp("2026-12-03T21:00:00Z"),
+        "halt": pd.Timestamp("2026-12-03T20:27:49.716Z"),
+        "scheduled_resume": pd.Timestamp("2026-12-03T20:32:49Z"),
+    }
+    starts = pd.date_range("2026-12-03T20:35:00Z", periods=25, freq="min")
+    bar = {"o": 100, "h": 102, "l": 99, "c": 101, "v": 1}
+    rows = [(params["halt"].floor("min"), bar), *((stamp, bar) for stamp in starts)]
+    summary = warmup_coverage(rows, **params)
+    assert summary["full_minutes_inside_scheduled_pause"] == 4
+    assert summary["usable_minutes_inside_scheduled_pause"] == 0
+    assert summary["seven_candle_end_utc"] == "2026-12-03T21:10:00+00:00"
+    assert summary["warmup_minutes_inside_session"] == summary["usable_warmup_minutes"] == 25
+    assert summary["initial_complete_candles"] == 5
+    assert not summary["seven_candles_covered"]
+
+    sparse = warmup_coverage([*rows[:6], *rows[7:]], **params)
+    assert sparse["missing_or_zero_volume_warmup_minutes_utc"] == ["2026-12-03T20:40:00+00:00"]
+    assert sparse["initial_complete_candles"] == 1
+    with pytest.raises(ValueError, match="unique, ordered bars"):
+        warmup_coverage([*rows, rows[-1]], **params)
