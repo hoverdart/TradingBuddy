@@ -3657,3 +3657,62 @@ and verification receipts and bound the saved report by SHA-256.
 A synthetic example reproduced an abstention for a missing capture
 and rejected a changed decision input digest.
 [Reproduction command and receipt evidence](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)
+
+### E286. A paired funding-rate input for the XLF open
+
+**Candidate.** At 10:00 a.m. Eastern, test whether a high
+SOFR-minus-EFFR funding basis warrants reducing hypothetical XLF
+size. SOFR measures Treasury-backed overnight borrowing, and EFFR
+measures unsecured federal funds transactions. Require both latest
+locally visible rates to describe the same effective date. Withhold
+the paired comparison when either receipt is late or the dates
+differ. Compare against the unchanged opening rule and a fixed-size
+control matched on intended development exposure. A calendar-only
+control can test whether month- and quarter-end timing alone accounts
+for any eventual result. Keep freshness, the threshold and the size
+reduction open until registration.
+[New York Fed reference rates](https://www.newyorkfed.org/markets/reference-rates) · [Repo market framework](https://tellerwindow.newyorkfed.org/2026/09/01/a-framework-for-understanding-the-u-s-treasury-repo-market/)
+
+The NY Fed publishes SOFR around 8:00 a.m. and EFFR around
+9:00 a.m. Eastern on their applicable schedules. The effective
+date identifies the underlying borrowing day. The Fed can revise
+both rates later that day. The audit compares the current historical
+exports and leaves original morning receipt times unknown.
+[Publication and revision rules](https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates)
+
+| Approved split | Opening sessions | Latest historical effective dates match | Both rates present for previous equity session |
+| --- | ---: | ---: | ---: |
+| Exploration | 334 | 333 | 330 |
+| Validation | 83 | 82 | 83 |
+
+The two mismatches follow Good Friday. At the April 21, 2025 and
+April 6, 2026 openings, the latest EFFR effective date was Friday
+and the latest SOFR effective date was Thursday. Four openings
+following Columbus Day or Veterans Day had an older date than the
+previous equity session because both rate calendars omitted that day.
+The January 10, 2025 opening had both rates for January 9, when
+the NYSE was closed for the national day of mourning. These cases
+show why the two source dates need an explicit join.
+[2025 Good Friday](https://www.newyorkfed.org/markets/opolicy/operating_policy_250328a) · [2026 Good Friday](https://www.newyorkfed.org/markets/opolicy/operating_policy_260312a) · [U.S. bond holiday archive](https://www.sifma.org/resources/general/us-holiday-archive) · [January 9 reference rates](https://www.newyorkfed.org/markets/opolicy/operating_policy_250102) · [January 9 NYSE closure](https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx)
+
+SOFR changed methodology on the November 25, 2024 publication
+for November 22 transactions. Among the 415 openings with matching
+latest dates, 40 use the original calculation and 375 use the updated
+one. The NY Fed's indicative history applies the update to older
+dates retrospectively. This audit uses the published reference-rate
+exports. Neither archive carried a revision flag on the requested
+effective dates.
+[Implementation notice](https://www.newyorkfed.org/markets/opolicy/operating_policy_241125) · [Indicative history notice](https://www.newyorkfed.org/markets/opolicy/operating_policy_241126)
+
+In the December 5 prospective precheck for Monday, December 7,
+both sources still ended at December 3. The December 4 pair and
+its availability by the Monday opening cutoff remain unverified.
+
+```sh
+uv run --no-sync python scripts/audit_opening_funding_basis.py
+```
+
+The private `opening-funding-basis-coverage-v1/coverage.json`
+has SHA-256 `cf1715ae4d5a171f5e0c277246d8b9cbe3d6c0e4aff131f818f158e787ab8516`.
+The precheck `before-december-7-opening-v1/coverage.json` has
+SHA-256 `52630491a607dc1e277a5d6f660a438b44178bf38eb7166a90368206ef19cf7c`.

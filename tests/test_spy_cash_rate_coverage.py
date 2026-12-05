@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_opening_funding_basis as funding  # noqa: E402
 import audit_spy_cash_rate_coverage as cash  # noqa: E402
 import audit_spy_daily_cash_inputs as daily  # noqa: E402
 
@@ -96,3 +97,37 @@ def test_daily_batch_rejects_truncated_columns_and_preserves_empty_earlier_vinta
         daily.batch_vintages(b"observation_date,EFFR_20190101\n", vintages, start, end)
     with pytest.raises(ValueError, match="Invalid ALFRED observation on"):
         daily.batch_vintages(header + data + b"2019-01-02,,2.45\n", vintages, start, end)
+
+
+def test_funding_coverage_keeps_source_dates_and_the_method_change_separate():
+    old, changed, monday, gap, following = map(
+        date.fromisoformat, ("2024-11-21", "2024-11-22", "2024-11-25", "2024-11-26", "2024-11-27")
+    )
+    thursday, friday, opening = map(date.fromisoformat, ("2026-04-02", "2026-04-03", "2026-04-06"))
+    marker = (Decimal("4.5"), "")
+    history = {
+        "SOFR": dict.fromkeys((old, changed, thursday, opening), marker),
+        "EFFR": dict.fromkeys((old, changed, thursday, friday, opening), marker),
+    }
+    coverage = funding.coverage(
+        [changed, monday, following, opening],
+        {changed: old, monday: changed, following: gap, opening: thursday},
+        history,
+    )
+
+    assert coverage["latest_historical_dates_match"] == 3
+    assert coverage["matched_latest_dates_by_sofr_method"] == {"original": 1, "updated": 2}
+    assert coverage["both_rates_present_for_previous_equity_session"] == 3
+    assert coverage["missing_previous_equity_session_rates"] == [
+        {
+            "opening_date_et": "2024-11-27",
+            "previous_equity_session_et": "2024-11-26",
+            "rates_missing_on_previous_equity_session": ["SOFR", "EFFR"],
+        }
+    ]
+    assert coverage["effective_date_calendar_exceptions"][-1][
+        "latest_historical_effective_dates"
+    ] == {
+        "SOFR": "2026-04-02",
+        "EFFR": "2026-04-03",
+    }
