@@ -449,6 +449,30 @@ receipt records the loaded calendars, active predecessor and native
 test. Its SHA-256 is
 `20103e1bb3522fe4ca27b59ec1c56573f2af2c3f416333cade1b33ddf8149dae`.
 
+#### Snapshot availability checks for December 14–18
+
+A second loaded snapshot observer checks the same four Pacific slots on
+December 14–18. The 2:45 p.m. observation follows active tape collection
+and the calendar quote job. The 3:20 and 3:35 p.m. observations bracket
+the 3:30 coverage check. The 4:35 p.m. observation follows the 4:20
+recovery launch. These checks verify the retained snapshots and record
+when their findings became available. The existing AC assertion window
+extends through the final check. Launchd reported all 40 expected
+triggers across December 7–11 and 14–18.
+
+The installed Huber receipt recorder and recovery checker were refreshed
+to match the checkout. The private runtime passed 59 tests covering
+receipts, quote and bar health, and the scheduled availability observer.
+The collector's native preflight exited successfully after verifying all
+four due tapes. All eight tape and manifest hashes matched their values
+from before the preflight. A historical audit reproduced four unrecorded
+active tape publication clocks. The new observer exited successfully
+outside the capture window, and the scheduled observations remain pending.
+
+The private `forward-active-publication-verify.EMUBrMsp/deployment-check.json`
+receipt has SHA-256
+`5c339904e5965d4d81aa0bb8699b2598a469fad163bebd0262f350e85a4f91d5`.
+
 #### Calendar quote fields checked against the original response
 
 The calendar quote checker now hashes the original response and Parquet

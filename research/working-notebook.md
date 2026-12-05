@@ -7087,3 +7087,15 @@ changed frame archive. The 10:00 a.m. competing releases remain part of
 the session record. The opening capture and the C22 decision cutoff
 remain pending.
 [Opening collector and preflight evidence](reviews/2026-12-05-census-retail-sales.md#collect-the-xly-and-spy-opening-inputs)
+
+### E431. Extend verified forward snapshot checks to December 18
+
+The Mac has 20 additional read-only verification slots for December
+14–18. They span active-tape collection, the daily coverage check, and
+recovery. The deployed collector and recovery checker now match the
+checkout. Their preflight verified 10 bar snapshots, 15 calendar quote
+windows, and four active tapes. The four older tapes still have unknown
+original HTTP receipt and archive publication clocks. Launchd confirmed
+all 40 triggers across the two weeks and a clean start outside the
+scheduled window.
+[Forward observer deployment evidence](../reports/v1-forward-observer-operations.md#snapshot-availability-checks-for-december-1418)

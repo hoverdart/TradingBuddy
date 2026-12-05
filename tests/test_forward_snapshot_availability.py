@@ -97,3 +97,16 @@ def test_snapshot_observation_rejects_download_after_verification_start(tmp_path
     with pytest.raises(ValueError, match="disagrees with its terminal receipt"):
         observer.audit(tmp_path, day, cutoff)
     assert observer.due_slot(observer.scheduled_check(date(2026, 12, 4))) is None
+
+
+def test_snapshot_checks_cover_both_pilot_weeks_at_the_same_eastern_session_dates():
+    for day in (7, 11, 14, 18):
+        cutoff = observer.scheduled_check(date(2026, 12, day))
+        assert observer.due_slot(cutoff - timedelta(minutes=45)) == "after_collection"
+        assert observer.due_slot(cutoff - timedelta(minutes=10)) == "before_coverage"
+        assert observer.due_slot(cutoff) is None
+        assert observer.due_slot(cutoff + timedelta(minutes=5)) == "after_coverage"
+        assert observer.due_slot(cutoff + timedelta(minutes=65)) == "after_recovery"
+    for day in (6, 12, 13, 19, 21):
+        cutoff = observer.scheduled_check(date(2026, 12, day))
+        assert observer.due_slot(cutoff - timedelta(minutes=10)) is None

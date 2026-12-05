@@ -17,7 +17,7 @@ from public_http_receipt import now_utc, stamp
 from tradingbuddy.data.access import _check
 
 ARCHIVE = Path("data/quarantine/forward-snapshot-availability-v1")
-PILOT = {date(2026, 12, day) for day in range(7, 12)}
+PILOT = {date(2026, 12, monday + offset) for monday in (7, 14) for offset in range(5)}
 SLOTS = {
     "after_collection": (time(14, 45), time(14, 55)),
     "before_coverage": (time(15, 20), retrieval.COVERAGE_CHECK),
