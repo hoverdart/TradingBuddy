@@ -3708,6 +3708,26 @@ In the December 5 prospective precheck for Monday, December 7,
 both sources still ended at December 3. The December 4 pair and
 its availability by the Monday opening cutoff remain unverified.
 
+The private observer is scheduled for December 7 at 9:40 and
+9:57 a.m. Eastern, with a 10:08 a.m. review that requests both
+sources only if the expected pair missed the 10:00 cutoff. This pilot
+uses December 4 as the required effective date for this opening.
+The wider freshness policy remains open.
+
+The observer archives both HTTP response bodies and their request
+and receipt clocks, then records when the archived bytes were
+available and binds them to a checksum. The audit compares the
+latest effective date from each source visible at the cutoff and
+records the first matching December 4 pair separately from the
+latest pair at the cutoff. An older matching date does not satisfy
+the pilot. A later match cannot change the cutoff result.
+
+On December 5, the macOS scheduler loaded the three slots and its
+pre-window run exited successfully without making requests. The
+status command showed zero visible pilot receipts and a pending
+cutoff. From the checkout, inspect the private archive with
+`uv run --no-sync python scripts/observe_opening_funding_rates.py status`.
+
 ```sh
 uv run --no-sync python scripts/audit_opening_funding_basis.py
 ```

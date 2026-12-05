@@ -12,7 +12,7 @@ from pathlib import Path
 from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_spy_cash_rate_coverage import OBSERVATION_LOOKBACK, archived_response
 from check_forward_coverage import DEFAULT_ROOT
-from effr_source import NY_FED, current_rows
+from effr_source import NY_FED, SOFR_NY_FED, current_rows
 from probe_sector_quote_clock import checked_path
 
 from tradingbuddy.config import read_config
@@ -21,10 +21,7 @@ from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/opening-funding-basis-coverage-v1")
-SOURCES = {
-    "SOFR": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json",
-    "EFFR": NY_FED,
-}
+SOURCES = {"SOFR": SOFR_NY_FED, "EFFR": NY_FED}
 # The November 25, 2024 publication was the first to apply the revised SOFR formula.
 NEW_SOFR_METHOD_EFFECTIVE = date(2024, 11, 22)
 
