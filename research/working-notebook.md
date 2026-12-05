@@ -5383,3 +5383,48 @@ uv run --no-sync python scripts/audit_spy_month_turn_forward.py
 ```
 
 [SPY month-turn forward evidence audit](../scripts/audit_spy_month_turn_forward.py)
+
+### E350. FINRA short-sale volume as next-session context
+
+C16 asks whether the previous session's off-exchange short-sale share
+adds information to a later XLF decision. The comparison uses the same
+eligible decisions with and without the additional input. Boehmer, Jones
+and Zhang motivate separating types of short selling with proprietary
+NYSE order data. The FINRA files support a different question using
+publicly reported off-exchange trades. They exclude exchange executions
+and some offsetting activity, so the share can also reflect customer
+trade facilitation. SPY is a separate context check. The decision clock,
+exposure rule and holding period remain unresolved.
+[Source paper](https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1540-6261.2008.01324.x) · [FINRA interpretation notice](https://www.finra.org/sites/default/files/2019-07/information-notice-051019.pdf)
+
+The source pilot used the five most recent completed NYSE sessions,
+November 30 through December 4. All five consolidated files contained
+one XLF row and one SPY row. For December 4, both symbols' short,
+short-exempt, and total counts matched the sums of the facility files
+exactly. The Alternative Display Facility file had a valid zero-row
+trailer. Short volume already includes short-exempt volume. Both the
+short count and its denominator come from the same consolidated row.
+[FINRA file catalog](https://www.finra.org/finra-data/browse-catalog/short-sale-volume-data/daily-short-sale-volume-files) · [FINRA file layout](https://www.finra.org/sites/default/files/2021-07/DailyShortSaleVolumeFileLayout.pdf)
+
+The December files contain fractional shares, although the downloadable
+layout still describes whole numbers. The audit preserves six decimal
+places without rounding and checks trade dates, row counts, facility
+codes and the inclusive share totals. FINRA separately documents the
+February 2026 start of fractional trade reporting.
+[FINRA fractional reporting notice summary](https://www.finra.org/sites/default/files/2026-03/FEFQ1_2026.pdf#page=2)
+
+FINRA publishes the files by 6 p.m. Eastern and can post revisions on a
+later day. Nine of nine response body hashes matched in the re-fetch.
+All five consolidated receipts were withheld at a cutoff one microsecond
+before the first local HTTP response. The weekend pilot establishes
+current archive coverage. The first-publication clock and the contents
+visible at historical decisions remain unverified.
+[FINRA publication and revision policy](https://www.finra.org/finra-data/browse-catalog/short-sale-volume-data/daily-short-sale-volume-files)
+
+```sh
+uv run --no-sync python scripts/audit_finra_short_sale_volume.py --capture
+```
+
+The private `finra-short-sale-volume-pilot-v1/coverage.json` receipt has
+SHA-256 `281cb031c16ca016df9e6ddfe4de69b12d054e3799cf04c1f06b9223de19d699`.
+[FINRA source coverage audit](../scripts/audit_finra_short_sale_volume.py)

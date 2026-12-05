@@ -360,3 +360,30 @@ entries:
   - A pair is formed by joining two data splits
   - A historical settlement-era mechanism is assumed stable after T+1
   forward_evidence_shown: false
+- source_url: https://onlinelibrary.wiley.com/doi/abs/10.1111/j.1540-6261.2008.01324.x
+  date: '2026-12-05'
+  creator: 'Ekkehart Boehmer, Charles M. Jones and Xiaoyan Zhang; C16 adapted by TradingBuddy'
+  claim: 'C16 asks whether prior-session off-exchange short-sale share adds information
+    to a fixed next-session XLF decision compared with the same decision without it.
+    The source motivates a distinction between types of short selling using different
+    data. SPY is a separate market-context check.'
+  entry_pseudocode: 'Candidate only. At a fixed next-session regular-hours cutoff, require
+    a verified FINRA consolidated NMS receipt for the immediately preceding exchange session.
+    Use the reported short volume over the total from that same row. Retain exempt volume
+    separately because it is already included in short volume. Skip if either arm lacks its
+    common inputs. The decision clock, lookback and exposure rule remain unresolved.'
+  exit_pseudocode: 'Use a common exit and cost convention across both arms after separate
+    registration. Execution, holding period and sizing remain unresolved.'
+  conditions:
+  - Separate from intraday v0 and the registered XLF experiments
+  - Keep the prior-session trade date and the locally observed availability time separate
+  - Preserve source versions and original receipt times without backdating a corrected file
+  - Keep the numerator and denominator within the same FINRA reporting universe
+  - Compare with identical trade eligibility and common decision clocks
+  expected_failure_modes:
+  - Treating reported off-exchange flows as short positioning or market-wide volume
+  - Adding the exempt subset to the inclusive short volume
+  - Truncating fractional share counts or carrying forward a missing prior-session row
+  - Treating an archived HTTP response as evidence of the first public release
+  - Reading inventory facilitation as directional demand
+  forward_evidence_shown: false
