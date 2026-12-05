@@ -4845,3 +4845,15 @@ The private `opening-treasury-auctions-v1/coverage.json` has SHA-256
 The prospective `announcement-20261205T125959354587Z.json` receipt has
 SHA-256 `76f96873d9f3fc96095ec3cd121b708f223fc4ef8e0df63cc66a9031ba4ce3aa`.
 [Auction coverage audit](../scripts/audit_opening_treasury_auctions.py)
+
+### E330. The December 9 opening report checks for the December 8 auction awards
+
+The observer checks the November 10 issue and December 8 reopening
+as distinct auctions of the same CUSIP. It matches each result's
+competitive and bidder awards between TreasuryDirect's index and PDF.
+The November result verified in the deployed preflight. Five checks are
+scheduled after the competitive close for the pending December result.
+The opening report uses the later verification time of the two first
+valid results. In a rehearsal a result at the 10:00 a.m. cutoff
+qualified, and a result one microsecond later was recorded as late.
+[Scheduled auction checks and retained preflight](../reports/v1-forward-observer-operations.md#december-9-treasury-reopening-award-receipts)

@@ -10,6 +10,7 @@ import observe_cboe_term_closes as cboe
 import observe_opening_funding_rates as funding
 import observe_opening_h41_liquidity as h41
 import observe_opening_nfci_risk as nfci
+import observe_opening_treasury_auction as treasury_auction
 import observe_opening_treasury_curve as treasury
 from probe_sector_quote_clock import checked_path
 from public_http_receipt import stamp
@@ -19,6 +20,7 @@ UNREADABLE = (OSError, KeyError, TypeError, ValueError, RuntimeError, OverflowEr
 JOINT_SCHEDULE_START = datetime(2026, 12, 5, 11, 35, tzinfo=UTC)
 H41_SCHEDULE_START = datetime(2026, 12, 5, 12, tzinfo=UTC)
 H8_SCHEDULE_START = datetime(2026, 12, 5, 12, 37, tzinfo=UTC)
+TREASURY_AUCTION_SCHEDULE_START = datetime(2026, 12, 5, 13, 5, tzinfo=UTC)
 
 
 def availability_status(ready, clock, cutoff, checked_at):
@@ -150,6 +152,15 @@ def opening_context_status(root, session, checked_at):
         report["h8_bank_credit"] = summarize(
             lambda: h8.audit(root, session, checked_at),
             ready_field="both_weeks_verified_by_cutoff",
+            timely_clock="first_verified_pair_at_utc",
+            late_clock="first_verified_pair_at_utc",
+        )
+    if session == treasury_auction.OPENING and checked_at >= TREASURY_AUCTION_SCHEDULE_START:
+        report["nominal_treasury_auction"] = summarize(
+            lambda: treasury_auction.audit(
+                checked_path(root / treasury_auction.PROSPECTIVE), checked_at
+            ),
+            ready_field="pair_available_by_cutoff",
             timely_clock="first_verified_pair_at_utc",
             late_clock="first_verified_pair_at_utc",
         )

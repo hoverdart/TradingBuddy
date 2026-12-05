@@ -1490,6 +1490,35 @@ deployment receipt has SHA-256
 The combined preflight `20261205T124054531647Z.json` has SHA-256
 `b12c2b3cb634e4bf1dd7a05825933e144e89e3098b2e8223bedcb0f319a3face`.
 
+#### December 9 Treasury reopening award receipts
+
+The December 9 morning report checks the November 10 issue and
+December 8 reopening of nominal 10-year note `91282CRX1`. The observer
+matches each date and its awards in TreasuryDirect's result index and
+dated PDF. The report uses the later of the two first verified local
+publication times. A result published after 10:00 a.m. Eastern is
+recorded as late. This candidate is outside the joint funding and
+financial conditions check.
+[Treasury December 8 announcement](https://www.treasurydirect.gov/instit/annceresult/press/preanre/2026/A_20261203_5.pdf)
+
+The observer is loaded for 1:05, 1:20, and 3:15 p.m. Eastern on
+December 8, then 9:55 and 10:05 a.m. on December 9. Once it has a
+verified pair, later invocations reuse the saved receipts. The
+deployed preflight matched the November 10 result and withheld it
+one microsecond before its recorded verification. The new combined
+preflight shows the December reopening pending and reproduces from
+the archive. Two earlier opening reports also reproduced.
+
+```sh
+uv run --no-sync python scripts/observe_opening_treasury_auction.py status
+```
+
+The private `treasury-reopening-dec09-20261205T130846922316Z.json`
+deployment receipt has SHA-256
+`803422a81cf5ebf1687863cea21b4e9986fe8f91352cc7807d24020b51492bc6`.
+The combined preflight `20261205T130855797001Z.json` has SHA-256
+`2dd2faf17788fc2d933ca08684a0425c6c8df2a462845af58aa78bfa6cec0c69`.
+
 #### IEX quote agreement checks
 
 The quote agreement check replays the same receipt window with

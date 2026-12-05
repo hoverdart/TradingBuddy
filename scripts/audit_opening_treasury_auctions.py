@@ -6,34 +6,21 @@ import re
 from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
-from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import requests
 from audit_iex_dst_bar_coverage import SPLITS, approved_calendar
 from audit_spy_cash_rate_coverage import archived_response
 from check_forward_coverage import DEFAULT_ROOT
 from probe_sector_quote_clock import checked_path
-from pypdf import PdfReader
 from pypdf.errors import PyPdfError
+from treasury_auction_source import ARCHIVE, EASTERN, FISCAL_DATA, TREASURY_DIRECT, result_document
 
 from tradingbuddy.config import read_config
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
-
-FISCAL_DATA = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od"
-TREASURY_DIRECT = "https://www.treasurydirect.gov/instit/annceresult/press/preanre"
-ARCHIVE = Path("data/quarantine/opening-treasury-auctions-v1")
-EASTERN = ZoneInfo("America/New_York")
-AWARDS = {
-    "comp_accepted": "Competitive",
-    "primary_dealer_accepted": "Primary Dealer",
-    "direct_bidder_accepted": "Direct Bidder",
-    "indirect_bidder_accepted": "Indirect Bidder",
-}
 
 
 def data_rows(body):
@@ -45,44 +32,6 @@ def data_rows(body):
     if payload["links"]["next"] is not None:
         raise ValueError("Treasury auction response has an uncollected page")
     return rows
-
-
-def result_document(body, row):
-    pdf = PdfReader(BytesIO(body))
-    (page,) = pdf.pages
-    text = page.extract_text(extraction_mode="layout")
-    auction_day = date.fromisoformat(row["auction_date"])
-    (printed,) = re.findall(r"^\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s+\d{3}-\d{3}-\d{4}\s*$", text, re.M)
-    (cusip,) = re.findall(r"^\s*CUSIP Number\s+([A-Z0-9]{9})\s*$", text, re.M)
-    (term,) = re.findall(r"^\s*Term and Type of Security\s+(.+?)\s*$", text, re.M)
-    (issue,) = re.findall(r"^\s*Issue Date\s+([A-Z][a-z]+ \d{1,2}, \d{4})\s*$", text, re.M)
-    if (
-        "TREASURY AUCTION RESULTS" not in text
-        or datetime.strptime(printed, "%B %d, %Y").date() != auction_day
-        or datetime.strptime(issue, "%B %d, %Y").date() != date.fromisoformat(row["issue_date"])
-        or cusip != row["cusip"]
-        or term != f"{row['security_term']} Note"
-    ):
-        raise ValueError(
-            f"Treasury auction document identifies a different auction on {auction_day}"
-        )
-    awards = {}
-    for key, label in AWARDS.items():
-        (amount,) = re.findall(rf"^\s*{label}(?:\s+\d+)?\s+\$[\d,]+\s+\$([\d,]+)\s*$", text, re.M)
-        accepted = int(amount.replace(",", ""))
-        if accepted != int(row[key]) or accepted < 0:
-            raise ValueError(f"Published auction and API disagree on {label} on {auction_day}")
-        awards[key] = accepted
-    competitive = awards["comp_accepted"]
-    if (
-        competitive <= 0
-        or sum(awards[leg] for leg in AWARDS if leg != "comp_accepted") != competitive
-    ):
-        raise ValueError(f"Competitive awards disagree with the bidder breakdown on {auction_day}")
-    created = pdf.metadata.creation_date if pdf.metadata is not None else None
-    if created is None or created.utcoffset() is None:
-        raise ValueError(f"No timezone-aware Treasury PDF creation clock on {auction_day}")
-    return awards, created.astimezone(UTC)
 
 
 def auction_opening(auction_day, sessions, created):
