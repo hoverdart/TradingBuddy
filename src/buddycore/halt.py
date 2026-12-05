@@ -60,6 +60,11 @@ class ReadinessAudit:
     reasons: tuple[str, ...]
     inputs: ReadinessInputs | None
     preceding_inputs_complete: bool
+    shutdown_source_evidence: dict[str, JsonValue] | None = None
+
+    @property
+    def source_evidence(self) -> dict[str, JsonValue] | None:
+        return self.inputs.source_evidence if self.inputs else self.shutdown_source_evidence
 
 
 _EVIDENCE_TABLE = """
@@ -70,6 +75,7 @@ _EVIDENCE_TABLE = """
     )
 """
 _REASONS = TypeAdapter(tuple[str, ...])
+_SHUTDOWN_SOURCE = TypeAdapter(dict[str, JsonValue])
 
 
 def _input_clock(at: datetime | None) -> str | None:
@@ -217,6 +223,21 @@ class HaltJournal:
         if identity != (self.run_id,):
             raise ValueError("Journal run identity disagrees")
 
+    def _append_check(self, connection, decision_id, checked_at, outcome, reasons, payload):
+        sequence = connection.execute(
+            "INSERT INTO checks (decision_id, checked_at, outcome, reasons) VALUES (?, ?, ?, ?)",
+            (decision_id, checked_at, outcome, json.dumps(reasons)),
+        ).lastrowid
+        if payload is not None:
+            connection.execute(_EVIDENCE_TABLE)
+            digest = _evidence_digest(
+                self.run_id, sequence, decision_id, checked_at, outcome, reasons, payload
+            )
+            connection.execute(
+                "INSERT INTO readiness_evidence (sequence, payload, sha256) VALUES (?, ?, ?)",
+                (sequence, payload, digest),
+            )
+
     def _shutdown_record(self, connection, shutdown_id):
         rows = connection.execute(
             "SELECT checked_at, outcome, reasons FROM checks WHERE decision_id = ?",
@@ -232,7 +253,9 @@ class HaltJournal:
             raise ValueError("Conflicting shutdown identifier")
         return utc(pd.Timestamp(rows[0][0])), tuple(json.loads(rows[0][2]))
 
-    def record_shutdown(self, shutdown_id: str, *, at: datetime) -> datetime:
+    def record_shutdown(
+        self, shutdown_id: str, *, at: datetime, source_evidence: dict[str, JsonValue] | None = None
+    ) -> datetime:
         """Latch the run before inspecting any order or account evidence."""
         now = utc(at)
         if not shutdown_id.strip():
@@ -249,10 +272,13 @@ class HaltJournal:
             reasons = ["session_shutdown"]
             if last and now < utc(pd.Timestamp(last[0])):
                 reasons.append("clock_regressed")
-            connection.execute(
-                "INSERT INTO checks (decision_id, checked_at, outcome, reasons) "
-                "VALUES (?, ?, ?, ?)",
-                (f"shutdown:{shutdown_id}", now.isoformat(), "halted", json.dumps(reasons)),
+            payload = (
+                _SHUTDOWN_SOURCE.dump_json(source_evidence).decode()
+                if source_evidence is not None
+                else None
+            )
+            self._append_check(
+                connection, f"shutdown:{shutdown_id}", now.isoformat(), "halted", reasons, payload
             )
         return now
 
@@ -266,8 +292,8 @@ class HaltJournal:
 
     def audit(self, decision_id: str) -> tuple[ReadinessAudit, ...]:
         """Recompute the decision attempts from their committed journal prefix."""
-        if not decision_id.strip() or decision_id.startswith("shutdown:"):
-            raise ValueError("A readiness decision identifier is required")
+        if not decision_id.strip() or decision_id == "shutdown:":
+            raise ValueError("A journal decision identifier is required")
         with committed_snapshot(self._connect) as connection:
             self._require_identity(connection)
             has_evidence = connection.execute(
@@ -294,23 +320,21 @@ class HaltJournal:
                 raise ValueError("Readiness journal sequence has a gap")
             now = utc(pd.Timestamp(checked_at))
             reasons = _REASONS.validate_json(encoded, strict=True)
+            if payload is not None and digest != _evidence_digest(
+                self.run_id, sequence, name, checked_at, outcome, reasons, payload
+            ):
+                raise ValueError(f"Readiness evidence hash disagrees at sequence {sequence}")
             inputs = None
+            shutdown_source = None
             if name.startswith("shutdown:"):
                 expected = ("session_shutdown",)
                 if previous is not None and now < previous:
                     expected += ("clock_regressed",)
-                if (
-                    (outcome, reasons) != ("halted", expected)
-                    or name in seen
-                    or payload is not None
-                ):
+                if (outcome, reasons) != ("halted", expected) or name in seen:
                     raise ValueError(f"Invalid scheduled shutdown at journal sequence {sequence}")
+                if payload is not None:
+                    shutdown_source = _SHUTDOWN_SOURCE.validate_json(payload, strict=True)
             elif payload is not None:
-                expected_digest = _evidence_digest(
-                    self.run_id, sequence, name, checked_at, outcome, reasons, payload
-                )
-                if digest != expected_digest:
-                    raise ValueError(f"Readiness evidence hash disagrees at sequence {sequence}")
                 inputs = ReadinessInputs.model_validate_json(payload, strict=True)
                 if inputs.checked_at_utc != checked_at or (outcome, reasons) != _evaluate(
                     inputs, previous=previous, halt_latched=latched, duplicate=name in seen
@@ -318,7 +342,16 @@ class HaltJournal:
                     raise ValueError(f"Readiness evidence does not reproduce sequence {sequence}")
             if name == decision_id:
                 attempts.append(
-                    ReadinessAudit(sequence, name, checked_at, outcome, reasons, inputs, complete)
+                    ReadinessAudit(
+                        sequence,
+                        name,
+                        checked_at,
+                        outcome,
+                        reasons,
+                        inputs,
+                        complete,
+                        shutdown_source,
+                    )
                 )
             if payload is None and not name.startswith("shutdown:"):
                 complete = False
@@ -387,28 +420,7 @@ class HaltJournal:
                     halt_latched=prior_halt is not None,
                     duplicate=duplicate is not None,
                 )
-                connection.execute(_EVIDENCE_TABLE)
-                sequence = connection.execute(
-                    "INSERT INTO checks (decision_id, checked_at, outcome, reasons) "
-                    "VALUES (?, ?, ?, ?)",
-                    (decision_id, checked_at, outcome, json.dumps(reasons)),
-                ).lastrowid
-                connection.execute(
-                    "INSERT INTO readiness_evidence (sequence, payload, sha256) VALUES (?, ?, ?)",
-                    (
-                        sequence,
-                        payload,
-                        _evidence_digest(
-                            self.run_id,
-                            sequence,
-                            decision_id,
-                            checked_at,
-                            outcome,
-                            reasons,
-                            payload,
-                        ),
-                    ),
-                )
+                self._append_check(connection, decision_id, checked_at, outcome, reasons, payload)
             return Readiness(outcome == "ready", reasons)
         except (sqlite3.Error, ValueError):
             return Readiness(False, ("journal_unavailable",))

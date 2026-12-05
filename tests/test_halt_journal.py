@@ -224,6 +224,9 @@ def test_readiness_outcome_cannot_commit_without_its_inputs(tmp_path):
             """)
     assert journal.check("entry", healthy, **LIMITS).reasons == ("journal_unavailable",)
     assert journal.audit("entry") == ()
+    with pytest.raises(sqlite3.IntegrityError, match="simulated write failure"):
+        journal.record_shutdown("scheduled", at=NOW, source_evidence={"fixture": "calendar"})
+    assert journal.shutdown_evidence("scheduled") is None
     with closing(sqlite3.connect(path)) as connection, connection:
         assert connection.execute("SELECT COUNT(*) FROM checks").fetchone() == (0,)
         connection.execute("DROP TRIGGER interrupt_evidence")

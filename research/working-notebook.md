@@ -4318,3 +4318,18 @@ decision. Rewriting the exchange status code or account cash caused
 the audit to reject the receipt even after its hash was recomputed.
 A different order journal with the same run ID also failed verification.
 [Restart source audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E308. The session audit reproduces the calendar gate and scheduled latch
+
+The session drill now retains the XNYS calendar version, Eastern date,
+UTC session bounds and shutdown deadline. The timer commits its source
+with the first latch. The audit verifies the calendar row and checks
+that the scheduled latch preceded a decision made after the deadline.
+
+For the December 24 early-close fixture, the deadline was 17:53 UTC.
+The restarted process latched at 18:01 UTC and the audit reproduced
+both times. A rehashed change to the open and a rehashed early latch
+both failed verification. A decision one nanosecond after the first
+eligible minute stayed outside the entry grid. A legacy timer still
+blocked entries and reported incomplete source evidence.
+[Session and timer audit](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

@@ -1388,13 +1388,28 @@ the original cutoff. It uses exchange messages and the account
 snapshot visible then, the recorded snapshot age limit, and a hash of
 the committed order history through that cutoff. It also checks the
 cash projection. `source_status` reports whether this evidence could
-be verified. The separate session-calendar gate still supplies its
-recorded blocker to the journal.
+be verified.
 
 ```sh
 uv run python scripts/audit_synthetic_readiness.py \
   --halt-journal /path/to/halt.sqlite3 --order-journal /path/to/orders.sqlite3 \
   --run-id synthetic-restart --decision-id fresh-account-state
+```
+
+The separate session gate retains the XNYS calendar version, Eastern
+session date, UTC open and close, and scheduled shutdown deadline.
+The due timer stores the same calendar evidence with the original
+latch. The audit recomputes entry eligibility with the saved calendar
+version and checks that a due decision has a matching preceding latch.
+For a timer recovered after a missed deadline, it reports the actual
+latch time and the original deadline. The source status is incomplete
+when the original calendar evidence is missing or its software version
+is unavailable.
+
+```sh
+uv run python scripts/audit_synthetic_readiness.py \
+  --halt-journal /path/to/halt.sqlite3 --run-id early \
+  --decision-id shutdown:scheduled-2026-12-24
 ```
 
 The freshness check uses two clocks. Data has to be available at
