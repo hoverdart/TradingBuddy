@@ -3018,3 +3018,12 @@ both ETFs. The replay fixture kept a zero-price clearing message out
 of the earlier cutoff when it arrived one microsecond late. Actual
 clearing-message delivery remains to be observed.
 [Early-session capture](reviews/2026-12-04-overnight-quote-rollout.md#the-400-am-eastern-transition)
+
+### E235. The historical comparison can wait without moving the stream cutoff
+
+The December 7 overnight comparison now waits up to 15 minutes for
+the archived SIP pages. In the fixture the pages arrived after the
+first check. The comparison still counted the same stream frames at
+each original cutoff, including the late frame that was visible only
+at the capture deadline. A provider refusal ended the wait.
+[Overnight reconciliation](reviews/2026-12-04-overnight-quote-rollout.md#comparison-against-the-later-sip-pages)

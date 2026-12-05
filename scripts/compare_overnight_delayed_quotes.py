@@ -8,6 +8,7 @@ from decimal import Decimal
 from hashlib import sha256
 from itertools import pairwise
 from pathlib import Path
+from time import monotonic, sleep
 
 import audit_overnight_quote_rollout as rollout
 import observe_overnight_delayed_quotes as delayed
@@ -19,6 +20,8 @@ from quote_record_identity import compare_quote_records, quote_key
 from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
+
+POLL_SECONDS = 15
 
 
 def compare(root, at):
@@ -101,15 +104,35 @@ def compare(root, at):
     return result
 
 
+def compare_when_history_available(root, wait_seconds):
+    """Poll for the historical artifact while retaining the original stream checkpoints."""
+    deadline = monotonic() + wait_seconds
+    while True:
+        report = compare(root, datetime.now(UTC))
+        remaining = deadline - monotonic()
+        if report.get("historical_status") != "not_observed" or remaining <= 0:
+            return report
+        sleep(min(POLL_SECONDS, remaining))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument(
+        "--wait-for-history",
+        metavar="SECONDS",
+        type=int,
+        default=0,
+        help="Wait for the overnight historical SIP receipt to become available",
+    )
     args = parser.parse_args()
+    if args.wait_for_history < 0:
+        parser.error("--wait-for-history must be nonnegative")
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        report = compare(root, datetime.now(UTC))
+        report = compare_when_history_available(root, args.wait_for_history)
         if report["status"] == "compared":
             target = safe_path(root / delayed.ARCHIVE / str(delayed.SESSION) / "comparison.json")
             publish(target, report)

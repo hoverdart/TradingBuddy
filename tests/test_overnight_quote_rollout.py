@@ -244,7 +244,9 @@ def test_failed_feed_request_does_not_become_an_empty_quote_archive(tmp_path, mo
     assert rollout.inspect_window(*observed_args, None) == denied
 
 
-def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(tmp_path):
+def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
+    tmp_path, monkeypatch
+):
     start, mark, end = delayed.marks()
     lead = timedelta(seconds=50)
     tick = timedelta(microseconds=1)
@@ -298,9 +300,28 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
 
     historical = tmp_path / rollout.ARCHIVE / "launch"
     historical.mkdir(parents=True)
-    quote_archive(historical / "overnight_boundary-sip.json", "sip", mark, [mark, end])
     assert compare.compare(tmp_path, deadline)["historical_status"] == "not_observed"
-    reconciliation = compare.compare(tmp_path, mark + timedelta(minutes=17))
+    now = deadline
+    elapsed = 0
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return now.astimezone(tz)
+
+    def publish_history(wait_seconds):
+        nonlocal now, elapsed
+        assert wait_seconds == 15
+        assert elapsed == 0
+        quote_archive(historical / "overnight_boundary-sip.json", "sip", mark, [mark, end])
+        assert compare.compare(tmp_path, now)["historical_status"] == "not_observed"
+        elapsed += wait_seconds
+        now += timedelta(seconds=wait_seconds)
+
+    monkeypatch.setattr(compare, "datetime", Clock)
+    monkeypatch.setattr(compare, "monotonic", lambda: elapsed)
+    monkeypatch.setattr(compare, "sleep", publish_history)
+    reconciliation = compare.compare_when_history_available(tmp_path, 60)
     assert reconciliation["status"] == "compared"
     compared = reconciliation["checkpoints"]
     assert compared["delayed_window_end"]["symbols"]["SPY"] == {
@@ -316,6 +337,21 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(t
         json.dumps({**manifest, "interruption": "ConnectionClosedError"})
     )
     assert delayed.verify(attempt)["status"] == "incomplete_capture"
+
+
+@pytest.mark.parametrize(
+    ("history", "expected_sleeps"), [("not_observed", [15, 1]), ("request_failed", [])]
+)
+def test_wait_for_overnight_history_is_bounded_and_refusal_is_terminal(
+    tmp_path, monkeypatch, history, expected_sleeps
+):
+    sleeps = []
+    outcome = {"status": "incomplete", "historical_status": history}
+    monkeypatch.setattr(compare, "compare", lambda *_: outcome)
+    monkeypatch.setattr(compare, "monotonic", lambda: sum(sleeps))
+    monkeypatch.setattr(compare, "sleep", sleeps.append)
+    assert compare.compare_when_history_available(tmp_path, 16) == outcome
+    assert sleeps == expected_sleeps
 
 
 @pytest.mark.parametrize("phase", ["overnight-opening", "early-session"])

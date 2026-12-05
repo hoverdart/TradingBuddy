@@ -228,10 +228,21 @@ clocks. The Blue Ocean archive stays separate.
 
 The private comparison is loaded for Monday at 6:53 a.m. Pacific,
 five minutes after the historical collector's scheduled start.
-It reads the existing archives.
-The installed command reported the Sunday capture pending when run
-before the observation window.
+If the historical SIP archive is still pending, the comparison checks
+again every 15 seconds for up to 15 minutes. It only reads the archives.
+A provider refusal or an unverifiable stream capture ends the comparison
+with an incomplete status. Expiry also returns an incomplete status.
+The receipt cutoff for each stream checkpoint stays fixed while the
+comparison waits for historical pages.
+
+The fixture added the historical archive after the comparison first
+checked for it. The comparison used it once its receipt clock was
+visible and preserved the distinction between the delayed cutoff and
+the capture deadline. Separate tests exercised expiry and a terminal
+refusal. The installed command reported the Sunday capture pending when
+run before the observation window. Exercise of the Monday schedule
+remains pending.
 
 ```sh
-uv run --no-sync python scripts/compare_overnight_delayed_quotes.py
+uv run --no-sync python scripts/compare_overnight_delayed_quotes.py --wait-for-history 900
 ```
