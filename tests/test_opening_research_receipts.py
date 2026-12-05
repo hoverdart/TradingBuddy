@@ -1,6 +1,7 @@
 import json
 import sys
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -122,6 +123,109 @@ def test_opening_context_rejects_a_source_that_uses_the_wrong_cutoff_or_future_c
     )
     assert result["status"] == "unverified"
     assert "availability clock" in result["reason"]
+
+
+def test_nfci_context_keeps_the_publisher_and_archive_status_separate(tmp_path, monkeypatch):
+    pilot = context_receipts.nfci
+    cutoff = pilot.CUTOFF
+    checked = cutoff + timedelta(minutes=45)
+    evidence = {
+        "opening_session_et": pilot.OPENING.isoformat(),
+        "opening_cutoff_utc": cutoff.isoformat(),
+        "sources": {
+            "chicago_fed": {
+                "expected_week_visible_by_cutoff": False,
+                "first_expected_week_at_utc": (cutoff + timedelta(minutes=14)).isoformat(),
+            },
+            "alfred": {
+                "expected_week_visible_by_cutoff": True,
+                "first_expected_week_at_utc": cutoff.isoformat(),
+            },
+        },
+    }
+    monkeypatch.setattr(pilot, "audit", lambda *_: evidence)
+    result = receipts.session_status(tmp_path, pilot.OPENING, checked)["opening_context"]
+    assert result["nfci_risk"]["status"] == "observed_late"
+    assert result["nfci_risk"]["source_statuses"] == {
+        "chicago_fed": "observed_late",
+        "alfred": "verified_by_cutoff",
+    }
+    assert result["nfci_risk"]["evidence"] == evidence
+    assert (
+        "nfci_risk"
+        not in receipts.session_status(tmp_path, receipts.SESSIONS[0], checked)["opening_context"]
+    )
+
+
+def test_retained_context_replays_its_saved_clock_and_rejects_changed_evidence(
+    tmp_path, monkeypatch
+):
+    pilot = context_receipts.nfci
+    cutoff = pilot.CUTOFF
+    checked = cutoff - timedelta(minutes=8)
+    available = checked + timedelta(microseconds=1)
+    later = cutoff + timedelta(minutes=1)
+
+    def replay(folder, as_of):
+        assert folder == tmp_path / pilot.ARCHIVE
+        at = cutoff.isoformat() if as_of >= cutoff else None
+        return {
+            "opening_session_et": pilot.OPENING.isoformat(),
+            "opening_cutoff_utc": cutoff.isoformat(),
+            "sources": {
+                source: {
+                    "expected_week_visible_by_cutoff": at is not None,
+                    "first_expected_week_at_utc": at,
+                }
+                for source in pilot.SOURCES
+            },
+        }
+
+    monkeypatch.setattr(pilot, "audit", replay)
+    session = receipts.session_status(tmp_path, pilot.OPENING, checked)
+    saved = {
+        "scope": "scheduled_opening_research_input_receipts",
+        "checked_at_utc": checked.isoformat(),
+        "available_at_utc": available.isoformat(),
+        "sessions": [session],
+    }
+    path = tmp_path / "receipt.json"
+    path.write_text(json.dumps(saved))
+    current = context_receipts.opening_context_status(tmp_path, pilot.OPENING, later)
+    assert current["nfci_risk"]["status"] == "verified_by_cutoff"
+    verified = context_receipts.verify_saved_context(path, tmp_path, later, receipts.SESSIONS)
+    assert verified["receipt_sha256"] == sha256(path.read_bytes()).hexdigest()
+    assert verified["verified_context_status"][pilot.OPENING.isoformat()]["nfci_risk"] == "pending"
+
+    session["opening_context"]["nfci_risk"] = current["nfci_risk"]
+    path.write_text(json.dumps(saved))
+    with pytest.raises(ValueError, match="does not reproduce.*nfci_risk"):
+        context_receipts.verify_saved_context(path, tmp_path, later, receipts.SESSIONS)
+
+
+def test_retained_context_rejects_future_or_missing_publication_clock(tmp_path):
+    now = datetime(2026, 12, 5, 12, tzinfo=UTC)
+    path = tmp_path / "receipt.json"
+    report = {
+        "scope": "scheduled_opening_research_input_receipts",
+        "checked_at_utc": now.isoformat(),
+        "available_at_utc": (now + timedelta(microseconds=1)).isoformat(),
+        "sessions": [],
+    }
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="inconsistent local clocks"):
+        context_receipts.verify_saved_context(path, tmp_path, now, receipts.SESSIONS)
+
+    report.pop("available_at_utc")
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="with a publication clock"):
+        context_receipts.verify_saved_context(path, tmp_path, now, receipts.SESSIONS)
+
+    report["available_at_utc"] = now.isoformat()
+    report["sessions"] = [{"session_date_et": receipts.SESSIONS[0].isoformat()}]
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="no candidate context"):
+        context_receipts.verify_saved_context(path, tmp_path, now, receipts.SESSIONS)
 
 
 def test_delayed_reference_replays_latest_visible_audit_and_reports_coverage(tmp_path, monkeypatch):

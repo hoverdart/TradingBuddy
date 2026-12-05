@@ -4024,3 +4024,28 @@ The private `opening-nfci-risk-observations-v1/2026-12-09/` preflight
 markers have SHA-256 `157ce44dd1a8a0c36081c4cd0f84349f2d90f80694583d0383ee6db1a64fcfd6`
 for Chicago Fed and `5e8a80b960c1e66a1a7fc39b4de54cb4af141e70665b24f2f5a8d6f259920063`
 for ALFRED.
+
+### E294. The opening report can replay its saved candidate cutoff evidence
+
+The December 9 scheduled report includes NFCI risk. The Chicago Fed
+receipt determines the candidate status and the ALFRED check keeps
+its own status. Both use the original 10:00 Eastern cutoff. The
+December 5 preflight recovered both November 27 source receipts
+and showed the expected December 4 week still pending.
+
+The deployed report reproduced the existing sections at the same
+check clock for all four December 7–10 dates. Only December 9 gained
+the weekly risk section. The dated scheduler entries were verified
+after deployment. Market-day checks remain pending.
+
+`--verify-context` now rebuilds the candidate section of a retained
+report at its original check time. Later arrivals stay outside
+that view. The replay verified the December 7 and December 11
+preflights from E290 and the new December 9 preflight. A test
+rejected a report whose pending candidate was replaced with a
+snapshot based on later evidence.
+[Retained report verification](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+The verified December 9 preflight
+`opening-research-receipts/20261205T094744744979Z.json` has SHA-256
+`dbef410496925d7d94da75c834d471bc767c780289c3363ce313193a0ee3f46f`.

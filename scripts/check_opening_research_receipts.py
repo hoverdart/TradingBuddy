@@ -13,7 +13,7 @@ import compare_iex_opening_quotes as quote_history
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
-from opening_context_receipts import opening_context_status
+from opening_context_receipts import opening_context_status, verify_saved_context
 from opening_reference_windows import MINUTE, OPENING_RANGE_MINUTES, reference_windows
 from probe_alpaca_stream import MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
 from probe_alpaca_stream import opening_archive as opening_archive
@@ -386,12 +386,25 @@ def main():
     parser.add_argument("--session", type=date.fromisoformat, choices=SESSIONS)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
+    parser.add_argument(
+        "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
+    )
     args = parser.parse_args()
+    if args.verify_context is not None and (args.session or args.retain):
+        parser.error("--verify-context uses the saved report and takes no --session or --retain")
     checked_at = datetime.now(UTC)
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing opening research archive")
+        if args.verify_context is not None:
+            print(
+                json.dumps(
+                    verify_saved_context(args.verify_context, root, checked_at, SESSIONS),
+                    sort_keys=True,
+                )
+            )
+            return
         sessions = (args.session,) if args.session else SESSIONS
         report = {
             "scope": "scheduled_opening_research_input_receipts",

@@ -1023,6 +1023,12 @@ pending or missing pair, an archive that fails verification, and
 a date outside the candidate's scheduled pilot. Its rows contain
 archive timestamps and checksums where the source recorded them.
 
+The December 9 report also includes the weekly NFCI risk release
+pilot. The Chicago Fed publisher drives the candidate's status.
+The report gives ALFRED its own status and keeps both receipt clocks.
+If both sources provide the December 4 reference week, their
+first locally observed values are compared for agreement.
+
 On December 5, both deployed readers reproduced their earlier
 report sections and retained the added candidate section. The
 December 7 preflight recovered the verified Cboe and Treasury
@@ -1034,6 +1040,19 @@ December 7–10 and at 10:53 on December 11.
 
 ```sh
 uv run --no-sync python scripts/check_opening_research_receipts.py
+```
+
+To reproduce only the candidate section of a retained report,
+pass that report to `--verify-context`. The command checks its
+saved check and publication clocks, rebuilds the candidate
+statuses from the matching archived receipts at that check time,
+and prints the retained report's SHA-256. It fails if a candidate
+section differs. The December 5 checks reproduced the December 7
+and December 11 reports and the newly retained December 9 preflight.
+
+```sh
+uv run --no-sync python scripts/check_opening_research_receipts.py \
+  --verify-context "/path/to/retained-report.json"
 ```
 
 The December 4 power check found the Mac on AC with one-minute

@@ -1,9 +1,13 @@
 """Summarize the archived candidate inputs on the shared 10 a.m. Eastern cutoff."""
 
+import json
+from datetime import date
 from functools import partial
+from hashlib import sha256
 
 import observe_cboe_term_closes as cboe
 import observe_opening_funding_rates as funding
+import observe_opening_nfci_risk as nfci
 import observe_opening_treasury_curve as treasury
 from probe_sector_quote_clock import checked_path
 from public_http_receipt import stamp
@@ -11,35 +15,56 @@ from public_http_receipt import stamp
 UNREADABLE = (OSError, KeyError, TypeError, ValueError, RuntimeError, OverflowError)
 
 
+def availability_status(ready, clock, cutoff, checked_at):
+    available = stamp(clock) if clock is not None else None
+    if (ready and available is None) or (
+        available is not None and (available > checked_at or (available <= cutoff) != ready)
+    ):
+        raise ValueError("Archived candidate result disagrees with its local availability clock")
+    if ready:
+        return "verified_by_cutoff"
+    if available is not None:
+        return "observed_late"
+    return "pending" if checked_at < cutoff else "missing_at_cutoff"
+
+
+def verify_cutoff(evidence, day, cutoff):
+    if (
+        evidence["opening_session_et"] != day.isoformat()
+        or stamp(evidence["opening_cutoff_utc"]) != cutoff
+    ):
+        raise ValueError("Archived candidate reports a different opening or cutoff")
+
+
 def source_status(check, day, cutoff, checked_at, *, ready_field, timely_clock, late_clock):
     try:
         evidence = check()
-        if (
-            evidence["opening_session_et"] != day.isoformat()
-            or stamp(evidence["opening_cutoff_utc"]) != cutoff
-        ):
-            raise ValueError("Archived candidate reports a different opening or cutoff")
+        verify_cutoff(evidence, day, cutoff)
         ready = evidence[ready_field]
         clock = evidence[timely_clock if ready else late_clock]
-        available = stamp(clock) if clock is not None else None
-        if (ready and available is None) or (
-            available is not None and (available > checked_at or (available <= cutoff) != ready)
-        ):
-            raise ValueError(
-                "Archived candidate result disagrees with its local availability clock"
-            )
+        status = availability_status(ready, clock, cutoff, checked_at)
     except UNREADABLE as error:
         return {"status": "unverified", "reason": str(error)}
-
-    if ready:
-        status = "verified_by_cutoff"
-    elif available is not None:
-        status = "observed_late"
-    elif checked_at < cutoff:
-        status = "pending"
-    else:
-        status = "missing_at_cutoff"
     return {"status": status, "pair_available_at_utc": clock, "evidence": evidence}
+
+
+def weekly_risk_status(root, session, cutoff, checked_at):
+    try:
+        evidence = nfci.audit(checked_path(root / nfci.ARCHIVE), checked_at)
+        verify_cutoff(evidence, session, cutoff)
+        statuses = {
+            source: availability_status(
+                row["expected_week_visible_by_cutoff"],
+                row["first_expected_week_at_utc"],
+                cutoff,
+                checked_at,
+            )
+            for source, row in evidence["sources"].items()
+        }
+        publisher = statuses["chicago_fed"]
+    except UNREADABLE as error:
+        return {"status": "unverified", "reason": str(error)}
+    return {"status": publisher, "source_statuses": statuses, "evidence": evidence}
 
 
 def opening_context_status(root, session, checked_at):
@@ -49,7 +74,7 @@ def opening_context_status(root, session, checked_at):
         return checked_path(root / archive / session.isoformat())
 
     summarize = partial(source_status, day=session, cutoff=cutoff, checked_at=checked_at)
-    return {
+    report = {
         "cutoff_at_utc": cutoff.isoformat(),
         "cboe_vix9d_vix": summarize(
             lambda: cboe.audit(session_folder(cboe.ARCHIVE), session, checked_at),
@@ -76,4 +101,54 @@ def opening_context_status(root, session, checked_at):
         )
         if session == funding.SESSION
         else {"status": "not_scheduled"},
+    }
+    if session == nfci.OPENING:
+        report["nfci_risk"] = weekly_risk_status(root, session, cutoff, checked_at)
+    return report
+
+
+def verify_saved_context(path, root, now, sessions):
+    raw = checked_path(path.expanduser().absolute()).read_bytes()
+    receipt = json.loads(raw)
+    if receipt["scope"] != "scheduled_opening_research_input_receipts":
+        raise ValueError("Expected a retained opening research report")
+    if "available_at_utc" not in receipt:
+        raise ValueError("Expected a retained report with a publication clock")
+    checked = stamp(receipt["checked_at_utc"])
+    available = stamp(receipt["available_at_utc"])
+    if not checked <= available <= now:
+        raise ValueError("Retained opening research report has inconsistent local clocks")
+
+    verified = {}
+    for row in receipt["sessions"]:
+        session = date.fromisoformat(row["session_date_et"])
+        if session not in sessions or session.isoformat() in verified:
+            raise ValueError("Unexpected or duplicate session in retained opening research report")
+        saved_context = row.get("opening_context")
+        if saved_context is None:
+            raise ValueError("The retained report has no candidate context to verify")
+        replayed_context = opening_context_status(root, session, checked)
+        if saved_context != replayed_context:
+            absent = object()
+            changed = sorted(
+                key
+                for key in saved_context.keys() | replayed_context.keys()
+                if saved_context.get(key, absent) != replayed_context.get(key, absent)
+            )
+            raise ValueError(
+                f"Candidate context does not reproduce for {session}: {', '.join(changed)}"
+            )
+        verified[session.isoformat()] = {
+            name: entry["status"]
+            for name, entry in replayed_context.items()
+            if name != "cutoff_at_utc"
+        }
+    if not verified:
+        raise ValueError("The retained opening research report has no sessions")
+    return {
+        "scope": "verified_opening_context_receipt",
+        "receipt_sha256": sha256(raw).hexdigest(),
+        "checked_at_utc": checked.isoformat(),
+        "available_at_utc": available.isoformat(),
+        "verified_context_status": verified,
     }
