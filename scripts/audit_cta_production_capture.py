@@ -5,15 +5,14 @@ import json
 from collections import Counter, defaultdict
 from decimal import Decimal
 from hashlib import sha256
-from io import BytesIO
 from pathlib import Path
-from struct import Struct, unpack_from
+from struct import Struct
 
 import pandas as pd
-import pyarrow as pa
 from audit_cta_odd_lot_playback import BLOCK_HEADER, messages
 from audit_odd_lot_quote_fields import ARCHIVE
 from check_forward_coverage import DEFAULT_ROOT
+from databento_pcap_prefix import NS_PER_SECOND, decoded_prefix, packets
 from probe_sector_quote_clock import checked_path
 from public_http_receipt import request_prefix, verify_prefix
 
@@ -23,64 +22,11 @@ from tradingbuddy.research.registration import publish
 URL = "https://sample-pcaps-dl.databento.com/cta/20260921/ny4-cta-cqs-a-20260921T133000.pcap.zst"
 COMPRESSED_SIZE = 3_438_032_378
 PREFIX_SIZE = 4 * 1024 * 1024
-DECODE_LIMIT = 32 * 1024 * 1024
 SESSION_DATE = "2026-09-21"
 SYMBOLS = ("SPY", "XLF")
-PCAP_HEADER = Struct("<IHHIIII")
-PCAP_RECORD = Struct("<IIII")
 ROUND_LOT_OFFER = Struct(">QI")
 NATIONAL_SIDE = Struct(">ccQI4s")
 ODD_LOT_SIDE = Struct(">cQB4s")
-NS_PER_SECOND = 1_000_000_000
-
-
-def decoded_prefix(compressed):
-    chunks = bytearray()
-    with pa.input_stream(pa.BufferReader(compressed), compression="zstd") as archive:
-        try:
-            while chunk := archive.read(8192):
-                chunks.extend(chunk)
-                if len(chunks) > DECODE_LIMIT:
-                    raise ValueError("CQS capture prefix exceeds the decompression limit")
-        except OSError as error:
-            if str(error) != "Truncated compressed stream":
-                raise
-    return BytesIO(chunks)
-
-
-def packets(wire):
-    header = wire.read(PCAP_HEADER.size)
-    if len(header) != PCAP_HEADER.size or PCAP_HEADER.unpack(header) != (
-        0xA1B23C4D,
-        2,
-        4,
-        0,
-        0,
-        262_144,
-        1,
-    ):
-        raise ValueError("Expected the public sample's nanosecond Ethernet capture header")
-    while record := wire.read(PCAP_RECORD.size):
-        if len(record) != PCAP_RECORD.size:
-            break
-        seconds, nanos, captured, original = PCAP_RECORD.unpack(record)
-        if not 46 <= captured == original <= 262_144 or nanos >= NS_PER_SECOND:
-            raise ValueError("Invalid capture packet metadata")
-        frame = wire.read(captured)
-        if len(frame) != captured:
-            break
-        if (
-            frame[12:14] != b"\x81\x00"
-            or frame[16:18] != b"\x08\x00"
-            or frame[18] != 0x45
-            or frame[27] != 17
-        ):
-            raise ValueError("Unexpected capture packet envelope")
-        ip_length = unpack_from(">H", frame, 20)[0]
-        line, udp_length = unpack_from(">HH", frame, 40)
-        if ip_length != udp_length + 20 or len(frame) != ip_length + 18:
-            raise ValueError("Capture packet lengths disagree")
-        yield seconds * NS_PER_SECOND + nanos, line, frame[46:]
 
 
 def quote_details(body, participant):

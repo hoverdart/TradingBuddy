@@ -2745,3 +2745,12 @@ with conflicting books. Three SPY conflicts became visible after the
 first book's local receipt. The study needs a source sequence for
 equal-time updates and preserves the original cutoff at each decision.
 [IEX quote-order audit and research proposal](reviews/2026-12-04-iex-quote-order.md)
+
+### E208. Native IEX packets carry a separate message sequence
+
+All 144,585 complete segments in a bounded August 2023 IEX TOPS capture
+advanced consistently in sequence number and byte offset. Its 147,213
+quotes had no repeated event timestamp within a symbol. A fixture
+verified that different books at one event time retain their native
+order. The December 2026 Alpaca conflicts still lack a native match.
+[Native IEX sequence check](reviews/2026-12-04-iex-quote-order.md#native-iex-sequence-check)

@@ -52,3 +52,34 @@ The December 7 follow-up uses the existing opening capture and was
 pending at this check. IEX's HIST page currently reports that direct
 historical packet downloads are unavailable.
 [IEX HIST download status](https://iextrading.com/trading/market-data/#hist-download)
+
+## Native IEX sequence check
+
+Databento's public IEX TOPS packet sample for August 22, 2023 supplied
+an independent check of native sequence fields. The audit read its
+first 4 MiB of compressed data, covering about 11.234 seconds of vendor
+receipts after 9:30 a.m. Eastern. It checked message lengths, sequence
+numbers, and stream byte offsets across all 144,585 complete segments
+on the observed channel. All 144,584 adjacent pairs were continuous.
+The message sequences ran from 239,977 through 396,277.
+[Databento IEX TOPS dataset](https://databento.com/docs/datasets/iexg-tops)
+· [IEX-TP sequence and offset fields](https://storage.googleapis.com/assets-bucket/exchange/assets/IEX_Transport_Specification.pdf#page=5)
+
+The excerpt carried 147,213 quote messages, including 1,034 for SPY and
+76 for XLF. No symbol had a repeated or decreasing quote event timestamp
+in that excerpt. A synthetic IEX-TP case put two different books at
+one event timestamp and recovered their distinct native sequences. It
+also rejected a gap in either the sequence or byte offset.
+
+The August 2023 capture has Databento's hardware receipt clocks. The
+December 2026 Alpaca conflicts still need same-session native evidence.
+The exchange's separately advertised 2018 TOPS example link returned
+HTTP 401 when checked.
+[IEX specifications and example links](https://www.iex.io/resources/trading/market-data)
+
+```sh
+uv run --no-sync python scripts/audit_iex_native_tops.py --retain
+```
+
+The retained sequence report has SHA-256
+`0a8eb173d6f52e622f48162349431e5e21feabb881f76e958a0b847608f34d83`.
