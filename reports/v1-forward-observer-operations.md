@@ -1012,6 +1012,26 @@ runs write timestamped summaries under
 `data/quarantine/opening-research-receipts/` in the private observer
 archive.
 
+The `opening_context` section verifies the archived Cboe VIX9D and
+VIX pair and Treasury 2-year and 10-year pair for December 7–11.
+It also verifies the New York Fed SOFR and EFFR pilot for December 7.
+All three use the 10:00 a.m. Eastern decision cutoff, including on
+December 11 when the separate IEX quote archive spans 45 minutes.
+Read each candidate's status alongside its source evidence. The
+summary distinguishes a verified pair by cutoff, a late pair, a
+pending or missing pair, an archive that fails verification, and
+a date outside the candidate's scheduled pilot. Its rows contain
+archive timestamps and checksums where the source recorded them.
+
+On December 5, both deployed readers reproduced their earlier
+report sections and retained the added candidate section. The
+December 7 preflight recovered the verified Cboe and Treasury
+pairs from manual observations. New York Fed was pending, and no
+scheduled candidate capture had run yet. The December 11 preflight
+showed Cboe and Treasury pending and the New York Fed check outside
+its pilot. The scheduled reports run at 10:45 a.m. Eastern from
+December 7–10 and at 10:53 on December 11.
+
 ```sh
 uv run --no-sync python scripts/check_opening_research_receipts.py
 ```

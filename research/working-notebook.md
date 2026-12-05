@@ -3873,3 +3873,26 @@ The same folder's `single-vintage-check/reconciliation.json` has
 SHA-256 `ef5dbf3d54e8592ce44d2334c593f673544d29dab5da049769c1b5aeeba29303`.
 The Good Friday receipt summary has SHA-256
 `8c13714484c83f48fa473cde50d398427815390c043d9f1e00af566d8d0d0a20`.
+
+### E290. One opening report carries three separate candidate clocks
+
+The scheduled read-only report now includes the Cboe volatility
+pair, Treasury curve pair, and one-day New York Fed funding pilot.
+It replays each archive against the same 10:00 a.m. Eastern cutoff
+and keeps each pair's local availability and source verification.
+A pair found at the later check is marked late if its archive
+clock falls after 10:00. The candidate cutoff stays at 10:00 on
+December 11, when the separate IEX capture runs for 45 minutes.
+[Scheduled receipt checks](../reports/v1-forward-observer-operations.md#scheduled-observation-receipts)
+
+The two December 5 preflights verified the deployed summary readers
+and retained their outputs. For December 7, the manual Cboe and
+Treasury receipts met the cutoff and the funding pair was pending.
+For December 11, the two weeklong pilots were pending. The funding
+pilot was outside its scheduled date. The regular market and
+scheduled pilot observations remain pending.
+
+The private `opening-research-receipts/20261205T092256311063Z.json`
+has SHA-256 `33ddd84fa5d7cf9a7bedf061d4ee1d884c1208fc95718db9ddc5bd6bb095badf`.
+The December 11 preflight `opening-research-receipts/20261205T092256886083Z.json`
+has SHA-256 `f78492402614702a463028eb841b0ff16a522ab1d37b9a5838c7d0433cea5d71`.

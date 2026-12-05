@@ -1,12 +1,13 @@
 import json
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import check_opening_research_receipts as receipts  # noqa: E402
+import opening_context_receipts as context_receipts  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 
 
@@ -32,6 +33,95 @@ def test_check_keeps_each_schedule_and_unfinished_capture_separate(tmp_path):
     assert check(35) == {opening: "not_observed", reference: "not_observed", history: "pending"}
     (attempt / "manifest.json").unlink()
     assert check(59) == {opening: "incomplete", reference: "not_observed", history: "incomplete"}
+
+
+def test_opening_context_distinguishes_pending_missing_and_unscheduled(tmp_path):
+    session = receipts.SESSIONS[0]
+    cutoff = datetime(2026, 12, 7, 15, tzinfo=UTC)
+    pending = receipts.session_status(tmp_path, session, cutoff - timedelta(microseconds=1))
+    at_cutoff = receipts.session_status(tmp_path, session, cutoff)
+    sources = ("cboe_vix9d_vix", "treasury_curve", "nyfed_sofr_effr")
+    assert pending["opening_context"]["cutoff_at_utc"] == cutoff.isoformat()
+    assert [pending["opening_context"][name]["status"] for name in sources] == ["pending"] * 3
+    assert [at_cutoff["opening_context"][name]["status"] for name in sources] == [
+        "missing_at_cutoff"
+    ] * 3
+
+    extended = receipts.session_status(tmp_path, receipts.EXTENDED_SESSION, cutoff)[
+        "opening_context"
+    ]
+    assert extended["cutoff_at_utc"] == "2026-12-11T15:00:00+00:00"
+    assert extended["nyfed_sofr_effr"] == {"status": "not_scheduled"}
+
+
+def test_opening_context_keeps_verified_late_and_corrupt_sources_separate(tmp_path, monkeypatch):
+    session = receipts.SESSIONS[0]
+    cutoff = datetime(2026, 12, 7, 15, tzinfo=UTC)
+    checked_at = cutoff + timedelta(minutes=45)
+    evidence = {"opening_session_et": session.isoformat(), "opening_cutoff_utc": cutoff.isoformat()}
+    late = cutoff + timedelta(minutes=8)
+
+    monkeypatch.setattr(
+        context_receipts.cboe,
+        "audit",
+        lambda *_: {
+            **evidence,
+            "pair_available_by_cutoff": True,
+            "pair_available_at_utc": cutoff.isoformat(),
+        },
+    )
+    monkeypatch.setattr(
+        context_receipts.funding,
+        "audit",
+        lambda *_: {
+            **evidence,
+            "expected_pair_visible_by_cutoff": False,
+            "first_late_pair_at_utc": late.isoformat(),
+        },
+    )
+    folder = tmp_path / context_receipts.treasury.ARCHIVE / session.isoformat()
+    folder.mkdir(parents=True)
+    (folder / "manual.committed.json").write_text(
+        json.dumps({"available_at_utc": cutoff.isoformat(), "responses_sha256": "invalid"})
+    )
+    (folder / "manual.responses.json").write_text("not the committed bytes")
+    context = receipts.session_status(tmp_path, session, checked_at)["opening_context"]
+    assert context["cboe_vix9d_vix"]["status"] == "verified_by_cutoff"
+    assert context["cboe_vix9d_vix"]["pair_available_at_utc"] == cutoff.isoformat()
+    assert context["nyfed_sofr_effr"]["status"] == "observed_late"
+    assert context["nyfed_sofr_effr"]["pair_available_at_utc"] == late.isoformat()
+    assert not context["nyfed_sofr_effr"]["evidence"]["expected_pair_visible_by_cutoff"]
+    assert context["treasury_curve"]["status"] == "unverified"
+    assert "archive checksum mismatch" in context["treasury_curve"]["reason"]
+
+
+def test_opening_context_rejects_a_source_that_uses_the_wrong_cutoff_or_future_clock():
+    session = receipts.SESSIONS[0]
+    cutoff = datetime(2026, 12, 7, 15, tzinfo=UTC)
+    expected = {"opening_session_et": session.isoformat(), "opening_cutoff_utc": cutoff.isoformat()}
+    result = context_receipts.source_status(
+        lambda: {**expected, "opening_cutoff_utc": (cutoff + timedelta(minutes=15)).isoformat()},
+        session,
+        cutoff,
+        cutoff,
+        ready_field="ready",
+        timely_clock="time",
+        late_clock="time",
+    )
+    assert result["status"] == "unverified"
+    assert "different opening or cutoff" in result["reason"]
+
+    result = context_receipts.source_status(
+        lambda: {**expected, "ready": True, "time": cutoff.isoformat()},
+        session,
+        cutoff,
+        cutoff - timedelta(microseconds=1),
+        ready_field="ready",
+        timely_clock="time",
+        late_clock="time",
+    )
+    assert result["status"] == "unverified"
+    assert "availability clock" in result["reason"]
 
 
 def test_delayed_reference_replays_latest_visible_audit_and_reports_coverage(tmp_path, monkeypatch):

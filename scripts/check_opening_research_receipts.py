@@ -13,6 +13,7 @@ import compare_iex_opening_quotes as quote_history
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
+from opening_context_receipts import opening_context_status
 from opening_reference_windows import MINUTE, OPENING_RANGE_MINUTES, reference_windows
 from probe_alpaca_stream import MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
 from probe_alpaca_stream import opening_archive as opening_archive
@@ -356,6 +357,7 @@ def session_status(root, session, checked_at):
     )
     report = {
         "session_date_et": session.isoformat(),
+        "opening_context": opening_context_status(root, session, checked_at),
         "c1_delayed_sip_reference": reference,
         "c2_iex_opening_quotes": stream,
         "c2_iex_historical_quotes": scheduled(
