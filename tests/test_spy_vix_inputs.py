@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_cboe_vix_tick_source as tick_source  # noqa: E402
 import audit_spy_vix_inputs as vix  # noqa: E402
+import audit_vix1d_source as vix1d  # noqa: E402
 
 
 def test_opening_coverage_does_not_substitute_a_decision_day_vintage_for_an_earlier_one():
@@ -103,3 +104,18 @@ def test_cboe_tick_sample_converts_offsets_and_keeps_the_summary_clock_separate(
     assert not observed["sample_reaches_reported_dissemination_end"]
     with pytest.raises(ValueError, match="timezone|offset|aware"):
         tick_source.sample_evidence(zipped(name, tape.replace("-05:00", "")), summary, expected)
+
+
+def test_vix1d_daily_coverage_keeps_flat_prelaunch_rows_separate_from_launched_rows():
+    start = date(2023, 4, 21)
+    end = date(2023, 4, 24)
+    tape = b"DATE,OPEN,HIGH,LOW,CLOSE\n04/21/2023,12,12,12,12\n04/24/2023,12,13,11,12\n"
+    levels = vix1d.daily_levels(tape, start, end)
+    for day, expected_equal in ((start, 1), (end, 0)):
+        coverage = vix1d.period_coverage(levels, day, day)
+        assert coverage["sessions_with_daily_rows"] == 1
+        assert coverage["exchange_sessions_with_equal_ohlc"] == expected_equal
+    with pytest.raises(ValueError, match="Invalid VIX1D daily levels"):
+        vix1d.daily_levels(tape.replace(b"12,13,11,12", b"12,13,11,14"), start, end)
+    with pytest.raises(ValueError, match="duplicate"):
+        vix1d.daily_levels(tape + b"04/24/2023,12,13,11,12\n", start, end)

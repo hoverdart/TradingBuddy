@@ -3395,3 +3395,57 @@ minutes and 24 seconds without an unambiguous two-sided update.
 This measures event coverage. Live quote receipt and resting order
 execution remain unverified.
 [Active-interval quote coverage](../reports/v1-forward-observer-operations.md#active-interval-sip-quote-coverage-by-event-time)
+
+### E274. VIX1D as a possible opening risk input
+
+**Candidate.** At the existing 10:00 a.m. Eastern opening cutoff, use
+the latest VIX1D tick that has arrived to reduce hypothetical XLF
+position sizes when short-horizon implied volatility is unusually
+high. Define “high” relative to earlier readings taken at the same
+clock time. Compare with the unchanged opening rule and with a constant
+size control matched on intended exposure during development. Use the
+same eligible days, quote rules, funding and costs in the comparisons.
+Keep the percentile, lookback, freshness limit and size reduction open
+until registration.
+
+VIX1D uses business minutes and options with the nearest expirations.
+VIX uses calendar minutes for its 30-day horizon. A raw ratio would
+combine different horizons, annualization conventions and clock
+effects. The proposed comparison uses VIX1D against its own earlier
+10:00 readings. It would test whether the short-horizon input adds
+information beyond a fixed exposure reduction.
+[Cboe VIX1D methodology](https://cdn.cboe.com/api/global/us_indices/governance/Volatility_Index_Methodology_Cboe_1-Day_Volatility_Index.pdf) · [Cboe comparison of VIX and VIX1D](https://www.cboe.com/insights/posts/what-the-vix-and-vix-1-d-indices-attempt-to-measure-and-how-they-differ/)
+
+| Calendar segment | Daily VIX1D rows | Sessions with identical open, high, low and close |
+| --- | ---: | ---: |
+| Reconstructed before the April 24, 2023 launch | 236 / 236 | 222 |
+| From launch through the day before approved exploration | 361 / 361 | 0 |
+| Approved exploration dates | 334 / 334 | 0 |
+| Approved validation dates | 83 / 83 | 0 |
+
+The 222 rows with identical OHLC span May 13, 2022 through March 31,
+2023, exactly the range Cboe identified as revised. The other 14
+prelaunch rows cover April 3–21, 2023. Cboe says the reconstructed
+intraday history was made available after launch. Those rows therefore
+cannot establish original market receipt. The public daily file covers
+all 417 approved XLF dates, with no event or receipt clock at 10:00.
+[Cboe history export](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX1D_History.csv) · [Launch announcement](https://ir.cboe.com/news/news-details/2023/Cboe-Global-Markets-Launches-1-Day-Volatility-Index-Designed-to-Measure-Volatility-Over-Current-Trading-Day-04-24-2023/default.aspx) · [History revision notice](https://cdn.cboe.com/resources/release_notes/2023/Enhancements-to-the-Cboe-1-Day-Volatility-Index-Back-tested-History.pdf)
+
+Cboe identifies the Main channel as the launch feed. The public
+September 3, 2024 Main-channel sample contains a VIX1D daily summary
+row and zero VIX1D ticks. The current methodology lists first regular
+dissemination at about 9:31 a.m. Eastern and updates about every 15
+seconds. Cboe's delayed-data policy defines a 15-minute delay, which
+would leave a reading at least that old at the opening cutoff. The
+candidate still needs entitled intraday data and an observed receipt
+clock. The paired comparison should record missing or late inputs
+and withhold both arms on those days. The frozen opening rule remains
+available as an independent baseline on its own calendar.
+[Main-channel launch notice](https://cdn.cboe.com/resources/index_values/2020/04202023_CGIF_Index_Values_MainChannel_VIX1D.pdf) · [Main-channel sample](https://datashop.cboe.com/main-channel-tick-data) · [Cboe delayed-data policy](https://cdn.cboe.com/resources/membership/Market_Data_Policies.pdf#page=7) · [Source coverage audit](../scripts/audit_vix1d_source.py)
+
+```sh
+uv run --no-sync python scripts/audit_vix1d_source.py
+```
+
+The private `vix1d-source-coverage-v1/coverage.json` report has
+SHA-256 `650f6cfcdc12072611ac4f7f58e6f9be450dc4a71b93b06c0b326041921898ab`.
