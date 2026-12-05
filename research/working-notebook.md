@@ -3449,3 +3449,29 @@ uv run --no-sync python scripts/audit_vix1d_source.py
 
 The private `vix1d-source-coverage-v1/coverage.json` report has
 SHA-256 `650f6cfcdc12072611ac4f7f58e6f9be450dc4a71b93b06c0b326041921898ab`.
+
+### E275. VIX1D cutoff checks on a synthetic receipt tape
+
+The receipt contract keeps the exchange dissemination time, local
+receipt time and usable availability time in separate UTC nanosecond
+fields. The session date remains Eastern. A reconstructed reading,
+a daily summary or a delayed display cannot substitute for a live
+index tick at the 10:00 cutoff. The check requires evidence of normal
+index status. The Cboe feed distinguishes the index value, close and
+settlement fields and separately identifies indicative values.
+[Cboe feed specification](https://cdn.cboe.com/resources/membership/CBOEStreamingIndex-pdf.pdf#page=19)
+
+A tick available exactly at the cutoff qualified in the fixture.
+Adding a newer reading or a conflicting copy available one nanosecond
+later did not change the earlier result. Conflicting levels or
+unverified status on the latest visible tick blocked the input. The
+test supplied a freshness limit to exercise the boundary. The
+candidate still has no registered limit, and the audit withholds the
+level when the limit is absent.
+
+The command reads a normalized JSON Lines receipt tape. Each row
+includes the original message's digest supplied by the recorder. The
+audit reports the normalized receipt's own digest and availability
+clock. Live capture, the recorder's provenance and a genuine market
+receipt by the cutoff still need verification.
+[Receipt contract](../src/tradingbuddy/research/vix1d_opening_input.py) · [Cutoff audit](../scripts/audit_vix1d_opening_input.py)
