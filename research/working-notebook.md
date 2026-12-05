@@ -6094,3 +6094,45 @@ collector's original HTTP receipt and publication times remain unknown.
 The broader health check also verified all 10 due bar snapshots and 15
 due quote windows through December 4.
 [Active tape verification receipts](../reports/v1-forward-observer-operations.md#independent-verification-of-the-first-four-active-xlf-tapes)
+
+### E385. Check quarterly lending standards as XLF opening context
+
+C18 asks whether the domestic bank survey adds information to a fixed
+XLF opening setup. The comparator uses the same setup and eligibility
+without the survey condition. Question 1.A records changes in banks'
+standards for large and middle-market firms. It describes respondents'
+standards rather than loan balances. XLF also holds insurers, capital
+markets firms and other financial companies. Keep prospective tests
+grouped by edition and keep their decision clock, threshold and exits
+unresolved until registration.
+[Federal Reserve survey archive](https://www.federalreserve.gov/data/sloos.htm) · [XLF issuer mandate](https://www.ssga.com/us/en/individual/etfs/state-street-financial-select-sector-spdr-etf-xlf)
+
+The source audit reconciled Question 1.A response counts with the Fed's
+chart at one decimal place in eight editions. The matching ALFRED row
+was absent the day before each Fed page date. Seven appeared on the
+page date. For the January 2026 edition, the Fed's February 2 table and
+chart show 5.3%, and ALFRED first matched in the February 3 date vintage.
+Using dates strictly before the opening left February 3 unverified and
+admitted the edition from the February 4 opening. Original local
+receipt times remain unknown.
+[January 2026 Federal Reserve summary](https://www.federalreserve.gov/data/sloos/sloos-202601.htm) · [ALFRED DRTSCILM vintages](https://alfred.stlouisfed.org/series/downloaddata?seid=DRTSCILM)
+
+| Approved calendar | Openings with a prior cross-checked edition | Distinct editions on full sessions |
+| --- | ---: | ---: |
+| Exploration | 334 / 334 | 6 |
+| Validation | 82 / 83 | 3 |
+
+The November 3, 2025 edition covers sessions in both splits. After
+removing that overlap, the validation calendar supplies only two
+distinct editions. A future confirmation needs separate survey
+editions. The thousands of potential minute cutoffs within an edition
+would still share the same survey input.
+
+```sh
+uv run --no-sync python scripts/audit_opening_sloos.py --fetch
+uv run --no-sync python scripts/audit_opening_sloos.py
+```
+
+The private `opening-sloos-v1/coverage-with-alfred-lag.json` reproduced
+at SHA-256 `d6c43282a2c9de2ac71b4adba5e0e7f9610e1e5e7842df3e10605d0cc91cb9a4`.
+[Coverage audit](../scripts/audit_opening_sloos.py) · [Candidate ledger](claims.yaml)
