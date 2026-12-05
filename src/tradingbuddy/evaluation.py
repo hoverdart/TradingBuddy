@@ -12,7 +12,7 @@ from typing import Literal
 
 import pandas as pd
 
-from buddycore.contracts import MarketObservation
+from buddycore.contracts import Fill, MarketObservation, OrderIntent
 from buddycore.execution.sim import SubsequentMinuteSimulator
 from tradingbuddy.config import parse_config, read_config, unresolved_fields
 from tradingbuddy.data.access import _check
@@ -28,6 +28,7 @@ Split = Literal["exploration", "validation"]
 Session = tuple[date, Iterable[MarketObservation]]
 SCENARIOS = (0, 2, 5, 10)
 PRIMARY = 5
+EXECUTION_EVIDENCE_SCHEMA = "minute_replay_execution_evidence_v1"
 Arms = tuple[tuple[Hypothesis, Arm, bool], ...]
 ARMS: Arms = (
     ("H1", "cash", False),
@@ -80,6 +81,18 @@ def infrastructure_sensitivity(start: date, end: date) -> Decimal:
     return total.quantize(Decimal("0.01"))
 
 
+def replay_fill_row(intent: OrderIntent, fill: Fill) -> dict:
+    return {
+        "decision_at": intent.available_at.isoformat(),
+        "fill_at": fill.available_at.isoformat(),
+        "order_id": intent.client_order_id,
+        "side": intent.side,
+        "shares": int(fill.quantity),
+        "price": str(fill.price),
+        "fees": str(fill.fees),
+    }
+
+
 def _summarize(results: tuple[ReplayResult, ...], infrastructure: Decimal) -> dict:
     ending = results[-1].account
     postings = [posting for result in results for posting in result.postings]
@@ -110,18 +123,7 @@ def _summarize(results: tuple[ReplayResult, ...], infrastructure: Decimal) -> di
             for result in results
             for event in result.events
         ],
-        "fills": [
-            {
-                "decision_at": posting.intent.available_at.isoformat(),
-                "fill_at": posting.fill.available_at.isoformat(),
-                "order_id": posting.intent.client_order_id,
-                "side": posting.intent.side,
-                "shares": int(posting.fill.quantity),
-                "price": str(posting.fill.price),
-                "fees": str(posting.fill.fees),
-            }
-            for posting in postings
-        ],
+        "fills": [replay_fill_row(posting.intent, posting.fill) for posting in postings],
     }
 
 
@@ -344,7 +346,7 @@ def evaluate_approved(
     }
     if include_execution_evidence:
         report["execution_evidence"] = {
-            "schema": "minute_replay_execution_evidence_v1",
+            "schema": EXECUTION_EVIDENCE_SCHEMA,
             "implementation": inputs.approval["implementation"],
             "snapshot_manifest_sha256": inputs.approval["snapshot_manifests"][split],
         }

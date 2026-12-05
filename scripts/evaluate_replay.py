@@ -2,11 +2,13 @@
 
 import argparse
 import json
+from decimal import DecimalException
 from pathlib import Path
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.evaluation import evaluate_approved, verify_approved_inputs
 from tradingbuddy.reports import replay_markdown
+from tradingbuddy.research.replay_evidence import verify_execution_evidence
 
 
 def main() -> None:
@@ -15,6 +17,9 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--output", type=Path, help="new report directory")
     mode.add_argument("--verify-inputs", action="store_true", help="print a data checks receipt")
+    mode.add_argument(
+        "--verify-evidence", type=Path, help="verify execution evidence in replay.json"
+    )
     parser.add_argument("--trend-challenger", action="store_true")
     parser.add_argument(
         "--include-execution-evidence",
@@ -22,11 +27,16 @@ def main() -> None:
         help="include the source observations, intents, and fills in replay.json",
     )
     args = parser.parse_args()
-    if args.verify_inputs and args.trend_challenger:
+    if args.output is None and args.trend_challenger:
         parser.error("--trend-challenger requires --output")
-    if args.verify_inputs and args.include_execution_evidence:
+    if args.output is None and args.include_execution_evidence:
         parser.error("--include-execution-evidence requires --output")
     try:
+        if args.verify_evidence is not None:
+            saved = _check(args.verify_evidence, collection=True)
+            receipt = verify_execution_evidence(saved.read_bytes(), split=args.split)
+            print(json.dumps(receipt, indent=2))
+            return
         if args.verify_inputs:
             print(json.dumps(verify_approved_inputs(args.split), indent=2))
             return
@@ -38,7 +48,7 @@ def main() -> None:
             trend_challenger=args.trend_challenger,
             include_execution_evidence=args.include_execution_evidence,
         )
-    except (RuntimeError, ValueError, OSError, KeyError) as error:
+    except (RuntimeError, ValueError, OSError, KeyError, DecimalException) as error:
         parser.error(str(error))
     output.mkdir()
     (output / "replay.json").write_text(json.dumps(report, indent=2) + "\n")

@@ -1,6 +1,7 @@
 import json
 import runpy
 import sys
+from copy import deepcopy
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -465,7 +466,8 @@ def test_evaluator_cli_verifies_approved_inputs_without_running_scenarios(
     assert "manifest does not match the frozen approval" in captured.err
 
 
-def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(tmp_path, monkeypatch):
+@pytest.fixture
+def saved_execution_reports(tmp_path, monkeypatch):
     day = "2026-09-25"
     frame = session_frame(day).assign(high=100, low=99.9)
     frame.loc[[30, 35], ["high", "close"]] = 101
@@ -484,10 +486,19 @@ def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(tmp_pat
         args = [str(command), "exploration", "--output", str(tmp_path / directory), *flags]
         monkeypatch.setattr(sys, "argv", args)
         runpy.run_path(str(command), run_name="__main__")
-        return json.loads((tmp_path / directory / "replay.json").read_bytes())
+        return tmp_path / directory / "replay.json"
 
-    basic = run_report("basic")
-    enriched = run_report("enriched", "--include-execution-evidence")
+    return (
+        run_report("basic"),
+        run_report("enriched", "--include-execution-evidence"),
+        manifest_hash,
+    )
+
+
+def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(saved_execution_reports):
+    basic_path, enriched_path, manifest_hash = saved_execution_reports
+    basic = json.loads(basic_path.read_bytes())
+    enriched = json.loads(enriched_path.read_bytes())
     assert enriched.pop("execution_evidence") == {
         "schema": "minute_replay_execution_evidence_v1",
         "implementation": "minute-mandate-v1",
@@ -521,9 +532,84 @@ def test_evaluator_cli_exports_execution_evidence_from_the_bound_fixture(tmp_pat
     for row in enriched["scenarios"]:
         row.pop("execution_evidence")
     assert basic == enriched
-    assert (tmp_path / "basic" / "replay.md").read_bytes() == (
-        tmp_path / "enriched" / "replay.md"
-    ).read_bytes()
+    assert (
+        basic_path.with_suffix(".md").read_bytes() == enriched_path.with_suffix(".md").read_bytes()
+    )
+
+
+def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_dataset(
+    saved_execution_reports, tmp_path, monkeypatch, capsys
+):
+    from tradingbuddy import evaluation
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Saved evidence verification opened a dataset or ran the scenario matrix")
+
+    monkeypatch.setattr(evaluation, "load_approved_replay_inputs", unexpected)
+    monkeypatch.setattr(evaluation, "_scenario_matrix", unexpected)
+    basic_path, enriched_path, manifest_hash = saved_execution_reports
+    command = Path(__file__).resolve().parents[1] / "scripts/evaluate_replay.py"
+
+    def verify(path, split="exploration"):
+        monkeypatch.setattr(sys, "argv", [str(command), split, "--verify-evidence", str(path)])
+        runpy.run_path(str(command), run_name="__main__")
+
+    verify(enriched_path)
+    receipt = json.loads(capsys.readouterr().out)
+    raw = enriched_path.read_bytes()
+    report = json.loads(raw)
+    traces = [row["execution_evidence"] for row in report["scenarios"]]
+    assert receipt == {
+        "scope": "saved_execution_evidence",
+        "split": "exploration",
+        "report_sha256": sha256(raw).hexdigest(),
+        "snapshot_manifest_sha256": manifest_hash,
+        "scenarios_verified": 32,
+        "attempts_verified": sum(len(trace["attempts"]) for trace in traces),
+        "exits_verified": sum(len(trace["exits"]) for trace in traces),
+        "fills_verified": sum(len(trace["fills"]) for trace in traces),
+    }
+
+    def assert_rejected(path, message, *, split="exploration"):
+        with pytest.raises(SystemExit) as failure:
+            verify(path, split)
+        assert failure.value.code == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert message in captured.err
+
+    assert_rejected(basic_path, "execution_evidence")
+    assert_rejected(enriched_path, "split or schema", split="validation")
+
+    saved_row = next(
+        index
+        for index, trace in enumerate(traces)
+        if trace["exits"] and trace["exits"][0]["reason"] == "stop"
+    )
+    tampered = tmp_path / "tampered.json"
+    for field, value, message in (
+        ("entry_fill_id", "f" * 64, "missing or non-buy entry fill"),
+        ("stop_observation.available_at", "2026-09-25T23:59:59Z", "source observation"),
+        ("stop_price", "0.01", "post-entry breach"),
+    ):
+        modified = deepcopy(report)
+        decision = modified["scenarios"][saved_row]["execution_evidence"]["exits"][0]
+        if "." in field:
+            source, key = field.split(".")
+            decision[source][key] = value
+        else:
+            decision[field] = value
+        tampered.write_text(json.dumps(modified))
+        assert_rejected(tampered, message)
+
+    modified = deepcopy(report)
+    modified["scenarios"][saved_row]["execution_evidence"]["fills"][0]["price"] = "0.01"
+    tampered.write_text(json.dumps(modified))
+    assert_rejected(tampered, "fill differs from its execution evidence")
+
+    report["scenarios"].pop()
+    tampered.write_text(json.dumps(report))
+    assert_rejected(tampered, "scenario matrix does not match")
 
 
 def test_evaluator_dispatches_full_matrix_from_bound_snapshot(tmp_path):

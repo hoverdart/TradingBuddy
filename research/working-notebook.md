@@ -5113,3 +5113,13 @@ the entry fill, sell intent, and subsequent execution bar. Removing
 the optional evidence fields yielded the original JSON, and both runs
 produced the same Markdown.
 [Replay evidence export](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E342. Verify a saved execution trace without opening the source dataset
+
+The saved-report verifier reproduced individual execution outcomes in
+all 32 synthetic replay scenarios from the reported bars and cost
+settings. It rejected a changed fill price, a broken entry-fill link,
+a stop observation arriving after its decision, a threshold that the
+bar did not breach, and an omitted scenario. The receipt binds the
+checks to the exact saved bytes with SHA-256.
+[Saved report verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
