@@ -1351,6 +1351,14 @@ interrupted shutdown record. Routine reads use SQLite's read-only
 mode. SQLite opens the existing file writable when it needs to
 roll back an interrupted write.
 
+On first use, each journal commits its setup in a private staging
+directory before publishing the final filesystem path. A process
+killed before the first commit leaves that path available for a
+retry. A process killed immediately after publication leaves a
+readable journal. Concurrent initializers publish a single journal
+and the other call receives `FileExistsError`. A killed process can
+leave its private staging directory behind.
+
 ```sh
 uv run pytest tests/test_halt_journal.py tests/test_synthetic_order_journal.py
 ```

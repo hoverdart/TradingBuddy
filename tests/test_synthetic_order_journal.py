@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
+from threading import Barrier
 
 import pandas as pd
 import pytest
@@ -258,6 +259,84 @@ print(json.dumps([
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+def interrupt_journal_writer(path, kind, operation, payload, at):
+    writer_code = """
+import os
+import sqlite3
+import sys
+from datetime import datetime
+from pathlib import Path
+from threading import Event
+from buddycore.halt import HaltJournal
+from tradingbuddy.research.limit_rehearsal import OrderUpdate
+from tradingbuddy.research.synthetic_order_journal import SyntheticLimitFixture
+from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+
+kind, operation, path, run_id, stopped_at = sys.argv[1:]
+
+def pause_at_checkpoint():
+    print('paused at checkpoint', flush=True)
+    Event().wait()
+
+class InterruptBeforeCommit(sqlite3.Connection):
+    def execute(self, sql, parameters=(), /):
+        cursor = super().execute(sql, parameters)
+        if operation != 'publish' and sql.lstrip().startswith((
+            'INSERT INTO receipts', 'INSERT INTO checks', 'INSERT INTO fixture',
+            'INSERT INTO identity',
+        )):
+            pause_at_checkpoint()
+        return cursor
+
+def connect(self, mode='rw'):
+    connection = sqlite3.connect(f'{self.path.as_uri()}?mode={mode}', uri=True,
+                                 factory=InterruptBeforeCommit)
+    connection.execute('PRAGMA synchronous=FULL')
+    connection.execute('PRAGMA cache_size=1')
+    return connection
+
+if operation == 'publish':
+    link = os.link
+
+    def publish_then_pause(source, destination):
+        link(source, destination)
+        pause_at_checkpoint()
+
+    os.link = publish_then_pause
+
+payload = sys.stdin.read()
+journal = SyntheticOrderJournal if kind == 'order' else HaltJournal
+journal._connect = connect
+if operation in ('initialize', 'publish'):
+    extra = (SyntheticLimitFixture.model_validate_json(payload),) if kind == 'order' else ()
+    journal.initialize(Path(path), run_id, *extra)
+elif kind == 'order':
+    journal(Path(path), run_id).append(OrderUpdate.model_validate_json(payload))
+else:
+    journal(Path(path), run_id).record_shutdown(payload, at=datetime.fromisoformat(stopped_at))
+"""
+    writer = subprocess.Popen(
+        [sys.executable, "-c", writer_code, kind, operation, str(path), RUN, at.isoformat()],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        with writer.stdin:
+            writer.stdin.write(payload)
+        assert select.select([writer.stdout], [], [], 10)[0], "Writer never staged the update"
+        assert writer.stdout.readline().strip() == "paused at checkpoint"
+        assert writer.poll() is None
+    finally:
+        if writer.poll() is None:
+            writer.kill()
+        writer.wait(timeout=10)
+        writer.stdout.close()
+        writer.stderr.close()
+    assert writer.returncode == -signal.SIGKILL
+
+
 @pytest.mark.parametrize("kind", ["order", "halt"])
 def test_cold_read_recovers_an_interrupted_sqlite_write(tmp_path, opening, partial_fill, kind):
     path = tmp_path / f"{kind}.sqlite3"
@@ -277,60 +356,7 @@ def test_cold_read_recovers_an_interrupted_sqlite_write(tmp_path, opening, parti
         assert halt_journal.record_shutdown("daily", at=stopped_at) == stopped_at
         payload = interrupted_id
 
-    writer_code = """
-import sqlite3
-import sys
-from datetime import datetime
-from pathlib import Path
-from threading import Event
-from buddycore.halt import HaltJournal
-from tradingbuddy.research.limit_rehearsal import OrderUpdate
-from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
-
-class InterruptBeforeCommit(sqlite3.Connection):
-    def execute(self, sql, parameters=(), /):
-        cursor = super().execute(sql, parameters)
-        if sql.lstrip().startswith(('INSERT INTO receipts', 'INSERT INTO checks')):
-            print('inserted before commit', flush=True)
-            Event().wait()
-        return cursor
-
-def connect(self, mode='rw'):
-    connection = sqlite3.connect(f'{self.path.as_uri()}?mode={mode}', uri=True,
-                                 factory=InterruptBeforeCommit)
-    connection.execute('PRAGMA synchronous=FULL')
-    connection.execute('PRAGMA cache_size=1')
-    return connection
-
-kind, path, run_id, stopped_at = sys.argv[1:]
-payload = sys.stdin.read()
-if kind == 'order':
-    SyntheticOrderJournal._connect = connect
-    SyntheticOrderJournal(Path(path), run_id).append(OrderUpdate.model_validate_json(payload))
-else:
-    HaltJournal._connect = connect
-    HaltJournal(Path(path), run_id).record_shutdown(payload, at=datetime.fromisoformat(stopped_at))
-"""
-    writer = subprocess.Popen(
-        [sys.executable, "-c", writer_code, kind, str(path), RUN, stopped_at.isoformat()],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        writer.stdin.write(payload)
-        writer.stdin.close()
-        assert select.select([writer.stdout], [], [], 10)[0], "Writer never staged the update"
-        assert writer.stdout.readline().strip() == "inserted before commit"
-        assert writer.poll() is None
-    finally:
-        if writer.poll() is None:
-            writer.kill()
-        writer.wait(timeout=10)
-        writer.stdout.close()
-        writer.stderr.close()
-    assert writer.returncode == -signal.SIGKILL
+    interrupt_journal_writer(path, kind, "write", payload, stopped_at)
     with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as connection:
         with pytest.raises(sqlite3.OperationalError) as error:
             connection.execute("SELECT 1 FROM sqlite_schema").fetchone()
@@ -350,6 +376,76 @@ else:
         assert reopened.shutdown_evidence("daily") == (stopped_at, ("session_shutdown",))
         assert reopened.shutdown_evidence(interrupted_id) is None
     assert not path.with_name(f"{path.name}-journal").exists()
+
+
+@pytest.mark.parametrize("kind", ["order", "halt"])
+def test_interrupted_initialization_leaves_the_final_path_available_for_retry(
+    tmp_path, opening, kind
+):
+    path = tmp_path / f"{kind}.sqlite3"
+    payload = opening.model_dump_json() if kind == "order" else ""
+    interrupt_journal_writer(path, kind, "initialize", payload, DECISION)
+    assert not path.exists()
+    (interrupted_stage,) = tmp_path.glob(".journal-init-*")
+    assert stat.S_IMODE(interrupted_stage.stat().st_mode) == 0o700
+
+    if kind == "order":
+        journal = SyntheticOrderJournal.initialize(path, RUN, opening)
+        assert journal.replay(DECISION) == opening.replay((), DECISION)
+    else:
+        journal = HaltJournal.initialize(path, RUN)
+        assert journal.shutdown_evidence("daily") is None
+        assert journal.record_shutdown("daily", at=DECISION) == DECISION
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert tuple(tmp_path.glob(".journal-init-*")) == (interrupted_stage,)
+
+
+@pytest.mark.parametrize("kind", ["order", "halt"])
+def test_interruption_after_publication_leaves_a_complete_journal(tmp_path, opening, kind):
+    path = tmp_path / f"{kind}.sqlite3"
+    payload = opening.model_dump_json() if kind == "order" else ""
+    interrupt_journal_writer(path, kind, "publish", payload, DECISION)
+
+    journal_type = SyntheticOrderJournal if kind == "order" else HaltJournal
+    extra = (opening,) if kind == "order" else ()
+    with pytest.raises(FileExistsError):
+        journal_type.initialize(path, "replacement", *extra)
+    journal = journal_type(path, RUN)
+    if kind == "order":
+        assert journal.replay(DECISION) == opening.replay((), DECISION)
+    else:
+        assert journal.shutdown_evidence("daily") is None
+        assert journal.record_shutdown("daily", at=DECISION) == DECISION
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("kind", ["order", "halt"])
+def test_competing_initializations_publish_exactly_one_journal(tmp_path, opening, kind):
+    path = tmp_path / f"{kind}.sqlite3"
+    journal_type = SyntheticOrderJournal if kind == "order" else HaltJournal
+    extra = (opening,) if kind == "order" else ()
+    ready = Barrier(2)
+
+    def initialize(run_id):
+        ready.wait(timeout=10)
+        try:
+            return journal_type.initialize(path, run_id, *extra)
+        except FileExistsError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        (winner,) = [journal for journal in workers.map(initialize, (RUN, "concurrent")) if journal]
+
+    other_id = "concurrent" if winner.run_id == RUN else RUN
+    if kind == "order":
+        assert winner.replay(DECISION) == opening.replay((), DECISION)
+        with pytest.raises(ValueError, match="identity"):
+            journal_type(path, other_id).replay(DECISION)
+    else:
+        assert winner.record_shutdown("daily", at=DECISION) == DECISION
+        with pytest.raises(ValueError, match="identity"):
+            journal_type(path, other_id).shutdown_evidence("daily")
+    assert not tuple(tmp_path.glob(".journal-init-*"))
 
 
 def test_concurrent_identical_delivery_commits_once_and_conflicts_preserve_state(

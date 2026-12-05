@@ -1,8 +1,33 @@
-"""Read committed SQLite state and let SQLite recover interrupted writes."""
+"""Publish initialized journals and read committed SQLite state."""
 
+import os
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+@contextmanager
+def stage_new_journal(path: Path) -> Iterator[Path]:
+    """Publish a closed, fully initialized SQLite file without replacing an existing journal."""
+    with TemporaryDirectory(prefix=".journal-init-", dir=path.parent) as temporary:
+        staged = Path(temporary) / "journal.sqlite3"
+        staged.touch(mode=0o600, exist_ok=False)
+        yield staged
+        directory_flag = getattr(os, "O_DIRECTORY", None)
+        fd = (
+            os.open(path.parent, os.O_RDONLY | directory_flag)
+            if directory_flag is not None
+            else None
+        )
+        try:
+            os.link(staged, path)
+            if fd is not None:
+                os.fsync(fd)
+        finally:
+            if fd is not None:
+                os.close(fd)
 
 
 @contextmanager

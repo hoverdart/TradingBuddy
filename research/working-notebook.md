@@ -4225,3 +4225,19 @@ retry found it already present. The separate halt journal kept
 its committed shutdown and recovered without the interrupted
 shutdown record. Both drills used synthetic journals.
 [Offline halt rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)
+
+### E302. A journal is published after its opening record commits
+
+Killing either synthetic journal initializer during its first
+transaction used to leave a zero-byte file at the final path. A
+retry then failed because the path already existed. The order and
+halt journals now commit setup in a private sibling directory,
+close the database and publish it atomically at the final path.
+
+The process-kill drills covered both sides of publication. Before
+publication, a fresh initializer could use the same final path.
+Immediately after publication, a fresh reader recovered the
+committed opening record or halt identity. Two simultaneous
+initializers published one journal with the winning run identity.
+A process kill can leave a private staging directory behind.
+[Offline halt rehearsal](../reports/v1-forward-observer-operations.md#offline-halt-rehearsal)

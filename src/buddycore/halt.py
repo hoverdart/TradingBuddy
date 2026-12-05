@@ -1,7 +1,6 @@
 """Durable entry-readiness checks for an offline operational rehearsal."""
 
 import json
-import os
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
@@ -9,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from buddycore.contracts import utc
-from buddycore.sqlite_recovery import committed_snapshot
+from buddycore.sqlite_recovery import committed_snapshot, stage_new_journal
 
 
 @dataclass(frozen=True)
@@ -69,10 +68,11 @@ class HaltJournal:
     @classmethod
     def initialize(cls, path: Path, run_id: str) -> "HaltJournal":
         journal = cls(path, run_id)
-        # Create explicitly. Reopening a missing or broken journal never initializes it.
-        fd = os.open(journal.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        os.close(fd)
-        with closing(journal._connect()) as connection, connection:
+        with (
+            stage_new_journal(journal.path) as staged,
+            closing(cls(staged, run_id)._connect()) as connection,
+            connection,
+        ):
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 "CREATE TABLE identity (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), "

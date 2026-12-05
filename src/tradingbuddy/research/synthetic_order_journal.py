@@ -1,7 +1,6 @@
 """Persist synthetic SPY execution receipts for an offline restart rehearsal."""
 
 import json
-import os
 import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -13,7 +12,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, UTCDateTime, utc
-from buddycore.sqlite_recovery import committed_snapshot
+from buddycore.sqlite_recovery import committed_snapshot, stage_new_journal
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
 from tradingbuddy.research.settlement_calendar import (
@@ -182,9 +181,11 @@ class SyntheticOrderJournal:
         fixture.check_settlement_notice()
         fixture.replay((), fixture.intent.available_at)
         journal = cls(path, run_id)
-        fd = os.open(journal.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        os.close(fd)
-        with closing(journal._connect()) as connection, connection:
+        with (
+            stage_new_journal(journal.path) as staged,
+            closing(cls(staged, run_id)._connect()) as connection,
+            connection,
+        ):
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """CREATE TABLE fixture (
