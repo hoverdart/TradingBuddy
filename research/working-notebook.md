@@ -3326,3 +3326,13 @@ Replaying at the earlier December 4 opening still showed no eligible
 receipt. Future captures are configured for the December 7 check and
 the January and February monthly cutoffs.
 [Prospective VIX receipts](reviews/2026-12-03-spy-volatility-inputs.md#prospective-vix-close-receipts)
+
+### E267. The opening audit joins VIX, EFFR and IEX quote receipts
+
+December 4 had an eligible EFFR observation. Its IEX opening archive
+had no quote subscription, and its VIX receipt arrived after the
+cutoff. The December 7 check already has its exact prior VIX close and
+an EFFR observation. It still awaits the opening quote capture. The
+January and February monthly quote jobs are configured, and the
+December distribution snapshots remain available for separate checking.
+[Common opening evidence](reviews/2026-12-03-spy-volatility-inputs.md#common-opening-evidence-for-the-vix-candidate)

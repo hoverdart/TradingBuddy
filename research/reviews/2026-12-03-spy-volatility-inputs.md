@@ -219,6 +219,42 @@ uv run --no-sync python scripts/observe_spy_vix.py audit --as-of 2026-12-05T07:0
 The private `spy-vix-observation-audits-v1/2026-12-05-initial-receipts.json`
 report has SHA-256 `c048ae29ab026b8bc8b660fd9afb3ecb4d1c91c2fa18fbb2472035581f2de2ce`.
 
+#### Common opening evidence for the VIX candidate
+
+The joined audit checks the exact previous-session VIX close, the
+available EFFR benchmark observation, and a two-sided SPY quote on the
+IEX stream at each existing 9:32 a.m. Eastern cutoff. The quote must
+have arrived by the cutoff and be at most two seconds old at the
+cutoff, using the existing freshness diagnostic. An archive with bars
+and status messages alone cannot verify a quote. The quote clock is
+the subscriber's recorded receipt time. Durable availability to a
+downstream decision process remains unverified. The report retains
+the issuer close context and the December distribution snapshots at
+their declared ex-date cutoffs. A listed payment date establishes
+issuer terms. Actual account credits and fills remain unverified.
+[Alpaca IEX stream documentation](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data) · [Distribution cutoff evidence](2026-12-03-spy-issuer-availability.md#december-distribution-receipts-at-the-ex-date-cutoffs)
+
+| Opening date | Prior VIX close | EFFR observation | IEX quote evidence |
+| --- | --- | --- | --- |
+| December 4 | No receipt by cutoff | Observed | Archived stream had no quote subscription |
+| December 7 | Already observed | An observation was available | Opening capture pending |
+
+The December 7–10 checks use the existing shared 30-minute stream. A
+separate two-minute private LaunchAgent is loaded for January 4 and
+February 1 at 9:29 a.m. Eastern. A read-only preflight confirmed IEX
+subscriptions for quotes, bars and status messages for SPY and XLF.
+The monthly job has zero scheduled runs so far. The audit labels dates
+outside these capture windows as unscheduled.
+
+```sh
+uv run --no-sync python scripts/check_spy_vix_candidate_inputs.py \
+  --as-of 2026-12-05T07:09:15.061349Z
+```
+
+The 39-opening coverage report reproduced byte for byte. The private
+`spy-vix-candidate-input-audits-v1/2026-12-05-initial.json` receipt has
+SHA-256 `be31a4cb662f4e342223395b30795b3f6be24bb0fdcf7cb8b9f70d1a796ea5cb`.
+
 ## Historical coverage
 
 The calendar grid reuses the twelve first trading sessions of 2019 from the
