@@ -148,6 +148,13 @@ matched on intended development exposure. Official-close provenance,
 point-in-time availability, cash terms and the allocation rule remain open.
 [SPY input audit](reviews/2026-12-03-spy-volatility-inputs.md)
 
+A conditional-volatility candidate would reduce SPY exposure only during
+high-volatility months and use an exposure-matched fixed control. The
+published two-sided mechanism increases leverage in low-volatility states.
+The public CTA directory supplies five calendar years of listed files
+before the 2019 coverage grid, short of the published ten-year history.
+[Conditional-volatility candidate](reviews/2026-12-03-spy-volatility-inputs.md#a-high-volatility-only-candidate)
+
 State Street's first direct SPY close capture contained the December 3
 price before the December 4 opening cutoff. Its distribution history
 still had zero December entries. The sponsor's December 18 regular and

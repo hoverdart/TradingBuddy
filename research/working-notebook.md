@@ -3209,3 +3209,13 @@ At the first expanded checkpoint, both fields agreed with the Arca auction
 in all 260 iterations across 66 sessions. Collection for the remaining
 dates was underway.
 [Full-grid CTA collection](reviews/2026-12-03-spy-volatility-inputs.md#full-grid-collection)
+
+### E255. A 100% SPY ceiling leaves only the high-volatility reduction
+
+The published conditional-volatility rule raises exposure in low-volatility
+states. A fully invested normal allocation and a 100% ceiling remove that
+mechanism. A separate candidate would only reduce exposure in high-volatility
+months. The public CTA file inventory supplies five calendar years of files
+before the 2019 coverage grid, while the paper uses ten years to initialize
+its target. The calibration period and high-state cutoff remain open.
+[Conditional-volatility candidate](reviews/2026-12-03-spy-volatility-inputs.md#a-high-volatility-only-candidate)

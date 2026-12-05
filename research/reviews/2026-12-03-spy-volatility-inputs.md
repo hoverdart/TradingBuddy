@@ -25,6 +25,38 @@ orders remain unfilled. The development interval, close definition, variance
 estimator, zero-variance rule, execution policy, and account cash terms remain
 unresolved. [Cederburg et al., sections 2, 4 and 5](https://www.lehigh.edu/~xuy219/research/COWY.pdf)
 
+### A high-volatility-only candidate
+
+Bongaerts, Kang, and van Dijk estimate next-month volatility from the
+previous month, classify the estimate against the history available at that
+point, and resize only in the extreme states. Their conventional rule
+uses inverse volatility, while Moreira and Muir use inverse variance.
+The conditional paper uses historical quintiles, requires ten years of
+daily observations for its long-run target, and omits the final trading
+day when estimating the previous month's volatility so the estimate is
+available ahead of its rebalance.
+[Bongaerts, Kang, and van Dijk, equations 2–3 and portfolio construction](https://repub.eur.nl/pub/130215/Bongaerts-Kang-van-Dijk-Conditional-volatility-targeting-2020-FAJ.pdf#page=5)
+
+Under a 100% SPY ceiling with a fully invested normal allocation, the
+paper's low-volatility increase has no room to operate. A feasible
+candidate asks whether decreasing exposure only during high-volatility
+months adds value over a constant SPY/cash mix with the same intended
+development exposure. The comparison would use the same monthly calendar,
+position rounding, execution inputs, and cash rules. The high-state
+boundary, development period, volatility target, and eligibility rule for
+the final formation close remain open. The candidate is separate from the
+inverse-variance proposal above.
+
+The retained CTA directory's earliest summary CSV is January 2, 2014.
+Its 1,258 dated files through December 31, 2018 cover every scheduled
+session in that interval by filename. This gives five calendar years of
+listed summary files before the 2019 coverage grid, short of the published
+rule's ten-year target history. The NYSE Arca Closing Prices specification
+lists entitled history from December 1, 2008, but defines its `Last Price`
+as a final trade field and allows a carried price on no-trade days. Coverage
+and official-close equivalence for the earlier period remain unverified.
+[CTA file inventory](https://ftp.nyse.com/cts_summary_files/) · [NYSE Arca Closing Prices fields and entitled history](https://www.nyse.com/publicdocs/nyse/data/TAQ_Closing_Prices_Client_Spec_v1.2.pdf#page=3)
+
 ## Historical coverage
 
 The calendar grid reuses the twelve first trading sessions of 2019 from the
