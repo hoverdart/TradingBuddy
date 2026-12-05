@@ -1421,6 +1421,31 @@ The linked `history-publication-loaded-20261205T122937221763Z.json`
 receipt has SHA-256
 `a8b4e95f6860b8311f5b3be674af75dabb7060756514b8ba95c3484bc625d47b`.
 
+#### HTTP body receipt and page handoff for IEX history
+
+The scheduled IEX history collectors now record when the complete
+HTTP response body reaches the client. The client also records when
+it hands the parsed page to the collector after any rate-limit wait.
+The comparison retains both clocks per page. The combined report can
+show the last HTTP body receipt when both symbol archives carry that
+clock. It uses the comparison's recorded publication to determine
+when the result becomes visible. An older archive can be replayed
+from its recorded page handoff and comparison publication.
+[Alpaca historical data response headers](https://docs.alpaca.markets/us/reference/stockbars)
+
+In the deployed 45-boundary rehearsal, the final response body
+arrived at `15:52:58.700000 UTC`. The client handed off the page at
+`15:53:02 UTC` after the rate-limit wait. The scheduled `15:53 UTC`
+view and the handoff-time view both reported the comparison as
+unobserved. It verified at its recorded publication one microsecond
+after handoff. Four updated jobs kept all ten of their triggers,
+and the readers reproduced three distinct retained reports. Actual
+market runs of the updated jobs remain pending.
+
+The private `iex-http-body-clock-20261205T125119914606Z.json`
+receipt has SHA-256
+`86628a71ba0b04ee6a1507fd3f437d6e50d1a7d483d267123ebcb3a648139256`.
+
 #### H.8 loan and deposit context for December 7–11
 
 The opening reports use the dated December 4 Fed H.8 edition for

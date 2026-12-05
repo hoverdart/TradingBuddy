@@ -186,6 +186,14 @@ def iex_history(root, session, checked_at, opening, deadline, stream, minutes=MO
         "last_historical_page_received_at_utc": latest_page.isoformat(),
         "boundary_status_counts": boundary_status_counts(cutoffs),
     }
+    body_receipts = [
+        replay["historical_receipts"][symbol].get("http_body_receipts_utc") for symbol in SYMBOLS
+    ]
+    if all(body_receipts):
+        latest_body = max(
+            opening_stream.parse_utc(stamp) for receipts in body_receipts for stamp in receipts
+        )
+        result["last_historical_http_body_received_at_utc"] = latest_body.isoformat()
     if minutes == RESEARCH_MINUTES:
         result["boundary_status_counts_by_window"] = {
             "opening_range": boundary_status_counts(cutoffs[:MODEL_MINUTES]),

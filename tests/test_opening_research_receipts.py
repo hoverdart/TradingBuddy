@@ -12,6 +12,8 @@ import opening_context_receipts as context_receipts  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 
+from tradingbuddy.data.alpaca_receipts import ReceiptPage  # noqa: E402
+
 
 def test_check_keeps_each_schedule_and_unfinished_capture_separate(tmp_path):
     session = receipts.SESSIONS[0]
@@ -415,10 +417,15 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         "verification_available_at_utc": (opened + timedelta(minutes=48)).isoformat(),
     }
     monkeypatch.setattr(receipts, "iex_opening", lambda *_: original)
+    body_time = last_page - timedelta(milliseconds=15)
     report = {
         "stream_verification_sha256": original["verification_sha256"],
         "historical_receipts": {
-            symbol: {"page_receipts_utc": [last_page.isoformat()]} for symbol in receipts.SYMBOLS
+            symbol: {
+                "page_receipts_utc": [last_page.isoformat()],
+                "http_body_receipts_utc": [body_time.isoformat()],
+            }
+            for symbol in receipts.SYMBOLS
         },
         "cutoffs": [
             {
@@ -458,7 +465,9 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
     )
     assert check(last_page)["status"] == "not_observed"
     monkeypatch.setattr(receipts.quote_history, "compare", replay)
-    assert check(available)["boundary_status_counts"] == {
+    completed = check(available)
+    assert completed["last_historical_http_body_received_at_utc"] == body_time.isoformat()
+    assert completed["boundary_status_counts"] == {
         "same_event_and_book": 1,
         "historical_newer_received_after_boundary": 1,
     }
@@ -496,6 +505,50 @@ def test_scheduled_history_requires_a_visible_verification_before_reading_histor
             preflight=False,
             verification_as_of=checked,
         )
+
+
+def test_http_body_receipt_does_not_expose_history_before_page_handoff(tmp_path):
+    history = receipts.quote_history
+    session = datetime(2026, 12, 4, tzinfo=UTC).date()
+    opened, finished = receipts.opening_bounds(session, minutes=receipts.MODEL_MINUTES)
+    start = history.pd.Timestamp(opened)
+    end = start + timedelta(minutes=receipts.MODEL_MINUTES)
+    landed = history.pd.Timestamp(finished + timedelta(seconds=1))
+    handoff = landed + timedelta(seconds=60)
+    source = tmp_path / "XLF.json"
+
+    class FixtureHistory:
+        def pages(self, kind, request):
+            assert kind == "quotes" and request == history.quote_request("XLF", start, end)
+            payload = {"quotes": {"XLF": []}, "next_page_token": None}
+            yield ReceiptPage(
+                json.dumps(payload).encode(),
+                payload,
+                request,
+                handoff.isoformat(),
+                landed.isoformat(),
+            )
+
+    assert (
+        history.history_rows(
+            source, "XLF", start, end, finished, FixtureHistory(), available_by=landed
+        )
+        is None
+    )
+    rows, evidence = history.history_rows(
+        source, "XLF", start, end, finished, None, available_by=handoff
+    )
+    assert rows == []
+    assert evidence["page_receipts_utc"] == [handoff.isoformat()]
+    assert evidence["http_body_receipts_utc"] == [landed.isoformat()]
+
+    archive = json.loads(source.read_bytes())
+    archive["pages"][0]["response_received_at_utc"] = (
+        handoff + timedelta(microseconds=1)
+    ).isoformat()
+    source.write_text(json.dumps(archive))
+    with pytest.raises(ValueError, match="disagrees with its page handoff"):
+        history.history_rows(source, "XLF", start, end, finished, None)
 
 
 def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):

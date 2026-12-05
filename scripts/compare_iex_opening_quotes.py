@@ -34,7 +34,8 @@ from quote_record_identity import compare_quote_records, quote_key
 from verify_alpaca_stream import safe_read, verify_attempt
 
 from tradingbuddy.data.access import _check
-from tradingbuddy.data.alpaca import Credentials, HistoricalClient
+from tradingbuddy.data.alpaca import Credentials
+from tradingbuddy.data.alpaca_receipts import HistoricalReceiptClient
 
 PREFLIGHT = Path("data/quarantine/iex-opening-quote-transport-preflight/20261204T161000Z")
 PREFLIGHT_SESSION = date(2026, 12, 4)
@@ -208,11 +209,26 @@ def history_rows(source, symbol, opening, end, finished, client, *, feed="iex", 
     rows = market_rows(pages, "quotes", symbols=(symbol,))[symbol]
     if clocks != sorted(clocks) or clocks[0] <= finished or clocks[-1] > pd.Timestamp.now(tz="UTC"):
         raise ValueError("Historical quote page receipts disagree with the comparison clock")
-    return rows, {
+    evidence = {
         "request": request,
         "archive_sha256": sha256(raw).hexdigest(),
         "page_receipts_utc": [clock.isoformat() for clock in clocks],
     }
+    if any("response_received_at_utc" in page for page in capture["pages"]):
+        if not all("response_received_at_utc" in page for page in capture["pages"]):
+            raise ValueError("Historical quote query mixes recorded and missing HTTP body clocks")
+        body_clocks = [
+            timestamp({"t": page["response_received_at_utc"]}) for page in capture["pages"]
+        ]
+        if body_clocks[0] <= finished or any(
+            body < previous or body > handoff
+            for body, previous, handoff in zip(
+                body_clocks, [finished, *clocks[:-1]], clocks, strict=True
+            )
+        ):
+            raise ValueError("Historical quote HTTP body receipt disagrees with its page handoff")
+        evidence["http_body_receipts_utc"] = [clock.isoformat() for clock in body_clocks]
+    return rows, evidence
 
 
 def verified_quote_capture(archive, session, opening, deadline, minutes, *, preflight):
@@ -318,7 +334,7 @@ def main():
             (archive,) = attempts
         if _check(archive, collection=True) != archive:
             raise ValueError("Opening capture path contains a symlink")
-        client = HistoricalClient(Credentials.from_environment()) if args.fetch else None
+        client = HistoricalReceiptClient(Credentials.from_environment()) if args.fetch else None
         report = compare(
             archive,
             session,

@@ -4777,3 +4777,13 @@ has SHA-256 `24faa809ed5e5e817523d3d38e8cf7909dc3e5fb05a56ec709bd7c6988efb2b3`.
 The prospective `comparison-20261205T124437178228Z.json` receipt has SHA-256
 `8e65f5ffff443821b55aecd8ad632931883fb177fb44de8027b36ba6568ee621`.
 [H.8 vintage audit](../scripts/audit_opening_h8_alfred.py)
+
+### E327. A rate-limit wait can cross a historical report cutoff
+
+The installed IEX history collector recorded a complete HTTP body
+before a simulated report cutoff, then handed off the page two
+seconds after the cutoff. The comparison verified only after its
+own publication. A replay of the earlier report therefore still
+shows the comparison as unobserved. The new body clock reveals
+which part of the delay came after the response had arrived.
+[IEX HTTP receipt rehearsal](../reports/v1-forward-observer-operations.md#http-body-receipt-and-page-handoff-for-iex-history)

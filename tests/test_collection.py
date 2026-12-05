@@ -1,7 +1,7 @@
 import gzip
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,6 +9,8 @@ import pandas as pd
 import pytest
 import requests
 
+import tradingbuddy.data.alpaca as alpaca
+import tradingbuddy.data.alpaca_receipts as receipts
 from tradingbuddy.config import read_config
 from tradingbuddy.data.alpaca import (
     Credentials,
@@ -130,6 +132,43 @@ def test_rate_limits_and_transport_retries():
     assert len(session.calls) == 4 and 2 in sleeps
     assert all(call[0].startswith("https://data.alpaca.markets/") for call in session.calls)
     assert all(call[1]["allow_redirects"] is False for call in session.calls)
+
+
+def test_successful_body_receipt_precedes_rate_limit_wait_and_preserves_page_order(monkeypatch):
+    start = datetime(2026, 12, 7, 15, 59, 58, tzinfo=UTC)
+
+    class Clock:
+        current = start
+
+        @classmethod
+        def now(cls, tz):
+            return cls.current.astimezone(tz)
+
+        @classmethod
+        def sleep(cls, seconds):
+            cls.current += timedelta(seconds=seconds)
+
+    reset = start + timedelta(seconds=4)
+    first = response(
+        {"quotes": {}, "next_page_token": "page2"},
+        headers={"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(reset.timestamp())},
+    )
+    second = response({"quotes": {}, "next_page_token": None})
+    session = Session([first, second])
+    monkeypatch.setattr(alpaca, "datetime", Clock)
+    monkeypatch.setattr(alpaca.time, "time", lambda: Clock.current.timestamp())
+    monkeypatch.setattr(receipts, "datetime", Clock)
+    api = receipts.HistoricalReceiptClient(
+        Credentials("fake-key", "fake-secret"), session=session, sleep=Clock.sleep
+    )
+
+    received, following = api.pages("quotes", {"symbols": "XLF", "feed": "iex"})
+    assert datetime.fromisoformat(received.response_received_at) == start + timedelta(seconds=0.35)
+    assert datetime.fromisoformat(received.retrieved_at) == reset
+    assert following.response_received_at == following.retrieved_at
+    assert datetime.fromisoformat(following.retrieved_at) == reset + timedelta(seconds=0.35)
+    assert received.body == first.content and following.body == second.content
+    assert session.calls[1][1]["params"]["page_token"] == "page2"
 
 
 def test_quote_archive_preserves_raw_response_and_continuation(tmp_path):

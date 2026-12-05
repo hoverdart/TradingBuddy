@@ -13,6 +13,7 @@ import pandas as pd
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials, HistoricalClient
+from tradingbuddy.data.alpaca_receipts import ReceiptPage
 from tradingbuddy.data.calendar import schedule
 from tradingbuddy.data.snapshots import sha256
 from tradingbuddy.research.registration import publish
@@ -151,6 +152,11 @@ def archived_response_bytes(path, kind, parameters, client):
                 "sha256": hashlib.sha256(page.body).hexdigest(),
                 "request": page.parameters,
                 "retrieved_at_utc": page.retrieved_at,
+                **(
+                    {"response_received_at_utc": page.response_received_at}
+                    if isinstance(page, ReceiptPage)
+                    else {}
+                ),
             }
             for page in client.pages(kind, parameters)
         ]
