@@ -6677,3 +6677,33 @@ The deployment receipt has SHA-256
 The live preflight receipt has SHA-256
 `452d067b96d69b0c955dda1c88468e00076f2005d4482b371f8e8184e442f8e3`.
 [Observer command](proposals/README.md#collect-a-future-fdic-release)
+
+### E409. Show the rule and source bars behind a no-trade decision
+
+The approved replay's minute explanation now includes the entry rule's
+specific result, the values it compared, and its ordered source hashes.
+Missing minute starts appear when the rule actually requested them.
+The output shares one observation catalog across the scenarios and
+identifies the current bar separately. A pending order or an earlier
+risk restriction still takes priority over evaluating the rule.
+
+| Approved sample | H1 strategy | H2 strategy | Distinct visible observations |
+| --- | --- | --- | ---: |
+| September 30, 2024 at 10:01 a.m. Eastern | Both closes stayed below the opening-range high | Five-minute wick history was still warming up | 31 |
+| January 30, 2026 at 10:35 a.m. Eastern | Both closes stayed below the opening-range high | The completed candle failed the wick geometry | 65 |
+
+Every observation and ordered input list matched its recorded hash,
+and every observation was available by the query cutoff under the
+historical bar-end assumption. Outside the query results, both receipts
+matched their retained approved-source audits. The synthetic check
+distinguished missing wick history from rejected geometry and withheld
+the following minute. The approved report format stays compatible with
+the retained reports. All original Huber and XLF attribution file
+bindings verified after the change.
+
+The private `phase2-entry-rule-evidence-20261205.Et6RaWcF` directory
+contains `exploration-final.json` with SHA-256
+`ade4b60a487a4735e675a2f3bfea186c9359c7a6c97211e01c9537457c677c35`
+and `validation-final.json` with SHA-256
+`b6020a68ed19d65f291f9e19ff3d0e4ae53f1dbd9d49679e99361e5d50b75cf3`.
+[Verified entry explanation](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

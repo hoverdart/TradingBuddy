@@ -268,6 +268,17 @@ bar was visible. Minutes after a terminal halt carry the earlier stop
 time and reason. The query uses a minute in the approved split and
 requires a timezone offset.
 
+When a strategy scenario reaches the entry rule, `entry_rule` records
+its specific result and the values used in the comparison. For example,
+an opening-range decision shows the range high and both closing
+prices, and a wick rejected by geometry shows the candidate candle's
+OHLC values. It also records unavailable minute starts actually
+requested by the rule. The ordered observation IDs and input hash
+bind to the shared `observations` catalog of approved bars visible at
+the query cutoff. The current bar has a separate reference when
+available. Control rows record the control outcome and checked inputs.
+Scenarios stopped by an earlier gate omit the rule result.
+
 ```sh
 uv run python scripts/evaluate_replay.py validation \
   --verify-evidence /path/to/replay.json --verify-sources \

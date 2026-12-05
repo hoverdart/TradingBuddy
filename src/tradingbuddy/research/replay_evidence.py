@@ -34,6 +34,7 @@ from tradingbuddy.evaluation import (
     SCENARIOS,
     SIZING_EVIDENCE_SCHEMA,
     TREND_ARMS,
+    EntrySources,
     entry_inputs_digest,
     infrastructure_sensitivity,
     load_approved_replay_inputs,
@@ -631,8 +632,13 @@ def _check_approved_sources(
         hours = {day: _session_times(day) for day in inputs.days}
         first_exits = risk_halts = entry_cutoffs = events = 0
         explanations = []
+        explanation_sources = EntrySources()
         for scenario in report.scenarios:
-            explanation = EntryExplanation(explain_entry_at) if explain_entry_at else None
+            explanation = (
+                EntryExplanation(explain_entry_at, explanation_sources)
+                if explain_entry_at
+                else None
+            )
             try:
                 exits_verified, halts_verified, entries_checked, events_verified = (
                     verify_decision_policy(scenario, hours, bars_by_close, explanation=explanation)
@@ -664,6 +670,7 @@ def _check_approved_sources(
             receipt["entry_explanations"] = {
                 "cutoff_at_utc": explain_entry_at.isoformat(),
                 "session_date_et": explanation_day.isoformat(),
+                "observations": explanation_sources.observations,
                 "scenarios": explanations,
             }
     if wash_sale_as_of is not None:

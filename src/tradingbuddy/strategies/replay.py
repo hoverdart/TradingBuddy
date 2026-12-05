@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from buddycore.contracts import Bar, Fill, MarketObservation, utc
 from tradingbuddy.features import MINUTE, complete_minutes, visible_minutes
+from tradingbuddy.strategies.entry_rule_trace import EntryRuleTrace, rule_result
 from tradingbuddy.strategies.opening_range import opening_range_stop
 from tradingbuddy.strategies.wick_rejection import wick_rejection_stop
 
@@ -56,27 +57,47 @@ def strategy_stop(
     *,
     opening: datetime,
     cutoff: datetime,
+    trace: EntryRuleTrace | None = None,
 ) -> Decimal | None:
     current = minutes.get(cutoff - MINUTE)
     if current is None or current.volume <= 0:
-        return None
+        reason = "current_minute_unavailable" if current is None else "current_minute_has_no_volume"
+        return rule_result(trace, reason)
     if hypothesis == "H3":
-        history = trend_history(minutes, opening=opening, cutoff=cutoff)
-        if history and sum(bar.close for bar in history[30:]) > sum(
-            bar.close for bar in history[:30]
-        ):
-            return trend_stop(history[-1])
-        return None
-    return HYPOTHESES[hypothesis](minutes, session_open=opening, as_of=cutoff)
+        history = trend_history(minutes, opening=opening, cutoff=cutoff, trace=trace)
+        if not history:
+            return None
+        first = sum(bar.close for bar in history[:30])
+        second = sum(bar.close for bar in history[30:])
+        met = second > first
+        return rule_result(
+            trace,
+            "first_hour_trend_met" if met else "first_hour_trend_not_met",
+            trend_stop(history[-1]) if met else None,
+            first_half_close_sum=first,
+            second_half_close_sum=second,
+        )
+    return HYPOTHESES[hypothesis](minutes, session_open=opening, as_of=cutoff, trace=trace)
 
 
 def trend_history(
-    minutes: dict[datetime, Bar], *, opening: datetime, cutoff: datetime
+    minutes: dict[datetime, Bar],
+    *,
+    opening: datetime,
+    cutoff: datetime,
+    trace: EntryRuleTrace | None = None,
 ) -> list[Bar] | None:
     if cutoff.astimezone(EASTERN).time() != time(10, 30) or cutoff - opening != 60 * MINUTE:
+        rule_result(trace, "not_the_first_hour_cutoff")
         return None
     history = complete_minutes(minutes, opening, 60)
-    return history if history and all(bar.volume for bar in history) else None
+    if history is None:
+        rule_result(trace, "first_hour_missing_minute")
+        return None
+    if not all(bar.volume for bar in history):
+        rule_result(trace, "first_hour_has_zero_volume_minute")
+        return None
+    return history
 
 
 def trend_stop(bar: Bar) -> Decimal:

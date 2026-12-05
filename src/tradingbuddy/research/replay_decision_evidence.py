@@ -12,7 +12,9 @@ from buddycore.accounting import CashAccount
 from buddycore.contracts import Bar, Fill, MarketObservation
 from buddycore.ledger import FillLedger
 from buddycore.risk import EntryLimits, size_entry
-from tradingbuddy.features import MINUTE
+from tradingbuddy.evaluation import EntrySources, entry_inputs_digest
+from tradingbuddy.features import MINUTE, TracedMinutes
+from tradingbuddy.strategies.entry_rule_trace import EntryRuleTrace
 from tradingbuddy.strategies.mandate import SessionRisk, cash_equity, entry_price_cap
 from tradingbuddy.strategies.replay import entry_minute, position_exit
 from tradingbuddy.strategies.replay_sizing import (
@@ -29,9 +31,32 @@ if TYPE_CHECKING:
 @dataclass
 class EntryExplanation:
     cutoff: datetime
-    result: dict[str, str | int | bool | None] = field(
-        default_factory=lambda: {"reason": "replay_ended_before_cutoff"}
-    )
+    sources: EntrySources
+    result: dict = field(default_factory=lambda: {"reason": "replay_ended_before_cutoff"})
+
+    def rule_evidence(
+        self,
+        trace: EntryRuleTrace,
+        minutes: TracedMinutes,
+        bars: dict[datetime, MarketObservation],
+        stop: Decimal | None,
+    ) -> dict:
+        observations = [
+            self.sources.identifier(bars[start + MINUTE]) for start in sorted(minutes.accessed)
+        ]
+        return {
+            "reason": trace.reason,
+            "observation_ids": observations,
+            "inputs_sha256": entry_inputs_digest(observations),
+            "unavailable_minute_starts_utc": [
+                start.isoformat() for start in sorted(minutes.missing)
+            ],
+            "values": {
+                name: str(value) if isinstance(value, Decimal) else value
+                for name, value in trace.values.items()
+            },
+            "stop_price": str(stop) if stop is not None else None,
+        }
 
 
 def _entry_blocker(
@@ -223,18 +248,24 @@ def verify_decision_policy(
                     checked.add(entry.fill_id)
                     events.append((cutoff, decision.reason))
             reason = "cash_control" if scenario.arm == "cash" else "outside_entry_window"
+            rule_detail = None
             if scenario.arm != "cash" and entry_minute(opening, close, cutoff):
                 entry_cutoffs += 1
                 reason = _entry_blocker(pending, entry, current, risk, cutoff, hold_attempted)
                 if reason is None:
+                    inspected = TracedMinutes(visible, track_missing=True) if explain_here else None
+                    trace = EntryRuleTrace() if inspected is not None else None
                     stop = replay_entry_stop(
                         scenario.arm,
                         scenario.hypothesis or "H1",
-                        visible,
+                        inspected if inspected is not None else visible,
                         opening=opening,
                         closing=close,
                         cutoff=cutoff,
+                        trace=trace,
                     )
+                    if inspected is not None:
+                        rule_detail = explanation.rule_evidence(trace, inspected, bars, stop)
                     if stop is None:
                         reason = "entry_rule_not_satisfied"
                     else:
@@ -253,6 +284,8 @@ def verify_decision_policy(
                                 reason = "buy_proposed"
             if explain_here:
                 explanation.result = {"reason": reason}
+                if rule_detail is not None:
+                    explanation.result["entry_rule"] = rule_detail
                 if reason in {"buy_proposed", "order_pending"}:
                     explanation.result["order_id"] = pending.intent.client_order_id
                 elif reason == "position_open":
@@ -271,6 +304,13 @@ def verify_decision_policy(
                     explanation.result["current_minute_available_at_utc"] = (
                         observation.available_at.isoformat()
                     )
+                    explanation.result["current_observation_id"] = explanation.sources.identifier(
+                        observation
+                    )
+                elif reason == "current_minute_unavailable":
+                    explanation.result["expected_current_minute_start_utc"] = (
+                        cutoff - MINUTE
+                    ).isoformat()
             if scenario.arm == "cash":
                 # While flat, intraday marks cannot change without a fill.
                 break

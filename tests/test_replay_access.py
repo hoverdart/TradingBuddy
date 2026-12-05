@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from buddycore.contracts import Fill, MarketObservation, OrderIntent
+from buddycore.contracts import Bar, Fill, MarketObservation, OrderIntent
 from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.data.approved_replay import load_approved_bars, load_replay_session
 from tradingbuddy.data.calendar import expected_minutes
@@ -757,6 +757,8 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
 def test_saved_opening_explanation_follows_the_same_verified_entry_policy(
     saved_execution_reports, monkeypatch, capsys
 ):
+    from tradingbuddy.evaluation import entry_inputs_digest, observation_digest
+
     _, saved, _ = saved_execution_reports
     raw = json.loads(saved.read_bytes())
     report_row = next(
@@ -786,6 +788,18 @@ def test_saved_opening_explanation_follows_the_same_verified_entry_policy(
         assert {row["reason"] for row in explanation["scenarios"] if row["arm"] == "cash"} == {
             "cash_control"
         }
+        observations = explanation["observations"]
+        assert all(digest == observation_digest(value) for digest, value in observations.items())
+        assert all(
+            datetime.fromisoformat(value["available_at"]) <= when for value in observations.values()
+        )
+        for row in explanation["scenarios"]:
+            if "current_observation_id" in row:
+                assert row["current_observation_id"] in observations
+            if "entry_rule" in row:
+                rule = row["entry_rule"]
+                assert rule["inputs_sha256"] == entry_inputs_digest(rule["observation_ids"])
+                assert set(rule["observation_ids"]) <= observations.keys()
         return next(
             row
             for row in explanation["scenarios"]
@@ -797,11 +811,20 @@ def test_saved_opening_explanation_follows_the_same_verified_entry_policy(
 
     first = run(cutoff - timedelta(minutes=1))
     assert first["reason"] == "entry_rule_not_satisfied"
+    assert first["entry_rule"]["reason"] == "opening_range_cross_not_yet_eligible"
     assert first["current_minute_available_at_utc"] == (cutoff - timedelta(minutes=1)).isoformat()
     proposed = run(cutoff)
     assert (proposed["reason"], proposed["order_id"]) == ("buy_proposed", order["client_order_id"])
+    assert proposed["entry_rule"]["reason"] == "opening_range_crossed"
+    assert proposed["entry_rule"]["values"] == {
+        "opening_range_high": "100",
+        "previous_close": "100",
+        "signal_close": "101",
+    }
+    assert len(proposed["entry_rule"]["observation_ids"]) == 31
     pending = run(cutoff + timedelta(minutes=1))
     assert (pending["reason"], pending["order_id"]) == ("order_pending", order["client_order_id"])
+    assert "entry_rule" not in pending
 
     monkeypatch.setattr(sys, "argv", [*base, "--explain-entry-at", cutoff.isoformat()])
     with pytest.raises(SystemExit) as missing:
@@ -812,6 +835,34 @@ def test_saved_opening_explanation_follows_the_same_verified_entry_policy(
         run(cutoff + timedelta(microseconds=1))
     assert invalid.value.code == 2
     assert "requires a completed regular-session minute cutoff" in capsys.readouterr().err
+
+
+def test_wick_explanation_distinguishes_unavailable_history_from_failed_geometry():
+    from tradingbuddy.features import MINUTE, TracedMinutes
+    from tradingbuddy.strategies.entry_rule_trace import EntryRuleTrace
+    from tradingbuddy.strategies.wick_rejection import wick_rejection_stop
+
+    opening = datetime(2026, 1, 30, 14, 30, tzinfo=UTC)
+    cutoff = opening + 35 * MINUTE
+    bars = {
+        start: Bar(start=start, end=start + MINUTE, open=100, high=101, low=99, close=100, volume=1)
+        for start in (opening + offset * MINUTE for offset in range(36))
+    }
+    traced = TracedMinutes(bars, track_missing=True)
+    request = EntryRuleTrace()
+    assert wick_rejection_stop(traced, session_open=opening, as_of=cutoff, trace=request) is None
+    assert request.reason == "wick_geometry_not_met"
+    assert request.values["candle_low"] == Decimal(99)
+    assert cutoff not in traced.accessed
+    assert len(traced.accessed) == 35
+
+    missing = opening + 4 * MINUTE
+    del bars[missing]
+    traced = TracedMinutes(bars, track_missing=True)
+    assert wick_rejection_stop(traced, session_open=opening, as_of=cutoff, trace=request) is None
+    assert request.reason == "wick_history_missing_minute"
+    assert traced.missing == {missing}
+    assert traced.accessed == {opening + offset * MINUTE for offset in range(4)}
 
 
 def test_saved_execution_checks_intent_metadata_and_unfilled_attempt_order(saved_execution_reports):

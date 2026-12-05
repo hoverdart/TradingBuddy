@@ -416,7 +416,7 @@ def test_decision_loop_only_passes_observations_available_at_the_cutoff(monkeypa
     delayed = bars[28].bar
     seen = {}
 
-    def observe_inputs(hypothesis, minutes, *, opening, cutoff):
+    def observe_inputs(hypothesis, minutes, *, opening, cutoff, trace=None):
         seen[cutoff] = dict(minutes)
 
     monkeypatch.setattr(replay_sizing, "strategy_stop", observe_inputs)

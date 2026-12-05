@@ -14,12 +14,21 @@ FIVE_MINUTES = 5 * MINUTE
 class TracedMinutes(dict[datetime, Bar]):
     """Collect the keyed minute lookups used by the entry rules."""
 
-    def __init__(self, minutes: dict[datetime, Bar] | None = None) -> None:
+    def __init__(
+        self, minutes: dict[datetime, Bar] | None = None, *, track_missing: bool = False
+    ) -> None:
         super().__init__(minutes or {})
         self.accessed: set[datetime] = set()
+        self.missing: set[datetime] = set()
+        self.track_missing = track_missing
 
     def __getitem__(self, start: datetime) -> Bar:
-        bar = super().__getitem__(start)
+        try:
+            bar = super().__getitem__(start)
+        except KeyError:
+            if self.track_missing:
+                self.missing.add(start)
+            raise
         self.accessed.add(start)
         return bar
 
@@ -31,8 +40,11 @@ class TracedMinutes(dict[datetime, Bar]):
 
     def __contains__(self, start: object) -> bool:
         found = super().__contains__(start)
-        if found and isinstance(start, datetime):
-            self.accessed.add(start)
+        if isinstance(start, datetime):
+            if found:
+                self.accessed.add(start)
+            elif self.track_missing:
+                self.missing.add(start)
         return found
 
 

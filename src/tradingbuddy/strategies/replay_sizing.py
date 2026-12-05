@@ -6,6 +6,7 @@ from decimal import Decimal
 from buddycore.accounting import CashAccount
 from buddycore.contracts import Bar
 from buddycore.risk import EntryLimits, EntryRequest
+from tradingbuddy.strategies.entry_rule_trace import EntryRuleTrace, rule_result
 from tradingbuddy.strategies.mandate import Arm, control_stop, sell_fee
 from tradingbuddy.strategies.replay import Hypothesis, entry_minute, strategy_stop
 
@@ -20,12 +21,16 @@ def replay_entry_stop(
     opening: datetime,
     closing: datetime,
     cutoff: datetime,
+    trace: EntryRuleTrace | None = None,
 ) -> Decimal | None:
     if arm == "strategy":
         if entry_minute(opening, closing, cutoff):
-            return strategy_stop(hypothesis, minutes, opening=opening, cutoff=cutoff)
-        return None
-    return control_stop(arm, hypothesis, minutes, cutoff=cutoff, opening=opening, closing=closing)
+            return strategy_stop(hypothesis, minutes, opening=opening, cutoff=cutoff, trace=trace)
+        return rule_result(trace, "outside_entry_window")
+    stop = control_stop(arm, hypothesis, minutes, cutoff=cutoff, opening=opening, closing=closing)
+    return rule_result(
+        trace, "control_selected" if stop is not None else "control_conditions_not_met", stop
+    )
 
 
 def mandate_entry_limits(equity: Decimal) -> EntryLimits:
