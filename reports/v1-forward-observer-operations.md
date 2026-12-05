@@ -1284,6 +1284,45 @@ incomplete bar capture. The updated readers also reproduced the
 December 4 regular-session quote preflight and the late opening
 bar mark from the real 30-minute archive, respectively.
 
+#### Loaded opening schedule for December 7–11
+
+The December 5 preflight matched 86 calendar triggers across 23
+loaded jobs to their installed plists, exchange opens, and observer
+windows. It checked the job arguments and Python entry points under
+the private forward archive. The scope includes the IEX stream and
+history, delayed SIP references, combined receipt reports, and Cboe,
+Treasury, funding-rate, NFCI and H.4.1 context observers. Launchd
+uses the Mac's Pacific time zone. The exchange sessions and observer
+cutoffs below use Eastern time.
+
+| Scheduled event | December 7–10 | December 11 |
+| --- | --- | --- |
+| IEX capture starts | 9:29 a.m. | 9:29 a.m. |
+| Delayed SIP trade tape starts | 9:44 a.m. | 9:44 a.m. |
+| Delayed SIP auction job launches | 9:46 a.m. | 9:46 a.m. |
+| Delayed SIP capture deadline | 9:55:45 a.m. | 10:00:45 a.m. |
+| Market context cutoff | 10:00 a.m. | 10:00 a.m. |
+| IEX capture deadline | 10:00:45 a.m. | 10:15:45 a.m. |
+| IEX verification launches | 10:03 a.m. | 10:18 a.m. |
+| Delayed SIP audit launches | 10:05 a.m. | 10:05 a.m. |
+| Delayed SIP candle and bar comparisons launch | — | 10:07 and 10:09 a.m. |
+| IEX historical quote comparison launches | 10:29 a.m. | 10:46 a.m. |
+| Combined report launches | 10:45 a.m. | 10:53 a.m. |
+
+The auction request targets 9:46:05 a.m. and must start by
+9:46:10 a.m., leaving ten seconds from scheduled launch through
+process startup. The IEX verifier is scheduled two minutes and
+15 seconds after its capture deadline on each date. The Mac was
+on AC power with the collection sleep assertion active through
+11:00 a.m. Eastern on Friday, seven minutes after the final report
+launch. Market receipts and on-time job completion remain pending.
+
+The private `research-launch-preflight-v1` receipt
+`opening-calendar-20261205T122015625177Z.json` records the UTC
+schedule, entry point and plist hashes, and timing margins. Its
+SHA-256 is
+`12b9679b8e43c47703470b01f5f1acd1953fe517fdf8f7e347f34735c7e1316b`.
+
 #### December 11 delayed VWAP close receipts
 
 A separate delayed SIP job at 9:44 a.m. Eastern subscribes to both

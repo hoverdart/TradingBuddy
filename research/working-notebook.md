@@ -4633,3 +4633,19 @@ reproduced with its original reporter files. The local 7:08 a.m.
 Pacific scheduled status job now points to the new reporter
 bundle for the remaining opening sessions.
 [Opening receipt verification](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)
+
+### E321. The loaded opening pilot schedule matches its receipt windows
+
+The December 5 preflight matched 86 triggers across 23 loaded
+jobs for December 7–11. Each IEX verification is scheduled two
+minutes and 15 seconds after its capture deadline. The final
+dependency launches seven minutes before Friday's combined report.
+The Friday IEX capture runs past 10:00 a.m. Eastern for later
+quote coverage. The opening context cutoff stays at 10:00 a.m.
+
+The narrowest checked margin is the auction poll. Its 9:46 a.m.
+launch allows ten seconds through process startup to its latest
+accepted request start. The Mac's active AC sleep assertion covers
+the final report launch. The prospective auction and other market
+receipts remain pending.
+[Loaded schedule and receipt fingerprint](../reports/v1-forward-observer-operations.md#loaded-opening-schedule-for-december-711)
