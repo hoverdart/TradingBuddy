@@ -28,6 +28,7 @@ def classify_historical_records(history, stream, cutoff):
     historical = Counter(quote_key(event.value, row) for event, row in history)
     timely = Counter(quote_key(event.value, row) for event, row, at in stream if at <= cutoff)
     late = Counter(quote_key(event.value, row) for event, row, at in stream if at > cutoff)
+    multiplicity = compare_multiplicity(timely + late, historical)
     matched_timely = historical & timely
     matched_late = (historical - matched_timely) & late
     return {
@@ -35,7 +36,11 @@ def classify_historical_records(history, stream, cutoff):
         "matched_stream_by_cutoff": matched_timely.total(),
         "matched_stream_after_cutoff": matched_late.total(),
         "unmatched_in_captured_stream": (historical - matched_timely - matched_late).total(),
-        "all_captured_stream_vs_history": compare_multiplicity(timely + late, historical),
+        "stream_records_without_historical_match": (
+            multiplicity["stream_only"]
+            - multiplicity["extra_stream_copies_of_historical_identities"]
+        ),
+        "all_captured_stream_vs_history": multiplicity,
     }
 
 
@@ -126,11 +131,22 @@ def audit(root, session, checked_at):
         return {**report, "status": "historical_window_empty"}
     if stream_report["transport_status"] != "verified":
         return {**report, "status": "stream_unavailable"}
-    report["history_vs_stream"] = classify_historical_records(history, stream, cutoff)
+    coverage = classify_historical_records(history, stream, cutoff)
+    report["history_vs_stream"] = coverage
     if snapshot_row is None:
         return {**report, "status": "snapshot_unavailable"}
     comparison = match_snapshot(snapshot_row, snapshot, stream, history, start, cutoff)
-    status = "reconciled" if comparison["status"] == "compared" else "snapshot_outside_window"
+    if comparison["status"] == "event_outside_compared_minute":
+        status = "snapshot_outside_window"
+    elif (
+        coverage["unmatched_in_captured_stream"]
+        or coverage["stream_records_without_historical_match"]
+        or not comparison["exact_historical_records"]
+        or comparison["first_exact_stream_receipt_utc"] is None
+    ):
+        status = "source_records_unmatched"
+    else:
+        status = "reconciled"
     return {**report, "status": status, "rest_snapshot_comparison": comparison}
 
 

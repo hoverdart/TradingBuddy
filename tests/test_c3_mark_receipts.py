@@ -835,6 +835,7 @@ def test_late_reconciliation_preserves_record_identity_multiplicity_and_receipt_
     assert report["matched_stream_by_cutoff"] == 1
     assert report["matched_stream_after_cutoff"] == 1
     assert report["unmatched_in_captured_stream"] == 2
+    assert report["stream_records_without_historical_match"] == 1
     multiplicity = report["all_captured_stream_vs_history"]
     assert multiplicity["timestamps_with_unmatched_quotes_in_both_sources"] == 1
     assert (multiplicity["exact_matches"], multiplicity["stream_only"]) == (2, 1)
@@ -849,6 +850,56 @@ def test_late_reconciliation_preserves_record_identity_multiplicity_and_receipt_
         "exact_stream_record_visible_at_rest_receipt": False,
         "exact_stream_record_visible_at_cutoff": True,
     }
+
+
+@pytest.mark.parametrize("different_source", ["history", "stream", "snapshot", None])
+def test_late_reconciliation_requires_exact_records_across_sources(
+    tmp_path, monkeypatch, different_source
+):
+    session = date(2026, 12, 4)
+    _, cutoff = late_stream.bounds(session)
+    event = pd.Timestamp(cutoff - timedelta(seconds=1))
+    received = cutoff - timedelta(milliseconds=500)
+    finished = cutoff + late_stream.transport.GRACE
+    book = {"t": event.isoformat(), "bp": 100, "ap": 101, "bs": 1, "as": 1, "bx": "V", "ax": "V"}
+    different_book = {**book, "as": 2}
+    history = [(event, book)]
+    stream = [(event, book, received), (event, book, received)]
+    snapshot = book
+    if different_source == "history":
+        history.append((event, different_book))
+    if different_source == "stream":
+        stream.append((event, different_book, received))
+    if different_source == "snapshot":
+        snapshot = different_book
+
+    history_path = reconciliation.historical_archive(tmp_path, session)
+    history_path.parent.mkdir(parents=True)
+    history_path.touch()
+    attempt = tmp_path / c3.ARCHIVE / session.isoformat() / "late-stream-v1"
+    attempt.mkdir()
+    (attempt / "manifest.json").touch()
+    monkeypatch.setattr(reconciliation, "history_rows", lambda *_, **__: (history, {}))
+    monkeypatch.setattr(
+        late_stream,
+        "read_window",
+        lambda *_: (
+            {"transport_status": "verified", "finished_at_utc": finished.isoformat()},
+            stream,
+        ),
+    )
+    monkeypatch.setattr(
+        reconciliation,
+        "snapshot_record",
+        lambda *_: ({"response_received_at_utc": received.isoformat()}, snapshot),
+    )
+    result = reconciliation.audit(tmp_path, session, finished)
+    coverage = result["history_vs_stream"]
+    comparison = result["rest_snapshot_comparison"]
+    assert coverage["unmatched_in_captured_stream"] == (different_source == "history")
+    assert coverage["stream_records_without_historical_match"] == (different_source == "stream")
+    assert comparison["exact_historical_records"] == int(different_source != "snapshot")
+    assert result["status"] == ("source_records_unmatched" if different_source else "reconciled")
 
 
 def vendor_snapshot(path, session, pages):

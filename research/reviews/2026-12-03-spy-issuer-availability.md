@@ -161,3 +161,13 @@ The December 5 response body SHA-256 is
 `538f31623f49330149ca6eebc4c39c7703a6902bae57d19dcb5d15bc253c5831`.
 The archived receipt SHA-256 is
 `f32e70516b0e8c0a605972f898d28dd6553a428ae35f99bd8d34002559a35866`.
+
+A second manual sample at `2026-12-05T10:45:50.919500Z` returned HTTP
+200 and again showed the December 3 close. At one microsecond before
+that receipt, the cutoff audit still selected the 06:26 UTC response.
+At the exact receipt time it selected the new response, with the
+December 4 close still unobserved and the December 7 opening cutoff
+still pending. The new receipt SHA-256 is
+`ed0c614b47a97015aaab0171de37022820735da4bc1f9db8194d45de8cdc438f`.
+The response body SHA-256 is
+`5394bdfd815e61ed14e7cc12dceab7cd0598f4df180e8eaeef82281ab65704e5`.

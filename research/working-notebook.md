@@ -4258,3 +4258,24 @@ a snapshot that exceeded its saved age limit. Replaying the original
 valid snapshot, cutoff and age limit restored a legacy receipt's
 verification and preserved its original bytes.
 [Operator status after restart](reviews/2026-12-04-exchange-status-rehearsal.md#operator-status-after-restart)
+
+### E304. The late SPY audit requires exact quote matches
+
+The late-checkpoint audit previously reported `reconciled` after
+comparing three same-timestamp quotes with different ask sizes. It now
+requires exact matches between stream and history and a REST quote
+present in both. Additional copies of a matched quote are counted as
+repeats. The synthetic fixtures exercised each source disagreement.
+
+The December 4 archive reproduced 17,997 historical records received
+by the cutoff, 27 received during the grace period and 58 extra stream
+copies of matching records. The exact REST quote had already arrived
+in the stream when the REST response was received. A replay one
+nanosecond before the final historical page withheld the comparison.
+[Three-source reconciliation](reviews/2026-12-04-c3-price-mark-receipts.md#reconciliation-across-stream-snapshot-and-history)
+
+A separate issuer sample at 10:45:50.919500 UTC on December 5 still
+showed the December 3 official close. The audit switched to the newly
+archived response at its exact receipt time and kept the December 4
+close unresolved ahead of the December 7 opening cutoff.
+[Issuer receipt check](reviews/2026-12-03-spy-issuer-availability.md#successful-responses-that-still-show-an-earlier-close)

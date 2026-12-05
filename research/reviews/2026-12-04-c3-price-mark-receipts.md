@@ -323,6 +323,17 @@ comparison. The retained reconciliation receipt has SHA-256
 | Historical records with no matching stream copy | 0 |
 | Extra repeated copies in the stream | 58 |
 
+The audit requires a stream match for every historical record and a
+historical match for each distinct stream record. Extra stream copies
+of matched records remain counted as repeats. The REST quote must
+match both archives. A missing match yields `source_records_unmatched`
+and exit status 3, with the counts and receipt times still available
+for review. Synthetic same-timestamp records that differed only in
+ask size triggered this result for each source in turn. The December 4
+archive still reconciles. All 58 extra stream copies repeat records
+present in history.
+[Reconciliation tests](../../tests/test_c3_mark_receipts.py)
+
 The latest event in history was `20:29:59.996276024 UTC`.
 Its first matching stream receipt was `20:30:00.040659 UTC`,
 40.659 ms after the cutoff. The REST quote matched one historical
@@ -332,6 +343,10 @@ arrived. [One-second comparison](2026-12-04-iex-displayed-size.md#what-later-iex
 ```sh
 uv run --no-sync python scripts/reconcile_c3_late_quotes.py --session 2026-12-04 --as-of 2026-12-04T20:30:10Z
 ```
+
+The December 5 recheck retained
+`reconciliation-20261205T104418.401874000Z.json` with SHA-256
+`5c722e364e1e53c38cf756259d535558c05700d6c0ff8526409b3c0c8b0d96e1`.
 
 ### Timing of the dated issuer close
 
