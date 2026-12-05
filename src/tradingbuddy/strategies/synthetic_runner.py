@@ -25,18 +25,28 @@ from tradingbuddy.strategies.mandate import (
 )
 from tradingbuddy.strategies.replay import (
     TIMED_FLATTEN_LEAD,
+    ExitReason,
     Hypothesis,
     entry_minute,
+    evaluate_exit,
     execution_minute,
-    exit_reason,
     strategy_stop,
 )
+
+
+@dataclass(frozen=True)
+class ExitEvidence:
+    entry_fill_id: str
+    exit_order_id: str
+    stop_price: Decimal | None
+    stop_observation: MarketObservation | None
 
 
 @dataclass(frozen=True)
 class ReplayEvent:
     at: datetime
     reason: str
+    exit_evidence: ExitEvidence | None = None
 
 
 @dataclass(frozen=True)
@@ -125,7 +135,8 @@ def _run_session(
     stop: Decimal | None = None
     halted = False
     hold_attempted = False
-    unseen = deque(sorted(by_close.values(), key=lambda item: item.available_at))
+    release_order = sorted(by_close, key=lambda end: (by_close[end].available_at, end))
+    unseen = deque(by_close[end] for end in release_order)
     visible: dict[datetime, Bar] = {}
     cutoff = opening + MINUTE
     while cutoff <= closing:
@@ -189,8 +200,10 @@ def _run_session(
                 break
         if pending is None:
             side: Literal["buy", "sell"] | None = None
+            reason: ExitReason | Literal["protective_exit"] | None = None
+            stop_observation: MarketObservation | None = None
             if entry is not None and stop is not None:
-                reason = exit_reason(
+                decision = evaluate_exit(
                     entry,
                     stop,
                     observation,
@@ -199,13 +212,15 @@ def _run_session(
                     horizon_minutes=60 if hypothesis == "H3" else 20,
                     late_observations=late_observations,
                 )
+                reason = decision.reason if decision is not None else None
                 if arm == "buy_and_hold" and reason != "flatten":
                     reason = "flatten" if cutoff >= closing - TIMED_FLATTEN_LEAD else None
                 if use_mandate and risk.halt is not None:
                     reason = "protective_exit"
                 if reason is not None:
-                    events.append(ReplayEvent(cutoff, reason))
                     side, quantity = "sell", int(entry.quantity)
+                    if reason == "stop" and decision is not None:
+                        stop_observation = decision.stop_observation
             elif (
                 entry is None
                 and current is not None
@@ -270,6 +285,15 @@ def _run_session(
                     status="proposed",
                     submission_deadline=expected + 2 * MINUTE,
                 )
+                if reason is not None:
+                    assert entry is not None
+                    evidence = ExitEvidence(
+                        entry_fill_id=entry.fill_id,
+                        exit_order_id=pending.client_order_id,
+                        stop_price=stop if stop_observation is not None else None,
+                        stop_observation=stop_observation,
+                    )
+                    events.append(ReplayEvent(cutoff, reason, evidence))
         cutoff += MINUTE
     if pending is not None and expected is not None and expected + MINUTE > closing:
         attempts.append(

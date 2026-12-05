@@ -1,6 +1,7 @@
 """Session policy for the offline minute-bar strategies."""
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -16,6 +17,12 @@ TIMED_FLATTEN_LEAD = 7 * MINUTE
 HYPOTHESES = {"H1": opening_range_stop, "H2": wick_rejection_stop}
 Hypothesis = Literal["H1", "H2", "H3"]
 ExitReason = Literal["stop", "horizon", "flatten"]
+
+
+@dataclass(frozen=True)
+class ExitDecision:
+    reason: ExitReason
+    stop_observation: MarketObservation | None = None
 
 
 def entry_stop(
@@ -82,7 +89,7 @@ def execution_minute(available_at: datetime, *, additional_delay: timedelta) -> 
     return eligible.replace(second=0, microsecond=0) + MINUTE
 
 
-def exit_reason(
+def evaluate_exit(
     entry: Fill,
     stop_price: Decimal,
     observation: MarketObservation | None,
@@ -91,7 +98,7 @@ def exit_reason(
     session_close: datetime,
     horizon_minutes: int = 20,
     late_observations: Iterable[MarketObservation] = (),
-) -> ExitReason | None:
+) -> ExitDecision | None:
     cutoff, closing = map(utc, (as_of, session_close))
     if cutoff < entry.available_at:
         return None
@@ -108,9 +115,31 @@ def exit_reason(
             and bar.end <= candidate.available_at
             and bar.low <= stop_price
         ):
-            return "stop"
+            return ExitDecision("stop", candidate)
     if cutoff >= entry.available_at + horizon_minutes * MINUTE:
-        return "horizon"
+        return ExitDecision("horizon")
     if cutoff >= closing - TIMED_FLATTEN_LEAD:
-        return "flatten"
+        return ExitDecision("flatten")
     return None
+
+
+def exit_reason(
+    entry: Fill,
+    stop_price: Decimal,
+    observation: MarketObservation | None,
+    *,
+    as_of: datetime,
+    session_close: datetime,
+    horizon_minutes: int = 20,
+    late_observations: Iterable[MarketObservation] = (),
+) -> ExitReason | None:
+    decision = evaluate_exit(
+        entry,
+        stop_price,
+        observation,
+        as_of=as_of,
+        session_close=session_close,
+        horizon_minutes=horizon_minutes,
+        late_observations=late_observations,
+    )
+    return decision.reason if decision is not None else None

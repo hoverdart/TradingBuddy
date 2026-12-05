@@ -54,6 +54,14 @@ fill became visible to trigger a stop. A late pre-entry bar or a bar
 spanning the entry has an ambiguous low for the position. The sell
 intent uses the recognition cutoff, so the resulting execution minute
 follows that cutoff even if the breach occurred earlier.
+
+Each exit event in the offline session result links the entry fill to
+the sell intent, including when the sell attempt expires. A stop event
+also keeps its threshold and the triggering observation, including the
+bar, availability timestamp, and provider response hash. If several
+bars breach the stop at the same cutoff, the current completed minute
+has priority. Delayed bars are considered in availability order, with
+the earlier bar first when timestamps tie.
 [Synthetic clock and fill tests](../tests/test_minute_replay_protocol.py)
 
 The proposed 20-minute horizon is within the registered range. Six previous

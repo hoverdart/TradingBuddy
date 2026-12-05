@@ -5091,3 +5091,14 @@ The fixture with a bar arriving one microsecond late retained the
 same attempt evidence as a missing bar. A failed exit still halted
 the session with exposure unresolved.
 [Execution attempt contract](../reports/phase-2-replay-protocol-draft.md#clock-and-fills)
+
+### E340. Link an offline stop to its source bar and sell attempt
+
+In the synthetic replay, two post-entry lows became visible at the
+same cutoff. The exit event kept the earlier bar's provider response
+hash, receipt time, and stop threshold, along with the entry fill ID
+and sell intent ID. Reversing the input preserved the result. When the
+current minute also breached the stop, its observation took priority.
+Removing the sell execution bar preserved the exit evidence and left
+the position unresolved.
+[Exit evidence and precedence](../reports/phase-2-replay-protocol-draft.md#signals-and-exits)

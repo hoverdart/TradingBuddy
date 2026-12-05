@@ -290,8 +290,8 @@ def test_delayed_stop_bar_triggers_at_first_visible_cutoff_after_entry():
 
     bars = [minute(i, low="99.80", high="100") for i in range(390)]
     bars[30] = minute(30, low="99.75", high="101", close="101")
-    # A pre-entry low arrives after the fill. Only the second delayed bar can trigger the stop.
-    for index, delay in ((31, 35), (34, 36)):
+    # A pre-entry low arrives after the fill. Two eligible lows arrive together later.
+    for index, delay in ((31, 35), (34, 36), (35, 36)):
         received = OPEN + delay * MINUTE + timedelta(microseconds=1)
         bars[index] = minute(index, low="98").model_copy(
             update={
@@ -299,6 +299,7 @@ def test_delayed_stop_bar_triggers_at_first_visible_cutoff_after_entry():
                 "received_time": received,
                 "retrieval_time": received,
                 "availability_basis": "observed_receipt",
+                "vendor_response_hash": f"delayed-bar-{index}",
             }
         )
     args = {
@@ -319,6 +320,19 @@ def test_delayed_stop_bar_triggers_at_first_visible_cutoff_after_entry():
     assert sell.intent.available_at == OPEN + 37 * MINUTE
     assert sell.fill.available_at == OPEN + 39 * MINUTE
     assert result.account.position is None
+    assert run_synthetic_session(reversed(bars), **args) == result
+    (event,) = result.events
+    evidence = event.exit_evidence
+    assert evidence is not None
+    assert evidence.entry_fill_id == buy.fill.fill_id
+    assert evidence.exit_order_id == sell.intent.client_order_id
+    assert evidence.stop_price == bars[30].bar.low
+    assert evidence.stop_observation == bars[34]
+    assert evidence.stop_observation.received_time < event.at
+
+    current_breach = minute(36, low="97")
+    simultaneous = run_synthetic_session([*bars[:36], current_breach, *bars[37:]], **args)
+    assert simultaneous.events[0].exit_evidence.stop_observation == current_breach
 
     missing = run_synthetic_session([*bars[:38], *bars[39:]], **args)
     assert [event.reason for event in missing.events] == [
@@ -327,6 +341,8 @@ def test_delayed_stop_bar_triggers_at_first_visible_cutoff_after_entry():
         "unresolved_position",
     ]
     assert missing.halted and missing.account.position is not None
+    assert missing.events[0].exit_evidence == evidence
+    assert missing.execution_attempts[-1].intent.client_order_id == evidence.exit_order_id
 
 
 def test_approved_mandate_applies_fee_cap_and_protective_exit():
@@ -352,6 +368,12 @@ def test_approved_mandate_applies_fee_cap_and_protective_exit():
     assert buy.fill.fees == 0 and sell.fill.fees == Decimal("0.02")
     assert result.account.position is None
     assert [event.reason for event in result.events] == ["daily_halt", "protective_exit"]
+    assert result.events[0].exit_evidence is None
+    protective = result.events[1].exit_evidence
+    assert protective is not None
+    assert protective.entry_fill_id == buy.fill.fill_id
+    assert protective.exit_order_id == sell.intent.client_order_id
+    assert protective.stop_price is None and protective.stop_observation is None
 
     for arm in ("cash", "random", "buy_and_hold"):
 
@@ -422,3 +444,6 @@ def test_slower_trend_uses_only_complete_first_hour_and_exits_after_sixty_minute
     assert buy.intent.available_at == decision
     assert sell.intent.available_at == buy.fill.available_at + 60 * MINUTE
     assert [event.reason for event in result.events] == ["horizon"]
+    horizon = result.events[0].exit_evidence
+    assert horizon is not None and horizon.exit_order_id == sell.intent.client_order_id
+    assert horizon.stop_price is None and horizon.stop_observation is None
