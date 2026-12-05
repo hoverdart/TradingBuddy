@@ -133,12 +133,14 @@ def capture_paths(archive):
             yield from sorted(checked_path(run).glob("*.json"))
 
 
-def audit(archive, as_of, *, symbols=SYMBOLS, include_latest_receipt=False):
+def audit(archive, as_of, *, symbols=SYMBOLS, include_latest_receipt=False, include_receipts=False):
     cutoff = utc(as_of)
     observations = {symbol: [] for symbol in symbols}
+    receipts = {symbol: {} for symbol in symbols}
     failed, complete_days = Counter(), {}
     for path in capture_paths(archive):
-        record = json.loads(checked_path(path).read_bytes())
+        raw = checked_path(path).read_bytes()
+        record = json.loads(raw)
         seen = parse_time(record["observed_at_utc"])
         if seen > cutoff:
             continue
@@ -157,6 +159,12 @@ def audit(archive, as_of, *, symbols=SYMBOLS, include_latest_receipt=False):
             failed[symbol] += 1
             continue
         observations[symbol].append((seen, rows, record["sha256"]))
+        if include_receipts:
+            receipts[symbol][seen.isoformat()] = {
+                "available_at_utc": seen.isoformat(),
+                "source_sha256": record["sha256"],
+                "source_receipt_sha256": hashlib.sha256(raw).hexdigest(),
+            }
         complete_days.setdefault(day, set()).add(symbol)
     result = {
         "as_of_utc": cutoff.isoformat(),
@@ -167,6 +175,11 @@ def audit(archive, as_of, *, symbols=SYMBOLS, include_latest_receipt=False):
         "funds_captured_by_day_et": {day: len(funds) for day, funds in complete_days.items()},
         "versions": {symbol: _record_versions(records) for symbol, records in observations.items()},
     }
+    if include_receipts:
+        result["successful_receipts"] = {
+            symbol: {at: records[at] for at in sorted(records)}
+            for symbol, records in receipts.items()
+        }
     if include_latest_receipt:
         result["latest_successful_receipts"] = {}
         for symbol, records in observations.items():

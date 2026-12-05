@@ -3170,3 +3170,12 @@ and payable dates. Using the end of each release minute, the shortest
 lead time before the U.S. open was 14 hours and 5 minutes. The actual
 account credit clock remains open.
 [Historical distribution release audit](reviews/2026-12-03-spy-volatility-inputs.md#historical-asx-distribution-releases)
+
+### E251. A December distribution cutoff can point to an unchanged issuer response
+
+The latest December 4 issuer response listed neither tracked ex-date.
+The cutoff audit now identifies its receipt even though the version
+history is empty. In a fixture, an amount received exactly at the opening
+cutoff was visible and its withdrawal a microsecond later was excluded.
+The December 18 and 31 observations are still pending.
+[December distribution receipt coverage](reviews/2026-12-03-spy-issuer-availability.md#december-distribution-receipts-at-the-ex-date-cutoffs)

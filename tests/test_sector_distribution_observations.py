@@ -56,6 +56,16 @@ def test_prospective_versions_preserve_previous_state_and_exclude_failed_and_fut
     assert observer.capture(archive)["status"] == "captured"
     before = observer.audit(archive, baseline)
     assert len(before["versions"]) == 11 and all(not rows for rows in before["versions"].values())
+    evidence = observer.audit(archive, baseline, include_receipts=True)
+    (path,) = (archive / "2026-12-17").glob("*/XLF.json")
+    raw = path.read_bytes()
+    assert evidence["successful_receipts"]["XLF"] == {
+        baseline.isoformat(): {
+            "available_at_utc": baseline.isoformat(),
+            "source_sha256": json.loads(raw)["sha256"],
+            "source_receipt_sha256": hashlib.sha256(raw).hexdigest(),
+        }
+    }
     first = observer.audit(archive, initial)["versions"]["XLF"]["2026-12-21"]
     assert first[0]["previous_complete_observation_at_utc"] == baseline.isoformat()
     assert first[0]["observed_at_utc"] == initial.isoformat()
@@ -65,8 +75,12 @@ def test_prospective_versions_preserve_previous_state_and_exclude_failed_and_fut
     failed.add("XLF")
     future_rows[:] = [payment("12/21/2026", "0.43")]
     assert observer.capture(archive)["status"] == "incomplete"
-    updated = observer.audit(archive, Clock.current)
+    updated = observer.audit(archive, Clock.current, include_receipts=True)
     assert updated["failed_observations"] == {"XLF": 1}
+    assert list(updated["successful_receipts"]["XLF"]) == [
+        baseline.isoformat(),
+        initial.isoformat(),
+    ]
     assert updated["versions"]["XLF"]["2026-12-21"] == first
     assert len(updated["versions"]["XLK"]["2026-12-21"]) == 2
 

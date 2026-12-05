@@ -97,28 +97,84 @@ def test_combined_inputs_compare_at_the_same_cutoffs_and_keep_formation_pending(
 def test_distribution_cutoff_includes_exact_receipt_and_excludes_later_version():
     calendar = schedule(spy.FIRST_CLOSE, spy.closes.SPY_END)
     as_of = spy.closes.parse_time("2026-12-31T18:00:00Z")
+    baseline_at = "2026-12-18T14:28:00Z"
+    exact_at = "2026-12-18T14:32:00Z"
+    removed_at = "2026-12-18T14:32:00.000001Z"
+    unchanged_at = "2026-12-31T14:28:00Z"
+    later_at = "2026-12-31T14:33:00Z"
+    official = {"payable_date": "2027-01-29", "exact_amount": "1.23"}
+    receipts = {
+        at: {
+            "available_at_utc": at,
+            "source_sha256": body,
+            "source_receipt_sha256": f"archive:{at}",
+        }
+        for at, body in (
+            (baseline_at, "missing"),
+            (exact_at, "original"),
+            (removed_at, "missing"),
+            (unchanged_at, "missing"),
+            (later_at, "late"),
+        )
+    }
     report = {
+        "successful_receipts": {"SPY": receipts},
         "versions": {
             "SPY": {
                 "2026-12-18": [
                     {
-                        "observed_at_utc": "2026-12-18T14:32:00Z",
-                        "issuer_record": {"payable_date": "2027-01-29"},
+                        "observed_at_utc": exact_at,
+                        "issuer_record": official,
+                        "source_sha256": "original",
                     },
-                    {"observed_at_utc": "2026-12-18T14:32:00.000001Z", "issuer_record": None},
+                    {
+                        "observed_at_utc": removed_at,
+                        "issuer_record": None,
+                        "source_sha256": "missing",
+                    },
                 ],
                 "2026-12-31": [
-                    {"observed_at_utc": "2026-12-31T14:28:00Z", "issuer_record": None},
                     {
-                        "observed_at_utc": "2026-12-31T14:33:00Z",
-                        "issuer_record": {"payable_date": "2027-01-29"},
+                        "observed_at_utc": later_at,
+                        "issuer_record": official,
+                        "source_sha256": "late",
                     },
                 ],
             }
-        }
+        },
     }
     result = spy.distribution_coverage(report, calendar, as_of)
-    assert result["2026-12-18"]["observed_by_cutoff"]
-    assert result["2026-12-18"]["payable_date_seen_by_cutoff"] == "2027-01-29"
-    assert not result["2026-12-31"]["observed_by_cutoff"]
-    assert result["2026-12-31"]["latest_version_receipt_by_cutoff_utc"] == "2026-12-31T14:28:00Z"
+    regular = result["2026-12-18"]
+    assert (
+        regular["observed_by_cutoff"] and regular["issuer_response_status"] == "distribution_listed"
+    )
+    assert regular["payable_date_seen_by_cutoff"] == "2027-01-29"
+    assert regular["latest_successful_response_by_cutoff"] == receipts[exact_at]
+    assert regular["selected_issuer_version_by_cutoff"] == {
+        "observed_at_utc": exact_at,
+        "issuer_record": official,
+        "source_sha256": "original",
+        "source_receipt_sha256": receipts[exact_at]["source_receipt_sha256"],
+    }
+    conditional = result["2026-12-31"]
+    assert not conditional["observed_by_cutoff"]
+    assert conditional["issuer_response_status"] == "distribution_not_listed"
+    assert conditional["latest_version_receipt_by_cutoff_utc"] is None
+    assert conditional["latest_successful_response_by_cutoff"] == receipts[unchanged_at]
+    assert conditional["selected_issuer_version_by_cutoff"] is None
+
+    before = spy.distribution_coverage(
+        report, calendar, spy.closes.parse_time("2026-12-18T14:31:59.999999Z")
+    )["2026-12-18"]
+    assert not before["cutoff_elapsed"]
+    assert before["latest_successful_response_by_cutoff"] == receipts[baseline_at]
+    assert before["issuer_response_status"] == "distribution_not_listed"
+    unsampled = spy.distribution_coverage(
+        report, calendar, spy.closes.parse_time("2026-12-18T14:27:59.999999Z")
+    )["2026-12-18"]
+    assert unsampled["issuer_response_status"] == "no_successful_response"
+    assert unsampled["latest_successful_response_by_cutoff"] is None
+
+    receipts[exact_at]["source_sha256"] = "different-body"
+    with pytest.raises(ValueError, match="distribution version receipt disagrees"):
+        spy.distribution_coverage(report, calendar, as_of)

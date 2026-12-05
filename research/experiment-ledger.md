@@ -155,6 +155,12 @@ December 31 conditional ex-dates now have prospective receipt checks.
 The February 1 cutoff will test all twenty closes required for the
 January formation window. [Issuer availability audit](reviews/2026-12-03-spy-issuer-availability.md)
 
+The December distribution cutoff check now pins the latest successful
+issuer response even when the December entry is missing. The December 4
+response at 7:40 p.m. Eastern listed neither ex-date. Both opening cutoffs
+and any account credits remain pending.
+[December distribution receipt coverage](reviews/2026-12-03-spy-issuer-availability.md#december-distribution-receipts-at-the-ex-date-cutoffs)
+
 All twelve SPY diagnostic dates had an EFFR observation in the prior-day
 ALFRED vintage. Each same-day vintage added a newer effective date, with
 its exact intraday availability unresolved. This supports a benchmark

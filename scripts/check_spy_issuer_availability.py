@@ -73,21 +73,46 @@ def close_coverage(report, calendar, as_of):
 
 def distribution_coverage(report, calendar, as_of):
     history = report["versions"]["SPY"]
+    receipts = {
+        distributions.parse_time(at): row
+        for at, row in report["successful_receipts"]["SPY"].items()
+    }
+    receipt_times = sorted(receipts, reverse=True)
     result = {}
     for day in EX_DATES:
         cutoff = calendar.loc[day, "open"] + timedelta(minutes=2)
-        versions = history.get(day, [])
-        visible = [
-            row for row in versions if distributions.parse_time(row["observed_at_utc"]) <= cutoff
-        ]
-        latest = visible[-1] if visible else None
-        issuer_record = latest["issuer_record"] if latest else None
+        visible_at = min(as_of, cutoff)
+        last_response = next((receipts[at] for at in receipt_times if at <= visible_at), None)
+        last_change = next(
+            (
+                row
+                for row in reversed(history.get(day, ()))
+                if distributions.parse_time(row["observed_at_utc"]) <= visible_at
+            ),
+            None,
+        )
+        version = None
+        if last_change is not None:
+            source = receipts[distributions.parse_time(last_change["observed_at_utc"])]
+            if source["source_sha256"] != last_change["source_sha256"]:
+                raise ValueError(f"SPY distribution version receipt disagrees on {day}")
+            version = {**last_change, "source_receipt_sha256": source["source_receipt_sha256"]}
+        issuer_record = version["issuer_record"] if version else None
         result[day] = {
             "cutoff_utc": cutoff.isoformat(),
             "observed_by_cutoff": issuer_record is not None,
             "payable_date_seen_by_cutoff": issuer_record["payable_date"] if issuer_record else None,
-            "latest_version_receipt_by_cutoff_utc": latest["observed_at_utc"] if latest else None,
+            "latest_version_receipt_by_cutoff_utc": version["observed_at_utc"] if version else None,
             "cutoff_elapsed": as_of >= cutoff,
+            "selected_issuer_version_by_cutoff": version,
+            "latest_successful_response_by_cutoff": last_response,
+            "issuer_response_status": (
+                "distribution_listed"
+                if issuer_record is not None
+                else "distribution_not_listed"
+                if last_response is not None
+                else "no_successful_response"
+            ),
         }
     return result
 
@@ -107,7 +132,10 @@ def audit(root, as_of, *, include_distributions=True):
     }
     if include_distributions:
         payment_report = distributions.audit(
-            checked_path(root / distributions.SPY_ARCHIVE), as_of, symbols=cohort
+            checked_path(root / distributions.SPY_ARCHIVE),
+            as_of,
+            symbols=cohort,
+            include_receipts=True,
         )
         report.update(
             successful_distribution_responses=payment_report["successful_observations"]["SPY"],

@@ -60,6 +60,29 @@ agent reported that its window had yet to open. January formation coverage
 and historical official-close provenance remain open.
 [Historical SPY SIP coverage](2026-12-03-spy-volatility-inputs.md)
 
+## December distribution receipts at the ex-date cutoffs
+
+For each December ex-date, the issuer audit shows the last successful
+response visible at the earlier of the query time and the 9:32 a.m. Eastern
+cutoff. It distinguishes a response listing the distribution, a response
+with no matching entry, and an archive with no successful response yet.
+The result identifies both the latest response and the receipt that first
+showed the selected change. Each carries hashes for the body and its archive
+receipt. An unchanged response can confirm what the endpoint listed at a
+later observation time. Cash availability still depends on an observed
+broker credit, and an empty endpoint response leaves the conditional
+distribution unresolved.
+
+At `2026-12-05T05:28:22.191145Z`, three successful responses were in the
+archive. The latest arrived at `2026-12-05T00:40:05.762813Z` and listed
+neither December date. Both cutoffs were still pending. The exact archived
+response reproduced both hashes. At one microsecond before that receipt,
+the audit still pointed to the `2026-12-04T07:29:19.576965Z` response.
+A fixture put the regular amount at its cutoff and a withdrawal one
+microsecond later. The amount stayed in the opening snapshot. A conditional
+amount received one minute after its cutoff stayed outside that snapshot.
+[Cutoff fixtures](../../tests/test_spy_issuer_availability.py)
+
 ## Official close and EFFR at the same cutoff
 
 The combined check joins the issuer and EFFR archives on the same
