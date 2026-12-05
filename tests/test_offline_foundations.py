@@ -102,6 +102,39 @@ def test_synthetic_fill_cannot_use_future_or_same_time_quote():
         )
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"received_time": START},
+        {"exchange_timestamp": START},
+        {"adjustment": "split"},
+    ],
+    ids=["receipt-before-event", "exchange-clock-mismatch", "adjusted-quote"],
+)
+def test_synthetic_fill_rejects_incoherent_quote_evidence(changes):
+    simulator = SubsequentQuoteSimulator()
+    order = intent("buy", START)
+    quote = observation(START + timedelta(seconds=2))
+    invalid = MarketObservation.model_validate(quote.model_dump() | changes)
+
+    assert simulator.fill(order, invalid, as_of=quote.available_at, fees=Decimal(0)) is None
+
+
+def test_synthetic_fill_waits_for_availability_after_valid_receipt():
+    simulator = SubsequentQuoteSimulator()
+    order = intent("buy", START)
+    quote = observation(START + timedelta(seconds=2))
+    received = MarketObservation.model_validate(
+        quote.model_dump() | {"received_time": quote.event_time}
+    )
+
+    before_available = received.available_at - timedelta(microseconds=1)
+    assert simulator.fill(order, received, as_of=before_available, fees=Decimal(0)) is None
+    fill = simulator.fill(order, received, as_of=quote.available_at, fees=Decimal(0))
+    assert fill is not None
+    assert fill.available_at == quote.available_at
+
+
 def test_synthetic_fill_ledger_is_idempotent_and_settles_next_exchange_session():
     simulator = SubsequentQuoteSimulator()
     ledger = FillLedger(CashAccount(session_date=SESSION, settled_cash="400"))

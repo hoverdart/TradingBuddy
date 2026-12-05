@@ -6394,3 +6394,21 @@ The frozen XLF attribution and Huber account file bindings also passed.
 The scratch wheel's SHA-256 was
 `c7f08f457c928591e3125212bc1b9a490881b669cfc3607a64b976753bfc9b34`.
 [Replay clock](../src/buddycore/clock.py) · [Clock tests](../tests/test_clock.py) · [FinanceBuddy reuse plan](../FinanceBuddy_Implementation_Plan.md#421-shared-core-with-tradingbuddy-added-september-28-2026)
+
+### E398. Require consistent clocks for simulated quote fills
+
+The offline quote simulator accepted three validated observations that
+should have been ineligible. The fixtures recorded a receipt before the
+quote event, a conflicting exchange timestamp, and an adjusted quote.
+Each produced a simulated fill before this change.
+
+The simulator now requires a raw quote with an observed receipt. The
+quote, observation event and exchange timestamps must agree. The event
+must follow the intent's availability, and the receipt must fall between
+the event and the observation's availability. A valid fixture with the
+event and receipt at the same instant remained unavailable one
+microsecond before `available_at` and filled at `available_at`. Both the
+SPY allocation and sector rebalance rehearsal suites passed against the
+stricter simulator.
+
+[Quote simulator](../src/buddycore/execution/sim.py) · [Synthetic regression tests](../tests/test_offline_foundations.py)

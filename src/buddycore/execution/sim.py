@@ -10,6 +10,8 @@ from buddycore.contracts import Fill, MarketObservation, OrderIntent, utc
 
 
 class SubsequentQuoteSimulator:
+    """Fill using a later raw quote with consistent exchange and receipt times."""
+
     def fill(
         self,
         intent: OrderIntent,
@@ -27,14 +29,26 @@ class SubsequentQuoteSimulator:
         if not fees.is_finite() or fees < 0:
             raise ValueError("finite nonnegative fees are required")
         quote = observation.quote
+        received_at = observation.received_time
         if (
             quote is None
             or observation.symbol != intent.symbol
             or observation.session_date is None
             or observation.session_date != intent.session_date
+            or observation.adjustment != "raw"
+            or observation.availability_basis != "observed_receipt"
             or quote.timestamp != observation.event_time
-            or not intent.available_at < quote.timestamp <= observation.available_at <= cutoff
-            or cutoff >= intent.submission_deadline
+            or quote.timestamp != observation.exchange_timestamp
+            or received_at is None
+        ):
+            return None
+        if not (
+            intent.available_at
+            < quote.timestamp
+            <= received_at
+            <= observation.available_at
+            <= cutoff
+            < intent.submission_deadline
         ):
             return None
         price, size = (
