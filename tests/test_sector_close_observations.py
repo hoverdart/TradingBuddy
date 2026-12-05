@@ -3,7 +3,7 @@ import gzip
 import hashlib
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -98,6 +98,81 @@ def test_scheduled_windows_respect_early_closes_holidays_and_late_starts():
     assert not closing.in_window(parse("2027-01-07T23:15:00Z"), "after-close")
     assert closing.in_window(parse("2027-02-01T14:28:00Z"), "before-open", end=closing.SPY_END)
     assert not closing.in_window(parse("2027-02-02T14:28:00Z"), "before-open", end=closing.SPY_END)
+
+
+def test_capture_retries_only_transient_failures_and_keeps_each_receipt(tmp_path, monkeypatch):
+    now = closing.parse_time("2026-12-04T23:16:00Z")
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return now.astimezone(tz)
+
+    def wait(seconds):
+        nonlocal now
+        now += timedelta(seconds=seconds)
+
+    calls = []
+
+    def fetch(client, symbol):
+        retry = any(previous == symbol for _, previous in calls)
+        calls.append((client, symbol))
+        day = "Dec 04 2026" if retry else "Dec 03 2026"
+        body = b"invalid document" if symbol == "XLV" else page(symbol=symbol, day=day)
+        response = record(body, (now + timedelta(seconds=1)).isoformat(), symbol=symbol)
+        response["requested_at_utc"] = now.isoformat()
+        if symbol == "XLC" and not retry:
+            return {**response, "status_code": 503}
+        if symbol == "XLY":
+            return {**response, "status_code": None, "transport_error": "ConnectionError"}
+        if symbol == "XLF":
+            return {**response, "status_code": 403}
+        return response
+
+    monkeypatch.setattr(closing, "datetime", Clock)
+    monkeypatch.setattr(closing, "sleep", wait)
+    monkeypatch.setattr(closing, "fetch_page", fetch)
+    symbols = ("XLC", "XLF", "XLY", "XLK", "XLV")
+    result = closing.capture(tmp_path, "after-close", symbols=symbols)
+
+    assert [symbol for _, symbol in calls] == [*symbols, "XLC", "XLY"]
+    assert calls[0][0] is not calls[-1][0]
+    assert result["status"] == "incomplete"
+    assert result["target_prices_seen"] == 1
+    assert result["retried_symbols"] == ["XLC", "XLY"]
+    assert result["recovered_symbols"] == ["XLC"]
+    assert result["symbols"]["XLK"]["target_seen"] is False
+
+    before = closing.audit(tmp_path, now, symbols=symbols)
+    assert before["failed_observations"] == {"XLC": 1, "XLF": 1, "XLV": 1, "XLY": 1}
+    assert before["funds_seen_by_session_et"] == {"2026-12-03": 1}
+    after = closing.audit(tmp_path, now + timedelta(seconds=1), symbols=symbols)
+    assert after["failed_observations"]["XLY"] == 2
+    assert after["versions"]["2026-12-04"]["XLC"][0]["available_at_utc"] == (
+        "2026-12-04T23:16:06+00:00"
+    )
+
+
+def test_capture_does_not_retry_after_the_open(tmp_path, monkeypatch):
+    clocks = iter(
+        closing.parse_time(stamp) for stamp in ("2026-12-04T14:29:58Z", "2026-12-04T14:30:03Z")
+    )
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return next(clocks).astimezone(tz)
+
+    response = record(page(), "2026-12-04T14:29:59Z")
+    monkeypatch.setattr(closing, "datetime", Clock)
+    monkeypatch.setattr(closing, "sleep", lambda _: None)
+    monkeypatch.setattr(
+        closing, "fetch_page", lambda client, symbol: {**response, "status_code": 503}
+    )
+    result = closing.capture(tmp_path, "before-open", symbols=("XLC",))
+    assert result["status"] == "incomplete"
+    assert result["retried_symbols"] == []
+    assert len(list(closing.capture_paths(tmp_path))) == 1
 
 
 def test_spy_official_close_uses_an_isolated_cohort(tmp_path):

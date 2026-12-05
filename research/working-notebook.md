@@ -2865,3 +2865,12 @@ at the scheduled 10:05 p.m. Eastern check on December 4. The latest
 verified response repeated the 8:05 p.m. body, and the archive still
 has zero verified issuer close versions for December 4.
 [Issuer close receipt evidence](reviews/2026-12-04-c3-price-mark-receipts.md#timing-of-the-dated-issuer-close)
+
+### E220. The issuer collector missed its slot during battery sleep
+
+The December 4 after-close collector started during a maintenance
+wake, 22 minutes past its scheduled time. All twelve issuer requests
+failed. Later successful requests still showed December 3. The deployed
+collector now retries transient failures once and keeps the receipt for
+each attempt. A recovery therefore carries the time it actually arrived.
+[Issuer collector recovery](reviews/2026-12-03-sector-official-close-source.md#december-4-late-launch-and-recovery)

@@ -10,6 +10,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from time import sleep
 from uuid import uuid4
 
 import requests
@@ -28,6 +29,8 @@ SPY_ARCHIVE = Path("data/quarantine/spy-official-close-observations-v1")
 START, END = "2026-12-04", "2027-01-06"
 SPY_END = "2027-02-01"
 WINDOWS = ("manual", "before-open", "after-close")
+TRANSIENT_HTTP = {408, 500, 502, 503, 504}
+TRANSIENT_TRANSPORT = {"ConnectTimeout", "ConnectionError", "ReadTimeout", "Timeout"}
 SECTORS = {
     "XLB": "materials",
     "XLC": "communication-services",
@@ -141,15 +144,10 @@ def in_window(now, window, *, end=END):
     return now >= calendar.close.iloc[0]
 
 
-def capture(archive, window, *, symbols=SECTORS, end=END):
-    now = datetime.now(UTC)
-    day = now.astimezone(EASTERN).date().isoformat()
-    if not in_window(now, window, end=end):
-        return {"status": "outside_scheduled_window", "capture_date_et": day, "window": window}
-    target = collection_window(now, months=0)[1]
+def capture_batch(archive, window, symbols, now, day, target):
     folder = checked_path(archive / day / f"{now:%H%M%S%fZ}-{window}-{uuid4().hex}")
     folder.mkdir(mode=0o700, parents=True)
-    results = {}
+    results, retryable = {}, []
     with requests.Session() as client:
         for symbol in symbols:
             record = fetch_page(client, symbol)
@@ -162,12 +160,36 @@ def capture(archive, window, *, symbols=SECTORS, end=END):
                 }
             except (EOFError, KeyError, OSError, TypeError, ValueError) as error:
                 results[symbol] = {"error": str(error)}
+                if (
+                    record["transport_error"] in TRANSIENT_TRANSPORT
+                    or record["status_code"] in TRANSIENT_HTTP
+                ):
+                    retryable.append(symbol)
+    return results, retryable
+
+
+def capture(archive, window, *, symbols=SECTORS, end=END):
+    now = datetime.now(UTC)
+    day = now.astimezone(EASTERN).date().isoformat()
+    if not in_window(now, window, end=end):
+        return {"status": "outside_scheduled_window", "capture_date_et": day, "window": window}
+    target = collection_window(now, months=0)[1]
+    results, retryable = capture_batch(archive, window, symbols, now, day, target)
+    retried = {}
+    if retryable:
+        sleep(5)
+        now = datetime.now(UTC)
+        if now.astimezone(EASTERN).date().isoformat() == day and in_window(now, window, end=end):
+            retried, _ = capture_batch(archive, window, retryable, now, day, target)
+            results.update(retried)
     return {
         "status": "incomplete" if any("error" in item for item in results.values()) else "captured",
         "capture_date_et": day,
         "window": window,
         "target_session_et": target,
         "target_prices_seen": sum(item.get("target_seen", False) for item in results.values()),
+        "retried_symbols": list(retried),
+        "recovered_symbols": [symbol for symbol, item in retried.items() if "error" not in item],
         "symbols": results,
     }
 

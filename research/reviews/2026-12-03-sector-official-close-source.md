@@ -49,3 +49,32 @@ and `org.tradingbuddy.sector-closes-after-close-202612`.
 The observation window supplies prospective timing evidence. Historical
 official closes and original receipt timestamps remain unresolved.
 [Historical auction reconciliation](2026-12-03-sector-close-auctions.md)
+
+## December 4 late launch and recovery
+
+The 6:15 p.m. Eastern issuer jobs ran at 6:37 p.m. The Mac's power
+log shows battery sleep across the scheduled time and a maintenance
+wake at `23:37:25 UTC`. The existing `caffeinate -s` assertion applies
+on AC power. Over the next two seconds, the SPY request and all eleven
+sector requests recorded `ConnectionError`. Each failed request remains
+in its original archive with its actual receipt clock. There is no
+issuer response at the scheduled time.
+
+Manual sector recovery at `03:06:32–03:06:34 UTC` on December 5
+returned HTTP 200 for all eleven funds. Every closing-price field
+still showed December 3. After the collector update, the deployed script
+returned HTTP 200 for SPY and all eleven sector funds at
+`03:08:48–03:08:49 UTC`. Each field again showed December 3. The sector
+audit through that time counted 55 verified observations and 11 failed
+observations across the full archive. The SPY version audit had zero
+verified December 4 prices and SHA-256
+`1ac0ce8027d79648acb351a095b38bf27a93dcfcc5f4f53e4192be85988c1ecb`.
+
+The deployed collector retries transient connection or server failures
+once after five seconds, with a new HTTP session. It starts the retry
+only while the scheduled window and Eastern date still apply. Each
+attempt has its own archive receipt. A valid response with an older
+close remains an observation of that older date. Tests exercise
+recovery, persistent errors, stale fields and a retry that would start
+after the open. The two deployed live checks succeeded on their first
+requests. [Issuer close collector](../../scripts/observe_sector_closes.py)
