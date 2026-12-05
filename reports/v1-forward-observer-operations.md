@@ -610,6 +610,26 @@ commit-prefix checksum. The next calendar invocation remains pending.
 The new private status receipt has SHA-256
 `adce9c8f03fe285b97835eb2f594df8ee1c72f78d001063afcc7057061e53ac3`.
 
+The saved-receipt verifier rebuilt all four December 4 decision
+checkpoints from the raw capture and its verification receipts.
+It used the original audit and decision-recording clocks and
+recomputed the input digests, decision reasons, and report totals.
+It preserved the recovery actions as facts about the original run
+while rechecking the resulting evidence. In a fixture, changing the
+saved input digest failed both the receipt checksum and the decision
+comparison. The verifier supports `iex-full-opening-audit-v2` receipts
+and requires the matching reporter code to reproduce its version stamp.
+[Saved-receipt verifier](../scripts/verify_iex_opening_decision_trace.py)
+
+```sh
+receipt="$HOME/Library/Application Support/TradingBuddy-forward/data/quarantine/iex-opening-availability-status/2026-12-04--2026-12-04/68a3b5a5d20f4f29a88004e43414fad8.json"
+uv run --no-sync python scripts/verify_iex_opening_decision_trace.py "$receipt" \
+  --expect-sha256 adce9c8f03fe285b97835eb2f594df8ee1c72f78d001063afcc7057061e53ac3
+```
+
+The private `iex-opening-decision-reconstruction-v2/december-4-status.json`
+has SHA-256 `653b09b93e62fdc88373ce56c7a7d1c782e29cbaba0d8da581b78d94a52dc66c`.
+
 ### Full-opening abstentions when evidence is missing
 
 The batch audit now records abstentions at the model cutoff and capture

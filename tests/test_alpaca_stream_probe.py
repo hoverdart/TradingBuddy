@@ -28,6 +28,7 @@ import opening_quote_clock  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import record_observer_status as status  # noqa: E402
 import verify_alpaca_stream as verify  # noqa: E402
+import verify_iex_opening_decision_trace as decision_audit  # noqa: E402
 
 BAR_VALUES = {"o": 50, "h": 51, "l": 49, "c": 50, "v": 100}
 
@@ -1822,3 +1823,42 @@ def test_abstention_cutoff_hash_ignores_later_bar_payload(tmp_path, saved_openin
         original[-1]["decision"]["visible_data_hash"]
         != altered[-1]["decision"]["visible_data_hash"]
     )
+
+
+def test_saved_decision_audit_reconstructs_recovered_and_blocked_sessions(tmp_path):
+    session = date(2026, 12, 1)
+    next_session = date(2026, 12, 2)
+    minutes = probe.MODEL_MINUTES
+    archive = probe.opening_archive(tmp_path, session, minutes) / "iex-fixture"
+    archive.mkdir(parents=True)
+    _, opening, _ = save_opening(archive, minutes)
+    checked_at = opening + timedelta(days=1, minutes=34)
+    reconstruction = checked_at + timedelta(milliseconds=3)
+    report, code = opening_batch.audit(
+        tmp_path,
+        session,
+        next_session,
+        checked_at,
+        recover=True,
+        audit_clock=lambda: reconstruction,
+    )
+    assert code == 1
+    assert report["sessions"][str(session)]["verification"]["recovered_files"]
+    assert report["sessions"][str(next_session)]["capture_status"] == "missing"
+    path = tmp_path / "saved-status.json"
+    path.write_text(json.dumps(report))
+    fingerprint = sha256(path)
+
+    verified = decision_audit.verify_receipt(tmp_path, path, expected_sha256=fingerprint)
+    assert verified["status"] == "reproduced"
+    assert verified["decision_checkpoints"] == 6
+    assert verified["sessions"][str(session)]["availability_clocks"] == ["local_frame_receipt"]
+    assert verified["sessions"][str(next_session)]["availability_clocks"] == ["no_verified_input"]
+
+    decision = report["sessions"][str(session)]["offline_no_trade_trace"][0]["decision"]
+    decision["visible_data_hash"] = "a" * 64
+    path.write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="expected SHA-256"):
+        decision_audit.verify_receipt(tmp_path, path, expected_sha256=fingerprint)
+    with pytest.raises(ValueError, match="does not reproduce.*offline_no_trade_trace"):
+        decision_audit.verify_receipt(tmp_path, path)

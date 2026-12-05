@@ -3647,3 +3647,13 @@ write times when available and the verified prefix at 10:00 when
 only that proof exists. The December 4 archive reproduced 58 bars
 from its commit prefix. December 2 reproduced 58 on its receive clock.
 [Decision trace evidence](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)
+
+### E285. Reproducing the saved opening decision receipt
+
+The verifier reproduced all four checkpoints in the saved December 4
+status receipt, including the 58-bar commit-prefix decision at 10:00
+and its abstention reason. It reloaded and checked the original frames
+and verification receipts and bound the saved report by SHA-256.
+A synthetic example reproduced an abstention for a missing capture
+and rejected a changed decision input digest.
+[Reproduction command and receipt evidence](../reports/v1-forward-observer-operations.md#which-clock-the-opening-decision-trace-uses)
