@@ -4,14 +4,14 @@ import argparse
 import asyncio
 import json
 import os
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
 from audit_employment_quote_window import NEW_YORK, SYMBOLS, WINDOW, summarize
-from audit_overnight_quote_rollout import SESSIONS, windows
+from audit_overnight_quote_rollout import EARLY_WINDOW, SESSIONS, windows
 from audit_xlf_basket_sources import INCOMPLETE, safe_path
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp
@@ -36,18 +36,23 @@ START_LEAD = timedelta(seconds=90)
 REFERENCE_LEAD = timedelta(minutes=6)
 SOURCE = "Delayed SIP"
 REFERENCE_CHANNELS = {"s": "statuses", "l": "lulds"}
-PHASES = ("overnight-opening", "early-session")
+HISTORICAL_WINDOWS = {"overnight-opening": "overnight_boundary", "early-session": EARLY_WINDOW}
+PHASES = tuple(HISTORICAL_WINDOWS)
 
 
 def marks(phase=PHASES[0]):
-    if phase == "overnight-opening":
-        periods, _, _ = windows(SESSION)
-        mark, _ = periods["overnight_boundary"]
-    elif phase == "early-session":
-        mark = datetime.combine(SESSION, time(4), NEW_YORK).astimezone(UTC)
-    else:
+    if phase not in HISTORICAL_WINDOWS:
         raise ValueError("Unknown overnight observation phase")
+    periods, _, _ = windows(SESSION)
+    mark, _ = periods[HISTORICAL_WINDOWS[phase]]
     return mark - WINDOW, mark, mark + WINDOW
+
+
+def capture_parent(root, phase):
+    if phase not in HISTORICAL_WINDOWS:
+        raise ValueError("Unknown overnight observation phase")
+    parent = root / ARCHIVE / SESSION.isoformat()
+    return safe_path(parent if phase == PHASES[0] else parent / phase)
 
 
 async def collect(
@@ -313,9 +318,7 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        parent = safe_path(root / ARCHIVE / SESSION.isoformat())
-        if args.phase != PHASES[0]:
-            parent = safe_path(parent / args.phase)
+        parent = capture_parent(root, args.phase)
         attempt = safe_path(
             parent / "preflight" / uuid4().hex if args.mode == "preflight" else parent / "capture"
         )

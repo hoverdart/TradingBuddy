@@ -5641,3 +5641,14 @@ receipt and became visible at its handoff. The updated Mac runners
 also reproduced the original reference and venue reports exactly. The
 December 6–7 live rollout observations are pending.
 [Overnight receipt verification](reviews/2026-12-04-overnight-quote-rollout.md#historical-receipt-integrity)
+
+### E359. Reconcile quotes across the 4:00 a.m. handoff
+
+The December 7 handoff now has a dedicated historical SIP quote window
+for SPY and XLF and a delayed-stream comparison. Both use the fixed
+3:59–4:01 a.m. Eastern event interval. The archive-only comparison
+counts exact matches at 4:16 and 4:16:45. An installed-runtime fixture
+matched one quote at the first cutoff and both at the second. Launchd
+confirmed the 4:18 a.m. Eastern historical collection and the 4:20 a.m.
+comparison. The live handoff evidence is pending.
+[Early-session comparison](reviews/2026-12-04-overnight-quote-rollout.md#the-400-am-eastern-transition) · [CTA overnight price-band schedule](https://www.ctaplan.com/publicdocs/ctaplan/CTA_Extended_Trading_Hours_FAQ.pdf#page=5)

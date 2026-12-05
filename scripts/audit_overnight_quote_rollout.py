@@ -27,6 +27,8 @@ from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/overnight-quote-rollout-v1")
 SESSIONS = {"reference": date(2026, 11, 30), "launch": date(2026, 12, 7)}
+EARLY_WINDOW = "early_session"
+WINDOW_NAMES = ("overnight_boundary", EARLY_WINDOW, "regular_open")
 UNREADABLE = (OSError, ValueError, KeyError, TypeError, OverflowError)
 
 
@@ -36,14 +38,12 @@ def windows(session):
         raise ValueError("Overnight comparison requires a regular exchange session")
     opening, closing = calendar.iloc[0][["open", "close"]]
     prior_evening = datetime.combine(session - timedelta(days=1), time(21), NEW_YORK)
-    return (
-        {
-            "overnight_boundary": (prior_evening.astimezone(UTC), ("sip", "boats")),
-            "regular_open": (opening.to_pydatetime(), ("sip",)),
-        },
-        opening,
-        closing,
-    )
+    periods = {"overnight_boundary": (prior_evening.astimezone(UTC), ("sip", "boats"))}
+    if session == SESSIONS["launch"]:
+        early_open = datetime.combine(session, time(4), NEW_YORK).astimezone(UTC)
+        periods[EARLY_WINDOW] = (early_open, ("sip",))
+    periods["regular_open"] = (opening.to_pydatetime(), ("sip",))
+    return periods, opening, closing
 
 
 def quote_request(feed, mark):
@@ -143,9 +143,13 @@ def page_receipts(capture):
     return [utc(datetime.fromisoformat(page["retrieved_at_utc"])) for page in capture["pages"]]
 
 
-def audit(directory, session, at, client=None):
+def audit(directory, session, at, client=None, *, window=None):
     at = utc(at)
     periods, opening, closing = windows(session)
+    if window is not None:
+        if window not in periods:
+            raise ValueError(f"The {window} window is not configured for {session}")
+        periods = {window: periods[window]}
     return {
         "scope": "historical_quote_coverage_and_spreads_only",
         "regular_session_date_et": session.isoformat(),
@@ -165,6 +169,7 @@ def main():
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--fetch", action="store_true", help="Collect missing historical windows")
     parser.add_argument("--as-of", type=datetime.fromisoformat, help="Replay a past audit cutoff")
+    parser.add_argument("--window", choices=WINDOW_NAMES, help="Select one registered time window")
     args = parser.parse_args()
     try:
         now = datetime.now(UTC)
@@ -176,12 +181,13 @@ def main():
             raise ValueError("The private archive root does not exist")
         directory = safe_path(root / ARCHIVE / args.phase)
         client = HistoricalReceiptClient(Credentials.from_environment()) if args.fetch else None
-        report = audit(directory, SESSIONS[args.phase], cutoff, client)
+        report = audit(directory, SESSIONS[args.phase], cutoff, client, window=args.window)
         states = {
             source["status"] for group in report["windows"].values() for source in group.values()
         }
         if args.as_of is None and not states & {"pending", "not_observed"}:
-            publish(safe_path(directory / "report.json"), report)
+            name = f"{args.window}-report.json" if args.window else "report.json"
+            publish(safe_path(directory / name), report)
     except (*UNREADABLE, MissingCredentials) as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))

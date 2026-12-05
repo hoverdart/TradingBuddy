@@ -1,4 +1,4 @@
-"""Reconcile December 6 delayed quote receipts with the later SIP archive."""
+"""Reconcile delayed quotes around the December rollout with the later SIP archive."""
 
 import argparse
 import json
@@ -24,18 +24,19 @@ from tradingbuddy.research.registration import publish
 POLL_SECONDS = 15
 
 
-def compare(root, at):
+def compare(root, at, *, phase=delayed.PHASES[0]):
     at = utc(at)
-    start, mark, end = delayed.marks()
+    start, mark, end = delayed.marks(phase)
     receipt_end = end + delayed.DELAY
     deadline = receipt_end + delayed.CAPTURE_GRACE
-    attempt = safe_path(root / delayed.ARCHIVE / str(delayed.SESSION) / "capture")
+    attempt = safe_path(delayed.capture_parent(root, phase) / "capture")
     historical_directory = safe_path(root / rollout.ARCHIVE / "launch")
     result = {
         "scope": "overnight_delayed_sip_and_historical_sip_quote_identity",
         "stream_feed": delayed.FEED,
         "historical_feed": "sip",
         "regular_session_date_et": delayed.SESSION.isoformat(),
+        **({"phase": phase} if phase != delayed.PHASES[0] else {}),
     }
     if at < deadline:
         return {**result, "status": "pending", "reason": "capture_window_open"}
@@ -46,18 +47,19 @@ def compare(root, at):
     clock = utc(datetime.fromisoformat(json.loads(raw_manifest)["finished_at_utc"]))
     if clock > at:
         return {**result, "status": "pending", "reason": "capture_not_yet_available"}
-    capture, stream_rows = delayed.read_capture(attempt)
+    capture, stream_rows = delayed.read_capture(attempt, phase=phase)
     if raw_manifest != manifest.read_bytes():
         raise ValueError("Delayed SIP quote manifest changed during verification")
     if capture["status"] != "verified_capture":
         return {**result, "status": "incomplete", "reason": "capture_not_verified"}
     _, opening, closing = rollout.windows(delayed.SESSION)
+    window = delayed.HISTORICAL_WINDOWS[phase]
     historical = rollout.inspect_window(
-        historical_directory, "overnight_boundary", "sip", mark, opening, closing, at, None
+        historical_directory, window, "sip", mark, opening, closing, at, None
     )
     if historical["status"] != "verified_archive":
         return {**result, "status": "incomplete", "historical_status": historical["status"]}
-    history_path = safe_path(historical_directory / "overnight_boundary-sip.json")
+    history_path = safe_path(historical_directory / f"{window}-sip.json")
     historical_raw = history_path.read_bytes()
     if sha256(historical_raw).hexdigest() != historical["receipt_sha256"]:
         raise ValueError("Historical SIP archive changed during verification")
@@ -110,11 +112,11 @@ def compare(root, at):
     return result
 
 
-def compare_when_history_available(root, wait_seconds):
+def compare_when_history_available(root, wait_seconds, *, phase=delayed.PHASES[0]):
     """Poll for the historical artifact while retaining the original stream checkpoints."""
     deadline = monotonic() + wait_seconds
     while True:
-        report = compare(root, datetime.now(UTC))
+        report = compare(root, datetime.now(UTC), phase=phase)
         remaining = deadline - monotonic()
         if report.get("historical_status") != "not_observed" or remaining <= 0:
             return report
@@ -124,6 +126,7 @@ def compare_when_history_available(root, wait_seconds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--phase", choices=delayed.PHASES, default=delayed.PHASES[0])
     parser.add_argument(
         "--wait-for-history",
         metavar="SECONDS",
@@ -138,9 +141,9 @@ def main():
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("The private archive root does not exist")
-        report = compare_when_history_available(root, args.wait_for_history)
+        report = compare_when_history_available(root, args.wait_for_history, phase=args.phase)
         if report["status"] == "compared":
-            target = safe_path(root / delayed.ARCHIVE / str(delayed.SESSION) / "comparison.json")
+            target = safe_path(delayed.capture_parent(root, args.phase) / "comparison.json")
             publish(target, report)
     except INCOMPLETE as error:
         parser.error(str(error))

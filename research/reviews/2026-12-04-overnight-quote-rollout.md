@@ -240,6 +240,33 @@ cutoff. Live clearing-message delivery remains pending.
 uv run --no-sync python scripts/observe_overnight_delayed_quotes.py verify --phase early-session
 ```
 
+The December 7 follow-up uses the same 3:59–4:01 a.m. Eastern event
+window for one historical SIP request for SPY and XLF. Collection starts
+at 4:18 a.m. Eastern, after the delayed stream capture ends at 4:16:45.
+An archive-only comparison starts at 4:20 a.m. and can wait up to 15
+minutes for the historical archive. It compares exact quote identities
+and their multiplicities at 4:16 and 4:16:45. The price-band and status
+observations continue to use the original stream frames.
+
+```sh
+uv run --no-sync python scripts/audit_overnight_quote_rollout.py launch --window early_session --fetch
+uv run --no-sync python scripts/compare_overnight_delayed_quotes.py --phase early-session --wait-for-history 900
+```
+
+The historical audit writes the selected window separately. The result
+of the comparison is retained under `2026-12-07/early-session` in the
+private delayed quote archive. The existing morning historical audit
+reuses the same historical SIP archive for this window. In the fixture,
+one exact match was visible at 4:16 a.m. and the second was received one
+microsecond later. Both matched by 4:16:45. The live comparison is
+pending. [Historical audit](../../scripts/audit_overnight_quote_rollout.py) · [Comparison fixture](../../tests/test_overnight_quote_rollout.py)
+
+The Mac preflight verified both jobs in launchd at 1:18 and 1:20 a.m.
+Pacific. It rechecked the five existing rollout jobs and ran the
+two-quote fixture through the installed comparison CLI. The private
+`early-session-preflight-20261205T161715663385Z.json` receipt has SHA-256
+`7a589fff330863e51fc80cdc79a47dd565f2729d24836d6be1415b695e00982c`.
+
 ## Comparison against the later SIP pages
 
 An archive-only comparison counts exact quote messages in the

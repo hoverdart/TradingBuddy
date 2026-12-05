@@ -272,6 +272,32 @@ def test_overnight_snapshot_rows_keep_the_event_date_and_unknown_receipt():
     )
 
 
+def test_early_window_collects_only_the_registered_sip_request(tmp_path):
+    session = rollout.SESSIONS["launch"]
+    _, mark, _ = delayed.marks("early-session")
+    at = mark + timedelta(minutes=18)
+    calls = []
+
+    class Client:
+        def pages(self, kind, params):
+            calls.append((kind, params))
+            payload = {"quotes": {"SPY": [quote(mark)]}, "next_page_token": None}
+            yield Page(json.dumps(payload).encode(), payload, params, at.isoformat())
+
+    report = rollout.audit(tmp_path, session, at, Client(), window=rollout.EARLY_WINDOW)
+    assert calls == [("quotes", rollout.quote_request("sip", mark))]
+    assert list(report["windows"]) == [rollout.EARLY_WINDOW]
+    assert list(report["windows"][rollout.EARLY_WINDOW]) == ["sip"]
+    source = report["windows"][rollout.EARLY_WINDOW]["sip"]
+    assert source["boundary_utc"] == "2026-12-07T09:00:00+00:00"
+    assert source["symbols"]["SPY"]["observed_event_dates_et"] == ["2026-12-07"]
+    assert source["symbols"]["SPY"]["events_in_regular_session"] == 0
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["early_session-sip.json"]
+    assert rollout.audit(tmp_path, session, at, window=rollout.EARLY_WINDOW) == report
+    with pytest.raises(ValueError, match="window is not configured"):
+        rollout.audit(tmp_path, rollout.SESSIONS["reference"], at, window=rollout.EARLY_WINDOW)
+
+
 def test_failed_feed_request_does_not_become_an_empty_quote_archive(tmp_path, monkeypatch):
     class DeniedClient:
         def pages(self, kind, params):
@@ -298,10 +324,13 @@ def test_failed_feed_request_does_not_become_an_empty_quote_archive(tmp_path, mo
     assert rollout.inspect_window(*observed_args, None) == denied
 
 
-def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    ("phase", "event_date"), [("overnight-opening", "2026-12-06"), ("early-session", "2026-12-07")]
+)
+def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
+    tmp_path, monkeypatch, phase, event_date
 ):
-    start, mark, end = delayed.marks()
+    start, mark, end = delayed.marks(phase)
     lead = timedelta(seconds=50)
     tick = timedelta(microseconds=1)
     started = start + delayed.DELAY - lead
@@ -319,7 +348,7 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
         json.dumps({"received_at": receipt.isoformat(), "raw": json.dumps(payload)}) + "\n"
         for receipt, payload in frames
     ).encode()
-    attempt = tmp_path / delayed.ARCHIVE / str(delayed.SESSION) / "capture"
+    attempt = delayed.capture_parent(tmp_path, phase) / "capture"
     attempt.mkdir(parents=True)
     (attempt / "frames.jsonl").write_bytes(raw)
     manifest = {
@@ -332,11 +361,12 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
         "finished_at_utc": deadline.isoformat(),
         "frames_sha256": sha256(raw).hexdigest(),
         "interruption": None,
+        **({"phase": phase} if phase == "early-session" else {}),
     }
     (attempt / "manifest.json").write_text(json.dumps(manifest))
-    report = delayed.verify(attempt)
+    report = delayed.verify(attempt, phase=phase)
     assert report["status"] == "verified_capture"
-    assert report["overnight_event_date_et"] == "2026-12-06"
+    assert report["overnight_event_date_et"] == event_date
     assert report["regular_session_date_et"] == "2026-12-07"
     checkpoints = report["quote_checkpoints"]
     assert checkpoints["undelayed_window_end"]["status"] == "not_observed"
@@ -347,14 +377,18 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
     assert checkpoints["capture_deadline"]["symbols"]["SPY"]["after"]["quote_updates"] == 1
     assert report["first_post_boundary_quote_received_at_utc"]["XLF"] == (cutoff + tick).isoformat()
 
-    venue_report = venues.delayed_venues(tmp_path, deadline)
-    checkpoints = venue_report["checkpoints"]
-    assert checkpoints["delayed_window_end"]["symbols"]["XLF"]["after"]["quote_updates"] == 0
-    assert checkpoints["capture_deadline"]["symbols"]["XLF"]["after"]["quote_updates"] == 1
+    if phase == "overnight-opening":
+        venue_report = venues.delayed_venues(tmp_path, deadline)
+        checkpoints = venue_report["checkpoints"]
+        assert checkpoints["delayed_window_end"]["symbols"]["XLF"]["after"]["quote_updates"] == 0
+        assert checkpoints["capture_deadline"]["symbols"]["XLF"]["after"]["quote_updates"] == 1
 
     historical = tmp_path / rollout.ARCHIVE / "launch"
     historical.mkdir(parents=True)
-    assert compare.compare(tmp_path, deadline)["historical_status"] == "not_observed"
+    window = delayed.HISTORICAL_WINDOWS[phase]
+    unrelated = next(name for name in delayed.HISTORICAL_WINDOWS.values() if name != window)
+    quote_archive(historical / f"{unrelated}-sip.json", "sip", mark, [mark])
+    assert compare.compare(tmp_path, deadline, phase=phase)["historical_status"] == "not_observed"
     now = deadline
     elapsed = 0
 
@@ -367,16 +401,17 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
         nonlocal now, elapsed
         assert wait_seconds == 15
         assert elapsed == 0
-        quote_archive(historical / "overnight_boundary-sip.json", "sip", mark, [mark, end])
-        assert compare.compare(tmp_path, now)["historical_status"] == "not_observed"
+        quote_archive(historical / f"{window}-sip.json", "sip", mark, [mark, end])
+        assert compare.compare(tmp_path, now, phase=phase)["historical_status"] == "not_observed"
         elapsed += wait_seconds
         now += timedelta(seconds=wait_seconds)
 
     monkeypatch.setattr(compare, "datetime", Clock)
     monkeypatch.setattr(compare, "monotonic", lambda: elapsed)
     monkeypatch.setattr(compare, "sleep", publish_history)
-    reconciliation = compare.compare_when_history_available(tmp_path, 60)
+    reconciliation = compare.compare_when_history_available(tmp_path, 60, phase=phase)
     assert reconciliation["status"] == "compared"
+    assert reconciliation["overnight_event_date_et"] == event_date
     compared = reconciliation["checkpoints"]
     assert compared["delayed_window_end"]["symbols"]["SPY"] == {
         "exact_matches": 1,
@@ -387,7 +422,12 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
     assert compared["delayed_window_end"]["symbols"]["XLF"]["stream_only"] == 0
     assert compared["capture_deadline"]["symbols"]["XLF"]["stream_only"] == 1
 
-    history_path = historical / "overnight_boundary-sip.json"
+    args = ["compare_overnight_delayed_quotes.py", "--root", str(tmp_path), "--phase", phase]
+    monkeypatch.setattr(sys, "argv", args)
+    assert compare.main() == 0
+    assert json.loads((attempt.parent / "comparison.json").read_bytes()) == reconciliation
+
+    history_path = historical / f"{window}-sip.json"
     inspect_window = rollout.inspect_window
 
     def inspect_then_replace(*args):
@@ -398,12 +438,12 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_overnight_event_date(
     with monkeypatch.context() as mutation:
         mutation.setattr(rollout, "inspect_window", inspect_then_replace)
         with pytest.raises(ValueError, match="Historical SIP archive changed"):
-            compare.compare(tmp_path, now)
+            compare.compare(tmp_path, now, phase=phase)
 
     (attempt / "manifest.json").write_text(
         json.dumps({**manifest, "interruption": "ConnectionClosedError"})
     )
-    assert delayed.verify(attempt)["status"] == "incomplete_capture"
+    assert delayed.verify(attempt, phase=phase)["status"] == "incomplete_capture"
 
 
 @pytest.mark.parametrize(
@@ -414,7 +454,7 @@ def test_wait_for_overnight_history_is_bounded_and_refusal_is_terminal(
 ):
     sleeps = []
     outcome = {"status": "incomplete", "historical_status": history}
-    monkeypatch.setattr(compare, "compare", lambda *_: outcome)
+    monkeypatch.setattr(compare, "compare", lambda *_, **__: outcome)
     monkeypatch.setattr(compare, "monotonic", lambda: sum(sleeps))
     monkeypatch.setattr(compare, "sleep", sleeps.append)
     assert compare.compare_when_history_available(tmp_path, 16) == outcome
