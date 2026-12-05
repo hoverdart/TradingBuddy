@@ -133,3 +133,82 @@ manual launch outside the pilot window exited cleanly. The first
 scheduled observation is December 9, and there were zero scheduled
 attempts at verification. The private deployment receipt has SHA-256
 `2a76d115832464c245c20281590451f7188f4e5a7c8f570069442c4c2b32e26b`.
+
+## Quote coverage around the scheduled release
+
+The quote audit requests XLE and SPY for the minute before and the
+minute after each of the 21 scheduled marks. Each comparison uses the
+preceding full NYSE session without an EIA release at the same Eastern
+clock. Three holiday releases retain their noon comparison. This
+matches the clock and nearby market conditions, with a different
+weekday and possible other news. SIP and IEX use separate requests,
+raw archives and reports.
+
+For each minute the audit takes the latest event in each second and
+uses its spread when the event has one unambiguous two-sided book.
+Seconds without an eligible event contribute no spread. The paired
+spread comparison uses only pairs with all four
+minute medians. The reports retain every window, including empty or
+unavailable ones. These are event-time measurements from later
+historical responses. Original market receipt remains unknown.
+[Alpaca historical quote endpoint](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+All 168 symbol and feed windows verified. Each row below has 21
+complete pairs. The last column takes the median of the paired
+differences between the release-session spread change and the
+comparison-session spread change.
+
+| Feed | Symbol | Median sampled seconds in the release minute before / after | Median paired spread change difference (bp) |
+| --- | --- | ---: | ---: |
+| SIP | XLE | 56 / 58 | +0.000843 |
+| IEX | XLE | 56 / 58 | +0.000485 |
+| SIP | SPY | 59 / 59 | +0.000043 |
+| IEX | SPY | 59 / 59 | +0.281590 |
+
+The median XLE change relative to its matched sessions was close to
+zero on both feeds. SPY's median IEX change was larger, while its
+median SIP change was close to zero. This is a description of these
+quote windows and leaves execution costs and market impact unresolved.
+
+```sh
+uv run python scripts/audit_eia_release_quotes.py \
+  --eia-archive /path/to/private/eia-archive --feed sip
+uv run python scripts/audit_eia_release_quotes.py \
+  --eia-archive /path/to/private/eia-archive --feed iex
+```
+
+The private result directory is
+`eia-release-quotes-20261205.gWYYfAhU`. The SIP and IEX result hashes are
+`cde879ef3a1aeadc6edd4cf2d83bb71eb0c35bae5520c2ded1275b5c6ada326d`
+and `e090cc6681d65ab1716d01631fe8cbbb6a87c1dcd871a268435c65c1269f2ed7`.
+
+## Prospective IEX quote receipts
+
+The account accepted the live IEX subscription for XLE and SPY. Live
+SIP returned error 409, which Alpaca documents as insufficient
+subscription. The historical SIP archive remains a separate source.
+[Alpaca feed definitions](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#url) · [Stream error codes](https://docs.alpaca.markets/us/docs/streaming-market-data#errors)
+
+The Mac schedules one IEX capture per release and one per preceding
+full non-release session, from December 8 through January 13. The
+capture starts before the 10:29–10:38 a.m. Eastern window. It preserves
+original frame bytes and local receipt times. The verifier reconstructs
+the quote state at 10:30, 10:31, 10:36 and 10:38. On release sessions
+it also checks the exact clock of the first verified EIA receipt within
+the window. Each check uses events strictly before the cutoff whose
+frames arrived at or before it. The check covers events in the prior
+minute. Two conflicting books at the newest event time leave the quote
+unresolved.
+
+The synthetic CLI check joined an EIA receipt to the quote that arrived
+at its exact publication time. A quote received one microsecond later
+stayed out. All twelve LaunchAgent triggers were loaded. The live
+transport preflight acknowledged both symbols and the off-window
+manual launch exited cleanly. The scheduled quote archive was empty at
+deployment. Private deployment receipt SHA-256
+`3a30e1a8a8729aeaafcb017c50b395af951eab43ae4f42e60b354fc0a921d444`.
+
+```sh
+uv run python scripts/observe_eia_release_quotes.py plan
+uv run python scripts/observe_eia_release_quotes.py verify --session 2026-12-09
+```

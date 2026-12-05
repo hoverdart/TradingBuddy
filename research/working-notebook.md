@@ -6884,3 +6884,22 @@ scheduled archive was empty at deployment, so release-window evidence
 remains pending. The pilot collects source files and leaves the
 trading protocol open.
 [Observer and deployment details](reviews/2026-12-05-eia-crude-inventory.md#december-and-january-receipt-pilot)
+
+### E417. Check XLE quotes around the EIA release clock
+
+The quote audit matched all 21 historical EIA releases with the
+preceding full session at the same Eastern clock. Both feeds
+verified all 42 two-minute windows for each of XLE and SPY. The median
+paired XLE spread change was close to zero on both feeds, at
++0.000843 bp on SIP and +0.000485 bp on IEX. For SPY it was +0.281590
+bp on IEX and +0.000043 bp on SIP. These measurements used the
+historical event clock. Original quote receipt remains unknown.
+
+The account acknowledged live IEX for the two symbols and returned a
+subscription error for live SIP. The Mac loaded twelve IEX quote
+captures around the six upcoming release clocks and six comparison
+sessions. The synthetic join included a quote received exactly when
+the first verified publisher receipt became available and withheld
+another received one microsecond later. Scheduled market receipts
+remain pending.
+[Quote checks and prospective schedule](reviews/2026-12-05-eia-crude-inventory.md#quote-coverage-around-the-scheduled-release)

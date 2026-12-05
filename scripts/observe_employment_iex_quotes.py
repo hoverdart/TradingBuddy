@@ -49,22 +49,29 @@ async def retain_frame(stream, output, source="IEX"):
     return decode_message(raw)
 
 
-def check_subscription(messages, source="IEX"):
+def check_subscription(messages, source="IEX", *, symbols=SYMBOLS):
     if len(messages) != 1 or messages[0]["T"] != "subscription":
         raise StreamError(f"Missing the {source} quote subscription acknowledgement")
     quotes = messages[0].get("quotes")
     if (
         not isinstance(quotes, list)
-        or len(quotes) != len(SYMBOLS)
-        or any(symbol not in quotes for symbol in SYMBOLS)
+        or len(quotes) != len(symbols)
+        or any(symbol not in quotes for symbol in symbols)
     ):
         raise StreamError(f"{source} did not acknowledge both requested quote symbols")
     statuses = messages[0].get("statuses")
-    return tuple(symbol for symbol in SYMBOLS if isinstance(statuses, list) and symbol in statuses)
+    return tuple(symbol for symbol in symbols if isinstance(statuses, list) and symbol in statuses)
 
 
 async def subscribe(
-    stream, credentials, output, *, include_status=False, include_lulds=False, source="IEX"
+    stream,
+    credentials,
+    output,
+    *,
+    include_status=False,
+    include_lulds=False,
+    source="IEX",
+    symbols=SYMBOLS,
 ):
     async with asyncio.timeout(10):
         if await retain_frame(stream, output, source) != [{"T": "success", "msg": "connected"}]:
@@ -74,13 +81,13 @@ async def subscribe(
         )
         if await retain_frame(stream, output, source) != [{"T": "success", "msg": "authenticated"}]:
             raise StreamError(f"Missing {source} authentication acknowledgement")
-        request = {"action": "subscribe", "quotes": SYMBOLS}
+        request = {"action": "subscribe", "quotes": symbols}
         if include_status:
-            request["statuses"] = SYMBOLS
+            request["statuses"] = symbols
         if include_lulds:
-            request["lulds"] = SYMBOLS
+            request["lulds"] = symbols
         await stream.send(json.dumps(request))
-        check_subscription(await retain_frame(stream, output, source), source)
+        check_subscription(await retain_frame(stream, output, source), source, symbols=symbols)
 
 
 async def capture(attempt, credentials, *, preflight=False, include_status=False):
@@ -97,7 +104,15 @@ async def capture(attempt, credentials, *, preflight=False, include_status=False
 
 
 async def capture_quote_window(
-    attempt, credentials, session, start, end, *, preflight=False, include_status=False
+    attempt,
+    credentials,
+    session,
+    start,
+    end,
+    *,
+    preflight=False,
+    include_status=False,
+    symbols=SYMBOLS,
 ):
     started = datetime.now(UTC)
     deadline = end + GRACE
@@ -119,7 +134,9 @@ async def capture_quote_window(
     with frames.open("x", encoding="utf-8") as output:
         try:
             async with websocket() as stream:
-                await subscribe(stream, credentials, output, include_status=include_status)
+                await subscribe(
+                    stream, credentials, output, include_status=include_status, symbols=symbols
+                )
                 if not preflight:
                     expires = asyncio.timeout(
                         max(0, (deadline - datetime.now(UTC)).total_seconds())
@@ -145,8 +162,8 @@ async def capture_quote_window(
         {
             "endpoint": URL,
             "feed": "iex",
-            "requested_quotes": SYMBOLS,
-            **({"requested_statuses": SYMBOLS} if include_status else {}),
+            "requested_quotes": symbols,
+            **({"requested_statuses": symbols} if include_status else {}),
             "session_date_et": session.isoformat(),
             "mode": mode,
             "started_at": started.isoformat(),
@@ -275,13 +292,13 @@ def status_checkpoints(receipts, acknowledged, subscribed, mark, end, *, session
     }
 
 
-def replay_subscription(frames, source="IEX"):
+def replay_subscription(frames, source="IEX", *, symbols=SYMBOLS):
     first, second, third = frames[:3]
     if decode_message(first[1]) != [{"T": "success", "msg": "connected"}] or decode_message(
         second[1]
     ) != [{"T": "success", "msg": "authenticated"}]:
         raise StreamError(f"{source} connection history disagrees")
-    return third[0], check_subscription(decode_message(third[1]), source)
+    return third[0], check_subscription(decode_message(third[1]), source, symbols=symbols)
 
 
 def verify(attempt, *, include_receipt_cadence=False):
