@@ -3,6 +3,7 @@ import json
 import sys
 from collections import Counter
 from datetime import date, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urlencode
@@ -10,6 +11,7 @@ from urllib.parse import urlencode
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_russell_reconstitution as readout  # noqa: E402
 import observe_iwm_reconstitution_holdings as holdings  # noqa: E402
 import observe_russell_reconstitution_close as observer  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
@@ -202,3 +204,99 @@ def test_russell_sip_auction_does_not_substitute_the_official_close_for_a_trade(
     page["body"], page["body_sha256"] = encoded({"next_page_token": "more", "auctions": {}})
     with pytest.raises(ValueError, match="Incomplete closing-auction pagination"):
         observer.auction_evidence([page], DECEMBER_11, close, started, published)
+
+
+def test_russell_readout_compares_only_clock_matched_quotes_and_keeps_sip_separate(
+    tmp_path, monkeypatch
+):
+    preceding = next(iter(observer.DATES))
+    publisher_received = observer.stamp("2026-12-05T15:54:25Z")
+    directory = tmp_path / readout.PUBLISHER
+    directory.mkdir(parents=True)
+    sources = {}
+
+    def response(url, payload, started):
+        body, digest = encoded(payload)
+        return {
+            "url": url,
+            "requested_at_utc": started.isoformat(),
+            "received_at_utc": (started + timedelta(seconds=1)).isoformat(),
+            "http_status": 200,
+            "error": None,
+            "body": body,
+            "body_sha256": digest,
+        }
+
+    for name in readout.NOTICE_SOURCES:
+        page = response(
+            f"https://example.test/{name}", {}, publisher_received - timedelta(seconds=1)
+        )
+        raw = json.dumps(page).encode()
+        (directory / f"{name}.json").write_bytes(raw)
+        sources[name] = {
+            **{field: page[field] for field in ("url", "body_sha256", "received_at_utc")},
+            "receipt_sha256": sha256(raw).hexdigest(),
+        }
+    summary = json.dumps({"sources": sources}).encode()
+    (directory / "summary.json").write_bytes(summary)
+    monkeypatch.setattr(observer, "PUBLISHER_SHA256", sha256(summary).hexdigest())
+    before_publication = publisher_received - timedelta(microseconds=1)
+    assert readout.audit(tmp_path, before_publication)["publisher"] == {"status": "pending"}
+
+    def publish(day, checkpoint, payload):
+        timing = observer.plan(day, checkpoint)
+        started = observer.stamp(timing["request_not_before_utc"])
+        due = observer.stamp(timing["receipt_due_utc"])
+        if checkpoint == "delayed_sip_auction":
+            close = observer.stamp(timing["session_close_utc"])
+            url = f"{observer.AUCTION_URL}?{urlencode(observer.auction_cohort(close))}"
+            source = [response(url, payload, started)]
+            available = due + timedelta(microseconds=1)
+        else:
+            quotes = {
+                symbol: {"t": started.isoformat(), "bp": 100, "ap": ask, "bs": 1, "as": 1}
+                for symbol, ask in zip(observer.SYMBOLS, payload, strict=True)
+            }
+            source = response(observer.QUOTE_URL, {"quotes": quotes}, started)
+            available = due - timedelta(microseconds=1)
+        monkeypatch.setattr(publication, "now_utc", lambda: available)
+        publication.publish_timed_report(
+            observer.path_for(tmp_path, day, checkpoint),
+            {"timing": timing, "started_at_utc": started.isoformat(), "source": source},
+        )
+        return available
+
+    first, freeze, auction = observer.CHECKPOINTS
+    publish(preceding, first, (100.01, 100.02))
+    second_quote = publish(DECEMBER_11, first, (100.03, 100.04))
+    publish(preceding, freeze, (100.05, 100.06))
+    publish(DECEMBER_11, freeze, (100.07, 0))
+    _, close = observer.session_clocks(DECEMBER_11)
+    official = {"x": "P", "c": "M", "p": 100, "s": 100, "t": close.isoformat()}
+    later = publish(
+        DECEMBER_11,
+        auction,
+        {"auctions": {"IWM": [{"d": str(DECEMBER_11), "c": [official]}]}, "next_page_token": None},
+    )
+
+    unseen = readout.audit(tmp_path, second_quote - timedelta(microseconds=1))
+    assert (
+        unseen["iex_quote_comparisons"][first]["symbol_comparisons"]["IWM"]["status"] == "pending"
+    )
+    verified = readout.audit(tmp_path, later)
+    assert verified["publisher"]["status"] == "verified_russell_3000_notices_and_calendar"
+    first_pair, freeze_pair = (verified["iex_quote_comparisons"][key] for key in (first, freeze))
+    assert Decimal(first_pair["iwm_minus_spy_spread_change_bps"]) == Decimal("0.0002")
+    assert first_pair["symbol_comparisons"]["IWM"]["quote_age_change_ns"] == 0
+    assert freeze_pair["symbol_comparisons"]["IWM"]["status"] == "compared"
+    assert freeze_pair["symbol_comparisons"]["SPY"]["status"] == "quote_pair_unavailable"
+    assert freeze_pair["iwm_minus_spy_spread_change_bps"] is None
+    sip = verified["delayed_sip_auction"]["sessions"]["reconstitution_session"]
+    assert sip["published_by_receipt_due"] is False
+    assert sip["symbols"]["IWM"] == {"closing_trade": [], "official_close": [close.isoformat()]}
+    assert verified["iwm_dated_holdings"]["slots"]["2026-12-14"]["status"] == "pending"
+
+    (directory / "additions.json").write_text("{}")
+    tampered = readout.audit(tmp_path, later)
+    assert tampered["publisher"]["status"] == "unverifiable"
+    assert tampered["iex_quote_comparisons"] == verified["iex_quote_comparisons"]

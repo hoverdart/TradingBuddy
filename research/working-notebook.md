@@ -6328,3 +6328,40 @@ quote reconciliation with an empty directory present. The seven Mac
 jobs kept all 21 scheduled triggers. The market observations remain
 pending.
 [Opening attempt selection and release evidence](../reports/v1-forward-observer-operations.md#select-iex-opening-attempts-by-their-recorded-clocks)
+
+### E396. Reconcile the Russell close and IWM holdings at one audit clock
+
+The readout verifies the four retained FTSE Russell publisher receipts
+against the observation plan. It shows the December 10 and 11 IEX
+quotes at the corresponding broker and Arca freeze cutoffs. It
+compares each ETF's spread and quote age only when that ETF has usable
+quotes at the matching cutoff on both dates. The IWM-minus-SPY change
+requires all four quotes for that cutoff. This remains a descriptive
+comparison of two sessions.
+[FTSE Russell implementation schedule](https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-russell-announces-december-2026-russell-us-indexes-reconstitution-schedule)
+
+The delayed SIP records keep the Arca closing trade and official close
+distinct and show whether the receipt published by its own deadline.
+IWM holdings comparisons still require the exact prior-session
+disclosures before the respective opens. The broad-index notices,
+disclosed fund positions and venue observations answer different
+questions about the event.
+[iShares holdings](https://www.ishares.com/us/products/239710/ishares-russell-2000-etf#holdings) · [NYSE auction schedule](https://www.nyse.com/trade/auctions)
+
+The native preflight verified all four publisher sources, withheld them
+one microsecond before the last source receipt and showed six pending
+market observations and three pending holdings observations. Launchd
+loaded the readout for December 14 at 9:32 a.m. Eastern, two minutes
+after the final holdings cutoff. The off-date launch guard wrote no
+receipt. The market and holdings observations remain pending.
+
+```sh
+uv run --no-sync python scripts/audit_russell_reconstitution.py
+```
+
+The private `russell-reconstitution-close-v1/readout` contains the
+preflight `20261205T194720182283Z.json` at SHA-256
+`4670caa3213d0707f20a43757ea31da2e9eb8985dc1ffb561422260c47dc3414`
+and the launch check `launch-check-20261205T194821217764Z.json` at
+SHA-256 `c7484f54baac25d1df38b7c0eb42350446a0c56a8f08aae5b095e4c8163884d5`.
+[Combined readout](../scripts/audit_russell_reconstitution.py)
