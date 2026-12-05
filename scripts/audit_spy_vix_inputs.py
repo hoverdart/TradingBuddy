@@ -25,22 +25,27 @@ SERIES = "VIXCLS"
 
 
 def alfred_closes(body, *, day, start, end):
+    return alfred_vintage_closes(body, (day,), start=start, end=end)[day]
+
+
+def alfred_vintage_closes(body, vintages, *, start, end):
     reader = csv.reader(StringIO(body.decode("utf-8-sig")))
-    if next(reader, None) != ["observation_date", f"{SERIES}_{day:%Y%m%d}"]:
-        raise ValueError(f"Wrong ALFRED VIX series or vintage on {day}")
-    closes, seen = {}, set()
-    for date_text, close in reader:
+    if next(reader, None) != ["observation_date", *(f"{SERIES}_{day:%Y%m%d}" for day in vintages)]:
+        raise ValueError("Wrong ALFRED VIX series or vintage columns")
+    versions, seen = {day: {} for day in vintages}, set()
+    for date_text, *closes in reader:
         observed = date.fromisoformat(date_text)
-        if observed in seen or not start <= observed <= end:
-            raise ValueError(f"Duplicate or out-of-window ALFRED observation on {observed}")
+        if observed in seen or not start <= observed <= end or len(closes) != len(vintages):
+            raise ValueError(f"Duplicate or malformed ALFRED row on {observed}")
         seen.add(observed)
-        if close in ("", "."):
-            continue
-        value = Decimal(close)
-        if observed > day or not value.is_finite() or value <= 0:
-            raise ValueError(f"Invalid ALFRED VIX close on {observed}")
-        closes[observed] = value
-    return closes
+        for day, close in zip(vintages, closes, strict=True):
+            if close in ("", "."):
+                continue
+            value = Decimal(close)
+            if observed > day or not value.is_finite() or value <= 0:
+                raise ValueError(f"Invalid ALFRED VIX close on {observed} for vintage {day}")
+            versions[day][observed] = value
+    return versions
 
 
 def opening_evidence(prior_vintage, same_day_vintage, cboe, prior_session, session):

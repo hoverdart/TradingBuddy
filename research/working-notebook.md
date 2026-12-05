@@ -3356,3 +3356,13 @@ writing by 9:32 a.m. Eastern. It detects a changed reader receipt and
 distinguishes an empty observed prefix from an absent receipt. January 4
 and February 1 are the first scheduled market checks.
 [Independent quote reads](reviews/2026-12-03-spy-volatility-inputs.md#independent-quote-reads-at-the-monthly-cutoff)
+
+### E270. The full 2019 calendar exposes three prior-day VIX gaps
+
+The prior-calendar-day ALFRED vintage contains the exact prior session's
+VIX close on 249 of 252 SPY openings. April 22, April 23 and October 14
+show their required closes in the vintage dated the day of the opening.
+Those vintage dates leave availability at 9:32 a.m. Eastern
+unknown. The November 2009 close revised from 24.74 to 24.85 between
+ALFRED's June 2 and June 3, 2021 vintages.
+[Daily vintage and revision evidence](reviews/2026-12-03-spy-volatility-inputs.md#daily-coverage-and-the-dated-vintage-revision)

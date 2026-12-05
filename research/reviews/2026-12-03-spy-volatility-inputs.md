@@ -163,8 +163,7 @@ The one historical discrepancy was November 27, 2009. The January 1,
 2019 vintage reports 24.74, as do the November 22, 2010 and April 17,
 2014 vintages. The December 4, 2026 vintage and the current Cboe file
 both show 24.85. An as-of-January-2019 reconstruction would preserve the
-earlier value. The source and timing of the subsequent revision remain
-unverified. The three follow-up receipts are retained alongside the
+earlier value. The three follow-up receipts are retained alongside the
 main audit. [ALFRED series](https://alfred.stlouisfed.org/series?seid=VIXCLS)
 
 ```sh
@@ -174,6 +173,54 @@ shasum -a 256 data/quarantine/spy-vix-input-coverage-v1/coverage.json
 
 The report binds 26 archived responses and reproduces byte for byte.
 Its SHA-256 is `74e69fd6f0cb0478093a72d3eaada017fe9c9ac9989ddf706ba4b9ba0d831fb9`.
+
+#### Daily coverage and the dated vintage revision
+
+The calendar check extends through all 252 SPY openings in 2019. The
+current Cboe archive contains the required prior session on all 252
+dates. The ALFRED prior-calendar-day vintage contains it on **249 of
+252** openings, and all 249 values agree with Cboe. The original twelve
+monthly checks reconcile against their separately archived single
+vintages, including the individual values inside each request window.
+The date-of-opening vintage contains the required close in each of the
+three exceptions. Its calendar date leaves availability by 9:32 a.m.
+Eastern unresolved. Across the full calendar, 249 date-of-opening
+vintages also contain that day's eventual close, which is outside the
+morning cutoff.
+[ALFRED vintage downloads](https://alfred.stlouisfed.org/series/downloaddata?seid=VIXCLS) · [Daily VIX audit](../../scripts/audit_spy_daily_vix_inputs.py)
+
+| Opening | Required VIX close | Last vintage missing the close | Next vintage containing it |
+| --- | --- | --- | --- |
+| April 22, 2019 | April 18 | April 21 | April 22 |
+| April 23, 2019 | April 22 | April 22 | April 23 |
+| October 14, 2019 | October 11 | October 13 | October 14 |
+
+Six individual ALFRED requests reproduced the three gaps. Each close
+that appears in the opening-date vintage agrees with the current Cboe
+archive. The shorter April 21 request returned out-of-range history,
+which the verifier rejected. The confirmation uses the existing
+14-calendar-day request window.
+
+The November 27, 2009 discrepancy changes from 24.74 in ALFRED's
+June 2, 2021 vintage to 24.85 in its June 3 vintage. Annual samples
+bracketed the change in 2021, and monthly samples narrowed it to
+June 1 through July 1. Every calendar date in that window was checked.
+The June 3 value agrees with current Cboe history. The original
+publisher correction time and reason remain unknown.
+[Federal Reserve real-time period documentation](https://fred.stlouisfed.org/docs/api/fred/realtime_period.html) · [Revision audit](../../scripts/audit_spy_vix_revision.py)
+
+```sh
+uv run --no-sync python scripts/audit_spy_daily_vix_inputs.py
+uv run --no-sync python scripts/audit_spy_daily_vix_inputs.py --confirm-gaps
+uv run --no-sync python scripts/audit_spy_vix_revision.py
+```
+
+The private daily coverage report has SHA-256
+`d8bef3a270bab3a5462a43bbb816c3e423415176c56bbe99202a3f14ad7bc6b8`.
+The private gap-confirmation report has SHA-256
+`8cf9ba43924ee2648cffa394e5df9bba6a14cf18669fcd345542da59f7201d59`.
+The private revision report has SHA-256
+`cefbeec7b7b8a5fd780d79ebf49e55380479bdd2d4d1c4429e39da95b1458e7e`.
 
 #### Prospective VIX close receipts
 
