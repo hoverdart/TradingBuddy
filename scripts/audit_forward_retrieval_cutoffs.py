@@ -10,12 +10,14 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import check_forward_health as health
+import collect_huber_active_receipts as active_receipts
 
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.collect import bar_parameters
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/forward-retrieval-cutoffs-v2")
+PUBLICATION_ARCHIVE = Path("data/quarantine/forward-retrieval-cutoffs-v3")
 PACIFIC = ZoneInfo("America/Los_Angeles")
 COVERAGE_CHECK = time(15, 30)
 UNREADABLE = (EOFError, KeyError, OSError, TypeError, ValueError, zlib.error)
@@ -165,7 +167,23 @@ def session_snapshot_evidence(root, timing, scheduled, as_of):
     return {"bars": bars, "calendar_quotes": quotes}
 
 
-def audit(root, through, as_of):
+def active_publication_evidence(root, timing, scheduled, as_of):
+    try:
+        result = active_receipts.publication_at(
+            root, timing.Index.date(), health.active_request(timing), as_of
+        )
+    except UNREADABLE as error:
+        return {"status": "unverified", "reason": str(error)}
+    if result["status"] != "verified":
+        return result
+    observed = health.archive_clock(result["archive_observed_at_utc"])
+    return {
+        **result,
+        "status": "by_scheduled_check" if observed <= scheduled else "after_scheduled_check",
+    }
+
+
+def audit(root, through, as_of, *, include_active_publication=False):
     due = health.due_sessions(as_of)
     if through not in due.index.date:
         raise ValueError("The ending date must be a due exchange session in the registered window")
@@ -173,6 +191,7 @@ def audit(root, through, as_of):
     receipt_archive = root / health.RECEIPTS
     sessions = {}
     totals = {"bars": Counter(), "calendar_quotes": Counter()}
+    active_totals = Counter()
     for count, timing in enumerate(due.itertuples(), start=1):
         day = timing.Index.date()
         scheduled = datetime.combine(day, COVERAGE_CHECK, PACIFIC).astimezone(UTC)
@@ -193,6 +212,14 @@ def audit(root, through, as_of):
                 as_of,
             ),
         }
+        if (
+            include_active_publication
+            and count > 1
+            and timing.close - timing.open == timedelta(minutes=390)
+        ):
+            publication = active_publication_evidence(root, timing, scheduled, as_of)
+            sessions[date_text]["active_tape_publication"] = publication
+            active_totals[publication["status"]] += 1
     return {
         "scope": "forward_sip_terminal_http_receipts_and_retained_coverage_checks",
         "as_of_utc": as_of.isoformat(),
@@ -203,7 +230,14 @@ def audit(root, through, as_of):
             for counts in totals.values()
             for status in counts
         ),
-        "summary": {kind: dict(counts) for kind, counts in totals.items()},
+        "summary": {
+            **{kind: dict(counts) for kind, counts in totals.items()},
+            **(
+                {"active_tape_publication": dict(active_totals)}
+                if include_active_publication
+                else {}
+            ),
+        },
         "sessions": sessions,
     }
 
@@ -214,15 +248,22 @@ def main():
     parser.add_argument("--through", type=date.fromisoformat, required=True)
     parser.add_argument("--as-of", type=health.archive_clock, required=True)
     parser.add_argument("--retain", action="store_true")
+    parser.add_argument("--include-active-publication", action="store_true")
     args = parser.parse_args()
     try:
         if args.as_of > datetime.now(UTC):
             raise ValueError("The audit clock is in the future")
         root = _check(args.root, collection=True)
-        report = audit(root, args.through, args.as_of)
+        report = audit(
+            root,
+            args.through,
+            args.as_of,
+            include_active_publication=args.include_active_publication,
+        )
         if args.retain:
             filename = f"{args.through}-{args.as_of.isoformat().replace(':', '')}.json"
-            publish(checked(root / ARCHIVE / filename), report)
+            archive = PUBLICATION_ARCHIVE if args.include_active_publication else ARCHIVE
+            publish(checked(root / archive / filename), report)
     except UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

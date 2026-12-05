@@ -9,6 +9,7 @@ from tradingbuddy.data.alpaca import Page
 from tradingbuddy.data.calendar import schedule
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_forward_retrieval_cutoffs as retrieval  # noqa: E402
 import check_forward_health as health  # noqa: E402
 import collect_huber_active as active  # noqa: E402
 import collect_huber_active_receipts as receipts  # noqa: E402
@@ -67,6 +68,51 @@ def test_receipts_bind_original_bytes_and_keep_legacy_receipts_unknown(tmp_path,
 
     assert receipts.collect(tmp_path, due, lambda: pytest.fail("duplicate fetch")) == []
     assert receipts.audit(tmp_path, SESSION) == report
+
+
+def test_retrieval_cutoff_hides_active_tape_until_bound_publication_is_visible(
+    tmp_path, due, monkeypatch
+):
+    (report,) = receipts.collect(tmp_path, due, History)
+    observed = receipts.utc_clock(report["archive_publication"]["archive_observed_at_utc"])
+    before = observed - timedelta(microseconds=1)
+
+    def unexpected_tape(*_):
+        pytest.fail("Opened the active tape before a publication observation was visible")
+
+    with monkeypatch.context() as waiting:
+        waiting.setattr(receipts, "tape_identity", unexpected_tape)
+        hidden = retrieval.audit(tmp_path, SESSION, before, include_active_publication=True)
+        assert hidden["summary"]["active_tape_publication"] == {"after_audit_clock": 1}
+        assert hidden["sessions"][str(SESSION)]["active_tape_publication"] == {
+            "status": "after_audit_clock"
+        }
+        marker = tmp_path / receipts.ARCHIVE / str(SESSION) / receipts.PUBLICATION
+        saved = marker.read_bytes()
+        marker.unlink()
+        legacy = retrieval.audit(tmp_path, SESSION, observed, include_active_publication=True)
+        assert legacy["summary"]["active_tape_publication"] == {"unrecorded": 1}
+        marker.write_bytes(saved)
+
+    unrelated = tmp_path / receipts.ARCHIVE / str(SESSION) / "unrelated"
+    unrelated.mkdir()
+    (unrelated / "request.json").write_text("Invalid unrelated receipt")
+    visible = retrieval.audit(tmp_path, SESSION, observed, include_active_publication=True)
+    assert "active_tape_publication" not in visible["sessions"]["2026-11-30"]
+    evidence = visible["sessions"][str(SESSION)]["active_tape_publication"]
+    assert evidence["status"] == "after_scheduled_check"
+    assert evidence["archive_observed_at_utc"] == observed.isoformat()
+    assert evidence["tape_sha256"] == report["tape_sha256"]
+    assert (
+        evidence["terminal_http_page_received_at_utc"]
+        == report["matching_attempts"][0]["page_receipts_utc"][-1]
+    )
+
+    linked_page = marker.parent / evidence["attempt"] / "page-000000.json"
+    linked = json.loads(linked_page.read_bytes())
+    linked_page.write_text(json.dumps({**linked, "body_sha256": "changed"}))
+    tampered = retrieval.audit(tmp_path, SESSION, observed, include_active_publication=True)
+    assert tampered["summary"]["active_tape_publication"] == {"unverified": 1}
 
 
 def test_interrupted_receipts_remain_distinct_from_the_completed_retry(tmp_path, due):

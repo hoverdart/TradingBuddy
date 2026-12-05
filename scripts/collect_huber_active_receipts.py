@@ -4,10 +4,12 @@ import argparse
 import gzip
 import json
 import os
+import re
 import zlib
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from importlib.metadata import version
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -23,6 +25,13 @@ ARCHIVE = Path("data/quarantine/huber-active-retrieval-receipts-v1")
 EASTERN = ZoneInfo("America/New_York")
 TRANSPORT = "requests_original_response_bytes"
 PUBLICATION = "archive-publication.json"
+PUBLICATION_FIELDS = {
+    "attempt",
+    "manifest_sha256",
+    "tape_sha256",
+    "archive_observed_at_utc",
+    "observation",
+}
 
 
 def checked(path):
@@ -90,12 +99,13 @@ def tape_identity(path, manifest):
     count, size = manifest["pages"], manifest["bytes"]
     if type(count) is not int or type(size) is not int or not 0 < 4 * count < size <= active.LIMIT:
         raise ValueError("Invalid active-interval tape size")
-    if file_sha256(path) != manifest["sha256"]:
+    compressed = path.read_bytes()
+    if sha256(compressed).hexdigest() != manifest["sha256"]:
         raise ValueError("Active-interval tape checksum disagrees")
 
     base = request = manifest["params"]
     identities, tokens = [], set()
-    with gzip.open(path, "rb") as tape:
+    with gzip.GzipFile(fileobj=BytesIO(compressed)) as tape:
         for index in range(count):
             header = tape.read(4)
             length = int.from_bytes(header, "big")
@@ -162,21 +172,8 @@ def matched_attempt(attempt, session, params, tape, now):
     return {"attempt": attempt.name, **meta, "page_receipts_utc": receipts}
 
 
-def publication_receipt(evidence, manifest_hash, tape_hash, matches, now):
-    path = checked(evidence / PUBLICATION)
-    if not path.is_file():
-        return {"status": "unrecorded"}
-    marker = json.loads(path.read_bytes())
-    if not isinstance(marker, dict) or marker.keys() != {
-        "attempt",
-        "manifest_sha256",
-        "tape_sha256",
-        "archive_observed_at_utc",
-        "observation",
-    }:
-        return {"status": "unverified"}
+def validate_publication(marker, manifest_hash, tape_hash, attempt, now):
     available = utc_clock(marker["archive_observed_at_utc"])
-    attempt = next((row for row in matches if row["attempt"] == marker["attempt"]), None)
     if (
         marker["manifest_sha256"] != manifest_hash
         or marker["tape_sha256"] != tape_hash
@@ -187,6 +184,53 @@ def publication_receipt(evidence, manifest_hash, tape_hash, matches, now):
     ):
         return {"status": "unverified"}
     return {"status": "verified", **marker}
+
+
+def publication_receipt(evidence, manifest_hash, tape_hash, matches, now):
+    path = checked(evidence / PUBLICATION)
+    if not path.is_file():
+        return {"status": "unrecorded"}
+    marker = json.loads(path.read_bytes())
+    if not isinstance(marker, dict) or marker.keys() != PUBLICATION_FIELDS:
+        return {"status": "unverified"}
+    attempt = next((row for row in matches if row["attempt"] == marker["attempt"]), None)
+    return validate_publication(marker, manifest_hash, tape_hash, attempt, now)
+
+
+def publication_at(root, session, params, as_of):
+    """Verify a visible publication marker against its one linked HTTP attempt."""
+    evidence = checked(root / ARCHIVE / str(session))
+    marker_path = checked(evidence / PUBLICATION)
+    if not marker_path.is_file():
+        return {"status": "unrecorded"}
+    raw = marker_path.read_bytes()
+    marker = json.loads(raw)
+    if not isinstance(marker, dict) or marker.keys() != PUBLICATION_FIELDS:
+        return {"status": "unverified"}
+    observed = utc_clock(marker["archive_observed_at_utc"])
+    if observed > as_of:
+        return {"status": "after_audit_clock"}
+    attempt_id = marker["attempt"]
+    if not isinstance(attempt_id, str) or not re.fullmatch(r"[0-9a-f]{32}", attempt_id):
+        raise ValueError("Invalid active-interval publication attempt ID")
+    folder = checked(root / active.ARCHIVE / str(session))
+    manifest_raw = checked(folder / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_raw)
+    manifest_hash = sha256(manifest_raw).hexdigest()
+    if (
+        manifest_hash != marker["manifest_sha256"]
+        or manifest.get("status") == "exceeds_limit"
+        or manifest["params"] != params
+        or manifest["sha256"] != marker["tape_sha256"]
+    ):
+        return {"status": "unverified"}
+    identities = tape_identity(checked(folder / "pages.gz"), manifest)
+    attempt = matched_attempt(checked(evidence / attempt_id), session, params, identities, as_of)
+    result = validate_publication(marker, manifest_hash, manifest["sha256"], attempt, as_of)
+    if result["status"] == "verified":
+        result["terminal_http_page_received_at_utc"] = attempt["page_receipts_utc"][-1]
+        result["publication_receipt_sha256"] = sha256(raw).hexdigest()
+    return result
 
 
 def audit(root, session):

@@ -449,6 +449,35 @@ The separate December 4 drill still verifies eight later page receipts
 against the same tape bytes. Both checks leave original market reception
 unknown.
 
+#### Active tape availability in the cutoff audit
+
+The cutoff audit can include the local publication clock for each due
+active tape. It opens the tape only after its publication observation
+is visible at the requested audit time and verifies the archived tape,
+manifest and the one linked HTTP attempt. A fixture withheld the tape
+one microsecond before publication, verified it at the observed instant,
+and rejected a changed page receipt. The separate eight-page December 4
+drill still matched the production tape bytes and supplied the later
+drill's own receipt times.
+
+```sh
+uv run --no-sync python scripts/audit_forward_retrieval_cutoffs.py \
+  --through 2026-12-04 --as-of 2026-12-05T11:44:00Z \
+  --include-active-publication --retain
+```
+
+All four active publication clocks were unrecorded at both the Friday
+coverage cutoff and the next-day audit clock. On Saturday, the separate
+archive integrity check verified 10 bar snapshots with 3,900 regular
+minutes, 15 calendar quote windows, and all four active tapes. The
+extended readout reproduced the core bar and calendar evidence from
+version 2. Its receipts are under `forward-retrieval-cutoffs-v3`.
+
+| Retained audit clock | SHA-256 |
+| --- | --- |
+| December 4, 23:30 UTC | `aa98eda9b807ee46d88cd1bb3a936cac0506061bf26f779311d8b4aea7ad7695` |
+| December 5, 11:44 UTC | `c9e69a7a2aa986f13124fe808a391b5cef195fb90ebc9afeb8a9fb200c6cccbd` |
+
 The deployed recovery job completed at `02:29:30.107134 UTC` on December
 5 for the December 4 session. All three archive checks passed on its
 initial pass. It verified 10 bar snapshots, 15 quote windows and four

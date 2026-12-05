@@ -5672,3 +5672,15 @@ replay reproduced all three counts. ICE's historical feed supplies
 send times, and the project has no verified original local `XLF.IV`
 receipt. The indicative series stays outside the C6 cutoff evidence.
 [Indicative value source audit](reviews/2026-12-04-xlf-basket-source.md#indicative-value-symbol-and-delivery)
+
+### E362. Replay the forward active-tape publication clock
+
+The first-week cutoff report can now verify a tape's local publication
+observation against the exact manifest, tape bytes and originating HTTP
+attempt. Its fixture withheld the tape one microsecond before the local
+observation and admitted it at that instant. Friday's integrity check
+verified all four active tapes. Their production publication clocks were
+unrecorded at the Friday and next-day audit cutoffs. The independent
+December 4 drill matched one tape and had its own eight later HTTP page
+receipts.
+[Active tape cutoff audit](../reports/v1-forward-observer-operations.md#active-tape-availability-in-the-cutoff-audit)
