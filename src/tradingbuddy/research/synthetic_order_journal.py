@@ -294,6 +294,21 @@ class SyntheticOrderJournal:
         """Bind a verification to the opening fixture and receipts visible at its cutoff."""
         return self.evidence_at(as_of).sha256
 
+    def newest_receipt_after(self, evidence: OrderJournalEvidence) -> datetime | None:
+        """Verify a historical prefix and inspect its successor from one committed snapshot."""
+        fixture, receipts = self._snapshot()
+        visible = tuple(receipt for receipt in receipts if receipt.available_at <= evidence.cutoff)
+        if evidence.run_id != self.run_id or _evidence_hash(fixture, visible) != evidence.sha256:
+            raise ValueError("Shutdown order evidence changed during account verification")
+        return max(
+            (
+                receipt.available_at
+                for receipt in receipts
+                if receipt.available_at > evidence.cutoff
+            ),
+            default=None,
+        )
+
     def evidence_at(
         self, as_of: datetime, *, receipt_count: int | None = None
     ) -> OrderJournalEvidence:

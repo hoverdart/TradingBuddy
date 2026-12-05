@@ -36,20 +36,29 @@ def main() -> int:
         detail = None
 
     if report is not None and report.state in RECONCILED_STATES:
+        failure = None
         try:
             if args.order_journal is None:
                 raise ValueError("The order journal is required to verify the account receipt")
-            verify_shutdown_order_evidence(
+            newer_receipt = verify_shutdown_order_evidence(
                 report,
                 SyntheticOrderJournal(args.order_journal, args.run_id),
                 args.receipt_directory,
             )
         except (OSError, TypeError, ValueError, sqlite3.Error) as error:
             detail = str(error)
+            failure = "shutdown_order_evidence_unverifiable"
+        else:
+            if report.state == "confirmed_flat" and newer_receipt is not None:
+                detail = (
+                    f"Newest committed order receipt was available at {newer_receipt.isoformat()}"
+                )
+                failure = "order_receipts_after_shutdown_check"
+        if failure is not None:
             report = replace(
                 report,
                 state="account_unverified",
-                reasons=("shutdown_order_evidence_unverifiable",),
+                reasons=(failure,),
                 held_shares=None,
                 open_order_count=None,
             )

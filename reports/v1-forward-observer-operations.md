@@ -2028,6 +2028,34 @@ when the journal reopens. An unlatched rehearsal with a later
 acknowledgement still needs a status receipt from the new subscription
 and a current account snapshot.
 
+#### A pre-cancellation fill reported after shutdown
+
+The synthetic order journal admits a late fill once its receipt is
+visible if the fill occurred strictly before the cancellation and
+passes the existing price, quantity and execution-clock checks. A
+partial fill keeps the remainder cancelled with zero reservation. A
+full fill records the completed position. A fill at or after the
+cancellation's event time fails the check.
+
+The operator status command still verifies a flat report against its
+original account snapshot and journal cutoff. If the committed order
+journal has advanced, the command exits 3 with
+`order_receipts_after_shutdown_check`, suppresses the old account
+quantities, and reports the newest receipt time. The stored flat report
+remains available as a historical check. A fresh snapshot can confirm
+the new account exposure.
+
+```sh
+uv run pytest tests/test_synthetic_order_journal.py \
+  -k late_receipt_for_pre_cancel_fill_supersedes_flat_shutdown
+```
+
+The two offline cases replay a one-share partial fill and a four-share
+full fill. They exercise the operator command before the late receipt,
+after it, and after an independent account snapshot is retained.
+
+#### Reproduce a synthetic readiness verdict
+
 ```sh
 uv run python scripts/audit_synthetic_readiness.py \
   --halt-journal /path/to/halt.sqlite3 --run-id drill \

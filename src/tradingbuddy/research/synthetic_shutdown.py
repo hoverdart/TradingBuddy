@@ -139,8 +139,8 @@ def latest_synthetic_shutdown_check(
 
 def verify_shutdown_order_evidence(
     report: SyntheticShutdownCheck, order_journal: SyntheticOrderJournal, receipt_directory: Path
-) -> None:
-    """Reconstruct a retained account check from its journal and account snapshot."""
+) -> datetime | None:
+    """Reconstruct a retained account check and report the newest later receipt if present."""
     if report.state not in RECONCILED_STATES or order_journal.run_id != report.run_id:
         raise ValueError("Shutdown order evidence scope disagrees")
     root = _check(receipt_directory, collection=True)
@@ -181,8 +181,7 @@ def verify_shutdown_order_evidence(
         report.open_order_count,
     ) != (state, reasons, snapshot.held_shares, len(snapshot.open_orders)):
         raise ValueError("Shutdown account evidence does not reproduce the retained account state")
-    if order_journal.evidence_digest(report.checked_at) != order_digest:
-        raise ValueError("Shutdown order evidence changed during account verification")
+    return order_journal.newest_receipt_after(orders)
 
 
 def check_synthetic_shutdown(

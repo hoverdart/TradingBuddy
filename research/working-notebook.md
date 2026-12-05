@@ -6136,3 +6136,20 @@ uv run --no-sync python scripts/audit_opening_sloos.py
 The private `opening-sloos-v1/coverage-with-alfred-lag.json` reproduced
 at SHA-256 `d6c43282a2c9de2ac71b4adba5e0e7f9610e1e5e7842df3e10605d0cc91cb9a4`.
 [Coverage audit](../scripts/audit_opening_sloos.py) · [Candidate ledger](claims.yaml)
+
+### E386. Reconcile a fill that arrives after the cancellation receipt
+
+The offline shutdown fixture committed a cancellation and verified a
+flat account. A later receipt proved that a fill had occurred before
+the cancellation. Replay kept the account flat up to the receipt
+boundary and then recorded the position. A one-share partial fill
+left three shares cancelled and zero cash reserved. A four-share
+fill completed the instruction. Fills whose event clocks equaled or
+followed the cancellation were rejected.
+
+The operator command withheld the old flat confirmation once it saw
+the newer receipt. The historical proof still reproduced at its own
+cutoff. A fresh independent snapshot confirmed a held position and
+zero open orders, so the operator alert remained active. These were
+synthetic journal and command-line rehearsals.
+[Offline shutdown rehearsal](../reports/v1-forward-observer-operations.md#a-pre-cancellation-fill-reported-after-shutdown)

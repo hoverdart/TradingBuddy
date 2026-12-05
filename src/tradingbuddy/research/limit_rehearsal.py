@@ -1,6 +1,6 @@
 """Apply explicit synthetic limit-order events in their observed order."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
@@ -21,6 +21,7 @@ class OrderState:
     status: Literal["planned", "open", "filled", "cancelled", "cash_denied", "sales_pending"]
     active_at: datetime | None = None
     last_fill_at: datetime | None = None
+    cancelled_at: datetime | None = None
 
     @property
     def reserved_cash(self) -> Decimal:
@@ -58,7 +59,7 @@ def _update(event, orders, wallet):
     if event.action == "cancel":
         if state.status != "open" or event.event_time < (state.last_fill_at or state.active_at):
             raise ValueError("Cancellation requires an active instruction")
-        return OrderState(intent, state.remaining, "cancelled", state.active_at, state.last_fill_at)
+        return replace(state, status="cancelled", cancelled_at=event.event_time)
     if state.status != "planned" or event.available_at >= intent.submission_deadline:
         raise ValueError("Activation requires a fresh instruction before its deadline")
     if intent.side == "buy":
@@ -80,13 +81,18 @@ def _update(event, orders, wallet):
 def _reduce_fill(event: Fill, state: OrderState) -> OrderState:
     intent = state.intent
     remaining = state.remaining - event.quantity
+    preceded_cancellation = (
+        state.status == "cancelled"
+        and state.cancelled_at is not None
+        and event.event_time < state.cancelled_at
+    )
     wrong_price = (
         event.price > intent.price_constraint
         if intent.side == "buy"
         else event.price < intent.price_constraint
     )
     if (
-        state.status != "open"
+        (state.status != "open" and not preceded_cancellation)
         or not state.active_at < event.event_time < intent.submission_deadline
         or (state.last_fill_at is not None and event.event_time < state.last_fill_at)
         or event.symbol != intent.symbol
@@ -97,8 +103,11 @@ def _reduce_fill(event: Fill, state: OrderState) -> OrderState:
         or wrong_price
     ):
         raise ValueError("Fill disagrees with the active instruction or remaining shares")
-    return OrderState(
-        intent, remaining, "open" if remaining else "filled", state.active_at, event.event_time
+    return replace(
+        state,
+        remaining=remaining,
+        status=state.status if remaining else "filled",
+        last_fill_at=event.event_time,
     )
 
 

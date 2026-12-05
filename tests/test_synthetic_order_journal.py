@@ -1539,6 +1539,101 @@ def test_shutdown_cancellation_leaves_a_confirmed_position_unresolved(
     assert json.loads(evidence.read_bytes())["state"] == "exposure_unresolved"
 
 
+@pytest.mark.parametrize(
+    ("quantity", "remaining", "order_status"), [(1, 3, "cancelled"), (4, 0, "filled")]
+)
+def test_late_receipt_for_pre_cancel_fill_supersedes_flat_shutdown(
+    tmp_path, opening, partial_fill, quantity, remaining, order_status
+):
+    orders = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, opening)
+    halt = HaltJournal.initialize(tmp_path / "halt.sqlite3", RUN)
+    receipts = tmp_path / "shutdown-checks"
+    assert orders.append(update("activate", 100, 100))
+    halt.record_shutdown("daily", at=DECISION + timedelta(milliseconds=450))
+    cancellation = update("cancel", 500, 650)
+    assert orders.append(cancellation)
+
+    def record(snapshot, at=None):
+        return check_synthetic_shutdown(
+            halt,
+            orders,
+            "daily",
+            snapshot,
+            as_of=at or snapshot.available_at,
+            max_snapshot_age=timedelta(seconds=2),
+            receipt_directory=receipts,
+        )
+
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "scripts/check_synthetic_shutdown_status.py"),
+        "--halt-journal",
+        str(halt.path),
+        "--order-journal",
+        str(orders.path),
+        "--receipt-directory",
+        str(receipts),
+        "--run-id",
+        RUN,
+        "--shutdown-id",
+        "daily",
+    ]
+
+    flat_snapshot = independent_snapshot(
+        cancellation.available_at, held=0, cash=505, reserved=0, orders=()
+    )
+    flat = record(flat_snapshot)
+    assert flat.state == "confirmed_flat"
+    assert subprocess.run(command, capture_output=True, timeout=10).returncode == 0
+
+    late = partial_fill.model_copy(
+        update={
+            "available_at": DECISION + timedelta(milliseconds=800),
+            "quantity": Decimal(quantity),
+            "remaining_quantity": Decimal(remaining),
+        }
+    )
+    for event_time in (
+        cancellation.event_time,
+        cancellation.event_time + timedelta(microseconds=1),
+    ):
+        invalid = late.model_copy(update={"event_time": event_time})
+        with pytest.raises(ValueError, match="Fill disagrees"):
+            orders.append(invalid)
+    assert orders.append(late)
+    assert not orders.append(late)
+
+    before = late.available_at - timedelta(microseconds=1)
+    earlier, visible = orders.replay_at(before, late.available_at)
+    assert earlier[0].shares == 0 and earlier[2] == ()
+    wallet, (order,), fills = visible
+    cash = 505 - 100 * quantity
+    assert wallet.shares == quantity and wallet.cash.settled_cash == cash
+    assert (order.status, order.remaining, order.reserved_cash) == (order_status, remaining, 0)
+    assert fills == (late,)
+    assert latest_synthetic_shutdown_check(halt, "daily", receipts) == flat
+
+    status = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    assert status.returncode == 3, status.stdout
+    alert = json.loads(status.stdout)
+    assert alert["state"] == "account_unverified"
+    assert alert["reasons"] == ["order_receipts_after_shutdown_check"]
+    assert alert["held_shares"] is None and alert["open_order_count"] is None
+    assert late.available_at.isoformat() in alert["detail"]
+
+    stale = record(flat_snapshot, late.available_at)
+    assert stale.reasons == ("journal_advanced_after_snapshot",)
+    exposed = record(
+        independent_snapshot(late.available_at, held=quantity, cash=cash, reserved=0, orders=())
+    )
+    assert exposed.state == "exposure_unresolved" and exposed.held_shares == quantity
+    assert exposed.open_order_count == 0 and exposed.reasons == ("position_still_held",)
+    status = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    assert status.returncode == 3
+    latest = json.loads(status.stdout)
+    assert latest["held_shares"] == quantity and latest["reasons"] == ["position_still_held"]
+
+
 def test_shutdown_can_confirm_flat_after_a_documented_synthetic_exit(
     tmp_path, opening, partial_fill
 ):
