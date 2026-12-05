@@ -224,6 +224,12 @@ receipt includes the approval file hash. The check uses the approved
 historical bar-end assumption for availability and ends before the
 strategy evaluation.
 
+For reports with entry evidence, the source check also reconstructs the
+position and risk state from verified fills. It checks each recorded
+exit against the first cutoff that called for a stop, timed exit, or
+protective exit. It reproduces the risk-halt transitions and checks the
+reported session count and terminal halt flag when supplied.
+
 On December 1, the approved exploration and validation splits ran again in
 fresh output directories. All 32 scenarios in each split matched their
 archived results, including event and fill traces. The regenerated artifacts

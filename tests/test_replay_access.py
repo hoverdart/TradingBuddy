@@ -478,7 +478,7 @@ def saved_execution_reports(tmp_path, monkeypatch):
     frame.loc[[30, 35], ["high", "close"]] = 101
     frame.loc[[30, 35], "low"] = 99.8
     frame.loc[32, ["high", "vendor_response_hash"]] = [105, "capped-entry-page"]
-    frame.loc[40, ["low", "vendor_response_hash"]] = [97.0, "stop-page"]
+    frame.loc[[40, 41], ["low", "vendor_response_hash"]] = [97.0, "stop-page"]
     frame.loc[47, "low"] = 99.0
     frame.loc[52, ["high", "close"]] = 110
     _, manifest = write_bound_exploration(tmp_path, frame, day)
@@ -771,9 +771,27 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
         "sessions_with_source_checks": 1,
         "distinct_source_minutes_verified": len(starts),
         "attempts_checked_against_snapshot": receipt["attempts_verified"],
+        "first_exit_cutoffs_verified": receipt["exits_verified"],
+        "risk_halt_transitions_verified": sum(
+            event["reason"] in {"daily_halt", "weekly_halt", "drawdown_halt"}
+            for row in report["scenarios"]
+            for event in row["events"]
+        ),
     }
 
     changed_path = tmp_path / "rewritten.json"
+
+    legacy = json.loads(raw)
+    legacy["execution_evidence"]["schema"] = "minute_replay_execution_evidence_v1"
+    legacy.pop("entry_observations")
+    for row in legacy["scenarios"]:
+        row["execution_evidence"].pop("entries")
+        row["execution_evidence"].pop("rejections")
+    changed_path.write_text(json.dumps(legacy))
+    verify(changed_path, "--verify-sources")
+    legacy_checks = json.loads(capsys.readouterr().out)["source_verification"]
+    assert "first_exit_cutoffs_verified" not in legacy_checks
+    assert legacy_checks["attempts_checked_against_snapshot"] == receipt["attempts_verified"]
 
     def rejects_rewritten(modified, message):
         changed_path.write_text(json.dumps(modified))
@@ -841,6 +859,29 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
     stop["vendor_response_hash"] = "rewritten stop source"
     rejects_rewritten(modified, "disagrees with the approved minute")
 
+    for reason in ("horizon", "protective_exit"):
+        modified = json.loads(raw)
+        row = next(
+            scenario
+            for scenario in modified["scenarios"]
+            if any(event["reason"] == "stop" for event in scenario["execution_evidence"]["exits"])
+        )
+        exit_ = next(
+            event for event in row["execution_evidence"]["exits"] if event["reason"] == "stop"
+        )
+        event = next(
+            event
+            for event in row["events"]
+            if event["at"] == exit_["at"] and event["reason"] == "stop"
+        )
+        event["reason"] = exit_["reason"] = reason
+        exit_["stop_price"] = exit_["stop_observation"] = None
+        rejects_rewritten(modified, "disagrees with the first policy trigger")
+
+    modified = json.loads(raw)
+    modified["scenarios"][0]["halted"] = not modified["scenarios"][0]["halted"]
+    rejects_rewritten(modified, "halt flag disagrees with the reconstructed exit policy")
+
     approval = Path("configs/replay_approval_v1.yaml")
     approved = approval.read_bytes()
     alternate = approved.replace(b"exploration_spread_bps: '2'", b"exploration_spread_bps: '3'")
@@ -857,6 +898,36 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
         verify(enriched_path, "--verify-sources")
     assert failure.value.code == 2
     assert "Restricted dataset path" in capsys.readouterr().err
+
+
+def test_policy_rejects_a_later_stop_even_if_its_approved_bar_breaches(saved_execution_reports):
+    from tradingbuddy.evaluation import load_approved_replay_inputs
+    from tradingbuddy.research.replay_evidence import SavedReport, _session_times
+    from tradingbuddy.research.replay_exit_evidence import verify_exit_policy
+
+    _, enriched_path, _ = saved_execution_reports
+    report = SavedReport.model_validate_json(enriched_path.read_bytes())
+    scenario = next(
+        row
+        for row in report.scenarios
+        if row.primary and row.hypothesis == "H1" and row.arm == "strategy"
+    )
+    (recorded,) = scenario.execution_evidence.exits
+    assert recorded.stop_observation is not None
+    day = recorded.stop_observation.session_date
+    bars = {
+        row.bar.end: row
+        for row in load_approved_replay_inputs("exploration").session_bars(day)
+        if row.bar is not None
+    }
+    assert verify_exit_policy(scenario, {day: _session_times(day)}, {day: bars})[0] == 1
+    later = recorded.at + timedelta(minutes=1)
+    assert bars[later].bar.low <= recorded.stop_price
+    scenario.execution_evidence.exits[0] = recorded.model_copy(
+        update={"at": later, "stop_observation": bars[later]}
+    )
+    with pytest.raises(ValueError, match="disagrees with the first policy trigger"):
+        verify_exit_policy(scenario, {day: _session_times(day)}, {day: bars})
 
 
 def test_saved_sizing_releases_sale_credits_at_the_next_exchange_session():

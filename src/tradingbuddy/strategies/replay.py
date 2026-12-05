@@ -17,11 +17,12 @@ TIMED_FLATTEN_LEAD = 7 * MINUTE
 HYPOTHESES = {"H1": opening_range_stop, "H2": wick_rejection_stop}
 Hypothesis = Literal["H1", "H2", "H3"]
 ExitReason = Literal["stop", "horizon", "flatten"]
+PositionExitReason = ExitReason | Literal["protective_exit"]
 
 
 @dataclass(frozen=True)
 class ExitDecision:
-    reason: ExitReason
+    reason: PositionExitReason
     stop_observation: MarketObservation | None = None
 
 
@@ -123,6 +124,33 @@ def evaluate_exit(
     return None
 
 
+def position_exit(
+    entry: Fill,
+    stop_price: Decimal,
+    observation: MarketObservation | None,
+    *,
+    as_of: datetime,
+    session_close: datetime,
+    horizon_minutes: int,
+    hold_until_flatten: bool,
+    halted: bool,
+    late_observations: Iterable[MarketObservation] = (),
+) -> ExitDecision | None:
+    if halted:
+        return ExitDecision("protective_exit")
+    if hold_until_flatten:
+        return ExitDecision("flatten") if as_of >= session_close - TIMED_FLATTEN_LEAD else None
+    return evaluate_exit(
+        entry,
+        stop_price,
+        observation,
+        as_of=as_of,
+        session_close=session_close,
+        horizon_minutes=horizon_minutes,
+        late_observations=late_observations,
+    )
+
+
 def exit_reason(
     entry: Fill,
     stop_price: Decimal,
@@ -132,7 +160,7 @@ def exit_reason(
     session_close: datetime,
     horizon_minutes: int = 20,
     late_observations: Iterable[MarketObservation] = (),
-) -> ExitReason | None:
+) -> PositionExitReason | None:
     decision = evaluate_exit(
         entry,
         stop_price,

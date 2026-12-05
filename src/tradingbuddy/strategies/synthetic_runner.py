@@ -24,12 +24,11 @@ from tradingbuddy.strategies.mandate import (
     sell_fee,
 )
 from tradingbuddy.strategies.replay import (
-    TIMED_FLATTEN_LEAD,
-    ExitReason,
     Hypothesis,
+    PositionExitReason,
     entry_minute,
-    evaluate_exit,
     execution_minute,
+    position_exit,
     strategy_stop,
 )
 from tradingbuddy.strategies.replay_sizing import (
@@ -224,27 +223,24 @@ def _run_session(
                 break
         if pending is None:
             side: Literal["buy", "sell"] | None = None
-            reason: ExitReason | Literal["protective_exit"] | None = None
+            reason: PositionExitReason | None = None
             stop_observation: MarketObservation | None = None
             if entry is not None and stop is not None:
-                decision = evaluate_exit(
+                decision = position_exit(
                     entry,
                     stop,
                     observation,
                     as_of=cutoff,
                     session_close=closing,
                     horizon_minutes=60 if hypothesis == "H3" else 20,
+                    hold_until_flatten=arm == "buy_and_hold",
+                    halted=use_mandate and risk.halt is not None,
                     late_observations=late_observations,
                 )
-                reason = decision.reason if decision is not None else None
-                if arm == "buy_and_hold" and reason != "flatten":
-                    reason = "flatten" if cutoff >= closing - TIMED_FLATTEN_LEAD else None
-                if use_mandate and risk.halt is not None:
-                    reason = "protective_exit"
-                if reason is not None:
+                if decision is not None:
+                    reason = decision.reason
                     side, quantity = "sell", int(entry.quantity)
-                    if reason == "stop" and decision is not None:
-                        stop_observation = decision.stop_observation
+                    stop_observation = decision.stop_observation
             elif (
                 entry is None
                 and current is not None

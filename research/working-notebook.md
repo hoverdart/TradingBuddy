@@ -5519,3 +5519,30 @@ contains the two rebuilt reports, source-verification receipts and
 archived reports. Its SHA-256 is
 `1e99f5f31a40b2fefc2ea1ecb2d652039afa16bb41b2ed6d6a42b433b4ef014b`.
 [Frozen replay protocol](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E355. Verify the first required cutoff for frozen XLF exits
+
+The source audit now reconstructs the position and risk state from
+verified fills and approved minute bars. It follows the original
+priority for stops, time limits, flattening and protective exits. It
+checks that each recorded sale was proposed at the first cutoff that
+required it and reproduces the recorded risk-halt transitions.
+
+The synthetic audit rejected a later bar that also breached the stop
+and an incorrect horizon or protective reason at the actual stop time.
+On the retained Phase 2 reports it verified 2,206 exploration exits and
+1,559 validation exits, including 37 protective exits across the two
+splits. It also verified 31 exploration and 17 validation risk-halt
+transitions. These checks start from recorded fills and use the frozen
+historical bar-end clock assumption.
+
+The two `exit-policy-verification.json` receipts are retained alongside
+the rebuilt reports in `phase2-replay-evidence-v3-20261205T153354199664Z`.
+The exploration receipt SHA-256 is
+`caf4a2f8b6efcff9b180d9a977c2b9e9e19bfd88e4ca2825a1ea09c90ba3ade3`.
+The validation receipt SHA-256 is
+`b7ce2afb9a40a78fc4456495683c21324e605eb50dbf5c901a417ec14a2e7ca0`.
+The validation rerun through the shared exit function matched all 32
+scenario rows and the Markdown report. Its `validation-policy-refactor/parity-verification.json`
+receipt has SHA-256 `3c144fa805dd25c7e9601da5ae766ebe6b0b2c624d5f21cf20735f56f62baa5b`.
+[Saved replay source verification](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

@@ -40,6 +40,7 @@ from tradingbuddy.evaluation import (
     replay_fill_row,
 )
 from tradingbuddy.features import MINUTE, TracedMinutes
+from tradingbuddy.research.replay_exit_evidence import verify_exit_policy
 from tradingbuddy.strategies.mandate import (
     Arm,
     cash_equity,
@@ -117,6 +118,8 @@ class SavedScenario(BaseModel):
     profit_stop: bool
     slippage_bps_per_side: int
     primary: bool
+    sessions_processed: int | None = Field(default=None, gt=0)
+    halted: bool | None = None
     events: list[SavedEvent]
     fills: list[dict]
     execution_evidence: ScenarioEvidence
@@ -468,12 +471,29 @@ def _check_approved_sources(report: SavedReport) -> dict:
     if not needed.keys() <= set(inputs.days):
         raise ValueError("saved evidence refers to a session outside the approved snapshot")
 
-    lookup = {}
+    check_exit_policy = report.entry_observations is not None
+    fill_days = (
+        {
+            fill.session_date
+            for scenario in report.scenarios
+            for fill in scenario.execution_evidence.fills
+        }
+        if check_exit_policy
+        else set()
+    )
+    lookup, bars_by_close = {}, {}
     for day, starts in sorted(needed.items()):
         if starts:
-            for source in inputs.session_bars(day):
-                if source.bar is not None and source.bar.start in starts:
-                    lookup[source.bar.start] = source
+            bars = inputs.session_bars(day)
+            lookup.update(
+                (source.bar.start, source)
+                for source in bars
+                if source.bar is not None and source.bar.start in starts
+            )
+            if day in fill_days:
+                bars_by_close[day] = {
+                    source.bar.end: source for source in bars if source.bar is not None
+                }
     if lookup.keys() != set().union(*needed.values()):
         raise ValueError("saved source minute is missing from the approved snapshot")
     for observation in embedded:
@@ -494,7 +514,7 @@ def _check_approved_sources(report: SavedReport) -> dict:
                 f"saved execution source at {attempt.execution_start.isoformat()} "
                 "disagrees with the approved minute"
             )
-    return {
+    receipt = {
         "approval_sha256": inputs.approval_sha256,
         "snapshot_checksum": inputs.manifest["checksum"],
         "availability_basis": HISTORICAL_BAR_AVAILABILITY,
@@ -502,6 +522,19 @@ def _check_approved_sources(report: SavedReport) -> dict:
         "distinct_source_minutes_verified": len(lookup),
         "attempts_checked_against_snapshot": len(attempts),
     }
+    if check_exit_policy:
+        hours = {day: _session_times(day) for day in inputs.days}
+        first_exits = risk_halts = 0
+        for scenario in report.scenarios:
+            try:
+                exits_verified, halts_verified = verify_exit_policy(scenario, hours, bars_by_close)
+            except ValueError as error:
+                raise ValueError(f"scenario {scenario.identity()}: {error}") from error
+            first_exits += exits_verified
+            risk_halts += halts_verified
+        receipt["first_exit_cutoffs_verified"] = first_exits
+        receipt["risk_halt_transitions_verified"] = risk_halts
+    return receipt
 
 
 def verify_execution_evidence(raw: bytes, *, split: str, verify_sources: bool = False) -> dict:
