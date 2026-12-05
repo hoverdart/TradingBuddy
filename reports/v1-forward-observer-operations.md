@@ -236,6 +236,37 @@ receipt SHA-256 is
 The recovered files provide historical archive coverage at their actual
 retrieval clocks.
 
+#### Historical quote retrieval and replay clocks
+
+The forward calendar quote verifier checks that UTC retrieval times
+follow the snapshot start and page order. Each normalized row has to
+carry its own page's retrieval time. The source marks these quotes
+as having unknown original receipt times, so the normalized receipt
+and replay availability fields must be empty. The verifier rejected
+fixtures with out-of-order pages, a timezone-free receipt, a changed
+normalized retrieval time and a populated replay availability time.
+
+The December 4 recovery produced these independent page receipts.
+
+| Archive | Terminal page received, UTC | Verified records |
+| --- | --- | ---: |
+| XLF decision window | Dec 5 00:05:34.226323 | 1,807 |
+| XLF entry window | Dec 5 00:05:35.483435 | 238 |
+| XLF exit window | Dec 5 00:05:36.183113 | 715 |
+| XLF minute bars | Dec 5 00:05:35.948706 | 390 regular minutes |
+| SPY minute bars | Dec 5 00:05:36.792542 | 390 regular minutes |
+
+The minute-bar files preserve the historical bar-end assumption
+alongside the actual later retrieval, with original receipt fields
+empty. The active-interval archive was absent in the initial check
+and verified during the retry ending at `00:05:46.430193 UTC`. Its
+manifest contains the request, byte count, page count and checksum.
+Individual page receipt clocks remain unknown for that archive.
+
+The stricter checker passed all 15 retained quote windows, and all
+22 Huber registration hashes matched in the checkout and private
+deployment. [Calendar quote verifier](../scripts/check_forward_health.py) · [Receipt-clock tests](../tests/test_forward_health.py)
+
 Read the recovery logs in the private deployment:
 
 ```sh

@@ -38,6 +38,7 @@ ACTIVE_STATES = {"running", "xpcproxy", "spawn scheduled"}
 RECEIPTS = Path("data/quarantine/forward-collection-health")
 FORWARD_SESSION_COUNT = 126
 QUOTE_TIMEZONE = re.compile(r"(?:Z|[+-]\d{2}:\d{2})$")
+HISTORICAL_QUOTE_BASIS = "unknown_historical_receipt_not_replay_eligible"
 
 
 def archive_path(root, relative):
@@ -45,6 +46,13 @@ def archive_path(root, relative):
     if _check(path, collection=True) != path or any(p.is_symlink() for p in path.rglob("*")):
         raise ValueError(f"Unexpected symlink in {relative}")
     return path
+
+
+def quote_archive_clock(value):
+    stamp = pd.Timestamp(value)
+    if pd.isna(stamp) or stamp.utcoffset() != timedelta(0):
+        raise ValueError("calendar quote archive timestamp must be UTC")
+    return stamp
 
 
 def verify_calendar_quote_snapshot(path, params, day):
@@ -59,6 +67,11 @@ def verify_calendar_quote_snapshot(path, params, day):
         raise ValueError("quote snapshot request provenance disagrees")
 
     previous, end = pd.Timestamp(params["start"]), pd.Timestamp(params["end"])
+    collection_started = quote_archive_clock(manifest["retrieval_time_utc"])
+    checked_at = pd.Timestamp.now(tz="UTC")
+    if not end <= collection_started <= checked_at:
+        raise ValueError("calendar quote retrieval starts outside the observation period")
+    previous_receipt = collection_started
     pages, checksums = manifest["pages"], manifest["checksums"]
     request, seen_tokens, count = params, set(), 0
     for index, page in enumerate(pages):
@@ -71,6 +84,10 @@ def verify_calendar_quote_snapshot(path, params, day):
             or normalized_name not in checksums
         ):
             raise ValueError("quote page provenance disagrees")
+        receipt = quote_archive_clock(page["retrieval_time_utc"])
+        if not previous_receipt <= receipt <= checked_at:
+            raise ValueError("calendar quote page receipts out of collection order or range")
+        previous_receipt = receipt
         with gzip.open(path / raw_name, "rb") as stream:
             raw = stream.read()
         payload = json.loads(raw)
@@ -93,7 +110,17 @@ def verify_calendar_quote_snapshot(path, params, day):
 
         frame = pd.read_parquet(
             path / normalized_name,
-            columns=["event_time", "symbol", "feed", "session_date", "vendor_response_hash"],
+            columns=[
+                "event_time",
+                "symbol",
+                "feed",
+                "session_date",
+                "vendor_response_hash",
+                "available_at",
+                "availability_basis",
+                "received_time",
+                "retrieval_time",
+            ],
         )
         if len(frame) != len(stamps) or page["record_count"] != len(stamps):
             raise ValueError("calendar quote page counts disagree")
@@ -107,6 +134,14 @@ def verify_calendar_quote_snapshot(path, params, day):
         ):
             if not frame[column].eq(expected).fillna(False).all():
                 raise ValueError("normalized quote provenance disagrees with the provider response")
+        if (
+            frame.received_time.notna().any()
+            or frame.available_at.notna().any()
+            or not frame.availability_basis.eq(HISTORICAL_QUOTE_BASIS).fillna(False).all()
+        ):
+            raise ValueError("normalized historical quotes cannot establish replay availability")
+        if not frame.retrieval_time.eq(page["retrieval_time_utc"]).fillna(False).all():
+            raise ValueError("normalized quote retrieval clock disagrees with the page receipt")
         count += len(stamps)
 
         token = payload["next_page_token"]
@@ -121,6 +156,7 @@ def verify_calendar_quote_snapshot(path, params, day):
 
     if not count or count != manifest["record_count"] or 2 * len(pages) != len(checksums):
         raise ValueError("calendar quote snapshot counts disagree")
+    return previous_receipt
 
 
 def check_calendar_quotes(archive, due):

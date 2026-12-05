@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256 as hash_bytes
 from pathlib import Path
 
 import pandas as pd
@@ -188,6 +189,10 @@ def test_quote_collector_recovers_interrupt_and_empty_window(
         ("truncated", "incomplete quote pagination"),
         ("wrong_token", "quote page provenance disagrees"),
         ("normalized_drift", "normalized quote timestamps disagree"),
+        ("backward_receipt", "page receipts out of collection order or range"),
+        ("missing_timezone", "archive timestamp must be UTC"),
+        ("replay_timestamp", "cannot establish replay availability"),
+        ("normalized_retrieval", "retrieval clock disagrees with the page receipt"),
     ],
 )
 def test_calendar_quote_health_verifies_archived_pages(
@@ -206,7 +211,8 @@ def test_calendar_quote_health_verifies_archived_pages(
             quote = {"bp": 49, "ap": 50, "bs": 1, "as": 1}
             at = start - timedelta(seconds=1) if selected and problem == "outside" else start
             raw = {"quotes": {"XLF": [{"t": at.isoformat(), **quote}]}, "next_page_token": "page2"}
-            yield Page(json.dumps(raw).encode(), raw, params, now.isoformat())
+            first_receipt = datetime.now(UTC)
+            yield Page(json.dumps(raw).encode(), raw, params, first_receipt.isoformat())
             if selected and problem == "truncated":
                 return
             raw = {"quotes": {"XLF": [{"t": end.isoformat(), **quote}]}, "next_page_token": None}
@@ -216,11 +222,16 @@ def test_calendar_quote_health_verifies_archived_pages(
             if selected and problem == "normalized_drift":
                 normalized_source = {"quotes": {"XLF": [{"t": start.isoformat(), **quote}]}}
             token = "wrong" if selected and problem == "wrong_token" else "page2"
+            second_receipt = datetime.now(UTC)
+            if selected and problem == "backward_receipt":
+                second_receipt = pd.Timestamp(first_receipt) - pd.Timedelta(nanoseconds=1)
+            if selected and problem == "missing_timezone":
+                second_receipt = second_receipt.replace(tzinfo=None)
             yield Page(
                 json.dumps(raw).encode(),
                 normalized_source,
                 {**params, "page_token": token},
-                now.isoformat(),
+                second_receipt.isoformat(),
             )
 
     for role, (offset, duration) in quotes.WINDOWS.items():
@@ -233,7 +244,22 @@ def test_calendar_quote_health_verifies_archived_pages(
             "sort": "asc",
             "limit": 10000,
         }
-        fetch_snapshot(Client(), archive / day / role, "quotes", params, roles=[role])
+        snapshot = fetch_snapshot(Client(), archive / day / role, "quotes", params, roles=[role])
+        if role == "decision" and problem in {"replay_timestamp", "normalized_retrieval"}:
+            page = "normalized/000000.parquet"
+            frame = pd.read_parquet(snapshot / page)
+            if problem == "replay_timestamp":
+                frame["available_at"] = frame.event_time
+            else:
+                frame["retrieval_time"] = frame.event_time.map(lambda stamp: stamp.isoformat())
+            frame.to_parquet(snapshot / page, index=False)
+            manifest_path = snapshot / "manifest.json"
+            manifest = json.loads(manifest_path.read_bytes())
+            manifest["checksums"][page] = sha256(snapshot / page)
+            manifest["checksum"] = hash_bytes(
+                json.dumps(manifest["checksums"], sort_keys=True).encode()
+            ).hexdigest()
+            manifest_path.write_text(json.dumps(manifest))
 
     quotes.collect(archive, now, check_only=True)
     assert "3/3 due quote windows verified" in capsys.readouterr().out

@@ -2540,3 +2540,13 @@ historical grid selected a newer event with the same availability
 status at 49 boundaries. Two other boundaries showed conflicting
 historical books while the live stream had usable books at the time.
 [One-second history comparison](reviews/2026-12-04-iex-displayed-size.md#what-later-iex-history-can-reconstruct)
+
+### E185. Recovery completed the archive several hours after the session
+
+After the December 4 network failure, the five missing bar and quote
+files had page receipts around 7:05 p.m. Eastern. The verifier now
+checks those clocks against the normalized quote rows and requires
+those rows to leave original receipt and replay availability fields
+empty. The active-interval manifest proves coverage by the recovery
+check, with individual page receipt times unknown.
+[Recovery clocks](../reports/v1-forward-observer-operations.md#historical-quote-retrieval-and-replay-clocks)
