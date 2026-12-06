@@ -7719,3 +7719,34 @@ from the trade and bar requests. It is bound to E463 and became available
 locally at `2026-12-06T03:13:53.388585Z`. Its report SHA-256 is
 `9649e85470234a88e09076e4d31eea1bcb57dfa5cefef7b90319d9a0ff2459e2`.
 [Exact-minute audit](../scripts/audit_c27_historical_window.py)
+
+### E466. Measure C27 quote coverage immediately around the release
+
+For all seven E462 release dates, the separate IEX and SIP archives cover
+10:59:00 up to 11:01:00 a.m. Eastern. The audit splits at 11:00 and uses
+the last update in each second when that timestamp has one usable
+two-sided book. Seconds without such an update contribute no sample.
+On both feeds and all seven dates, both symbols had an unambiguous
+two-sided book at their last recorded event in each minute.
+
+| Feed and symbol | Sampled seconds before, out of 60 | Sampled seconds after, out of 60 | Spread before, bp | Spread after, bp |
+| --- | ---: | ---: | ---: | ---: |
+| IEX XLF | 52–59 | 55–59 | 1.907 | 1.907 |
+| IEX SPY | 55–60 | 56–60 | 0.646 | 1.703 |
+| SIP XLF | 58–60 | 58–60 | 1.906 | 1.907 |
+| SIP SPY | 55–60 | 57–60 | 0.258 | 0.258 |
+
+Spread columns are medians of the seven minute-level medians. The IEX
+archive contains 125,690 quote records across 20 response pages. The
+SIP archive contains 249,648 across 33 pages. These are exchange-event
+coverage and historical spread observations. Original local receipt
+times, available depth at execution, and fills remain unverified.
+[Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+Private IEX archive `tmpzti6_usq` became available at
+`2026-12-06T03:17:26.381035Z`, with report SHA-256
+`f64edd84b6a7a7568dc6e1bfaa403bbad1a0efdc94b9194a4b4dd668ddc52098`.
+Private SIP archive `tmp8a9w30eb` became available at
+`2026-12-06T03:18:04.312231Z`, with report SHA-256
+`9e07a923bdface2a03852d65b2951572b17d00146d31824de636473c508f8970`.
+[Quote coverage audit](../scripts/audit_c27_release_quotes.py)
