@@ -2016,6 +2016,14 @@ boundaries.
 The local job is loaded. The December 4 preflight reports all five
 December 11 receipts as pending and makes no market requests.
 
+A separate paper account recorder starts at 10:00 a.m. Eastern on
+December 11. It uses the pinned Alpaca paper account and the existing
+GET-only preflight. The 10:53 summary links the redacted receipt and
+distinguishes a receipt visible by 10:01 from a missing, failed, or
+late one. The account observation runs independently of the market
+reader and reports cash-account eligibility as unverified.
+[Paper observation rehearsal](../research/working-notebook.md#e521-check-paper-account-evidence-at-the-h1-cutoff)
+
 ```sh
 uv run --no-sync python scripts/check_opening_research_receipts.py --session 2026-12-11
 ```

@@ -132,7 +132,7 @@ def compare(first, second):
     }
 
 
-def fetch(root: Path):
+def read_paper_account():
     if os.environ.get("ALPACA_PAPER", "").lower() != "true":
         raise ValueError("Explicit paper mode is required")
     pin = PIN_PATH.read_text().strip()
@@ -163,7 +163,7 @@ def fetch(root: Path):
         finished = datetime.now(UTC)
     if type(clock["is_open"]) is not bool:
         raise ValueError("Broker market clock did not state regular session status")
-    report = {
+    return {
         **compare(first, second),
         "endpoint": BASE,
         "started_at_utc": started.isoformat(),
@@ -174,6 +174,10 @@ def fetch(root: Path):
             "next_open_utc": utc(datetime.fromisoformat(clock["next_open"])).isoformat(),
         },
     }
+
+
+def fetch(root: Path):
+    report = read_paper_account()
     archive = root / ARCHIVE
     if _check(archive, collection=True) != archive:
         raise ValueError("Paper readiness archive contains a symlink")

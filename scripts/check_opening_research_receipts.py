@@ -10,6 +10,7 @@ from pathlib import Path
 import audit_delayed_sip_bar_versions as bar_history
 import audit_opening_auction_timeline as auction
 import compare_iex_opening_quotes as quote_history
+import observe_h1_paper_account as h1_paper_account
 import observe_opening_h1_quote_visibility as h1_visibility
 import observe_opening_shadow_decision as h1_shadow
 import replay_delayed_sip_candles as candle_replay
@@ -570,6 +571,7 @@ def session_status(
     include_h1_inputs=False,
     include_h1_quote_handoff=False,
     include_h1_quote_visibility=False,
+    include_h1_paper_account=False,
 ):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
@@ -627,6 +629,11 @@ def session_status(
             report[H1_VISIBILITY_SECTION] = scheduled(
                 lambda: h1_visibility.reconcile(root, session, checked_at), due, checked_at
             )
+        if include_h1_paper_account:
+            _, cutoff = h1_paper_account.observation_window(session)
+            report["h1_paper_account_observation"] = scheduled(
+                lambda: h1_paper_account.view(root, session, checked_at), cutoff, checked_at
+            )
         candles = scheduled(
             lambda: delayed_candles(root, session, checked_at, reference),
             opening + timedelta(minutes=37),
@@ -661,6 +668,11 @@ def replay_saved_report(saved, metadata, root):
             include_h1_inputs=metadata.get("include_h1_inputs", False),
             include_h1_quote_handoff=metadata.get("include_h1_quote_handoff", False),
             include_h1_quote_visibility=metadata.get("include_h1_quote_visibility", False),
+            **(
+                {"include_h1_paper_account": True}
+                if metadata.get("include_h1_paper_account")
+                else {}
+            ),
         )
         if row != replayed:
             absent = object()
@@ -726,6 +738,7 @@ def main():
         action="store_true",
         help="Reconcile the independent quote reader's saved observation",
     )
+    parser.add_argument("--include-h1-paper-account", action="store_true")
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -747,6 +760,7 @@ def main():
         or args.include_h1_inputs
         or args.include_h1_quote_handoff
         or args.include_h1_quote_visibility
+        or args.include_h1_paper_account
     ):
         parser.error(
             "Report verification uses the retained scope and accepts no new report options"
@@ -785,6 +799,7 @@ def main():
             **({"include_h1_inputs": True} if args.include_h1_inputs else {}),
             **({"include_h1_quote_handoff": True} if args.include_h1_quote_handoff else {}),
             **({"include_h1_quote_visibility": True} if args.include_h1_quote_visibility else {}),
+            **({"include_h1_paper_account": True} if args.include_h1_paper_account else {}),
             "sessions": [
                 session_status(
                     root,
@@ -796,6 +811,7 @@ def main():
                     include_h1_inputs=args.include_h1_inputs,
                     include_h1_quote_handoff=args.include_h1_quote_handoff,
                     include_h1_quote_visibility=args.include_h1_quote_visibility,
+                    **({"include_h1_paper_account": True} if args.include_h1_paper_account else {}),
                 )
                 for session in sessions
             ],

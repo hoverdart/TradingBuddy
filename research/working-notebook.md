@@ -9319,3 +9319,31 @@ SHA-256 is `99be8a9dcb7f4a741f5a5979de35d6c3837aa92bcf0ea7ca0659b0e9320afadb`.
 The private `quote-context.json` SHA-256 is
 `3aa17a526bb683618146f2acfb0e042ef04aed1bb42ce0ac1b60ba328f994c5e`.
 [Calendar-selected quote comparison](../reports/v1-forward-observer-operations.md#calendar-selected-exit-quote-comparison)
+
+### E521. Check paper account evidence at the H1 cutoff
+
+A separate job begins a GET-only check of the pinned Alpaca paper
+account at 10:00 a.m. Eastern on December 11. The opening report
+records whether the redacted receipt was visible by 10:01. A result
+published after that cutoff contributes its publication clock and
+digest, while its account details stay outside the cutoff view. The
+timing check leaves cash-account eligibility unverified.
+
+In rehearsal, publication exactly at the cutoff was visible. The
+same account response published one microsecond later was missing at
+the cutoff and classified as late at the later read. An interrupted
+publication resumed from the original bytes and received its actual
+recovery clock. The report replay reproduced the account section and
+an earlier report without it.
+
+The after-hours preflight verified the same pinned account twice,
+with no positions, orders, or fills. Alpaca returned buying
+power and omitted settled cash on those reads. The collector, summary,
+and operator jobs passed off-window launches. The December 11 account
+observation is pending.
+
+Private preflight `20261206T084246978988Z.json` has SHA-256
+`7bcdfecb847377e91553490a222858aa791b04cdca85130c5ba0946275dba255`.
+Private deployment receipt `20261206T084346501197Z.json` has SHA-256
+`504adeaac13ed9ea128f1219cc73878f35fe1b11df3f745105df6311f96dc931`.
+[Paper account recorder](../scripts/observe_h1_paper_account.py)
