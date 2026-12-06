@@ -8137,3 +8137,69 @@ uses CPI-U to deflate all-employee pay, so the two BLS reports share an
 input. The HTTP preflight found an outdated BLS mirror and restricted
 direct access to the dated archive. The publisher receipt path remains
 unverified. [CPI release schedule](https://www.bls.gov/schedule/news_release/cpi.htm) · [Real Earnings table and footnote](https://www.bls.gov/news.release/realer.t01.htm) · [New York Fed December calendar](https://www.newyorkfed.org/research/calendars/i-dec26.html)
+
+### E479. Compare TradingAgents with the FinanceBuddy Researcher
+
+TauricResearch's `v1.0.2` release matches commit `647ae8b` from
+December 4, 2026. The earlier Python release `v0.7.1` uses a LangGraph
+workflow with analyst reports, a bull/bear debate, a trader, a risk
+debate, and a portfolio manager. The current TypeScript release is a
+research terminal. A lead agent plans and answers a question, can brief
+specialists, presents numbered sources, and can resume a session or
+export a report. The two releases answer different product questions.
+[Current release](https://github.com/TauricResearch/TradingAgents/releases/tag/v1.0.2) · [Earlier graph](https://github.com/TauricResearch/TradingAgents/blob/v0.7.1/tradingagents/graph/setup.py) · [Current usage](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/docs/usage.md)
+
+The strongest piece to borrow is its path from a question to a
+checkable answer. A compute tool can take a reference to an earlier
+tool result and a path into that result. The evidence record retains
+the arguments, source metadata, and input record IDs. Specialists can
+receive an explicit brief and particular evidence records in their own
+context. A question can also end with a partial answer when its configured
+time or token budget runs out. These features fit the Researcher and
+decision trace already specified in the FinanceBuddy plan.
+[Evidence store](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/tools/evidence-store.ts) · [Tool references](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/tools/references.ts) · [Specialist delegation](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/engine/delegation.ts) · [FinanceBuddy plan](../FinanceBuddy_Implementation_Plan.md#10-stage-2-researcher-lab)
+
+TradingBuddy can make the answer's evidence stronger by attaching each
+material claim to an exact field or excerpt, the source bytes' checksum,
+and the local availability time. TradingAgents' citation formatter
+checks whether a reference resolves to an evidence record. Our FDIC
+exercise shows why the next check matters. The model cited visible
+records in every response and still made 17 unsupported approvals in
+33 curated cases. The structured control correctly resolved those
+33 cases in its registered question format. A researcher must be able
+to say the evidence is insufficient or contradictory. The BLS calendar
+correction above gives another concrete case for a future test.
+[Citation resolver](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/tools/evidence-store.ts#L155) · [FDIC review](#e414-review-real-fdic-excerpts-at-their-receipt-cutoffs) · [BLS calendar correction](#e477-correct-the-bls-overlap-on-two-c28-dates)
+
+The upstream data API documents time-aware routes. In the current CLI,
+the filing list shows SEC acceptance times and defaults to listing the
+latest entries. Historical work needs an explicit per-tool cutoff and
+coverage contract. For FinanceBuddy, each research run can bind a
+single UTC cutoff and a manifest of allowed evidence before model calls.
+Expose incomplete coverage, record each model and tool version, and
+enforce the time, tool budget, and tool permissions in code. TradingAgents
+supports a data-tool allowlist on agent specs and treats tool declarations
+inside skill files as guidance. Research output stays within the existing
+proposal and deterministic risk boundaries.
+[Upstream data contract](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/data/tauric/openapi.json) · [Filing tool](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/tools/filings.ts) · [Tool permissions](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/docs/usage.md#your-own-agents-and-skills) · [Approved replay checks](../reports/phase-1-approved-replay-clock.md)
+
+The paper studies daily decisions from January through March 2024 and
+shows its main comparison for three large technology stocks. It lists
+`o1-preview` among its models, which OpenAI introduced after the study
+window. The setup controls the date of supplied market data. Possible
+model knowledge of the period is a separate uncertainty. Reuse our FDIC
+cases as a smoke test. For the next evaluation, freeze a fresh set of
+case questions and evidence. Compare a deterministic control, one
+reviewer, and the same reviewer with a narrowly scoped second review.
+Measure source accuracy, unsupported approvals, abstention, latency,
+and cost before expanding the role of the second reviewer.
+[TradingAgents paper](https://arxiv.org/html/2412.20138v7#S5) · [Model introduction](https://openai.com/index/introducing-openai-o1-preview/)
+
+The first product slice can be a report that answers what a named
+release establishes at a specified cutoff, with clickable sources and
+an explicit list of unresolved claims. The existing catalog and replay
+viewers provide most of its evidence and navigation. A general-purpose
+analyst session can grow out of that workflow once the source review is
+reliable. This comparison covers the pinned source releases and paper.
+Hosted data behavior and end-to-end execution were outside the review.
+[TradingBuddy experiment catalog](experiment-catalog.md) · [Signed research proposals](proposals/README.md)
