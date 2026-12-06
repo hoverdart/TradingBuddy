@@ -540,3 +540,27 @@ entries:
   - Confusing monthly and year-over-year columns or headline and ex-auto rows.
   - Calling growth a surprise without a timestamped expectation or a direct measure of XLY demand.
   forward_evidence_shown: false
+- source_url: https://www.federalreserve.gov/releases/g19/default.htm
+  date: '2026-12-05'
+  creator: Federal Reserve Board. C23 comparison proposed by TradingBuddy.
+  claim: 'C23 asks whether contracting, decelerating revolving consumer credit
+    helps filter a fixed late-session XLF recovery setup on G.19 release days.
+    The comparator uses the same market setup on the same eligible release days.'
+  entry_pseudocode: 'Candidate only. Require a date-matched G.19 edition and
+    a verified local receipt before the proposed late-session decision. Read the
+    seasonally adjusted, annualized revolving-credit growth rate. In the filtered
+    arm, omit a long entry if that rate is below zero and below the same edition’s
+    reported prior-month rate. Define the recovery, feed and cutoff in registration.'
+  exit_pseudocode: 'Hold entry, sizing, exit, costs and missed-fill handling fixed
+    across arms. These remain unresolved.'
+  conditions:
+  - Match the dated release and reference month across the HTML and PDF editions.
+  - Retain the newest preliminary value and prior revised value printed in each edition.
+  - Treat a monthly release as one event. Keep SPY as separate market context.
+  - Require an in-session release with time for the eventual measure before the close.
+  expected_failure_modes:
+  - Substituting revised history for the edition visible at the decision.
+  - Using a balance difference, interest rate or unadjusted flow in place of the growth row.
+  - Confusing annualization with a monthly percentage or a change in borrowing with a change in delinquencies.
+  - Treating broad XLF exposure as direct exposure to aggregate credit card balances.
+  forward_evidence_shown: false

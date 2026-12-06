@@ -7111,3 +7111,15 @@ received one microsecond later. The two scheduled 10:00 releases remain
 visible as context. The Mac trigger is loaded, and the actual readout is
 pending.
 [Input availability readout and rehearsal](reviews/2026-12-05-census-retail-sales.md#reconstruct-input-availability-after-the-opening-capture)
+
+### E433. Audit Federal Reserve consumer credit for a late-session XLF candidate
+
+C23 proposes filtering an XLF late-session recovery when revolving
+consumer credit contracts and its published growth rate is below the
+same edition’s prior-month rate. Eleven dated G.19 HTML releases matched
+their PDFs. The PDFs resolved two inconsistent HTML year headers. Six of
+ten comparable prior-month growth rates changed in the next edition.
+The Mac has two polls loaded for the December 7 October release. A
+fresh September-edition control matched both official sources. The
+October receipts and XLF market evidence remain pending.
+[C23 and edition verification](reviews/2026-12-05-fed-consumer-credit.md)
