@@ -7750,3 +7750,29 @@ Private SIP archive `tmp8a9w30eb` became available at
 `2026-12-06T03:18:04.312231Z`, with report SHA-256
 `9e07a923bdface2a03852d65b2951572b17d00146d31824de636473c508f8970`.
 [Quote coverage audit](../scripts/audit_c27_release_quotes.py)
+
+### E467. Prepare to observe the next C27 publisher release
+
+The New York Fed advisory index still listed the third-quarter 2026
+release and contained no advisory for the fourth-quarter report when
+retrieved on December 6 UTC. The observer leaves the next date and time
+open until a dated advisory supplies a full date in its title and
+corroborates the public release clock in its text. The prior Q4 advisory
+uses that format and lists the press call separately.
+[NY Fed advisory index](https://www.newyorkfed.org/newsevents/mediaadvisory/index.html) · [Prior Q4 advisory](https://www.newyorkfed.org/newsevents/mediaadvisory/2026/0203-2026)
+
+Once a matching advisory has been retained before release, the observer
+can attempt to capture the dated press page at the announced clock and
+again at one and six minutes afterward. Each attempt binds the advisory
+hash and records the actual HTTP receipt and report publication times.
+These slots measure publisher availability. The strategy cutoff remains
+open. A synthetic rehearsal verified that the pre-release check made no
+press request, that repeat invocation reused an existing capture, and
+that replay withheld the release before its receipt report was published.
+Actual release-day receipts remain unobserved.
+
+The private schedule check `tmp0c1oepjm` published at
+`2026-12-06T03:22:31.854158Z`, with report SHA-256
+`8b1dd9553351fef4d12276074a0214dd116ffde986bf879e34381024f032e7f0`.
+It records `awaiting_advisory` with no active capture slots.
+[Publisher observer](../scripts/observe_c27_release.py)
