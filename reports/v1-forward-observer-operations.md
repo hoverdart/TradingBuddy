@@ -1710,6 +1710,14 @@ review of the quote-age, spread, and heartbeat limits. The 10:19 audit
 rebuilds these findings using the recorded evidence time.
 [H1 market readiness](../research/working-notebook.md#e495-explain-entry-blockers-at-the-1001-cutoff)
 
+A read-only job summarizes quote age and spread from the completed
+IEX archive at 10:09 a.m. Eastern on December 7–10 and 10:21 on
+December 11. It requires the published quote verification and records
+the result alongside the capture as `quote-market-conditions.json`.
+The 45-minute report includes the 10:01 boundary and the fifteen
+post-range minutes. The scheduled market results are pending.
+[Quote-condition measurements](../research/working-notebook.md#e496-measure-quote-age-and-spread-from-received-books)
+
 #### Deployment preflight for December 6–11
 
 The preflight imported 55 distinct Python entry points referenced by

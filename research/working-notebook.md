@@ -8710,3 +8710,35 @@ format from the same source. The December 11 reader is installed for
 Private receipt `20261206T063128535274Z` has SHA-256
 `e9b2b0148948a2abc4641e3ca4298b611f19da16a26e075bf3022892a84b2991`.
 The market-hours run remains pending.
+
+### E496. Measure quote age and spread from received books
+
+The audit samples the latest visible IEX book at each second end. A
+quote qualifies if its exchange event precedes that boundary and its
+local receipt is available by then. If the newest timestamp has
+conflicting books, that boundary remains outside the age and spread
+distributions. Each minute boundary also has to reproduce the original
+capture verification. The distribution uses nearest-rank quantiles
+and gives each sampled second equal weight.
+[Quote-condition audit](../scripts/audit_iex_quote_market_conditions.py)
+
+| December 4 window, ET | Symbol | Usable seconds | Age p95 | Age max | Spread p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 11:10–11:11 | XLF | 58/60 | 0.761 s | 1.039 s | 3.525 bps |
+| 11:10–11:11 | SPY | 59/60 | 0.149 s | 0.394 s | 2.054 bps |
+| 12:42–12:47 | XLF | 285/300 | 0.998 s | 2.865 s | 1.768 bps |
+| 12:42–12:47 | SPY | 293/300 | 0.221 s | 0.582 s | 3.699 bps |
+
+All excluded seconds in these windows had conflicting newest books.
+The windows were later in the regular session. Opening market
+conditions, heartbeat timing and the trading limits remain open.
+The private `regular-dec04.json` report has SHA-256
+`17d17aa75cd7c145fcf5f3f6b84e6a03f365e98e95f78a1214581f8733fad4d6`.
+
+The read-only job is loaded after the existing verifier for
+December 7–11. On December 11 the output isolates the first
+post-range boundary at 10:01 and summarizes the full post-range
+window. A late SPY quote in rehearsal left the previous book visible
+at 10:01, with an age of 61 seconds. The private runtime reproduced
+both real samples. Deployment receipt `20261206T063648920234Z` has
+SHA-256 `7d32370bb0af2bfbfa5fe6f89419438eba4dea2298c71d6315665dc8732f46c9`.

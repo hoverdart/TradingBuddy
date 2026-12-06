@@ -18,6 +18,7 @@ import audit_c3_mark_receipts as mark_receipts  # noqa: E402
 import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
 import audit_iex_quote_agreement as quote_agreement  # noqa: E402
+import audit_iex_quote_market_conditions as market_conditions  # noqa: E402
 import check_iex_opening_availability as opening_batch  # noqa: E402
 import check_opening_research_receipts as research_receipts  # noqa: E402
 import compare_iex_opening_quotes as quote_reconciliation  # noqa: E402
@@ -618,6 +619,16 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
             "both_symbols_two_sided_from_completed_minute": 14,
         },
     }
+
+    measured, source = market_conditions.opening_conditions(
+        tmp_path.resolve(), session, minutes, Clock.current
+    )
+    assert source == archive
+    assert measured["symbols"]["XLF"]["second_boundaries"] == 2700
+    assert measured["after_opening_range"]["XLF"]["second_boundaries"] == 900
+    assert measured["h1_entry_boundary"]["symbols"]["XLF"]["event_age_ns"] == 1_000_000_000
+    assert measured["h1_entry_boundary"]["symbols"]["SPY"]["event_age_ns"] == 61_000_000_000
+    assert measured["verification_sha256"] == sha256(archive / "verification.json")
 
     def history(source, symbol, start, end, finished, client):
         assert (start, end, client) == (opening, opening + minutes * probe.MINUTE, None)

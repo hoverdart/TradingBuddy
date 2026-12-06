@@ -173,9 +173,11 @@ def quote_clock(
     compare_price_agreement=False,
     interruptions=None,
     include_final_prices=False,
+    sample_by_second=False,
 ):
     opening_ns = pd.Timestamp(opening).value
-    slots = [{} for _ in range(minutes)]
+    step = pd.Timedelta(seconds=1) if sample_by_second else pd.Timedelta(MINUTE)
+    slots = [{} for _ in range(minutes * (60 if sample_by_second else 1))]
     required = set(mixed_frames)
     counts, clock_conflicts = Counter(), Counter()
     prior_receipt = started
@@ -218,8 +220,8 @@ def quote_clock(
                 continue
             # An event at the boundary first qualifies at the following boundary.
             known_ns = max(received.value, stamp.value + 1) - opening_ns
-            slot = (known_ns - 1) // MINUTE_NS
-            if slot >= minutes:
+            slot = (known_ns - 1) // step.value
+            if slot >= len(slots):
                 continue
             usable = usable_quote(row)
             if usable and (row.get("bx"), row.get("ax")) != ("V", "V"):
@@ -237,7 +239,7 @@ def quote_clock(
     cutoffs = []
     price_cutoffs = []
     for index, slot in enumerate(slots, start=1):
-        boundary = pd.Timestamp(opening) + index * MINUTE
+        boundary = pd.Timestamp(opening) + index * step
         for key, incoming in slot.items():
             states[key] = later_book(states.get(key), incoming)
         clock = {"boundary_utc": boundary.isoformat()}
@@ -260,7 +262,7 @@ def quote_clock(
             )
         books = {symbol: states.get((epoch, symbol)) for symbol in SYMBOLS}
         full = {symbol: boundary_state(book, boundary) for symbol, book in books.items()}
-        if include_final_prices and index == minutes:
+        if sample_by_second or (include_final_prices and index == len(slots)):
             for symbol, state in full.items():
                 if state["status"] == "two_sided_quote":
                     state.update(book_prices(books[symbol]))
