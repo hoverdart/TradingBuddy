@@ -7403,3 +7403,14 @@ The 8:29, 8:36 and 9:29 a.m. Eastern launch windows are loaded for
 both dates. The installed job exited cleanly outside its window.
 The live captures are pending and require the Mac awake at launch.
 [Claims market observer](../scripts/observe_ui_claims_market.py)
+
+### E452. Carry the collection sleep assertion through year-end
+
+The Mac has two loaded AC-only handoffs on December 18 and 24, with
+five minutes of overlap at each boundary. The final assertion expires
+December 31 at 5:00 p.m. Pacific. Launchd confirmed 75 collection
+triggers across 13 reviewed jobs fall inside the two windows,
+including both C26 market pilots, SPY month-turn evidence and daily
+forward archive checks. A short native assertion acquired and released
+as expected. The handoffs and live captures are pending.
+[Late-December collection power](../reports/v1-forward-observer-operations.md#ac-assertion-handoffs-through-december-31)

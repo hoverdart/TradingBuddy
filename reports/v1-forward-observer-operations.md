@@ -481,6 +481,30 @@ receipt records the loaded calendars, active predecessor and native
 test. Its SHA-256 is
 `20103e1bb3522fe4ca27b59ec1c56573f2af2c3f416333cade1b33ddf8149dae`.
 
+#### AC assertion handoffs through December 31
+
+Two additional user LaunchAgents are loaded for 4:55 p.m. Pacific on
+December 18 and 24. The December 18 assertion expires at 5:00 p.m. on
+December 24. The December 24 assertion expires at 5:00 p.m. on December
+31. Each handoff overlaps its predecessor by five minutes and uses the
+same absolute-window helper. The December 31 end follows the final
+4:25 p.m. forward bar-gap check by 35 minutes.
+
+Launchd showed 75 collection triggers across 13 reviewed jobs within
+the two assertion windows. These include the C26 publisher and IEX
+slots on both dates, the SPY month-turn collection and the forward
+archive recovery jobs. A short native preflight acquired and released
+an AC-only `PreventSystemSleep` assertion. The two future jobs exited
+cleanly during installation before their start windows. The Mac was on
+AC, the display can sleep, and the power-setting checksum matched before
+and after installation. The capture windows depend on the Mac staying
+plugged in, powered on, and signed in to the user session.
+[Apple scheduling documentation](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html) · [Assertion helper](../scripts/hold_collection_awake.sh)
+
+The private `power-readiness/dec18-to-dec31-handoffs-20261206T020559829798Z.json`
+receipt has SHA-256
+`55d7cc29100120384f5e034fc6f4d3a952a145a16c1149d38c978f55ce48c0d2`.
+
 #### Snapshot availability checks for December 14–18
 
 A second loaded snapshot observer checks the same four Pacific slots on
