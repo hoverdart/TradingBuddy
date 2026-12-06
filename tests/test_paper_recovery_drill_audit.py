@@ -4,6 +4,7 @@ import signal
 import sqlite3
 import sys
 from contextlib import closing
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -135,3 +136,104 @@ def test_recovery_refuses_conflicting_or_in_flight_evidence(tmp_path, evidence):
         db.execute("UPDATE events SET payload=? WHERE seq=2", (json.dumps(row),))
     with pytest.raises(ValueError, match="committed intent journal"):
         drill.audit(tmp_path, account, fixture=True)
+
+
+def test_broker_recheck_matches_the_intent_fills_and_exposure(tmp_path, evidence):
+    _, _, summary, _ = evidence
+    account_id = "example-pinned-paper-account"
+    pin = sha256(account_id.encode()).hexdigest()[:12]
+    with closing(sqlite3.connect(tmp_path / "intent.sqlite")) as db, db:
+        saved = json.loads(
+            db.execute("SELECT payload FROM events WHERE kind='intent'").fetchone()[0]
+        )
+        saved["account"] = pin
+        db.execute("UPDATE events SET payload=? WHERE kind='intent'", (json.dumps(saved),))
+
+    state = summary["latest_recovery"]
+    order = {
+        **saved["intent"],
+        "id": state["broker_id"],
+        "status": state["status"],
+        "filled_qty": state["filled_shares"],
+        "filled_avg_price": "50",
+    }
+    book = {
+        "/account": {"id": account_id, "cash": "950"},
+        drill.ORDER_LOOKUP: order,
+        "/orders": [order],
+        "/positions": [{"symbol": "XLF", "side": "long", "qty": "1"}],
+        "/account/activities/FILL": [*state["fills"].values()],
+    }
+    calls = []
+
+    def get(path, params=None):
+        calls.append((path, params))
+        return book[path]
+
+    result = drill.audit(tmp_path, pin, fixture=False, broker_get=get)
+    assert result["status"] == "partial_fill_recovery_reproduced"
+    assert result["independent_broker_read"] is True
+    assert result["broker_evidence"]["status"] == "matching_broker_recovery"
+    assert (
+        result["broker_evidence"]["visible_orders"]
+        == result["broker_evidence"]["fill_records"]
+        == 1
+    )
+    assert (
+        calls
+        == [
+            ("/account", None),
+            (drill.ORDER_LOOKUP, {"client_order_id": "tb-recovery-001"}),
+            ("/orders", {"status": "all", "limit": 2}),
+            ("/positions", None),
+            ("/account/activities/FILL", {"page_size": 100}),
+        ]
+        * 2
+    )
+    assert all(
+        json.dumps(value) not in json.dumps(result)
+        for value in (account_id, state["broker_id"], "950")
+    )
+
+    book["/orders"].append({**order, "id": "undeclared-order"})
+    with pytest.raises(ValueError, match="exactly one drill order"):
+        drill.audit(tmp_path, pin, fixture=False, broker_get=get)
+    book["/orders"].pop()
+    book["/positions"][0]["qty"] = "2"
+    with pytest.raises(ValueError, match="position disagrees"):
+        drill.audit(tmp_path, pin, fixture=False, broker_get=get)
+    book["/positions"][0]["qty"] = "1"
+    book["/account/activities/FILL"] = []
+    with pytest.raises(ValueError, match="average fill price disagrees"):
+        drill.audit(tmp_path, pin, fixture=False, broker_get=get)
+
+
+def test_broker_empty_book_cannot_hide_the_drill_order(tmp_path):
+    from check_paper_account_readiness import FLAGS
+
+    account_id = "example-empty-paper-account"
+    pin = sha256(account_id.encode()).hexdigest()[:12]
+    account = {
+        "id": account_id,
+        "cash": "1000",
+        "buying_power": "1000",
+        "status": "ACTIVE",
+        **dict.fromkeys(FLAGS, False),
+    }
+    lookup = None
+
+    def get(path, params=None, *, allow_missing=False):
+        if path == "/account":
+            return account
+        if path == drill.ORDER_LOOKUP:
+            assert allow_missing and params == {"client_order_id": "tb-recovery-001"}
+            return lookup
+        return []
+
+    result = drill.audit(tmp_path, pin, fixture=False, broker_get=get)
+    assert result["status"] == "awaiting_submission"
+    assert result["broker_evidence"]["status"] == "matching_empty_broker_book"
+    assert result["broker_evidence"]["visible_orders"] == 0
+    lookup = {"client_order_id": "tb-recovery-001"}
+    with pytest.raises(ValueError, match="Empty paper broker evidence disagrees"):
+        drill.audit(tmp_path, pin, fixture=False, broker_get=get)

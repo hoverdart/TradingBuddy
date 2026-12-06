@@ -1,22 +1,26 @@
-"""Reproduce the supervised recovery drill from local journals, without broker access."""
+"""Reproduce the supervised recovery drill and optionally read the pinned paper broker."""
 
 import argparse
 import fcntl
 import json
-import re
 import signal
 import sqlite3
 from contextlib import ExitStack, closing
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from pathlib import Path
 
+import check_paper_account_readiness as paper_account
 from public_http_receipt import stamp
 
 from tradingbuddy.data.access import _check
+from tradingbuddy.data.alpaca import MissingCredentials
 
-PAPER_ROOT = Path.home() / "Library/Application Support/TradingBuddy-paper-recovery"
 CLIENT_ID = "tb-recovery-001"
+ORDER_LOOKUP = "/orders:by_client_order_id"
+ORDER_TERMS = ("client_order_id", "symbol", "side", "type", "time_in_force")
+FILL_FIELDS = ("id", "order_id", "symbol", "side", "qty", "price")
 EXPECTED_EVENTS = (
     "second_executor_denied",
     "submission_attempt",
@@ -119,15 +123,117 @@ def verify_recovery(saved, state, broker_id, previous=None):
         "Recovery quantities, balance, or order status do not reconcile",
     )
     if previous is not None:
+        unchanged_fills = all(fills.get(key) == fill for key, fill in previous["fills"].items())
         verify(
-            all(fills.get(key) == fill for key, fill in previous["fills"].items())
-            and (previous["status"] in OPEN_STATUSES or previous == state),
+            unchanged_fills
+            and (
+                previous["status"] in OPEN_STATUSES
+                or (previous["status"] == status and len(previous["fills"]) == len(fills))
+            ),
             "A later recovery changed committed fill or terminal evidence",
         )
     return shares
 
 
-def audit(folder, expected_account, *, fixture):
+def read_broker_recovery(get, pin, saved, previous):
+    account = get("/account")
+    paper_account.verify_account_id(account, pin)
+    order = get(ORDER_LOOKUP, params={"client_order_id": CLIENT_ID})
+    orders = get("/orders", params={"status": "all", "limit": 2})
+    positions = get("/positions")
+    activities = get("/account/activities/FILL", params={"page_size": 100})
+    verify(
+        isinstance(orders, list) and len(orders) == 1 and isinstance(order, dict),
+        "The broker book does not contain exactly one drill order",
+    )
+    intent = saved["intent"]
+    order_fields = (
+        *ORDER_TERMS,
+        "id",
+        "status",
+        "qty",
+        "limit_price",
+        "filled_qty",
+        "filled_avg_price",
+    )
+    verify(
+        all(orders[0][key] == order[key] for key in order_fields)
+        and all(order[key] == intent[key] for key in ORDER_TERMS)
+        and Decimal(order["qty"]) == Decimal(intent["qty"])
+        and Decimal(order["limit_price"]) == Decimal(intent["limit_price"]),
+        "Broker lookup, order list, and saved intent disagree",
+    )
+    verify(
+        isinstance(activities, list) and len(activities) < 100, "Broker fill history is incomplete"
+    )
+    fills = {row["id"]: {key: row[key] for key in FILL_FIELDS} for row in activities}
+    verify(len(fills) == len(activities), "Broker fill history contains duplicate IDs")
+    shares = Decimal(order["filled_qty"])
+    status = order["status"]
+    verify(isinstance(positions, list), "Invalid broker position list")
+    exposure = [(row["symbol"], row["side"], Decimal(row["qty"])) for row in positions]
+    expected = [(intent["symbol"], "long", shares)] if shares else []
+    verify(exposure == expected, "Broker position disagrees with filled quantity")
+    state = {
+        "broker_id": order["id"],
+        "cash": account["cash"],
+        "status": status,
+        "filled_shares": str(shares),
+        "unfilled_shares": str(Decimal(intent["qty"]) - shares),
+        "fills": fills,
+        "open_orders": int(status in OPEN_STATUSES),
+        "entry_allowed": shares == 0 and status in INCOMPLETE_TERMINAL_STATUSES | {"rejected"},
+    }
+    if shares:
+        cost = sum(Decimal(row["qty"]) * Decimal(row["price"]) for row in fills.values())
+        verify(
+            abs(Decimal(order["filled_avg_price"]) - cost / shares) <= Decimal("0.000001"),
+            "Broker average fill price disagrees with account activities",
+        )
+    verify_recovery(saved, state, previous["broker_id"], previous)
+    return state
+
+
+def broker_evidence(folder, sources, get, pin, saved=None, previous=None):
+    started = datetime.now(UTC)
+    if saved is None:
+        first, second = paper_account.observe(get, pin), paper_account.observe(get, pin)
+        lookup = get(ORDER_LOOKUP, params={"client_order_id": CLIENT_ID}, allow_missing=True)
+        verify(
+            lookup is None
+            and paper_account.compare(first, second)["status"] == "matching_empty_observations",
+            "Empty paper broker evidence disagrees with the local journal",
+        )
+        result = {"status": "matching_empty_broker_book", "visible_orders": 0, "fill_records": 0}
+    else:
+        first = read_broker_recovery(get, pin, saved, previous)
+        second = read_broker_recovery(get, pin, saved, previous)
+        verify(first == second, "Broker state changed between the two recovery reads")
+        result = {
+            "status": "matching_broker_recovery",
+            "visible_orders": 1,
+            "fill_records": len(second["fills"]),
+            "broker_order_status": second["status"],
+            "current_filled_quantity": second["filled_shares"],
+            "matching_broker_state_sha256": sha256(
+                json.dumps(second, sort_keys=True).encode()
+            ).hexdigest(),
+        }
+    verify(
+        snapshot(folder, False)[2] == sources, "Local drill journals changed during broker reads"
+    )
+    return {
+        "independent_broker_read": True,
+        "broker_evidence": {
+            **result,
+            "started_at_utc": started.isoformat(),
+            "completed_at_utc": datetime.now(UTC).isoformat(),
+        },
+    }
+
+
+def audit(folder, expected_account, *, fixture, broker_get=None):
+    verify(not fixture or broker_get is None, "The paper broker cannot be used to verify a fixture")
     folder = checked(folder.expanduser().absolute())
     supervision, journal, sources, requests = snapshot(folder, fixture)
     names = [item["event"] for item in supervision]
@@ -144,6 +250,8 @@ def audit(folder, expected_account, *, fixture):
             all(kind == "alert" for kind, _ in journal), "Recovery exists without a saved intent"
         )
         verify(not requests, "Fixture broker shows a submission without a saved intent")
+        if broker_get is not None:
+            report.update(broker_evidence(folder, sources, broker_get, expected_account))
         return {**report, "status": "awaiting_submission"}
     if "restart_verified" not in names:
         return {**report, "status": "incomplete_drill"}
@@ -240,6 +348,10 @@ def audit(folder, expected_account, *, fixture):
         completed["status"] == expected,
         "Supervisor verdict disagrees with the pre-kill order state",
     )
+    if broker_get is not None:
+        report.update(
+            broker_evidence(folder, sources, broker_get, expected_account, saved, previous)
+        )
     return {
         **report,
         "status": "partial_fill_recovery_reproduced" if partial else "no_partial_fill_observed",
@@ -251,19 +363,27 @@ def audit(folder, expected_account, *, fixture):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fixture-dir", type=Path, help="Audit an explicit fake-broker drill")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fixture-dir", type=Path, help="Audit an explicit fake-broker drill")
+    mode.add_argument(
+        "--verify-broker", action="store_true", help="Cross-check with read-only Alpaca paper GETs"
+    )
     args = parser.parse_args()
     try:
         if args.fixture_dir:
             report = audit(args.fixture_dir, "fake-dedicated", fixture=True)
         else:
-            pin = checked(PAPER_ROOT / "account-pin").read_text().strip()
-            verify(re.fullmatch(r"[0-9a-f]{12}", pin), "Invalid dedicated paper account pin")
-            report = audit(PAPER_ROOT / pin, pin, fixture=False)
+            pin = paper_account.load_account_pin()
+            folder = paper_account.PIN_PATH.parent / pin
+            if args.verify_broker:
+                with paper_account.paper_get() as get:
+                    report = audit(folder, pin, fixture=False, broker_get=get)
+            else:
+                report = audit(folder, pin, fixture=False)
     except BlockingIOError:
         print(json.dumps({"status": "drill_journal_busy"}))
         return 3
-    except (OSError, sqlite3.Error) as error:
+    except (MissingCredentials, OSError, sqlite3.Error) as error:
         print(json.dumps({"status": "unverifiable", "detail": type(error).__name__}))
         return 2
     except (InvalidOperation, KeyError, TypeError, ValueError) as error:

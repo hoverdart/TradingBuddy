@@ -2729,9 +2729,19 @@ before SIGKILL, zero acknowledgements to the stopped executor, and two
 committed post-kill recoveries. Both recoveries must match the saved
 order and fill history. The partial-fill verdict requires a
 `partially_filled` observation before the kill.
-An unfinished sequence stays incomplete. The verdict applies to the
-retained files. A separate broker read is required to confirm the
-current order and fill state.
+An unfinished sequence stays incomplete. Use the pinned Alpaca paper
+account to check the current broker state against a complete journal:
+
+```sh
+uv run --no-sync --env-file .env python scripts/audit_paper_recovery_drill.py --verify-broker
+```
+
+The check matches the client-ID lookup against the account order list,
+fill activities, position, and cash in two read-only observations.
+Both observations must agree. The result carries the local source
+hashes, a digest of the matching broker state, and redacted counts.
+The account can still be verified as empty while the drill is awaiting
+submission. [Order lookup](https://docs.alpaca.markets/us/reference/getorderbyclientorderid) · [Order list](https://docs.alpaca.markets/us/reference/getallorders-1) · [Fill activities](https://docs.alpaca.markets/us/docs/account-activities)
 
 Pass `--fixture-dir` for a fake-broker rehearsal. The audit labels this
 source synthetic and checks the actual request count in the fixture's

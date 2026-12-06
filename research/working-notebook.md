@@ -9692,3 +9692,25 @@ actual order and fill state.
 The private `supervised-paper-local-audit-fn39wpyg/audit.json` has SHA-256
 `f25b1f1be7f13bc00e3ae010385c09c8306680b4c42ecde13a3bb88ac2b67780`.
 [Audit command](../scripts/audit_paper_recovery_drill.py) · [Operator notes](../reports/v1-forward-observer-operations.md#verify-the-supervised-recovery-journal)
+
+### E534. Cross-check the supervised drill against the paper broker
+
+The optional broker audit makes two read-only observations of the pinned
+paper account. A completed local sequence is checked against the order
+looked up by client ID, the account order list, fill activities, position,
+and cash. The broker evidence can reflect later IOC completion while
+preserving the committed fills. A changed terminal state, an extra order,
+or inconsistent fills and positions block verification. The audit also
+checks that the local journals stayed unchanged during both reads.
+
+On December 6 the authenticated broker preflight verified zero orders,
+fills and positions and found no order under the drill's client ID. The
+matching local journal had zero intents and submission attempts. The
+audit returned `awaiting_submission`. A fixture exercised the completed
+broker branch and rejected an extra order, a missing fill and unmatched
+exposure. The completed broker branch still needs the supervised
+market-hours run against Alpaca paper.
+
+Private `paper-broker-audit-preflight-qo2p4fif/audit.json` has SHA-256
+`6249578dabb4d2e081e9503169b6321724fd3c28a4336c60676dedd40c99e95e`.
+[Read-only broker audit](../reports/v1-forward-observer-operations.md#verify-the-supervised-recovery-journal)

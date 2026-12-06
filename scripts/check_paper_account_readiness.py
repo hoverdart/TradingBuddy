@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
@@ -46,12 +47,16 @@ def observe_numeric_field(account, name):
     return ("numeric", amount) if amount.is_finite() else ("invalid", None)
 
 
-def observe(get, pin):
-    account = get("/account")
-    account_available_at = datetime.now(UTC)
+def verify_account_id(account, pin):
     account_id = account["id"]
     if not isinstance(account_id, str) or sha256(account_id.encode()).hexdigest()[:12] != pin:
         raise ValueError("Dedicated paper account identity mismatch")
+
+
+def observe(get, pin):
+    account = get("/account")
+    account_available_at = datetime.now(UTC)
+    verify_account_id(account, pin)
     permissions = {
         name: account.get(name) if type(account.get(name)) is bool else None for name in FLAGS
     }
@@ -132,12 +137,19 @@ def compare(first, second):
     }
 
 
-def read_paper_account():
-    if os.environ.get("ALPACA_PAPER", "").lower() != "true":
-        raise ValueError("Explicit paper mode is required")
+def load_account_pin():
+    if _check(PIN_PATH, collection=True) != PIN_PATH:
+        raise ValueError("Dedicated paper account pin path contains a symlink")
     pin = PIN_PATH.read_text().strip()
     if not re.fullmatch(r"[0-9a-f]{12}", pin):
         raise ValueError("Dedicated paper account pin is invalid")
+    return pin
+
+
+@contextmanager
+def paper_get():
+    if os.environ.get("ALPACA_PAPER", "").lower() != "true":
+        raise ValueError("Explicit paper mode is required")
     credentials = Credentials.from_environment()
     headers = {
         "APCA-API-KEY-ID": credentials.key,
@@ -145,7 +157,7 @@ def read_paper_account():
     }
     with requests.Session() as client:
 
-        def get(path, params=None):
+        def get(path, params=None, *, allow_missing=False):
             response = client.get(
                 BASE + path,
                 params=params,
@@ -153,10 +165,18 @@ def read_paper_account():
                 timeout=(5, 10),
                 allow_redirects=False,
             )
+            if allow_missing and response.status_code == 404:
+                return None
             if response.status_code != 200:
                 raise ValueError(f"Paper {path} returned HTTP {response.status_code}")
             return response.json()
 
+        yield get
+
+
+def read_paper_account():
+    pin = load_account_pin()
+    with paper_get() as get:
         started = datetime.now(UTC)
         first, second = observe(get, pin), observe(get, pin)
         clock = get("/clock")
