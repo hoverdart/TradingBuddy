@@ -14,6 +14,7 @@ from tradingbuddy.data.validate import validate_quotes
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_overnight_quote_rollout as rollout  # noqa: E402
 import audit_overnight_quote_venues as venues  # noqa: E402
+import audit_overnight_quote_vintages as vintages  # noqa: E402
 import audit_overnight_trade_dates as trade_dates  # noqa: E402
 import compare_overnight_delayed_quotes as compare  # noqa: E402
 import observe_overnight_delayed_quotes as delayed  # noqa: E402
@@ -24,7 +25,7 @@ def quote(timestamp):
     return {"t": timestamp.isoformat(), "bp": 99, "ap": 101, "bs": 1, "as": 2}
 
 
-def quote_archive(path, feed, mark, timestamps):
+def quote_archive(path, feed, mark, timestamps, *, retrieved_at=None):
     params = rollout.quote_request(feed, mark)
     payload = {
         "quotes": {"SPY": [quote(timestamp) for timestamp in timestamps]},
@@ -41,7 +42,9 @@ def quote_archive(path, feed, mark, timestamps):
                         "request": params,
                         "body": base64.b64encode(body).decode(),
                         "sha256": sha256(body).hexdigest(),
-                        "retrieved_at_utc": (mark + timedelta(minutes=17)).isoformat(),
+                        "retrieved_at_utc": (
+                            retrieved_at or mark + timedelta(minutes=17)
+                        ).isoformat(),
                     }
                 ],
             }
@@ -230,6 +233,97 @@ def test_historical_rollout_binds_cutoff_quotes_and_digest_to_one_archive(tmp_pa
     assert result["receipt_sha256"] == sha256(original).hexdigest()
     assert result["symbols"]["SPY"]["after"]["quote_updates"] == 1
     assert rollout.inspect_window(*args)["status"] == "not_observed"
+
+
+def test_overnight_vintages_bind_each_feed_and_wait_for_the_morning_receipt(tmp_path, monkeypatch):
+    slot = vintages.plan()
+    mark = vintages.stamp(slot["boundary_utc"])
+    first = vintages.stamp(slot["first_launch_utc"])
+    morning = vintages.stamp(slot["morning_launch_utc"])
+    assert first.isoformat() == "2026-12-07T02:18:00+00:00"
+    assert morning.isoformat() == "2026-12-07T14:48:00+00:00"
+    tick = timedelta(microseconds=1)
+    first_dir, morning_dir = tmp_path.resolve() / "first", tmp_path.resolve() / "morning"
+    first_dir.mkdir()
+    morning_dir.mkdir()
+    quote_archive(
+        first_dir / "overnight_boundary-sip.json", "sip", mark, [mark, mark], retrieved_at=first
+    )
+    quote_archive(
+        morning_dir / "overnight_boundary-sip.json",
+        "sip",
+        mark,
+        [mark, mark + tick],
+        retrieved_at=morning,
+    )
+    quote_archive(
+        first_dir / "overnight_boundary-boats.json", "boats", mark, [], retrieved_at=first
+    )
+    quote_archive(
+        morning_dir / "overnight_boundary-boats.json",
+        "boats",
+        mark,
+        [mark - tick],
+        retrieved_at=morning,
+    )
+
+    hidden = vintages.audit(first_dir, morning_dir, slot, morning - tick)
+    assert hidden["results"]["sip"]["status"] == "uncompared"
+    assert hidden["results"]["sip"]["morning"]["status"] == "pending"
+    result = vintages.audit(first_dir, morning_dir, slot, morning)
+    sip = result["results"]["sip"]
+    assert sip["status"] == "compared"
+    assert sip["symbols"]["SPY"]["after"] == {
+        "first_records": 2,
+        "morning_records": 2,
+        "exact_matches": 1,
+        "first_only": 1,
+        "morning_only": 1,
+        "timestamps_with_unmatched_records_in_both": 0,
+    }
+    boats = result["results"]["boats"]["symbols"]["SPY"]["before"]
+    assert boats["first_records"] == 0 and boats["morning_only"] == 1
+    assert sip["symbols"]["XLF"]["after"]["morning_records"] == 0
+
+    monkeypatch.setattr(timed, "now_utc", lambda: morning + tick)
+    status, retained = vintages.record_readout(first_dir, morning_dir, slot, morning)
+    assert status == "readout_recorded" and retained == result
+    path = first_dir / "comparison.json"
+    assert timed.read_timed_report(path, morning) is None
+    raw, available = timed.read_timed_report(path, morning + tick)
+    assert vintages.recheck(raw, available, first_dir, morning_dir, slot) == result
+    assert vintages.record_readout(first_dir, morning_dir, slot, morning + tick) == (
+        "readout_already_recorded",
+        result,
+    )
+    quote_archive(first_dir / "overnight_boundary-sip.json", "sip", mark, [], retrieved_at=first)
+    with pytest.raises(ValueError, match="inputs visible at its audit clock"):
+        vintages.recheck(raw, available, first_dir, morning_dir, slot)
+
+
+def test_vintages_keep_a_refusal_separate_from_an_empty_archive(tmp_path):
+    slot = vintages.plan()
+    mark = vintages.stamp(slot["boundary_utc"])
+    first = vintages.stamp(slot["first_launch_utc"])
+    morning = vintages.stamp(slot["morning_launch_utc"])
+    first_dir, morning_dir = tmp_path.resolve() / "first", tmp_path.resolve() / "morning"
+    first_dir.mkdir()
+    morning_dir.mkdir()
+    quote_archive(first_dir / "overnight_boundary-sip.json", "sip", mark, [], retrieved_at=first)
+    (first_dir / "overnight_boundary-boats-unavailable.json").write_text(
+        json.dumps(
+            {"received_at_utc": first.isoformat(), "request": rollout.quote_request("boats", mark)}
+        )
+    )
+    for feed in ("sip", "boats"):
+        quote_archive(
+            morning_dir / f"overnight_boundary-{feed}.json", feed, mark, [], retrieved_at=morning
+        )
+    report = vintages.audit(first_dir, morning_dir, slot, morning)
+    assert report["results"]["sip"]["status"] == "compared"
+    assert report["results"]["boats"]["status"] == "uncompared"
+    assert report["results"]["boats"]["first"]["status"] == "request_failed"
+    assert "symbols" not in report["results"]["boats"]
 
 
 def test_historical_body_receipt_does_not_advance_page_availability(tmp_path):

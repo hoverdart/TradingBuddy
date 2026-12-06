@@ -7134,3 +7134,15 @@ confirmed the IEX subscription. A synthetic readout retained a late
 closing bar in the archive while excluding it from the closing cutoff.
 The strategy cutoff and live receipts remain open.
 [Market capture and receipt checks](reviews/2026-12-05-fed-consumer-credit.md#capture-xlf-and-spy-through-the-regular-close)
+
+### E435. Compare overnight quote history from two retrieval times
+
+The Mac will query both historical overnight feeds at 9:18 p.m.
+Eastern on December 6. Monday's regular retrieval remains at 9:48 a.m.
+Eastern. A 10:10 a.m. audit will compare exact quote records within
+each feed and each side of the 9:00 p.m. boundary. A verified empty
+response can enter the comparison, while a refusal remains visible as
+uncompared. An offline rehearsal preserved duplicate messages and
+withheld the result until publication. The new launch receipts remain
+pending.
+[Overnight historical retrieval comparison](reviews/2026-12-04-overnight-quote-rollout.md#compare-sunday-and-monday-historical-quote-retrievals)

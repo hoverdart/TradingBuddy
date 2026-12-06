@@ -368,3 +368,36 @@ loaded overnight jobs had their expected calendars. The live windows
 remain pending. The private `checkpoint-coverage-preflight-20261205T202653734761Z.json`
 receipt has SHA-256
 `690653485a763ae67011d4d3d1143329b62a2e1f4ef82bb11acd104053766111`.
+
+## Compare Sunday and Monday historical quote retrievals
+
+The Mac will request the exact 8:59–9:01 p.m. Eastern launch window
+at 9:18 p.m. Eastern on December 6, after the delayed stream capture
+ends. This adds a separately archived copy of the SIP and Blue Ocean
+ATS responses. The existing 9:48 a.m. Eastern Monday retrieval keeps
+its original archive. A 10:10 a.m. Monday readout will compare each
+feed with its own earlier response, symbol by symbol, and keep the
+minutes before and after 9:00 p.m. separate.
+
+The comparison matches event time, prices, sizes, venue codes, tape and
+conditions. It counts repeated identical messages individually. A
+successfully archived zero-record sample can enter the comparison.
+Missing, rejected, or invalid responses leave that feed uncompared.
+Each archive becomes visible at its final page handoff. The comparison
+records its own later publication time. The two REST retrievals describe
+what the provider returned on each query. Sunday's delayed stream
+continues to supply the independently observed stream receipt times.
+[Alpaca historical quote endpoint](https://docs.alpaca.markets/us/reference/stockquotes-1) · [Nasdaq overnight launch notice](https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-77)
+
+The deployed runtime reproduced the saved prelaunch report and passed
+34 overnight tests, including duplicate messages, an empty feed, a
+provider refusal and a result withheld before publication. Launchd
+confirmed both new triggers and the original Monday retrieval time.
+Both new jobs exited cleanly outside their windows. The new receipts
+remain pending. The private deployment check has SHA-256
+`8ab761fd9b23ab22106702f198131c5e3218d04700d61eafd42f136997aa96c0`.
+
+```sh
+uv run python scripts/audit_overnight_quote_vintages.py status
+uv run python scripts/audit_overnight_quote_vintages.py verify
+```
