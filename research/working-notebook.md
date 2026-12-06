@@ -9714,3 +9714,38 @@ market-hours run against Alpaca paper.
 Private `paper-broker-audit-preflight-qo2p4fif/audit.json` has SHA-256
 `6249578dabb4d2e081e9503169b6321724fd3c28a4336c60676dedd40c99e95e`.
 [Read-only broker audit](../reports/v1-forward-observer-operations.md#verify-the-supervised-recovery-journal)
+
+### E535. Verify which claims edition reported a number
+
+TradingAgents tool calls can cite a field from an earlier result. Our
+release claim checker now applies the same idea to seasonally adjusted
+jobless claims, with a reference Saturday and a UTC availability cutoff.
+The November 25 DOL release first reported 189,000 initial claims for
+the week ending November 21. The December 3 release revised that week
+to 191,000 and reported 181,000 for the week ending November 28. A
+citation to the November release fails when offered for the December
+revision, even if the answer gives the correct revised count.
+[TradingAgents field references](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/tools/references.ts) · [November 25 DOL release](https://oui.doleta.gov/press/2026/112526.pdf) · [December 3 DOL release](https://oui.doleta.gov/press/2026/120326.pdf)
+
+Seven read-only checks used the existing archive. The prior-week
+revision received an insufficient verdict one microsecond before the
+archive's recorded local publication and support at the boundary.
+The checker rejected the correct count assigned to the wrong week and
+verified the separate continuing-claims revision for November 14.
+The December 10 prospective edition remained insufficient. A scratch
+test also reproduced a field conflict when its second scheduled
+receipt became visible. This evidence establishes what the releases
+reported at the research cutoff. A C26 decision still needs the
+separate archived market inputs and registered decision rules.
+
+```sh
+uv run --no-sync python scripts/verify_release_claim.py --edition 2026-12-03 \
+  --jobless initial_claims previous_revised --week-ending 2026-11-21 \
+  --expected 191000 --history-archive tmpvbebmo68 \
+  --as-of 2026-12-06T01:46:36.726155Z \
+  --cite '2026-12-03/tmpvbebmo68#initial_claims/previous_revised'
+```
+
+The private `jobless-claim-field-replay-1vcwgik6/rehearsal.json` has SHA-256
+`e68459338d3c39fd89a9eec28383848f8711c1736545fcacae098c6061478941`.
+[C26 operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)

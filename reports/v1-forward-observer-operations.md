@@ -3172,6 +3172,16 @@ coverage and the claims pairs visible at 10:00 a.m. Eastern. A verified
 publisher edition, a verified pair and market coverage each have their
 own status.
 
+The release claim checker can verify a seasonally adjusted initial or
+continuing claims figure by edition, reference Saturday, and field.
+For prior-week fields, the checker uses the prior reference Saturday.
+The published weekly change compares the current count with the prior
+level in the same edition. A citation identifies the exact field and
+receipt. Two visible captures that disagree on the selected field
+produce a conflict. Before local publication the verdict is
+insufficient. Each claim still has its own decision cutoff.
+[Claim checker](../scripts/verify_release_claim.py) · [Historical example](../research/working-notebook.md#e535-verify-which-claims-edition-reported-a-number)
+
 The December 11 audit checks the C28 Census HTML/PDF edition and seven
 IWM/SPY IEX REST quote samples. Both bind to the same verified Census
 schedule. The edition check retains each attempt's first availability

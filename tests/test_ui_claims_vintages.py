@@ -1,6 +1,6 @@
 import json
 import sys
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_ui_claims_2025_archive as archive_2025  # noqa: E402
 import audit_ui_claims_calendar as calendar_audit  # noqa: E402
 import audit_ui_claims_vintages as claims  # noqa: E402
+import verify_release_claim as verifier  # noqa: E402
 
 
 def test_claims_edition_keeps_reference_weeks_and_original_prior_values(monkeypatch):
@@ -188,3 +189,110 @@ def test_claims_run_due_uses_the_calendar_date_of_the_slot(tmp_path, monkeypatch
     monkeypatch.setattr(sys, "argv", ["claims", "run-due", "--root", str(tmp_path)])
     assert claims.main() == 0
     assert json.loads(capsys.readouterr().out) == {"status": "outside_capture_window"}
+
+
+def test_claim_verifier_keeps_reference_weeks_and_revision_fields_separate(tmp_path, monkeypatch):
+    day = "2026-12-03"
+    publication = datetime(2026, 12, 6, 1, 46, tzinfo=UTC)
+    edition = {
+        "release_date_et": day,
+        "initial_claims": {
+            "week_ending": "2026-11-28",
+            "advance": 181000,
+            "previous_advance": 189000,
+            "previous_revised": 191000,
+            "published_weekly_change": -10000,
+        },
+    }
+
+    def history(archive, attempt, cutoff):
+        assert archive == tmp_path / claims.ARCHIVE and attempt == "tmpfixture"
+        if cutoff < publication:
+            return {"status": "not_observed"}
+        return {
+            "status": "verified",
+            "available_at_utc": publication.isoformat(),
+            "editions": [{}] * 4 + [edition],
+            "receipt_sha256": {day: "1" * 64},
+        }
+
+    monkeypatch.setattr(claims, "verify_history", history)
+
+    def check(at, field, week, expected, cited=()):
+        return verifier.review_jobless(
+            tmp_path,
+            day,
+            at,
+            "initial_claims",
+            field,
+            date.fromisoformat(week),
+            expected,
+            cited,
+            history="tmpfixture",
+        )
+
+    prior_week = "2026-11-21"
+    old_citation = f"{day}/tmpfixture#initial_claims/previous_advance"
+    pending = check(
+        publication - timedelta(microseconds=1), "previous_advance", prior_week, "189000"
+    )
+    assert pending["status"] == "insufficient" and pending["evidence"] == []
+    initial = check(publication, "previous_advance", prior_week, "189000", (old_citation,))
+    assert initial["status"] == "supported" and initial["citation_check"]["matches"]
+    assert initial["evidence"][0]["field_path"] == [
+        "editions",
+        4,
+        "initial_claims",
+        "previous_advance",
+    ]
+    revised = check(publication, "previous_revised", prior_week, "191000", (old_citation,))
+    assert revised["status"] == "supported" and not revised["citation_check"]["matches"]
+    wrong_week = check(publication, "previous_revised", "2026-11-28", "191000")
+    assert (
+        wrong_week["status"] == "contradicted" and wrong_week["observed_week_ending"] == prior_week
+    )
+    assert (
+        check(publication, "published_weekly_change", "2026-11-28", "-10000")["status"]
+        == "supported"
+    )
+    with pytest.raises(ValueError, match="finite value in claims"):
+        check(publication, "advance", "2026-11-28", "181000.25")
+
+
+def test_scheduled_claim_verifier_reports_field_conflict_at_the_second_publication(
+    tmp_path, monkeypatch
+):
+    day = claims.PILOT_DATE
+    first = claims.scheduled_at(day) + timedelta(minutes=1, seconds=1)
+    second = first + timedelta(minutes=5)
+
+    def attempts(archive, edition, cutoff):
+        assert archive == tmp_path / claims.ARCHIVE and edition == day
+        return {
+            slot: {
+                "status": "verified",
+                "available_at_utc": at.isoformat(),
+                "release_date_et": str(day),
+                "receipt_sha256": {"dated-pdf": "a" * 64},
+                "continuing_claims": {"week_ending": "2026-11-28", "advance": value},
+            }
+            if at <= cutoff
+            else {"status": "pending"}
+            for slot, at, value in (("plus-1m", first, 1730000), ("plus-6m", second, 1729000))
+        }
+
+    monkeypatch.setattr(claims, "scheduled_attempts", attempts)
+
+    def check(at):
+        return verifier.review_jobless(
+            tmp_path, str(day), at, "continuing_claims", "advance", date(2026, 11, 28), "1730000"
+        )
+
+    assert check(first - timedelta(microseconds=1))["status"] == "insufficient"
+    assert check(second - timedelta(microseconds=1))["status"] == "supported"
+    conflict = check(second)
+    assert conflict["status"] == "conflict" and conflict["observed_value"] is None
+    assert [item["available_at_utc"] for item in conflict["evidence"]] == [
+        first.isoformat(),
+        second.isoformat(),
+    ]
