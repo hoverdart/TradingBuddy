@@ -7146,3 +7146,15 @@ uncompared. An offline rehearsal preserved duplicate messages and
 withheld the result until publication. The new launch receipts remain
 pending.
 [Overnight historical retrieval comparison](reviews/2026-12-04-overnight-quote-rollout.md#compare-sunday-and-monday-historical-quote-retrievals)
+
+### E436. Match advance and full wholesale reports for an XLI candidate
+
+C24 proposes filtering an XLI recovery with the combination of an upward
+inventory level revision and declining wholesale sales. The audit verified
+seven March–September advance/full pairs. January and February have full
+reports and explicitly suspended advance editions. The March full report
+raised the inventory level but lowered its monthly growth rate, so the
+candidate uses the level revision. The October advance PDF and its
+calendar are verified and staged in the private runtime ahead of the
+December 9 full release. The full release and XLI receipts remain pending.
+[C24 and vintage evidence](reviews/2026-12-05-wholesale-trade-vintages.md)

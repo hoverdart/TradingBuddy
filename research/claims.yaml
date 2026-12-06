@@ -564,3 +564,28 @@ entries:
   - Confusing annualization with a monthly percentage or a change in borrowing with a change in delinquencies.
   - Treating broad XLF exposure as direct exposure to aggregate credit card balances.
   forward_evidence_shown: false
+- source_url: https://www.census.gov/wholesale/data/historical_releases.html
+  date: '2026-12-05'
+  creator: U.S. Census Bureau. C24 comparison proposed by TradingBuddy.
+  claim: 'C24 asks whether an upward revision to wholesale inventory levels,
+    alongside falling wholesale sales, helps filter an XLI recovery setup
+    after the full wholesale trade release. The comparator uses the same
+    market setup on the same eligible release days.'
+  entry_pseudocode: 'Candidate only. Require a verified advance estimate and the
+    matching full release by the eventual decision. Omit a long entry in the
+    filtered arm when the adjusted current inventory level exceeds the advance
+    estimate and adjusted monthly wholesale sales decline. Define the recovery,
+    market feed and decision cutoff in registration.'
+  exit_pseudocode: 'Use equivalent entry, sizing, exit, costs and unfilled-order
+    treatment across arms. These remain unresolved.'
+  conditions:
+  - Compare adjusted nominal inventory levels for the same reference month and merchant wholesale scope.
+  - Retain both current and prior levels and record any benchmark that separates the two editions.
+  - Treat an omitted advance release as ineligible and keep SPY as separate market context.
+  - Verify when each edition was available locally before using it in a decision.
+  expected_failure_modes:
+  - Comparing revised history with the full release as if the history were the advance estimate.
+  - Confusing a revision to the inventory level with a revision to the published growth rate.
+  - Interpreting nominal wholesale inventory as physical units or a direct measure of XLI holdings.
+  - Treating voluntary stockbuilding, price changes and weaker sales as one mechanism.
+  forward_evidence_shown: false
