@@ -234,6 +234,19 @@ def corroborate_full(page, month, scheduled, result):
     covers_table(cover_fields(" ".join(soup.stripped_strings), month, "full"), result)
 
 
+def inventory_revision(advance, full):
+    return {
+        "inventory_change_millions": full["inventory_current_millions"]
+        - advance["inventory_current_millions"],
+        "prior_inventory_change_millions": full["inventory_prior_millions"]
+        - advance["inventory_prior_millions"],
+        "inventory_month_change_percentage_points": str(
+            Decimal(full["inventory_month_change_percent"])
+            - Decimal(advance["inventory_month_change_percent"])
+        ),
+    }
+
+
 def audit(folder, *, fetch=False):
     calendar_body, calendar = read_source(folder, "calendar", CALENDAR, fetch=fetch)
     schedules = calendar_editions(calendar_body)
@@ -290,14 +303,7 @@ def audit(folder, *, fetch=False):
             if not schedules["advance"][month] < schedules["full"][month]:
                 raise ValueError("Wholesale full release does not follow its advance release")
             result["revision"] = {
-                "inventory_change_millions": full["inventory_current_millions"]
-                - advance["inventory_current_millions"],
-                "prior_inventory_change_millions": full["inventory_prior_millions"]
-                - advance["inventory_prior_millions"],
-                "inventory_month_change_percentage_points": str(
-                    Decimal(full["inventory_month_change_percent"])
-                    - Decimal(advance["inventory_month_change_percent"])
-                ),
+                **inventory_revision(advance, full),
                 "crosses_october_annual_revision": schedules["advance"][month].date()
                 < BENCHMARK_DATE
                 <= schedules["full"][month].date(),

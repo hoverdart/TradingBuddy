@@ -63,3 +63,40 @@ Its SHA-256 is
 `30a8e902ee7064012101d20d7af65fb55650233ff9a2428296914eb712b76ccc`.
 The full report and matched XLI inputs remain pending.
 [October advance PDF](https://www.census.gov/econ/indicators/2026/advance_report2610.pdf) · [Wholesale release schedule](https://www.census.gov/wholesale/release_schedule.html)
+
+## Observe the December 9 release
+
+The Mac's forward runtime is scheduled to request the current Census
+HTML and PDF at 10:01 and 10:06 a.m. Eastern (15:01 and 15:06 UTC).
+Each poll retains both raw receipts with their request and receipt
+times. Verification checks the October edition, the printed release
+clock, the HTML's PDF link and the adjusted sales and inventory
+headlines against the PDF table. A stale edition or a late response
+remains in the archive and cannot supply a revision.
+
+The baseline is rebuilt from the checksum-bound calendar, advance
+archive index and October advance PDF. The inventory revision is
+visible only after the verified full report is published locally. The
+readout records the dollar-level revision, the prior-month adjustment
+and the change in published monthly growth separately. If both polls
+verify, it shows whether they agree at each minute cutoff.
+
+The IEX subscription starts at 10:02 a.m. Eastern, with planned XLI and
+SPY coverage from 10:03 through 10:25 and 45 seconds to receive the final
+bars. The existing opening stream runs through 10:00:45 and the next
+scheduled IEX connection launches at 10:28. This window covers the
+post-release period beginning at 10:03. It provides no observation at
+10:00 or before the release. A 10:27 readout reconstructs the availability
+of quotes, completed bars and the verified Census pair at each minute
+cutoff. [Alpaca WebSocket connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data#connection)
+
+The publisher preflight verified the September control (CB26-168) against
+both Census endpoints and rebuilt the staged October advance (CB26-195).
+Alpaca acknowledged quotes, bars and updated bars for both symbols.
+All three scheduled jobs returned the expected outside-window status
+on a rehearsal launch. December 9 receipts remain pending.
+
+```sh
+uv run python scripts/observe_wholesale_release.py status
+uv run python scripts/observe_wholesale_market.py status
+```

@@ -44,7 +44,11 @@ def read_source(folder, name, url, *, fetch):
             )
         publish(path, record)
     record = json.loads(path.read_bytes())
-    body, received = verify_response(record, url, stamp(record["received_at_utc"]))
+    return decode_source(record, name, url, stamp(record["received_at_utc"]))
+
+
+def decode_source(record, name, url, cutoff):
+    body, received = verify_response(record, url, cutoff)
     if not body or record["http_status"] != 200 or record["error"] is not None:
         raise ValueError(f"HTTP source unavailable for {name}")
     return body, {

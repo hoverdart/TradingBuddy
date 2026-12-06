@@ -7158,3 +7158,16 @@ candidate uses the level revision. The October advance PDF and its
 calendar are verified and staged in the private runtime ahead of the
 December 9 full release. The full release and XLI receipts remain pending.
 [C24 and vintage evidence](reviews/2026-12-05-wholesale-trade-vintages.md)
+
+### E437. Schedule the first prospective wholesale-release observation
+
+The December 9 capture polls the October wholesale HTML and PDF at
+10:01 and 10:06 a.m. Eastern. Both endpoints corroborated the September
+control in preflight, and the staged October advance rebuilt from its
+original receipts. The dedicated XLI and SPY IEX window begins at
+10:03, after the opening stream, and ends at 10:25. The subscription
+preflight acknowledged quotes, bars and bar updates for both symbols.
+The 10:27 readout will show which verified Census pair and market inputs
+were locally available at each minute cutoff. The full report and live
+market receipts are due December 9.
+[C24 observation plan](reviews/2026-12-05-wholesale-trade-vintages.md#observe-the-december-9-release)
