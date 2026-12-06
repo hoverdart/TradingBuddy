@@ -8941,3 +8941,28 @@ checks. The operator job runs at 10:52 a.m. Eastern December 7–10 and
 deployment receipt `20261206T072058909674Z` has SHA-256
 `fabc899fe673e0a68ff38c7b08230ad6ecda5c10f52a4520d3fdbd6764757835`.
 The market-hours results remain pending.
+
+### E505. Measure when H1’s exact bar inputs become available
+
+The December 11 report now checks XLF’s first 30 opening bars and the
+two completed bars used at each H1 crossing check from 10:01 to 10:15
+a.m. Eastern. It records missing minutes and the first clock at which
+all required bars were observed. Local receipt and disk commit are
+reported separately. A gap between the range and the crossing pair
+can leave H1’s inputs complete while breaking H2’s continuous history.
+[H1 rule](../src/tradingbuddy/strategies/opening_range.py) · [Input timing audit](../scripts/opening_reference_windows.py)
+
+Across the verified December 2 and 4 IEX captures, all 120 XLF and
+SPY opening bars arrived after their nominal closes. Local delays
+ranged from 22.452 to 327.072 ms. XLF’s bar that closed at 10:00 arrived
+98.831 ms later on December 2 and 224.659 ms later on December 4.
+Both captures ended before the first H1 crossing minute completed.
+
+In the extended synthetic capture, the first H1 inputs were complete
+at 10:01:00.000001, within the 10:01:45 observer deadline. The audit
+retained the unavailable result at 10:01, and the saved abstention
+reproduced. The December 11 publisher and operator check are loaded
+with the new audit scope. Three earlier reports still reproduced.
+Private receipt `20261206T072526442888Z` has SHA-256
+`0e49d4b896d2022063288376ecb62ac3462d1b34837e5ffc7f809c3623cb2f53`.
+The market-hours H1 result remains pending.

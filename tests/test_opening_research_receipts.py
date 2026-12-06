@@ -54,6 +54,7 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         "--include-quote-connections",
         "--include-wick-inputs",
         "--include-h1-reconciliation",
+        "--include-h1-inputs",
     ]
     monkeypatch.setattr(sys, "argv", receipts_args)
     monkeypatch.setattr(receipts, "datetime", ReportClock)
@@ -734,7 +735,11 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         "verification_sha256": "verified-digest",
         "verification_available_at_utc": (opened + timedelta(minutes=48)).isoformat(),
     }
-    monkeypatch.setattr(receipts, "iex_opening", lambda *_, include_wick_inputs=False: original)
+    monkeypatch.setattr(
+        receipts,
+        "iex_opening",
+        lambda *_, include_wick_inputs=False, include_h1_inputs=False: original,
+    )
     body_time = last_page - timedelta(milliseconds=15)
     report = {
         "stream_verification_sha256": original["verification_sha256"],
@@ -1049,10 +1054,39 @@ def test_opening_reference_coverage_uses_receive_and_committed_clocks_independen
     assert result["at_disk_commit"]["paired"]["33"]["max_complete_trailing_lookback_minutes"] == 31
     assert result["at_disk_commit"]["paired"]["45"]["opening_range_and_test_pair_complete"]
     assert "h2_xlf_inputs" not in result
+    assert "h1_xlf_inputs" not in result
 
+    _, h1_deadline = receipts.opening_bounds(session, minutes=probe.H1_ENTRY_MINUTES)
     with_wick = receipts.opening_reference_receipts(
-        verified, observations, opening, minutes, missing_bars_only=False, include_wick_inputs=True
+        verified,
+        observations,
+        opening,
+        minutes,
+        missing_bars_only=False,
+        include_wick_inputs=True,
+        h1_observer_deadline=h1_deadline,
     )
+    h1 = with_wick["h1_xlf_inputs"]
+    first = opening + 31 * receipts.MINUTE
+    assert list(h1["at_local_receipt"]) == [str(offset) for offset in range(31, 46)]
+    assert h1["at_local_receipt"]["31"]["inputs_available_at_cutoff"]
+    assert h1["at_disk_commit"]["31"] == {
+        "cutoff_utc": first.isoformat(),
+        "crossing_pair_minute_starts_utc": [
+            (first - 2 * receipts.MINUTE).isoformat(),
+            (first - receipts.MINUTE).isoformat(),
+        ],
+        "required_minutes": 31,
+        "unrecorded_minutes": [],
+        "minutes_available_after_cutoff": [(first - receipts.MINUTE).isoformat()],
+        "inputs_available_at_cutoff": False,
+        "first_complete_inputs_at_utc": (first + tick).isoformat(),
+        "observer_deadline_utc": h1_deadline.isoformat(),
+        "inputs_complete_by_observer_deadline": True,
+    }
+    assert h1["at_local_receipt"]["32"]["inputs_available_at_cutoff"]
+    assert "observer_deadline_utc" not in h1["at_local_receipt"]["32"]
+    assert h1["at_local_receipt"]["32"]["required_minutes"] == 32
     wick = with_wick["h2_xlf_inputs"]
     assert list(wick["at_local_receipt"]) == ["35", "40", "45"]
     assert wick["at_local_receipt"]["35"]["status"] == "inputs_available_at_cutoff"
@@ -1072,12 +1106,24 @@ def test_opening_reference_coverage_uses_receive_and_committed_clocks_independen
     trimmed = [
         item for item in observations if (item.symbol, item.event_time) != ("XLF", missing_minute)
     ]
-    with_gap = receipts.opening_reference_receipts(
-        verified, trimmed, opening, minutes, missing_bars_only=True, include_wick_inputs=True
-    )["h2_xlf_inputs"]["at_disk_commit"]["45"]
+    gap_report = receipts.opening_reference_receipts(
+        verified,
+        trimmed,
+        opening,
+        minutes,
+        missing_bars_only=True,
+        include_wick_inputs=True,
+        h1_observer_deadline=h1_deadline,
+    )
+    with_gap = gap_report["h2_xlf_inputs"]["at_disk_commit"]["45"]
     assert with_gap["unrecorded_minutes"] == [missing_minute.isoformat()]
     assert not with_gap["minutes_available_after_cutoff"]
     assert with_gap["first_complete_history_at_utc"] is None
+    h1_gap = gap_report["h1_xlf_inputs"]["at_disk_commit"]
+    assert h1_gap["43"]["unrecorded_minutes"] == [missing_minute.isoformat()]
+    assert h1_gap["43"]["first_complete_inputs_at_utc"] is None
+    assert h1_gap["44"]["inputs_available_at_cutoff"]
+    assert h1_gap["45"]["inputs_available_at_cutoff"]
 
     removed = receipts.opening_reference_receipts(
         {**verified, "frame_commit_receipts": commits[1:]},
@@ -1110,6 +1156,22 @@ def test_wick_input_clock_requires_positive_volume_on_the_current_minute_only():
     assert windows["40"]["status"] == "final_minute_lacks_positive_volume"
     assert windows["40"]["final_minute_positive_volume_at_cutoff"] is False
     assert windows["45"]["status"] == "inputs_available_at_cutoff"
+
+
+def test_h1_first_window_distinguishes_the_nominal_cutoff_and_observer_deadline():
+    opening, deadline = receipts.opening_bounds(
+        receipts.EXTENDED_SESSION, minutes=probe.H1_ENTRY_MINUTES
+    )
+    expected = [opening + offset * receipts.MINUTE for offset in range(probe.H1_ENTRY_MINUTES)]
+    available = {minute: minute + receipts.MINUTE for minute in expected}
+    available[expected[-1]] = deadline
+    row = receipts.h1_input_windows(expected, available, deadline)["31"]
+    assert not row["inputs_available_at_cutoff"]
+    assert row["inputs_complete_by_observer_deadline"]
+    available[expected[-1]] += timedelta(microseconds=1)
+    row = receipts.h1_input_windows(expected, available, deadline)["31"]
+    assert not row["inputs_complete_by_observer_deadline"]
+    assert row["first_complete_inputs_at_utc"] == available[expected[-1]].isoformat()
 
 
 def test_late_candles_bind_to_the_reference_capture_without_reclassifying_original_close(

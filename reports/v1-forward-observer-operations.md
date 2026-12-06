@@ -1681,6 +1681,13 @@ the full history was present, using both local receipt and disk
 commit clocks. The December 11 job is loaded with this scope.
 [H2 input timing](../research/working-notebook.md#e498-check-the-five-minute-wick-inputs-at-their-original-clocks)
 
+The December 11 report also records the exact XLF inputs for each
+H1 crossing check from 10:01 through 10:15 a.m. Eastern. For the first
+check it shows whether the full set had arrived or committed by
+10:01:45, alongside what was visible at the nominal 10:01 cutoff.
+The saved shadow decision still uses the nominal cutoff.
+[H1 input timing](../research/working-notebook.md#e505-measure-when-h1s-exact-bar-inputs-become-available)
+
 The 45-minute collector also publishes an H1-specific committed prefix
 for the 10:01 a.m. Eastern cutoff. The observation-only shadow reader
 can record a decision when that prefix is published. Its 10:19 audit

@@ -19,10 +19,17 @@ from opening_receipt_publication import publish_timed_report, read_timed_report
 from opening_reference_windows import (
     MINUTE,
     OPENING_RANGE_MINUTES,
+    h1_input_windows,
     reference_windows,
     wick_input_windows,
 )
-from probe_alpaca_stream import MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
+from probe_alpaca_stream import (
+    H1_ENTRY_MINUTES,
+    MODEL_MINUTES,
+    RESEARCH_MINUTES,
+    SYMBOLS,
+    opening_bounds,
+)
 from probe_alpaca_stream import opening_archive as opening_archive
 from verify_alpaca_stream import opening_capture
 
@@ -110,7 +117,14 @@ def h1_reconciliation(root, session, scheduled_at, checked_at):
 
 
 def opening_reference_receipts(
-    verified, observations, opening, minutes, *, missing_bars_only, include_wick_inputs=False
+    verified,
+    observations,
+    opening,
+    minutes,
+    *,
+    missing_bars_only,
+    include_wick_inputs=False,
+    h1_observer_deadline=None,
 ):
     checked_separately = {"missing_duplicate_or_early_bar"}
     if missing_bars_only:
@@ -171,6 +185,19 @@ def opening_reference_receipts(
                 else {}
             ),
         }
+    if h1_observer_deadline is not None:
+        report["h1_xlf_inputs"] = {
+            "at_local_receipt": h1_input_windows(expected, received["XLF"], h1_observer_deadline),
+            **(
+                {
+                    "at_disk_commit": h1_input_windows(
+                        expected, committed["XLF"], h1_observer_deadline
+                    )
+                }
+                if commits is not None
+                else {}
+            ),
+        }
     return report
 
 
@@ -183,6 +210,7 @@ def iex_opening(
     minutes=MODEL_MINUTES,
     *,
     include_wick_inputs=False,
+    include_h1_inputs=False,
 ):
     attempt, manifest, blocker = opening_capture(root, session, checked_at, minutes)
     if blocker:
@@ -220,6 +248,9 @@ def iex_opening(
             minutes,
             missing_bars_only=bool(source["missing"]) and not source["interruptions"],
             include_wick_inputs=include_wick_inputs,
+            h1_observer_deadline=(
+                opening_bounds(session, minutes=H1_ENTRY_MINUTES)[1] if include_h1_inputs else None
+            ),
         )
         if quotes["status"] == "verified":
             result["quote_boundary_coverage"] = verified["quote_boundary_coverage"]
@@ -507,6 +538,7 @@ def session_status(
     include_quote_connections=False,
     include_wick_inputs=False,
     include_h1_reconciliation=False,
+    include_h1_inputs=False,
 ):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
@@ -520,6 +552,7 @@ def session_status(
             deadline,
             minutes,
             include_wick_inputs=include_wick_inputs,
+            include_h1_inputs=include_h1_inputs,
         ),
         opening + timedelta(minutes=minutes + 3),
         checked_at,
@@ -588,6 +621,7 @@ def replay_saved_report(saved, metadata, root):
             include_quote_connections=metadata.get("include_quote_connections", False),
             include_wick_inputs=metadata.get("include_wick_inputs", False),
             include_h1_reconciliation=metadata.get("include_h1_reconciliation", False),
+            include_h1_inputs=metadata.get("include_h1_inputs", False),
         )
         if row != replayed:
             absent = object()
@@ -638,6 +672,11 @@ def main():
         action="store_true",
         help="Check the separately published H1 decision audit and its deadline result",
     )
+    parser.add_argument(
+        "--include-h1-inputs",
+        action="store_true",
+        help="Check the frozen H1 bar inputs at each extended opening cutoff",
+    )
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -654,6 +693,7 @@ def main():
         or args.include_quote_connections
         or args.include_wick_inputs
         or args.include_h1_reconciliation
+        or args.include_h1_inputs
     ):
         parser.error(
             "Report verification uses the retained scope and accepts no new report options"
@@ -689,6 +729,7 @@ def main():
             **({"include_quote_connections": True} if args.include_quote_connections else {}),
             **({"include_wick_inputs": True} if args.include_wick_inputs else {}),
             **({"include_h1_reconciliation": True} if args.include_h1_reconciliation else {}),
+            **({"include_h1_inputs": True} if args.include_h1_inputs else {}),
             "sessions": [
                 session_status(
                     root,
@@ -697,6 +738,7 @@ def main():
                     include_quote_connections=args.include_quote_connections,
                     include_wick_inputs=args.include_wick_inputs,
                     include_h1_reconciliation=args.include_h1_reconciliation,
+                    include_h1_inputs=args.include_h1_inputs,
                 )
                 for session in sessions
             ],
