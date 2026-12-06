@@ -9018,3 +9018,24 @@ Private receipt `20261206T073502584622Z` has SHA-256
 The current balance is one piece of the broker evidence. The cash
 account type, order reservations, and release of individual sell fills
 remain to be verified against an authenticated account observation.
+
+### E508. Prepare the opening check for an independent observer
+
+The Mac’s scheduled operator check now saves a compact export of its
+first result for each session. The export contains the outcome, known
+reason codes, clocks, and the hash of the saved local report. Detailed
+diagnostics and market data stay in the private archive. A standalone
+receiver can pull the export over SSH using an existing trusted host
+key. It distinguishes an unavailable source, a missing result, and a
+result that fails verification.
+[Mac operator check](../scripts/watch_opening_research_receipts.py) · [Independent receiver](../scripts/opening_operator_delivery.py)
+
+The local transport rehearsal reproduced all three distinctions and
+verified that the received hash matched the retained Mac report. The
+scheduled Mac job passed an off-window launch with export enabled for
+December 7–11. The Pi answered at its known address, but rejected the
+Mac’s SSH authentication. Receiver installation and on-device
+delivery therefore remain unverified.
+
+Private deployment receipt `20261206T074200155965Z` has SHA-256
+`55c9699cc9795a349fceeb2d3dc5713015506a5b4c920ba9de938e35663efc73`.

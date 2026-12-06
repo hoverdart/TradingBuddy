@@ -9,11 +9,42 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import check_opening_research_receipts as receipts  # noqa: E402
 import opening_context_receipts as context_receipts  # noqa: E402
+import opening_operator_delivery as delivery  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
 import watch_opening_research_receipts as operator  # noqa: E402
 
 from tradingbuddy.data.alpaca_receipts import ReceiptPage  # noqa: E402
+
+
+def test_operator_export_binds_first_saved_report_and_omits_detail(tmp_path, monkeypatch):
+    session = receipts.EXTENDED_SESSION
+    checked = delivery.operator_time(session)
+    published = checked + timedelta(seconds=1)
+    monkeypatch.setattr(publication, "now_utc", lambda: published)
+    report = {
+        "session_date_et": session.isoformat(),
+        "checked_at_utc": checked.isoformat(),
+        "status": "attention_required",
+        "reasons": ["publisher_evidence_unverified"],
+        "detail": "a private archive path",
+    }
+    path = tmp_path / "operator.json"
+    publication.publish_timed_report(path, report)
+    operator.export_operator_result(tmp_path, session, report, path, published)
+    export = tmp_path / delivery.EXPORT_ARCHIVE / f"{session.isoformat()}.json"
+    first = export.read_bytes()
+    observed = delivery.verified_export(first, session, published)
+    assert observed["operator_report_sha256"] == sha256(path.read_bytes()).hexdigest()
+    assert b"private archive path" not in first
+    with pytest.raises(ValueError, match="failed verification"):
+        delivery.verified_export(first, session, checked)
+
+    retry = tmp_path / "operator-retry.json"
+    revised = {**report, "status": "verified", "reasons": []}
+    publication.publish_timed_report(retry, revised)
+    operator.export_operator_result(tmp_path, session, revised, retry, published)
+    assert export.read_bytes() == first
 
 
 @pytest.mark.parametrize("case", ["verified", "section_failed", "late_start", "tampered_report"])

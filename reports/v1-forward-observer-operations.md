@@ -1954,6 +1954,19 @@ its result when a later retry publishes. Delivery is local to the Mac.
 uv run --no-sync python scripts/watch_opening_research_receipts.py --session 2026-12-11
 ```
 
+The scheduled Mac check also exports its first result to
+`data/quarantine/opening-research-operator-export/`. The standalone
+receiver uses read-only SSH with an existing trusted host key. After
+the scheduled check minute ends it can distinguish an unavailable
+source, absent export, invalid export, and a received result. It exits
+3 when the result requires attention or delivery cannot be verified.
+SV Pi installation and delivery are pending SSH access.
+[Independent observer rehearsal](../research/working-notebook.md#e508-prepare-the-opening-check-for-an-independent-observer)
+
+```sh
+python3 scripts/opening_operator_delivery.py --session 2026-12-11 --ssh-host "$tradingbuddy_mac_ssh"
+```
+
 #### Historical quote verification and late receipts
 
 The two scheduled IEX history jobs require the stream verification's

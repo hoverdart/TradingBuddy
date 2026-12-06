@@ -8,8 +8,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import check_opening_research_receipts as opening
+from opening_operator_delivery import EXPORT_ARCHIVE, make_export, operator_time, verified_export
 from opening_receipt_publication import publish_timed_report, read_timed_report
 from public_http_receipt import stamp
+
+from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/opening-research-operator-checks")
 EASTERN = ZoneInfo("America/New_York")
@@ -144,6 +147,22 @@ def operator_check(root, session, as_of):
     return {**report, "status": "attention_required" if reasons else "verified", "reasons": reasons}
 
 
+def export_operator_result(root, session, result, receipt_path, now):
+    if not operator_time(session) <= stamp(result["checked_at_utc"]):
+        return
+    destination = opening.checked_path(root / EXPORT_ARCHIVE / f"{session.isoformat()}.json")
+    if destination.is_file():
+        verified_export(destination.read_bytes(), session, now)
+        return
+    source = read_timed_report(receipt_path, now)
+    if source is None or json.loads(source[0]) != result:
+        raise ValueError("Off-host export requires the published local operator result")
+    raw, _ = source
+    payload = make_export(result, sha256(raw).hexdigest(), now)
+    verified_export(json.dumps(payload), session, now)
+    publish(destination, payload)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -151,10 +170,13 @@ def main():
     )
     parser.add_argument("--root", type=Path, default=opening.DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
+    parser.add_argument("--export-operator-status", action="store_true")
     parser.add_argument(
         "--as-of", type=stamp, help="Check a past clock without retaining a receipt"
     )
     args = parser.parse_args()
+    if args.export_operator_status and not args.retain:
+        parser.error("Off-host export requires a retained local operator check")
     now = datetime.now(UTC)
     if args.as_of is not None and (args.retain or args.as_of > now):
         parser.error("A past clock is only supported for read-only checks")
@@ -166,6 +188,8 @@ def main():
         if args.retain:
             path = root / ARCHIVE / args.session.isoformat() / f"{now:{opening.STAMP}}.json"
             publish_timed_report(path, result)
+            if args.export_operator_status:
+                export_operator_result(root, args.session, result, path, datetime.now(UTC))
     except UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))
