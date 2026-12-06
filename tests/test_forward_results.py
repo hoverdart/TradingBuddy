@@ -112,7 +112,11 @@ def test_report_checks_the_replayed_snapshots_and_preserves_first_publication(
     )
     signed = result(
         "v1-opening-signed-volume-prospective/final-replay.json",
-        {**base, "arms": {"model": account}, "primary_replay_sha256": sha256(primary)},
+        {
+            **base,
+            "arms": {"model": account, "cash": account, "always": account},
+            "primary_replay_sha256": sha256(primary),
+        },
     )
     assert "Entry-cap sensitivity is pending." in reporter.report(tmp_path)
     with pytest.raises(ValueError, match="Entry-cap sensitivity is pending"):
@@ -135,6 +139,7 @@ def test_report_checks_the_replayed_snapshots_and_preserves_first_publication(
     original = output.read_bytes()
     published = output.stat()
     assert b"2/2 replay snapshots verified against provider responses (780 rows)" in original
+    assert b"The frozen gate evaluates completed-session SIP replay." in original
     for artifact in (primary, signed, cap):
         assert sha256(artifact).encode() in original
     reporter.main()
@@ -150,6 +155,37 @@ def test_report_checks_the_replayed_snapshots_and_preserves_first_publication(
     with pytest.raises(ValueError, match="different primary result"):
         reporter.report(tmp_path)
     signed.write_bytes(signed_bytes)
+
+    modified = json.loads(signed_bytes)
+    modified["arms"]["always"]["net"] = "100"
+    signed.write_text(json.dumps(modified))
+    with pytest.raises(ValueError, match="different control accounts"):
+        reporter.report(tmp_path)
+    signed.write_bytes(signed_bytes)
+
+    modified = json.loads(signed_bytes)
+    modified["arms"]["model"].update(
+        closed_trades=1, events=[{"date": "2000-01-01", "net": "1", "reason": "scheduled"}]
+    )
+    signed.write_text(json.dumps(modified))
+    with pytest.raises(ValueError, match="closed trade falls outside the registered sessions"):
+        reporter.report(tmp_path)
+    signed.write_bytes(signed_bytes)
+
+    modified = json.loads(signed_bytes)
+    modified["arms"]["model"]["events"] = [{"date": day, "reason": "unresolved_exit"}]
+    signed.write_text(json.dumps(modified))
+    with pytest.raises(ValueError, match="unresolved exit disagrees with the event ledger"):
+        reporter.report(tmp_path)
+    signed.write_bytes(signed_bytes)
+
+    primary_bytes = primary.read_bytes()
+    modified = json.loads(primary_bytes)
+    modified["status"] = "passed_frozen_forward_gate"
+    primary.write_text(json.dumps(modified))
+    with pytest.raises(ValueError, match="Combined opening model verdict.*insufficient_trades"):
+        reporter.report(tmp_path, require_complete=True)
+    primary.write_bytes(primary_bytes)
 
     marker, replacement = collect("XLF", 2)
     marker.write_text(json.dumps(replacement))
@@ -168,3 +204,27 @@ def test_report_checks_the_replayed_snapshots_and_preserves_first_publication(
         reporter.main()
     assert error.value.code == 2 and not blocked_output.exists()
     assert output.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("account_changes", "control_per_trade", "combined_net", "status"),
+    [
+        ({}, "0.5", None, "passed_frozen_forward_gate"),
+        ({"terminal": "unresolved_exit", "closed_trades": 1}, None, None, "risk_failed"),
+        ({"closed_trades": 19}, "0.5", None, "insufficient_trades"),
+        ({}, None, None, "insufficient_trades"),
+        ({"net": "0"}, "0.5", None, "failed_profitability_or_control_gate"),
+        ({}, "1", None, "failed_profitability_or_control_gate"),
+        ({}, "0.5", "19.99", "met_challenger_gate"),
+        ({}, "0.5", "20", "failed_incremental_net_gate"),
+    ],
+)
+def test_report_verifies_registered_gate(account_changes, control_per_trade, combined_net, status):
+    account = {"terminal": None, "closed_trades": 20, "net": "20", "net_per_trade": "1"}
+    account.update(account_changes)
+    control = {"net_per_trade": control_per_trade}
+    combined = {"net": combined_net} if combined_net is not None else None
+    success = "met_challenger_gate" if combined is not None else "passed_frozen_forward_gate"
+    reporter.verify_gate("Fixture", status, account, control, success, combined=combined)
+    with pytest.raises(ValueError, match=f"expected {status}"):
+        reporter.verify_gate("Fixture", "incorrect", account, control, success, combined=combined)

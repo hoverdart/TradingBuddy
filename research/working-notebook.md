@@ -9618,3 +9618,32 @@ The committed validation summary concludes that the frozen H1 and H2
 results do not support promotion. The replay approval covers exploration
 and validation. The final holdout remains outside that approval.
 [Frozen protocol and validation summary](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)
+
+### E531. Verify the final forward verdict before publication
+
+The forward publisher already checked that the result files used the exact
+archived SIP snapshots. It could still print an incorrect stored verdict.
+The publisher now checks each verdict against the registered gate, matches
+closed trades to unique exchange sessions in the study, and checks unresolved
+exits against the event ledger. The signed-volume comparison requires the
+same controls and the registered strict improvement over the combined model.
+Scratch tests rejected a premature pass, a trade outside the study, an
+unresolved exit missing from the terminal state and different controls.
+The installed preview returned pending. A direct publication attempt
+exited 2 and created no file while the study is open. The deployment
+receipt `forward-report-gates-zmmr5jt5/deployment.json` has SHA-256
+`cfed1628a2e7a538db1cdaaf166d359c8e2ab5c23865d1061d91e02c0a7f5e3d`.
+
+The live IEX readback independently found 29 of 30 opening bars per symbol
+at 10:00 a.m. Eastern on December 2 and 4. The first complete receive grids
+were 98.831 ms and 224.659 ms late. December 3 had no verified full-opening
+capture in this audit. The final SIP report now states that time-of-decision
+bar and quote evidence is required separately for paper readiness.
+
+The pinned Alpaca paper account passed the read-only identity, permissions
+and empty-book checks on December 6. The broker showed the session closed
+and reported December 7 at 14:30 UTC as the next open. In a temporary fake
+broker run, the supervisor killed the executor after a partial fill and
+reconciled one submission with zero duplicates. The supervised broker drill
+still requires an operator in a foreground terminal during the regular session.
+[Final report verification](../reports/v1-forward-observer-operations.md#verify-the-snapshots-used-by-the-final-report) · [Broker readiness](../reports/v1-forward-observer-operations.md#read-only-paper-account-check)

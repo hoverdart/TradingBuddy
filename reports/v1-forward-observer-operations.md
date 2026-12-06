@@ -3096,6 +3096,15 @@ coverage or archive mismatch displays the affected date and symbol and
 blocks both the strategy summary and Markdown publication. An identical
 retry succeeds and preserves the first Markdown file.
 
+The publisher independently checks each saved model verdict against its
+frozen gate. Each account's closed trades must reconcile with unique
+exchange sessions in the registered window. Signed volume must use the
+same two control accounts and clear its strict incremental comparison
+with the combined model. The report states that the completed-session
+SIP evidence must be paired with local bar and quote arrival evidence
+to judge whether an opening decision can run on time. Broker recovery
+remains a separate prerequisite for paper operation.
+
 In the scratch test, either of two intact XLF snapshots passed the
 ordinary minute coverage check. Only the recorded snapshot passed the
 report's archive check. The fixture also withheld malformed result bytes

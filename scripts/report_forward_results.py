@@ -6,7 +6,7 @@ import os
 from collections import Counter
 from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
@@ -55,14 +55,66 @@ def account_row(name: str, account: dict, gate: str = "—") -> str:
     )
 
 
-def trade_date_overlap(accounts: dict[str, dict]) -> list[str]:
-    closed_dates = {}
-    for name, account in accounts.items():
-        closing_events = [event for event in account["events"] if "net" in event]
-        dates = {event["date"] for event in closing_events}
-        if not len(closing_events) == len(dates) == account["closed_trades"]:
-            raise ValueError(f"{name} closed trade dates do not reconcile")
-        closed_dates[name] = dates
+def closed_trade_dates(name: str, account: dict, sessions: set[str]) -> set[str]:
+    events = account["events"]
+    closing_events = [event for event in events if "net" in event]
+    dates = {event["date"] for event in closing_events}
+    trade_count = account["closed_trades"]
+    if (
+        type(trade_count) is not int
+        or len(closing_events) != len(dates)
+        or len(dates) != trade_count
+    ):
+        raise ValueError(f"{name} closed trade dates do not reconcile")
+    if not dates <= sessions:
+        raise ValueError(f"{name} closed trade falls outside the registered sessions")
+    unresolved_exit = any(event["reason"] == "unresolved_exit" for event in events)
+    if unresolved_exit != (account["terminal"] == "unresolved_exit"):
+        raise ValueError(f"{name} unresolved exit disagrees with the event ledger")
+    return dates
+
+
+def gate_amount(value: str | None) -> Decimal | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Invalid amount in the frozen forward gate")
+    try:
+        amount = Decimal(value)
+    except InvalidOperation as error:
+        raise ValueError("Invalid amount in the frozen forward gate") from error
+    if not amount.is_finite():
+        raise ValueError("Non-finite amount in the frozen forward gate")
+    return amount
+
+
+def verify_gate(name, status, account, control, success, *, combined=None):
+    terminal = account["terminal"]
+    if terminal is not None and (not isinstance(terminal, str) or not terminal):
+        raise ValueError(f"{name} has an invalid terminal state")
+    net = gate_amount(account["net"])
+    net_per_trade = gate_amount(account["net_per_trade"])
+    control_per_trade = gate_amount(control["net_per_trade"])
+    if terminal is not None:
+        expected = "risk_failed"
+    elif account["closed_trades"] < 20 or control_per_trade is None:
+        expected = "insufficient_trades"
+    elif net is None or net_per_trade is None:
+        raise ValueError(f"{name} is missing amounts required by the frozen gate")
+    elif net <= 0 or net_per_trade <= control_per_trade:
+        expected = "failed_profitability_or_control_gate"
+    elif combined is None:
+        expected = success
+    else:
+        combined_net = gate_amount(combined["net"])
+        if combined_net is None:
+            raise ValueError("Signed-volume gate is missing the combined model net")
+        expected = success if net > combined_net else "failed_incremental_net_gate"
+    if status != expected:
+        raise ValueError(f"{name} verdict disagrees with the frozen gate (expected {expected})")
+
+
+def trade_date_overlap(closed_dates: dict[str, set[str]]) -> list[str]:
     counts = Counter(date for dates in closed_dates.values() for date in dates)
     shared = {date for date, count in counts.items() if count > 1}
     return [
@@ -167,20 +219,36 @@ def report(root: Path, *, now: datetime | None = None, require_complete: bool = 
         if require_complete:
             raise ValueError(diagnostic)
         return diagnostic
+    combined = primary["arms"]["model"]
+    control = primary["arms"]["always"]
+    cash = primary["arms"]["cash"]
+    spy = primary["secondary_spy"]
+    model_dates = {
+        "Combined opening model": closed_trade_dates("Combined opening model", combined, days),
+        "SPY only": closed_trade_dates("SPY only", spy["account"], days),
+    }
+    closed_trade_dates("Always attempt", control, days)
+    closed_trade_dates("Cash", cash, days)
+    verify_gate(
+        "Combined opening model", primary["status"], combined, control, "passed_frozen_forward_gate"
+    )
+    verify_gate("SPY only", spy["status"], spy["account"], control, "passed_secondary_forward_gate")
     lines = [
         title,
         "",
         "The replay's exact bar snapshots passed provider and coverage verification.",
         *evidence,
         "",
+        "The frozen gate evaluates completed-session SIP replay. A decision at the live cutoff "
+        "requires separate evidence of local bar and quote arrival, followed by broker recovery "
+        "verification before paper operation.",
+        "",
         "| Account | Closed trades | Net | Net per trade | Terminal halt | Result |",
         "|---|---:|---:|---:|---|---|",
-        account_row("Combined opening model", primary["arms"]["model"], primary["status"]),
-        account_row(
-            "SPY only", primary["secondary_spy"]["account"], primary["secondary_spy"]["status"]
-        ),
-        account_row("Always attempt", primary["arms"]["always"]),
-        account_row("Cash", primary["arms"]["cash"]),
+        account_row("Combined opening model", combined, primary["status"]),
+        account_row("SPY only", spy["account"], spy["status"]),
+        account_row("Always attempt", control),
+        account_row("Cash", cash),
     ]
     signed_result = read_result(root, "v1-opening-signed-volume-prospective/final-replay.json")
     if signed_result is None:
@@ -194,16 +262,15 @@ def report(root: Path, *, now: datetime | None = None, require_complete: bool = 
         or signed["snapshot_checksums"] != checksums
     ):
         raise ValueError("Signed-volume replay references a different primary result")
-    lines.append(account_row("Signed volume", signed["arms"]["model"], signed["status"]))
-    lines.extend(
-        trade_date_overlap(
-            {
-                "Combined opening model": primary["arms"]["model"],
-                "SPY only": primary["secondary_spy"]["account"],
-                "Signed volume": signed["arms"]["model"],
-            }
-        )
+    model = signed["arms"]["model"]
+    if signed["arms"]["always"] != control or signed["arms"]["cash"] != cash:
+        raise ValueError("Signed-volume replay has different control accounts")
+    model_dates["Signed volume"] = closed_trade_dates("Signed volume", model, days)
+    verify_gate(
+        "Signed volume", signed["status"], model, control, "met_challenger_gate", combined=combined
     )
+    lines.append(account_row("Signed volume", model, signed["status"]))
+    lines.extend(trade_date_overlap(model_dates))
     cap_result = read_result(root, "v1-forward-entry-cap-sensitivity/result.json")
     if cap_result is None:
         return pending([*lines, ""], "Entry-cap sensitivity is pending.", require_complete)
