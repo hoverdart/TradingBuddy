@@ -1425,6 +1425,18 @@ The private deployment preflight SHA-256 is
 `212d69a4e7695e391cf21f340866b2e5028bd01fec7179fa6a7257c5f939458f`.
 [Opening receipt tests](../tests/test_alpaca_stream_probe.py)
 
+#### Observe status before the IEX premarket session
+
+The December 11 test opens a separate Alpaca IEX subscription at
+7:20 a.m. Eastern and keeps it through 8:05. IEX documents an initial
+status broadcast for its native feed before premarket trading. The
+test records whether Alpaca delivers any corresponding XLF or SPY
+messages. It archives raw status frames, verifies the subscription and
+receipt clocks, and publishes the results after collection. A silent
+stream leaves status unverified on that subscription. The later H1
+reader uses its own connection evidence.
+[Premarket status probe](../scripts/probe_iex_premarket_status.py) · [IEX native data specifications](https://www.iex.io/resources/trading/market-data)
+
 ### IEX quote receipts at opening minute boundaries
 
 The 30-minute opening capture can request XLF and SPY quotes on the

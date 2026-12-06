@@ -9525,3 +9525,37 @@ heartbeat limit still needs its own definition and market-hours evidence.
 | `regular-dec04-paper-quote.json` | `3decd2a376850b053afa86c61bdaa78334f5001f3c4bc9250830a65730872256` |
 | `iex-quote-paper-reference-v1.8n7f2t4d/deployment.json` | `d05d53c59222cb2bdb3a51cf70fd166657afcd65c1785722f7fccd17b9cad804` |
 | `iex-keepalive-cadence-preflight/20261206T091145992798Z.json` | `baea07c9f4b8769fd69da075b730eb0e105c355430d494e69deac32a4e47854b` |
+
+### E528. Check for an initial IEX status before the opening subscription
+
+IEX's native TOPS specification describes a premarket broadcast of
+each security's trading and operational halt status. The TOPS SNAP
+specification also includes the latest available status fields and a
+snapshot sequence number. A direct-feed implementation would need a
+valid snapshot and continuity into the subsequent updates. Alpaca
+documents the event schema without a guarantee that its IEX WebSocket
+relays the initial broadcast. Nasdaq's public notice feed can add halt
+context. An empty notice board gives no positive status evidence.
+[IEX TOPS and TOPS SNAP specifications](https://www.iex.io/resources/trading/market-data) · [Alpaca status messages](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data#trading-status) · [Public notice evidence](reviews/2026-12-04-exchange-status-rehearsal.md#current-public-halt-notices-and-their-receipt-times)
+
+The new read-only observer keeps one XLF/SPY IEX subscription from
+7:20 through 8:05 a.m. Eastern, spanning IEX's 8:00 premarket start.
+It stores the raw status frames and local receipt times, reporting
+silence separately from a failed connection. Fixtures covered an
+explicit trading-status message, silence and a disconnect. A frame
+received after the deadline stayed outside the capture. The decoder
+also rejected modified frame bytes.
+[IEX trading hours](https://www.iex.io/resources/trading/trading-hours-holidays) · [Probe](../scripts/probe_iex_premarket_status.py)
+
+An authenticated 15-second off-hours run verified the subscription and
+received no status messages. The installed interpreter reproduced it
+from the saved archive. The December 11 job passed an off-window
+launch, and the existing AC assertion covers the observation window.
+The native sample download returned HTTP 401. The market-hours
+broadcast and direct-feed entitlement remain unverified.
+
+| Private receipt | SHA-256 |
+| --- | --- |
+| `public-source-check-8l4tw78s/source-check.json` | `b4b608cc955f3091c75e9057bc2c1c72080bf72b4ee8c6ca910ab5f5641c6c` |
+| `20261206T091558819734Z-ytf1jf3d/status-observation.json` | `d5eaf7ce0a0e50f8164758d219a44dbd3b00397b76f11ceee787edb1871d8bb6` |
+| `iex-premarket-status-v1.35jxdmlc/deployment.json` | `902ebafad774f2c717cc9d8f5ed5f7d56de2f8c27c8ca635ef0d74602bb23d30` |
