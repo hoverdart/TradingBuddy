@@ -7345,3 +7345,35 @@ The five original PDF receipts reproduced from the private history
 archive. Its observation SHA-256 is
 `9ec6a92b50b140dda1c7916498788947b5a104270351130349fe095d2ee7b378`.
 [Claims source audit](../scripts/audit_ui_claims_vintages.py)
+
+### E450. Separate December claims releases by calendar context
+
+The St. Louis Fed and New York Fed calendars agree on all four
+remaining December claims dates at 8:30 a.m. Eastern. The audit also
+checks the BLS and Census calendars through 10:00 a.m. inclusive and
+reads the exchange session close. Earlier or later news outside that
+calendar window can still affect the opening.
+
+| Claims date | Other scheduled evidence through 10:00 a.m. Eastern | Session context |
+| --- | --- | --- |
+| December 10 | CPI and real earnings at 8:30, quarterly services at 10:00 | Simultaneous release rehearsal |
+| December 17 | Import and export prices, housing starts and Philadelphia Fed manufacturing at 8:30, pending home sales and reserve demand elasticity at 10:00 | Simultaneous release context |
+| December 24 | New York Fed Multivariate Core Trend Inflation at 10:00 | NYSE closes at 1:00 p.m. Eastern |
+| December 31 | No overlap in the four reviewed calendars | Full session at year-end, tracked separately |
+
+The December 23 GDP and personal income releases are scheduled the
+day before Christmas Eve claims. The Chicago Business Barometer
+publisher lists December 30 for its December release. The calendar
+review leaves year-end market conditions open and keeps holiday and
+simultaneous-release observations out of an ordinary-session control.
+[Claims calendar](https://fred.stlouisfed.org/releases/calendar?rid=180&ve=2026-12-31&view=year&vs=2026-10-01) · [New York Fed](https://www.newyorkfed.org/research/calendars/i-dec26.html) · [BLS](https://blsmon1.bls.gov/schedule/2026/12_sched_list.htm) · [Census](https://www.census.gov/economic-indicators/calendar-listview-2026.html) · [NYSE](https://www.nyse.com/trade/hours-calendars) · [BEA](https://bea.gov/news/schedule/full) · [MNI](https://www.mnimarkets.com/chicago-business-barometer-aka-chicago-pmi-publication-calendar)
+
+The private calendar observation rebuilt from its four HTTP receipts.
+Its SHA-256 is `4a3182d566a9f13fa01bf0f2bb43fe66f6b9d5d1828410de9709bb5ed2e671cd`.
+[Calendar audit](../scripts/audit_ui_claims_calendar.py)
+
+The publisher-only follow-up job is loaded for December 17, 24 and
+31 at 8:31 and 8:36 a.m. Eastern. Its native preflight exited cleanly
+outside the capture window. The documented AC sleep assertion runs
+through December 18. The later polls need the Mac awake at launch.
+[AC assertion handoff](../reports/v1-forward-observer-operations.md#december-11-to-18-ac-assertion-handoff)

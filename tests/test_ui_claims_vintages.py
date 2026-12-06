@@ -1,11 +1,13 @@
+import json
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_ui_claims_calendar as calendar_audit  # noqa: E402
 import audit_ui_claims_vintages as claims  # noqa: E402
 
 
@@ -74,3 +76,50 @@ def test_vintage_reconciliation_allows_revision_but_requires_the_original_advanc
     later["continuing_claims"]["previous_advance"] = 1729000
     with pytest.raises(ValueError, match="prior value for continuing_claims"):
         claims.reconcile_editions([original, later])
+
+
+def test_claims_calendar_matches_clocks_and_includes_the_opening_boundary():
+    fred = calendar_audit.fred_claims(b"""
+        <p>All times are US Central Time.</p><table>
+        <tr><td>Thursday December 24, 2026</td></tr>
+        <tr><td>7:30 am</td>
+        <td><a href="/release?rid=180">Unemployment Insurance Weekly Claims Report</a></td></tr>
+        <tr><td>Thursday December 31, 2026</td></tr>
+        <tr><td>7:30 am</td>
+        <td><a href="/release?rid=180">Unemployment Insurance Weekly Claims Report</a></td></tr>
+        </table>
+    """)
+    nyfed = calendar_audit.nyfed_calendar(b"""
+        <p>December 2026, all Eastern Time</p><table><tr>
+        <td><div>24 <span class="ts-accordion-content">Initial Claims<br>(08:30)<br>
+        Inflation release<br>(10:00)<br>Later release<br>(10:01)</span></div></td>
+        <td><div>31 <span class="ts-accordion-content">Initial Claims<br>(08:30)</span></div></td>
+        </tr></table>
+    """)
+    calendars = {"new_york_fed": nyfed, "bls": {}, "census": {}}
+    rows = calendar_audit.classify(fred, calendars)
+    eve, year_end = rows["2026-12-24"], rows["2026-12-31"]
+    assert eve["shortened_session"] and not eve["year_end_session"]
+    assert eve["other_releases_through_opening"]["new_york_fed"] == [
+        {"time_et": "10:00", "release": "Inflation release"}
+    ]
+    assert year_end["year_end_session"] and not year_end["shortened_session"]
+    assert not any(year_end["other_releases_through_opening"].values())
+    fred[date(2026, 12, 31)] = time(9, 30)
+    with pytest.raises(ValueError, match="claims releases disagree"):
+        calendar_audit.classify(fred, calendars)
+
+
+def test_claims_run_due_uses_the_calendar_date_of_the_slot(tmp_path, monkeypatch, capsys):
+    clock = datetime(2026, 12, 24, 13, 36, tzinfo=UTC)
+
+    def run_due(folder, now, slots, *_):
+        assert folder == tmp_path / claims.ARCHIVE / "scheduled" / "2026-12-24"
+        assert now == slots["plus-6m"] == clock
+        return False
+
+    monkeypatch.setattr(claims, "now_utc", lambda: clock)
+    monkeypatch.setattr(claims.receipts, "run_due", run_due)
+    monkeypatch.setattr(sys, "argv", ["claims", "run-due", "--root", str(tmp_path)])
+    assert claims.main() == 0
+    assert json.loads(capsys.readouterr().out) == {"status": "outside_capture_window"}

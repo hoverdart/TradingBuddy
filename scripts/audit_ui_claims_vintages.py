@@ -22,8 +22,8 @@ ARCHIVE = Path("data/quarantine/ui-claims-vintages-v1")
 PUBLISHER = "https://oui.doleta.gov/press"
 HISTORICAL_DATES = tuple(date(2026, 11, day) for day in (5, 12, 19, 25)) + (date(2026, 12, 3),)
 PILOT_DATE = date(2026, 12, 10)
-RELEASE = datetime.combine(PILOT_DATE, time(8, 30), ZoneInfo("America/New_York")).astimezone(UTC)
-SLOTS = receipts.release_slots(RELEASE)
+PILOT_DATES = tuple(date(2026, 12, day) for day in (10, 17, 24, 31))
+EASTERN = ZoneInfo("America/New_York")
 WEEK = timedelta(days=7)
 UNREADABLE = (OSError, ValueError, KeyError, IndexError, TypeError, PdfReadError)
 DATE = r"[A-Z][a-z]+ \d{1,2}"
@@ -154,13 +154,22 @@ def reconstruct_history(folder):
     return receipts.reconstruct(folder, historical_sources(), extract, UNREADABLE)
 
 
-def plan():
+def scheduled_at(day):
+    return datetime.combine(day, time(8, 30), EASTERN).astimezone(UTC)
+
+
+def plan(day=PILOT_DATE):
+    release = scheduled_at(day)
     return {
-        "scheduled_at_utc": RELEASE.isoformat(),
-        "source": dated_pdf(PILOT_DATE),
-        "slots": receipts.slot_plan(SLOTS),
+        "scheduled_at_utc": release.isoformat(),
+        "source": dated_pdf(day),
+        "slots": receipts.slot_plan(receipts.release_slots(release)),
         "scope": "publisher_receipt_pilot",
-        "simultaneous_releases": ["November CPI", "November real earnings"],
+        **(
+            {"simultaneous_releases": ["November CPI", "November real earnings"]}
+            if day == PILOT_DATE
+            else {}
+        ),
     }
 
 
@@ -186,6 +195,7 @@ def main():
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--history-archive")
     parser.add_argument("--as-of", type=stamp)
+    parser.add_argument("--session", type=date.fromisoformat, choices=PILOT_DATES)
     args = parser.parse_args()
     clock = now_utc()
     if args.as_of is not None and (
@@ -194,11 +204,15 @@ def main():
         parser.error("Only verification and status accept a past cutoff")
     if args.mode == "verify-history" and args.history_archive is None:
         parser.error("Provide the historical receipt directory name")
+    local_day = clock.astimezone(EASTERN).date()
+    day = args.session or (
+        local_day if args.mode == "run-due" and local_day in PILOT_DATES else PILOT_DATE
+    )
     try:
         archive = checked(_check(args.root, collection=True) / ARCHIVE)
         cutoff = args.as_of or clock
         if args.mode == "plan":
-            report = plan()
+            report = plan(day)
         elif args.mode == "collect-history":
             report = receipts.preflight(
                 archive,
@@ -211,27 +225,28 @@ def main():
         elif args.mode == "verify-history":
             report = verify_history(archive, args.history_archive, cutoff)
         else:
-            sources = {"dated-pdf": dated_pdf(PILOT_DATE)}
-            folder = checked(archive / "scheduled" / str(PILOT_DATE))
+            sources = {"dated-pdf": dated_pdf(day)}
+            folder = checked(archive / "scheduled" / str(day))
+            slots = receipts.release_slots(scheduled_at(day))
 
             def reconstruct(slot, start):
                 return receipts.reconstruct(
-                    slot, sources, lambda body: parse_edition(body, PILOT_DATE), UNREADABLE, start
+                    slot, sources, lambda body: parse_edition(body, day), UNREADABLE, start
                 )
 
             if args.mode == "run-due" and not receipts.run_due(
                 folder,
                 clock,
-                SLOTS,
+                slots,
                 lambda slot, started: receipts.capture(slot, sources, started, request),
                 reconstruct,
             ):
                 report = {"status": "outside_capture_window"}
             else:
                 report = {
-                    **plan(),
+                    **plan(day),
                     "attempts": receipts.replay(
-                        folder, args.as_of or now_utc(), SLOTS, reconstruct
+                        folder, args.as_of or now_utc(), slots, reconstruct
                     ),
                 }
     except UNREADABLE as error:
