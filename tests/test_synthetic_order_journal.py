@@ -374,8 +374,9 @@ def test_order_recovery_rejects_lookalike_ids_and_late_broker_activation(
     assert journal.append(cancellation.model_copy(update={"broker_order": binding}))
 
 
+@pytest.mark.parametrize("separate_fill_total", [False, True])
 def test_cancellation_with_unseen_fill_blocks_flat_shutdown_until_fill_arrives(
-    tmp_path, opening, partial_fill
+    tmp_path, opening, partial_fill, separate_fill_total
 ):
     fixture = opening.model_copy(update={"require_broker_order": True})
     journal = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, fixture)
@@ -383,8 +384,18 @@ def test_cancellation_with_unseen_fill_blocks_flat_shutdown_until_fill_arrives(
     binding = broker_order(fixture.intent)
     assert journal.append(update("activate", 100, 100).model_copy(update={"broker_order": binding}))
     halt.record_shutdown("daily", at=DECISION + timedelta(milliseconds=450))
+    if separate_fill_total:
+        without_total = update("cancel", 500, 600).model_copy(update={"broker_order": binding})
+        assert journal.append(without_total)
+        earlier = independent_snapshot(
+            without_total.available_at, held=0, cash=505, reserved=0, orders=()
+        )
+        assert check_snapshot(journal, earlier, earlier.available_at).ready_for_new_decision
     cancellation = update("cancel", 500, 650).model_copy(
-        update={"broker_order": binding.model_copy(update={"filled_quantity": Decimal(1)})}
+        update={
+            "event_id": "cancel-with-fill-total",
+            "broker_order": binding.model_copy(update={"filled_quantity": Decimal(1)}),
+        }
     )
     assert journal.append(cancellation)
 
@@ -1338,12 +1349,12 @@ def resume_check(
     )
 
 
-@pytest.mark.parametrize("second_broker_order", [False, True])
+@pytest.mark.parametrize("conflict_kind", ["event_id", "broker_order", "cancelled_fill_total"])
 def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shutdown(
-    tmp_path, opening, second_broker_order
+    tmp_path, opening, conflict_kind
 ):
     binding = None
-    if second_broker_order:
+    if conflict_kind != "event_id":
         opening = opening.model_copy(update={"require_broker_order": True})
         binding = broker_order(opening.intent).model_copy(update={"client_order_id": ORDER_ID})
     orders = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, opening)
@@ -1353,7 +1364,10 @@ def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shut
     shutdown.record_shutdown("daily", at=DECISION + timedelta(milliseconds=150))
     activation = update("activate", 100, 100).model_copy(update={"broker_order": binding})
     assert orders.append(activation)
-    cancellation = update("cancel", 200, 250).model_copy(update={"broker_order": binding})
+    cancelled_binding = binding
+    if conflict_kind == "cancelled_fill_total":
+        cancelled_binding = binding.model_copy(update={"filled_quantity": Decimal(0)})
+    cancellation = update("cancel", 200, 250).model_copy(update={"broker_order": cancelled_binding})
     assert orders.append(cancellation)
     snapshot = independent_snapshot(
         cancellation.available_at, held=0, cash=505, reserved=0, orders=()
@@ -1377,7 +1391,7 @@ def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shut
     assert not orders.append(redelivery)
     assert orders.evidence_at(cutoff).receipts[-1] == cancellation
     assert orders.evidence_at(cutoff).conflict is None
-    if second_broker_order:
+    if conflict_kind == "broker_order":
         duplicate = binding.model_copy(update={"order_id": "second-broker-order"})
         refused = activation.model_copy(
             update={
@@ -1396,6 +1410,22 @@ def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shut
             orders.append(lookalike)
         assert orders.evidence_at(cutoff).conflict is None
         expected = "Multiple broker order IDs for the saved client instruction"
+    elif conflict_kind == "cancelled_fill_total":
+        reported = binding.model_copy(update={"filled_quantity": Decimal(1)})
+        refused = cancellation.model_copy(
+            update={
+                "event_id": "cancel-reported-one-fill",
+                "available_at": cutoff,
+                "broker_order": reported,
+            }
+        )
+        lookalike = refused.model_copy(
+            update={"broker_order": reported.model_copy(update={"order_id": "wrong-broker-order"})}
+        )
+        with pytest.raises(ValueError, match="Cancellation requires an active instruction"):
+            orders.append(lookalike)
+        assert orders.evidence_at(cutoff).conflict is None
+        expected = "Cancellation filled quantity contradicts"
     else:
         refused = cancellation.model_copy(
             update={

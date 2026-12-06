@@ -9369,3 +9369,33 @@ supervised Alpaca recovery drill remains pending.
 Private `second-broker-order-vw5jhxtm/rehearsal.json` has SHA-256
 `df5eee4dc7ccc090eeeeca4931244dcf8e75cd7b15cb9b69e6bbab90bd10884c`.
 [Journal recovery test](../tests/test_synthetic_order_journal.py)
+
+### E523. Reconcile fill totals reported separately from cancellation
+
+The recovery journal used to discard a follow-up to a cancellation
+before checking its cumulative fills. If the original report gave no
+fill count, a later report for the same broker order and cancellation
+time can now supply that count. When this count says a fill is missing,
+the next account check blocks until the individual fill arrives. The
+replay then shows the shares still held and the unfilled remainder
+canceled with zero reservation. The later report only affects cutoffs
+where it was available.
+
+If two explicit totals disagree, the conflicting receipt survives a
+restart and blocks entries through the readiness gate. The standalone
+shutdown status command exits 3 with `account_unverified`, even if a
+previous check found the account flat. A report for a different broker
+order ID does not change the verified order or latch this conflict.
+The independent timeline, readiness audit, and operator status outputs
+are in private `cancel-fill-total-zonqzbrz/rehearsal.json` with SHA-256
+`8860bcb44f8559712bc6f0c827a197b77b451cd1b6295ec532a45f0ee36c552c`.
+[Recovery operations](../reports/v1-forward-observer-operations.md#a-conflicting-order-receipt-across-restart)
+
+The separate paper-drill worktree also passed a fresh local fake-broker
+run at `0d553ca`. The supervisor withheld the acknowledgment and killed
+the executor after observing a one-share partial fill. Three fresh
+processes agreed on one share filled and one outstanding with entries
+blocked. The independent broker database recorded one submission. The
+supervised Alpaca drill remains pending. Private receipt
+`fake-partial-fill-6rkhg7gn/supervisor.jsonl` has SHA-256
+`c0adf5aee66e6afac66ab4a1ea7c0c427e42e9ea5e2999c31d704358f8d03904`.

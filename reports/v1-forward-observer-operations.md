@@ -2495,6 +2495,15 @@ and suppresses its account quantities. The prior decision remains
 auditable at the evidence it originally saw.
 [Conflict restart rehearsal](../research/working-notebook.md#e502-preserve-a-conflicting-execution-receipt-across-restart)
 
+A follow-up for the saved broker order with the same cancellation time
+can supply a previously absent cumulative fill quantity. If the count
+exceeds the admitted fills, the account check returns
+`cancellation_fills_incomplete` until the individual receipts arrive.
+Two different explicit totals for that cancellation produce
+`order_receipt_conflict` and invalidate earlier flat status. The
+follow-up takes effect at its own receipt time.
+[Cancellation fill rehearsal](../research/working-notebook.md#e523-reconcile-fill-totals-reported-separately-from-cancellation)
+
 #### An explicit rejection after an unacknowledged instruction
 
 An empty account snapshot leaves the instruction unresolved. An

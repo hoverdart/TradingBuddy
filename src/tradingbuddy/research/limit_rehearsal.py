@@ -135,19 +135,29 @@ def _update(event, orders, wallet, require_broker_order):
     ):
         raise OrderRejectionConflict("Broker update contradicts the saved order rejection")
     if event.action == "cancel":
-        if state.status != "open" or event.event_time < (state.last_fill_at or state.active_at):
+        reported = broker.filled_quantity if broker is not None else None
+        updates_fill_total = (
+            broker is not None
+            and broker.order_id == state.broker_order_id
+            and event.event_time == state.cancelled_at
+            and reported is not None
+            and reported != state.cancellation_filled_quantity
+        )
+        if not updates_fill_total and (
+            state.status != "open" or event.event_time < (state.last_fill_at or state.active_at)
+        ):
             raise ValueError("Cancellation requires an active instruction")
         if broker is not None and broker.order_id != state.broker_order_id:
             raise ValueError("Cancellation broker order ID disagrees with the saved binding")
-        reported = broker.filled_quantity if broker is not None else None
         if reported is not None and (
-            reported != reported.to_integral_value()
+            (updates_fill_total and state.cancellation_filled_quantity is not None)
+            or reported != reported.to_integral_value()
             or not intent.quantity - state.remaining <= reported <= intent.quantity
         ):
             raise OrderStateConflict("Cancellation filled quantity contradicts the saved order")
         return replace(
             state,
-            status="cancelled",
+            status=state.status if updates_fill_total else "cancelled",
             cancelled_at=event.event_time,
             cancellation_filled_quantity=reported,
         )
