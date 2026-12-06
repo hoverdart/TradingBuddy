@@ -109,3 +109,41 @@ def test_cpi_report_admits_complete_snapshots_and_flags_conflicts_by_field(monke
     summary = reporter.markdown(observed)
     assert "**Index level conflict.**" in summary
     assert "[plus-6m-services](#plus-6m-services) 100.143" in summary
+
+    claim_verifier = importlib.import_module("verify_release_claim")
+
+    def check(at, expected, citations, field="index_level"):
+        return claim_verifier.review(
+            root,
+            observer.REFERENCE_MONTH,
+            at,
+            field,
+            expected,
+            citations,
+            cpi_series="services",
+            month=observer.REFERENCE_MONTH,
+        )
+
+    index = "2026-11/plus-1m-services#services/2026-11/index_level"
+    wrong_series_id = "2026-11/plus-1m-core#core/2026-11/index_level"
+    pending = check(first - timedelta(microseconds=1), "100.141", (index,))
+    assert pending["status"] == "insufficient" and pending["evidence"] == []
+    assert pending["citation_check"]["unrelated_or_unavailable"] == [index]
+    wrong_series = check(first, "100.141", (wrong_series_id,))
+    assert wrong_series["status"] == "supported"
+    assert wrong_series["citation_check"] == {
+        "matches": False,
+        "unrelated_or_unavailable": [wrong_series_id],
+        "missing": [index],
+    }
+    conflict = check(second, "100.141", (index, index.replace("plus-1m", "plus-6m")))
+    assert conflict["status"] == "conflict" and conflict["observed_value"] is None
+    rate = index.replace("index_level", "monthly_change_percent")
+    wrong_field = check(first, "0.10", (index,), "monthly_change_percent")
+    assert wrong_field["citation_check"]["unrelated_or_unavailable"] == [index]
+    exact = check(
+        second, "0.10", (rate, rate.replace("plus-1m", "plus-6m")), "monthly_change_percent"
+    )
+    assert exact["status"] == "supported" and exact["citation_check"]["matches"]
+    assert exact["evidence"][1]["field_path"] == ["fields", "2026-11", "monthly_change_percent"]
+    assert exact["evidence"][1]["inputs"]["ending_index"] == "100.143"

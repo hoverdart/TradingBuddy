@@ -14,6 +14,7 @@ from tradingbuddy.research.proposal import NAMESPACE, verified_proposal
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import report_fdic_margin_evidence as evidence  # noqa: E402
 import review_fdic_margin_proposal as reviewer  # noqa: E402
+import verify_release_claim as claim_verifier  # noqa: E402
 
 OPEN = datetime(2025, 8, 27, 13, 30, tzinfo=UTC)
 
@@ -183,6 +184,36 @@ def test_evidence_report_holds_amount_on_direction_conflict_and_isolates_bad_sou
     assert amount["conflicting_directions"] == {
         "2025-Q2-overview": "decreased",
         "2025-Q2-briefing": "increased",
+    }
+
+
+def test_claim_review_surfaces_conflicting_fdic_statements_at_their_cutoff(tmp_path, monkeypatch):
+    edition = _edition(tmp_path)
+    monkeypatch.setattr(
+        evidence,
+        "registered_report",
+        lambda root, _, cutoff: evidence.report(root, edition, cutoff),
+    )
+    before_press = OPEN - timedelta(minutes=1, microseconds=1)
+
+    def check(cutoff, field, expected):
+        return claim_verifier.review(tmp_path, "2025-Q2", cutoff, field, expected)
+
+    margin = "industry_margin_percent"
+    assert check(before_press, margin, "3.26")["status"] == "insufficient"
+    contradicted = check(OPEN, margin, "3.25")
+    assert contradicted["status"] == "contradicted" and contradicted["observed_value"] == "3.26"
+    change = check(OPEN, "quarter_over_quarter_basis_points", "1")
+    assert change["status"] == "conflict" and change["observed_value"] is None
+    directions = {
+        (item["source_citation_id"], item["value"])
+        for item in change["evidence"]
+        if item["field_path"] == ["facts", "quarter_over_quarter_direction"]
+    }
+    assert directions == {
+        ("2025-Q2-overview", "decreased"),
+        ("2025-Q2-press", "increased"),
+        ("2025-Q2-briefing", "increased"),
     }
 
 

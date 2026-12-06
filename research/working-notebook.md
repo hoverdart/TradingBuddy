@@ -9189,3 +9189,38 @@ triggers remain loaded, with the first due December 7 at 10:54 a.m.
 Eastern. Private deployment receipt `20261206T081919649980Z.json`
 has SHA-256 `ab881e65abdb7f6fb1118e85386297995ec2f38b3f88265c4a1f57bd95fcc4e2`.
 [Operator runbook](../reports/v1-forward-observer-operations.md#opening-report-operator-check)
+
+### E516. Check a claim against the exact release field
+
+TradingAgents can point a tool at a specific field in an earlier
+result. The Researcher now has a read-only command that checks one
+structured CPI or FDIC claim at a named cutoff. Each citation identifies
+the release edition and exact field, with the receipt checksum and
+availability time. A supplied citation set must match the fields that
+resolve the claim. The result distinguishes support, contradiction,
+conflict, and insufficient evidence.
+[TradingAgents field references](https://github.com/TauricResearch/TradingAgents/blob/v1.0.2/src/tools/references.ts) · [Release claim checker](../scripts/verify_release_claim.py)
+
+Seven checks against the retained publisher evidence reproduced the
+cutoff and field distinctions. The October core CPI change of 0.3%
+became supported at the local audit's publication instant. A citation
+to the index level in the same snapshot failed the citation check.
+The FDIC Q2 2025 overview initially contradicted an increase of one
+basis point. Once the dated press release and briefing were visible,
+the checker returned a conflict with the opposing direction fields.
+The margin level was independently checkable.
+
+The tool covers registered CPI and FDIC fields. Researchers can use it
+to check a specific numeric or directional statement before citing it.
+The check uses the archived local clocks. The historical intraday
+publication times remain unknown.
+
+```sh
+uv run python scripts/verify_release_claim.py --edition 2026-10 \
+  --cpi core 2026-10 monthly_change_percent --expected 0.3 \
+  --as-of 2026-12-06T04:59:46.087054Z \
+  --cite '2026-10/vintage-core#core/2026-10/monthly_change_percent'
+```
+
+Private rehearsal `20261206T082343085137Z.json` has SHA-256
+`b28705ec8c014d19ac00e6302f26049981d8d5c1348a035c9409b0084dca16b6`.

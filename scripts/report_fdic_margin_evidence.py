@@ -184,6 +184,20 @@ def markdown(report):
     return "\n".join(lines)
 
 
+def registered_report(root, edition_id, cutoff):
+    repo = Path(__file__).resolve().parents[1]
+    registry = checked(repo / "research" / "registrations" / SUITE / "bindings.json")
+    bindings = json.loads(registry.read_bytes())
+    raw = checked(repo / PROPOSAL).read_bytes()
+    if sha256(raw).hexdigest() != bindings["files"][PROPOSAL.as_posix()]:
+        raise ValueError("The FDIC edition catalog differs from its registered digest")
+    proposal = FdicProposal.model_validate_json(raw)
+    edition = next((item for item in proposal.editions if item.edition_id == edition_id), None)
+    if edition is None:
+        raise ValueError(f"Unknown FDIC edition {edition_id}")
+    return report(checked(_check(root, collection=True) / ARCHIVE), edition, cutoff)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edition", required=True, help="Bound edition, for example 2025-Q2")
@@ -194,20 +208,7 @@ def main():
     try:
         if args.as_of > now_utc():
             raise ValueError("The source cutoff must be in the past or present")
-        repo = Path(__file__).resolve().parents[1]
-        registry = checked(repo / "research" / "registrations" / SUITE / "bindings.json")
-        bindings = json.loads(registry.read_bytes())
-        raw = checked(repo / PROPOSAL).read_bytes()
-        if sha256(raw).hexdigest() != bindings["files"][PROPOSAL.as_posix()]:
-            raise ValueError("The FDIC edition catalog differs from its registered digest")
-        proposal = FdicProposal.model_validate_json(raw)
-        edition = next(
-            (item for item in proposal.editions if item.edition_id == args.edition), None
-        )
-        if edition is None:
-            raise ValueError(f"Unknown FDIC edition {args.edition}")
-        folder = checked(_check(args.root, collection=True) / ARCHIVE)
-        result = report(folder, edition, args.as_of)
+        result = registered_report(args.root, args.edition, args.as_of)
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(markdown(result) if args.format == "markdown" else json.dumps(result, indent=2))
