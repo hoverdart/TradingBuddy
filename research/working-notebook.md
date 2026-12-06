@@ -8523,3 +8523,29 @@ reader triggers. The private readiness record
 `20261206T055214951505Z` has SHA-256
 `4997d74103f053775752fdffb91cbdd63c5cb4d088a3b8a87718d99b11e3f1be`.
 The December 11 market receipts and shadow decision remain pending.
+
+### E490. Reproduce the saved H1 decision after the opening capture
+
+The reader now saves the exact time it last checked the cutoff
+evidence. The 10:19 audit verifies the completed IEX archive and
+rebuilds the shadow decision using only evidence visible at that
+reader clock. It records the capture and decision statuses separately.
+Missing or inconsistent evidence requires review and exits 3 after
+the audit is retained.
+
+In rehearsal, the audit reproduced the earlier abstention after a later
+cutoff publication. A changed abstention reason failed reconstruction even with
+a matching checksum. Synthetic runs through the private interpreter
+retained a reproduced decision receipt and a receipt for missing
+capture and decision evidence.
+[H1 reader and reconciliation](../scripts/observe_opening_shadow_decision.py)
+
+The December 11 reader is loaded for 10:01 a.m. Eastern and its
+retained reconciliation is loaded for 10:19. The off-window launch
+exited cleanly. The private readiness record `20261206T055911627409Z`
+has SHA-256 `ece8e3465f415fdf506102b0e2fba367faa9be2d73f951be356adee8747ae6ba`.
+The market capture and decision are pending.
+
+```sh
+uv run python scripts/observe_opening_shadow_decision.py reconcile-h1 --session 2026-12-11
+```

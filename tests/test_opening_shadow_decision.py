@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import json
+import sys
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -214,13 +215,131 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert decision["decision"]["proposed_side"] == "none"
     assert decision["evidence"]["receipt_sha256"] == report["receipt_sha256"]
     assert not (root / shadow.ARCHIVE).exists()
+    before = shadow.reconcile_h1(root, session, available - tick)
+    assert before["status"] == "pending" and before["decision"] == {"status": "pending"}
     publication_clock = Clock.current
     assert shadow.run_due(root, session, shadow.H1_ENTRY) == decision
     archived = shadow.verify_entry_after_capture(root, session, Clock.current)
     assert archived["archive_verification"] == "verified"
+    reconciled = shadow.reconcile_h1(root, session, Clock.current)
+    assert reconciled["status"] == "reproduced"
+    assert reconciled["decision"]["evidence_checked_at_utc"] == available.isoformat()
+    assert reconciled["decision"]["published_by_deadline"]
+    assert reconciled["decision"]["cutoff_receipt_sha256"] == archived["receipt_sha256"]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "observe_opening_shadow_decision.py",
+            "reconcile-h1",
+            "--session",
+            session.isoformat(),
+            "--root",
+            str(root),
+            "--retain",
+        ],
+    )
+    assert shadow.main() == 0
+    directory = root / shadow.H1_ENTRY.archive / session.isoformat() / "reconciliation"
+    path = directory / f"{Clock.current:%Y%m%dT%H%M%S%fZ}.json"
+    assert publication.read_timed_report(path, Clock.current - tick) is None
+    raw, _ = publication.read_timed_report(path, Clock.current)
+    assert json.loads(raw) == reconciled
 
     manifest = archive / "manifest.json"
     corrupt = {**json.loads(manifest.read_bytes()), "h1_entry_publication_sha256": "0" * 64}
     manifest.write_text(json.dumps(corrupt))
     with pytest.raises(ValueError, match="differ from the completed capture manifest"):
         shadow.verify_entry_after_capture(root, session, Clock.current)
+    isolated = shadow.reconcile_h1(root, session, Clock.current)
+    assert isolated["status"] == "requires_review"
+    assert isolated["capture"]["status"] == "invalid"
+    assert isolated["decision"]["status"] == "reproduced"
+
+
+def test_h1_reconciliation_keeps_a_late_receipt_out_of_the_saved_abstention(
+    shadow, monkeypatch, tmp_path
+):
+    probe = importlib.import_module("probe_alpaca_stream")
+    publication = importlib.import_module("opening_receipt_publication")
+    session = date(2026, 12, 11)
+    opening, deadline = probe.opening_bounds(session, minutes=probe.H1_ENTRY_MINUTES)
+    cutoff = opening + probe.H1_ENTRY_MINUTES * probe.MINUTE
+    root = tmp_path.resolve()
+    clock = cutoff
+    monkeypatch.setattr(shadow, "now_utc", lambda: clock)
+    monkeypatch.setattr(publication, "now_utc", lambda: clock)
+
+    def wait(_):
+        nonlocal clock
+        clock = deadline
+
+    monkeypatch.setattr(shadow, "sleep", wait)
+    saved = shadow.run_due(root, session, shadow.H1_ENTRY)
+    assert saved["evidence_checked_at_utc"] == cutoff.isoformat()
+    assert saved["decision"]["no_trade_reason"] == "opening_cutoff_unavailable"
+
+    path = probe.opening_archive(root, session, probe.RESEARCH_MINUTES) / "late"
+    path.mkdir(parents=True)
+    shadow.write_json(
+        path / probe.CAPTURE_START_FILE,
+        {
+            "session_date_et": session.isoformat(),
+            "feed": probe.FEED,
+            "started_at": (opening - probe.MINUTE).isoformat(),
+        },
+    )
+    (path / "frames.jsonl").write_bytes(b"")
+    clock += timedelta(microseconds=1)
+    receipt = probe.CutoffPrefix(cutoff).snapshot(session, opening, clock, probe.H1_ENTRY_MINUTES)
+    publication.publish_timed_report(path / probe.H1_ENTRY_CUTOFF_FILE, receipt)
+
+    report = shadow.reconcile_h1(root, session, clock)
+    assert report["status"] == "abstention_reproduced"
+    assert report["capture"]["status"] == "verified"
+    assert report["decision"]["evidence_status"] == "unavailable"
+    assert report["decision"]["cutoff_receipt_sha256"] is None
+
+    decision_path = root / shadow.H1_ENTRY.archive / session.isoformat() / "decision.json"
+    raw = json.loads(decision_path.read_bytes())
+    raw["decision"]["no_trade_reason"] = "observation_only"
+    decision_path.write_text(json.dumps(raw))
+    marker = publication.marker_for(decision_path)
+    metadata = json.loads(marker.read_bytes())
+    metadata["report_sha256"] = sha256(decision_path.read_bytes()).hexdigest()
+    marker.write_text(json.dumps(metadata))
+    assert shadow.reconcile_h1(root, session, clock)["decision"]["status"] == "invalid"
+
+
+def test_h1_reconciliation_reports_missing_producer_and_reader_after_their_deadlines(
+    shadow,
+    monkeypatch,
+    tmp_path,
+):
+    publication = importlib.import_module("opening_receipt_publication")
+    session = date(2026, 12, 11)
+    _, cutoff = shadow.opening_bounds(session, minutes=shadow.RESEARCH_MINUTES)
+    result = shadow.reconcile_h1(tmp_path.resolve(), session, cutoff)
+    assert result["status"] == "requires_review"
+    assert result["capture"] == {"status": "missing_capture"}
+    assert result["decision"] == {"status": "missing_publication"}
+    monkeypatch.setattr(shadow, "now_utc", lambda: cutoff)
+    monkeypatch.setattr(publication, "now_utc", lambda: cutoff)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "observe_opening_shadow_decision.py",
+            "reconcile-h1",
+            "--session",
+            session.isoformat(),
+            "--root",
+            str(tmp_path),
+            "--retain",
+        ],
+    )
+    assert shadow.main() == 3
+    directory = tmp_path / shadow.H1_ENTRY.archive / session.isoformat() / "reconciliation"
+    (receipt,) = [path for path in directory.glob("*.json") if ".publication" not in path.name]
+    raw, _ = publication.read_timed_report(receipt, cutoff)
+    assert json.loads(raw) == result

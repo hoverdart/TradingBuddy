@@ -180,7 +180,7 @@ def verify_entry_after_capture(root, session, as_of):
     }
 
 
-def decision_record(session, cutoff, evidence, recorded, checkpoint):
+def decision_record(session, cutoff, evidence, recorded, checkpoint, checked_at=None):
     if evidence["status"] == "verified":
         reason = (
             "observation_only" if evidence["complete_initial_grid"] else "opening_bars_unavailable"
@@ -216,17 +216,15 @@ def decision_record(session, cutoff, evidence, recorded, checkpoint):
         "visible_data_hash_basis": "committed_frame_prefix_sha256",
         "decision": decision.model_dump(mode="json"),
         "evidence": evidence,
+        **(
+            {"evidence_checked_at_utc": checked_at.isoformat() if checked_at is not None else None}
+            if checkpoint.timed
+            else {}
+        ),
     }
 
 
-def persist(path, session, cutoff, candidate, checkpoint):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if candidate is not None:
-        try:
-            write_json(path, candidate)
-        except FileExistsError:
-            pass
-    raw = json.loads(safe_read(path))
+def validate_decision(raw, session, cutoff, checkpoint, visible_at):
     decision = Decision.model_validate(raw["decision"])
     identifier = f"{checkpoint.decision_prefix}:{session.isoformat()}"
     if (
@@ -239,7 +237,7 @@ def persist(path, session, cutoff, candidate, checkpoint):
         or decision.as_of != cutoff
         or decision.event_time != cutoff
         or decision.visible_data_cutoff != cutoff
-        or decision.available_at > now_utc()
+        or decision.available_at > visible_at
         or decision.proposed_side != "none"
         or any(
             value is not None
@@ -251,6 +249,18 @@ def persist(path, session, cutoff, candidate, checkpoint):
         )
     ):
         raise ValueError("Existing shadow decision disagrees with the cutoff or observation scope")
+    return decision
+
+
+def persist(path, session, cutoff, candidate, checkpoint):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if candidate is not None:
+        try:
+            write_json(path, candidate)
+        except FileExistsError:
+            pass
+    raw = json.loads(safe_read(path))
+    decision = validate_decision(raw, session, cutoff, checkpoint, now_utc())
     publish_timed_report(path, raw)
     _, available = read_timed_report(path, now_utc())
     if available < decision.available_at:
@@ -266,28 +276,115 @@ def run_due(root, session, checkpoint=OPENING):
         return persist(path, session, cutoff, None, checkpoint)
     if not cutoff <= now_utc() < deadline:
         return {"status": "outside_decision_window"}
+    checked_at = None
     while (clock := now_utc()) < deadline:
         evidence = read_prefix(root, session, clock, checkpoint)
+        checked_at = clock
         if evidence["status"] != "pending":
             break
         sleep(0.05)
     else:
         evidence = {"status": "unavailable"}
-    candidate = decision_record(session, cutoff, evidence, now_utc(), checkpoint)
+    candidate = decision_record(session, cutoff, evidence, now_utc(), checkpoint, checked_at)
     return persist(path, session, cutoff, candidate, checkpoint)
+
+
+def reconcile_decision(root, session, cutoff, deadline, as_of):
+    path = checked(root / H1_ENTRY.archive / session.isoformat() / "decision.json")
+    publication = read_timed_report(path, as_of)
+    if publication is None:
+        return {"status": "pending" if as_of < deadline else "missing_publication"}
+
+    raw, available = publication
+    record = json.loads(raw)
+    decision = validate_decision(record, session, cutoff, H1_ENTRY, available)
+    when = record["evidence_checked_at_utc"]
+    checked_at = stamp(when) if when is not None else None
+    if checked_at is not None and not (
+        cutoff <= checked_at < deadline and checked_at <= decision.available_at
+    ):
+        raise ValueError("Shadow evidence was checked outside its decision window")
+    evidence = {"status": "pending"}
+    if checked_at is not None:
+        evidence = read_prefix(root, session, checked_at, H1_ENTRY)
+    if evidence["status"] == "pending":
+        if decision.available_at < deadline:
+            raise ValueError("Unavailable decision was recorded before the reader deadline")
+        evidence = {"status": "unavailable"}
+    expected = decision_record(
+        session, cutoff, evidence, decision.available_at, H1_ENTRY, checked_at
+    )
+    if record != expected:
+        raise ValueError("Saved shadow decision disagrees with its source at the reader clock")
+    return {
+        "status": "reproduced",
+        "decision_id": decision.decision_id,
+        "decision_sha256": sha256(raw).hexdigest(),
+        "no_trade_reason": decision.no_trade_reason,
+        "evidence_status": evidence["status"],
+        "evidence_checked_at_utc": when,
+        "cutoff_receipt_sha256": evidence.get("receipt_sha256"),
+        "published_at_utc": available.isoformat(),
+        "published_by_deadline": available <= deadline,
+    }
+
+
+def reconcile_h1(root, session, as_of):
+    opening, deadline = opening_bounds(session, minutes=H1_ENTRY.input_minutes)
+    _, capture_deadline = opening_bounds(session, minutes=H1_ENTRY.capture_minutes)
+    cutoff = opening + H1_ENTRY.input_minutes * MINUTE
+    try:
+        capture = verify_entry_after_capture(root, session, as_of)
+        if capture["status"] == "pending" and as_of >= capture_deadline:
+            had_capture = capture_candidates(root, session, opening, as_of, H1_ENTRY)
+            capture = {"status": "missing_cutoff_receipt" if had_capture else "missing_capture"}
+    except UNREADABLE as error:
+        capture = {"status": "invalid", "reason": str(error)}
+    try:
+        decision = reconcile_decision(root, session, cutoff, deadline, as_of)
+    except UNREADABLE as error:
+        decision = {"status": "invalid", "reason": str(error)}
+
+    archive_verified = capture.get("archive_verification") == "verified"
+    capture_problem = capture["status"] == "invalid" or (
+        as_of >= capture_deadline and not archive_verified
+    )
+    if capture_problem or decision["status"] in {"invalid", "missing_publication"}:
+        status = "requires_review"
+    elif decision["status"] == "pending":
+        status = "pending"
+    elif decision["evidence_status"] != "verified":
+        status = "abstention_reproduced"
+    elif not archive_verified:
+        status = "pending"
+    elif capture["receipt_sha256"] == decision["cutoff_receipt_sha256"]:
+        status = "reproduced"
+    else:
+        status = "requires_review"
+    return {
+        "scope": "iex_h1_entry_shadow_reconciliation_v1",
+        "session_date_et": session.isoformat(),
+        "as_of_utc": as_of.isoformat(),
+        "status": status,
+        "capture": capture,
+        "decision": decision,
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("inspect", "run-due", "verify-h1-archive"))
+    parser.add_argument("mode", choices=("inspect", "run-due", "verify-h1-archive", "reconcile-h1"))
     parser.add_argument("--checkpoint", choices=("opening", "h1-entry"), default="opening")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--session", required=True, type=date.fromisoformat)
     parser.add_argument("--as-of", type=stamp)
+    parser.add_argument("--retain", action="store_true")
     args = parser.parse_args()
     now = now_utc()
     if args.as_of is not None and (args.mode == "run-due" or args.as_of > now):
         parser.error("Only read-only modes accept a past or present cutoff")
+    if args.retain and (args.mode != "reconcile-h1" or args.as_of is not None):
+        parser.error("Only a current H1 reconciliation can be retained")
     try:
         root = _check(args.root, collection=True)
         checkpoint = H1_ENTRY if args.checkpoint == "h1-entry" else OPENING
@@ -295,12 +392,24 @@ def main():
             result = run_due(root, args.session, checkpoint)
         elif args.mode == "verify-h1-archive":
             result = verify_entry_after_capture(root, args.session, args.as_of or now)
+        elif args.mode == "reconcile-h1":
+            result = reconcile_h1(root, args.session, args.as_of or now)
+            if args.retain:
+                path = checked(
+                    root
+                    / H1_ENTRY.archive
+                    / args.session.isoformat()
+                    / "reconciliation"
+                    / f"{now:%Y%m%dT%H%M%S%fZ}.json"
+                )
+                publish_timed_report(path, result)
         else:
             result = read_prefix(root, args.session, args.as_of or now, checkpoint)
     except UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))
+    return 3 if args.mode == "reconcile-h1" and result["status"] == "requires_review" else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
