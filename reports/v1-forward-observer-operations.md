@@ -1931,6 +1931,22 @@ December 11 receipts as pending and makes no market requests.
 uv run --no-sync python scripts/check_opening_research_receipts.py --session 2026-12-11
 ```
 
+#### Opening report operator check
+
+The scheduled publishers retain separate start and completion receipts.
+The local operator job runs at 10:52 a.m. Eastern on December 7–10
+and 11:00 a.m. Eastern on December 11. It saves its result under
+`data/quarantine/opening-research-operator-checks/` in the private
+runtime. Exit 3 identifies an absent start, missing completion, late
+start, unverifiable evidence, or a required section that needs review.
+The retained check applies to the first visible attempt and preserves
+its result when a later retry publishes. Delivery is local to the Mac.
+[Operator rehearsal](../research/working-notebook.md#e504-detect-a-missing-or-unfinished-opening-report)
+
+```sh
+uv run --no-sync python scripts/watch_opening_research_receipts.py --session 2026-12-11
+```
+
 #### Historical quote verification and late receipts
 
 The two scheduled IEX history jobs require the stream verification's

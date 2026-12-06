@@ -11,8 +11,142 @@ import check_opening_research_receipts as receipts  # noqa: E402
 import opening_context_receipts as context_receipts  # noqa: E402
 import opening_receipt_publication as publication  # noqa: E402
 import probe_alpaca_stream as probe  # noqa: E402
+import watch_opening_research_receipts as operator  # noqa: E402
 
 from tradingbuddy.data.alpaca_receipts import ReceiptPage  # noqa: E402
+
+
+@pytest.mark.parametrize("case", ["verified", "section_failed", "late_start", "tampered_report"])
+def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
+    tmp_path, monkeypatch, capsys, case
+):
+    session = receipts.EXTENDED_SESSION
+    scheduled = operator.scheduled_start(session)
+    started = scheduled + timedelta(minutes=1 if case == "late_start" else 0, seconds=3)
+    available = started + timedelta(seconds=7)
+    checked = scheduled + timedelta(minutes=7)
+    tick = timedelta(microseconds=1)
+    clock = started
+    report_clocks = iter((started, available))
+
+    class ReportClock(datetime):
+        @classmethod
+        def now(cls, _):
+            return next(report_clocks)
+
+    def session_status(root, requested, at, **scopes):
+        assert (root, requested, at) == (tmp_path, session, started)
+        assert all(scopes.values())
+        sections = {key: {"status": "verified"} for key in (*operator.REQUIRED, *operator.EXTENDED)}
+        sections[receipts.H1_SECTION]["status"] = (
+            "requires_review" if case == "section_failed" else "reproduced"
+        )
+        return {"session_date_et": session.isoformat(), **sections}
+
+    receipts_args = [
+        "publisher",
+        "--session",
+        session.isoformat(),
+        "--root",
+        str(tmp_path),
+        "--retain",
+        "--record-attempt",
+        "--include-quote-connections",
+        "--include-wick-inputs",
+        "--include-h1-reconciliation",
+    ]
+    monkeypatch.setattr(sys, "argv", receipts_args)
+    monkeypatch.setattr(receipts, "datetime", ReportClock)
+    monkeypatch.setattr(receipts, "session_status", session_status)
+    monkeypatch.setattr(publication, "now_utc", lambda: clock)
+    publisher = publication.publish_timed_report
+
+    def publish_at_own_clock(path, value):
+        nonlocal clock
+        clock = (started if path.name == "started.json" else available) + tick
+        publisher(path, value)
+
+    monkeypatch.setattr(receipts, "publish_timed_report", publish_at_own_clock)
+    assert receipts.main() == (3 if case == "section_failed" else 0)
+    capsys.readouterr()
+    assert operator.operator_check(tmp_path, session, scheduled)["status"] == "pending"
+    # The status report exists at this clock, but its attempt completion is still unavailable.
+    if case == "late_start":
+        unavailable = operator.operator_check(tmp_path, session, available)
+        assert unavailable["reasons"] == [
+            "publisher_started_late",
+            "publisher_completion_not_observed",
+        ]
+    if case == "tampered_report":
+        path = tmp_path / receipts.STATUS_ARCHIVE / f"{available:{receipts.STAMP}}.json"
+        data = json.loads(path.read_bytes())
+        data["sessions"][0][receipts.H1_SECTION]["status"] = "requires_review"
+        path.write_text(json.dumps(data))
+    reasons = {
+        "verified": [],
+        "section_failed": ["required_sections_need_review"],
+        "late_start": ["publisher_started_late"],
+        "tampered_report": ["publisher_evidence_unverified"],
+    }[case]
+
+    class WatchClock(datetime):
+        @classmethod
+        def now(cls, _):
+            return checked
+
+    clock = checked + tick
+    monkeypatch.setattr(operator, "datetime", WatchClock)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["watch", "--session", session.isoformat(), "--root", str(tmp_path), "--retain"],
+    )
+    assert operator.main() == (3 if reasons else 0)
+    report = json.loads(capsys.readouterr().out)
+    assert report["reasons"] == reasons
+    path = tmp_path / operator.ARCHIVE / session.isoformat() / f"{checked:{receipts.STAMP}}.json"
+    assert publication.read_timed_report(path, checked) is None
+    raw, _ = publication.read_timed_report(path, clock)
+    assert json.loads(raw) == report
+
+
+def test_operator_distinguishes_no_start_from_an_interrupted_start(tmp_path, monkeypatch):
+    session = receipts.SESSIONS[0]
+    scheduled = operator.scheduled_start(session)
+    checked = scheduled + timedelta(minutes=7)
+    assert operator.operator_check(tmp_path, session, checked)["reasons"] == [
+        "publisher_start_not_observed"
+    ]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _):
+            return scheduled
+
+    def interrupted(*_, **__):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(receipts, "datetime", Clock)
+    monkeypatch.setattr(publication, "now_utc", lambda: scheduled)
+    monkeypatch.setattr(receipts, "session_status", interrupted)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "publisher",
+            "--session",
+            session.isoformat(),
+            "--root",
+            str(tmp_path),
+            "--retain",
+            "--record-attempt",
+        ],
+    )
+    with pytest.raises(KeyboardInterrupt):
+        receipts.main()
+    assert operator.operator_check(tmp_path, session, checked)["reasons"] == [
+        "publisher_completion_not_observed"
+    ]
 
 
 def test_check_keeps_each_schedule_and_unfinished_capture_separate(tmp_path):

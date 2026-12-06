@@ -1,0 +1,176 @@
+"""Check that the scheduled opening research report started and published locally."""
+
+import argparse
+import json
+from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import check_opening_research_receipts as opening
+from opening_receipt_publication import publish_timed_report, read_timed_report
+from public_http_receipt import stamp
+
+ARCHIVE = Path("data/quarantine/opening-research-operator-checks")
+EASTERN = ZoneInfo("America/New_York")
+UNREADABLE = (OSError, KeyError, TypeError, ValueError, RuntimeError)
+REQUIRED = (
+    "c1_delayed_sip_reference",
+    "c2_iex_opening_quotes",
+    "c2_iex_historical_quotes",
+    "c2_iex_quote_connections",
+)
+EXTENDED = ("c1_delayed_sip_candles", "c1_delayed_sip_historical_bars", opening.H1_SECTION)
+H1_CLEAR = {"reproduced", "abstention_reproduced"}
+
+
+def scheduled_start(session):
+    market_open, _ = opening.opening_bounds(session)
+    return market_open + timedelta(minutes=83 if session == opening.EXTENDED_SESSION else 75)
+
+
+def visible_attempt(root, session, scheduled, as_of):
+    directory = opening.checked_path(root / opening.ATTEMPT_ARCHIVE / session.isoformat())
+    candidates = []
+    for attempt in directory.glob("*"):
+        try:
+            started = datetime.strptime(attempt.name, opening.STAMP).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if (
+            started.strftime(opening.STAMP) == attempt.name
+            and scheduled <= started <= as_of
+            and started.astimezone(EASTERN).date() == session
+        ):
+            candidates.append((started, attempt))
+    for started, attempt in sorted(candidates):
+        publication = read_timed_report(attempt / "started.json", as_of)
+        if publication is None:
+            continue
+        raw, available = publication
+        if available < started or json.loads(raw) != {
+            "scope": opening.ATTEMPT_START,
+            "session_date_et": session.isoformat(),
+            "checked_at_utc": started.isoformat(),
+        }:
+            raise ValueError("Opening report start receipt disagrees with the scheduled attempt")
+        return attempt, started, available, sha256(raw).hexdigest()
+    return None
+
+
+def completed_attempt(root, session, as_of, attempt, started, started_available, started_digest):
+    publication = read_timed_report(attempt / "completed.json", as_of)
+    if publication is None:
+        return None
+    raw, available = publication
+    receipt = json.loads(raw)
+    filename = receipt["report_filename"]
+    report_clock = datetime.strptime(filename, f"{opening.STAMP}.json").replace(tzinfo=UTC)
+    if (
+        receipt["scope"] != opening.ATTEMPT_COMPLETE
+        or receipt["started_sha256"] != started_digest
+        or report_clock.strftime(f"{opening.STAMP}.json") != filename
+        or not started_available <= report_clock <= available
+    ):
+        raise ValueError("Opening report completion receipt disagrees with its start")
+    path = root / opening.STATUS_ARCHIVE / filename
+    saved, metadata = opening.read_saved_report(path, as_of, opening.SESSIONS)
+    if (
+        tuple(saved) != (session,)
+        or stamp(metadata["checked_at_utc"]) != started
+        or stamp(metadata["available_at_utc"]) != report_clock
+        or metadata["receipt_sha256"] != receipt["report_sha256"]
+        or receipt["exit_code"] != opening.report_exit({"sessions": list(saved.values())})
+    ):
+        raise ValueError("Opening report disagrees with its linked completion receipt")
+    scopes = ["include_quote_connections"]
+    required = REQUIRED
+    if session == opening.EXTENDED_SESSION:
+        scopes += ["include_wick_inputs", "include_h1_reconciliation"]
+        required += EXTENDED
+    if not all(metadata.get(scope) is True for scope in scopes):
+        raise ValueError("Opening report omitted a scheduled scope")
+    opening.replay_saved_report(saved, metadata, root)
+    sections = {name: saved[session][name]["status"] for name in required}
+    return {
+        "completion_available_at_utc": available.isoformat(),
+        "completion_sha256": sha256(raw).hexdigest(),
+        "report_available_at_utc": report_clock.isoformat(),
+        "report_sha256": receipt["report_sha256"],
+        "report_exit_code": receipt["exit_code"],
+        "sections": sections,
+    }
+
+
+def operator_check(root, session, as_of):
+    scheduled = scheduled_start(session)
+    report = {
+        "scope": "opening_research_operator_check_v1",
+        "session_date_et": session.isoformat(),
+        "checked_at_utc": as_of.isoformat(),
+        "publisher_scheduled_at_utc": scheduled.isoformat(),
+    }
+    if as_of < scheduled + opening.MINUTE:
+        return {**report, "status": "pending"}
+    reasons = []
+    try:
+        attempt = visible_attempt(root, session, scheduled, as_of)
+        if attempt is None:
+            reasons.append("publisher_start_not_observed")
+        else:
+            path, started, available, digest = attempt
+            report.update(
+                {
+                    "publisher_checked_at_utc": started.isoformat(),
+                    "start_available_at_utc": available.isoformat(),
+                    "start_sha256": digest,
+                }
+            )
+            if started >= scheduled + opening.MINUTE:
+                reasons.append("publisher_started_late")
+            completed = completed_attempt(root, session, as_of, path, started, available, digest)
+            if completed is None:
+                reasons.append("publisher_completion_not_observed")
+            else:
+                report.update(completed)
+                if any(
+                    status not in (H1_CLEAR if name == opening.H1_SECTION else {"verified"})
+                    for name, status in completed["sections"].items()
+                ):
+                    reasons.append("required_sections_need_review")
+    except UNREADABLE as error:
+        reasons.append("publisher_evidence_unverified")
+        report["detail"] = str(error)
+    return {**report, "status": "attention_required" if reasons else "verified", "reasons": reasons}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--session", required=True, type=date.fromisoformat, choices=opening.SESSIONS
+    )
+    parser.add_argument("--root", type=Path, default=opening.DEFAULT_ROOT)
+    parser.add_argument("--retain", action="store_true")
+    parser.add_argument(
+        "--as-of", type=stamp, help="Check a past clock without retaining a receipt"
+    )
+    args = parser.parse_args()
+    now = datetime.now(UTC)
+    if args.as_of is not None and (args.retain or args.as_of > now):
+        parser.error("A past clock is only supported for read-only checks")
+    try:
+        root = opening.checked_path(args.root.expanduser().absolute())
+        if not root.is_dir():
+            raise ValueError("Expected an existing opening research archive")
+        result = operator_check(root, args.session, args.as_of or now)
+        if args.retain:
+            path = root / ARCHIVE / args.session.isoformat() / f"{now:{opening.STAMP}}.json"
+            publish_timed_report(path, result)
+    except UNREADABLE as error:
+        parser.error(str(error))
+    print(json.dumps(result, sort_keys=True))
+    return 3 if result["status"] == "attention_required" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

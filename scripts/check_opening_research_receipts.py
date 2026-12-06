@@ -15,7 +15,7 @@ import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
 from opening_context_receipts import opening_context_status, read_saved_report, verify_saved_context
-from opening_receipt_publication import read_timed_report
+from opening_receipt_publication import publish_timed_report, read_timed_report
 from opening_reference_windows import (
     MINUTE,
     OPENING_RANGE_MINUTES,
@@ -32,6 +32,9 @@ from tradingbuddy.research.registration import publish
 EXTENDED_SESSION = date(2026, 12, 11)
 SESSIONS = tuple(date(2026, 12, day) for day in range(7, 12))
 STATUS_ARCHIVE = Path("data/quarantine/opening-research-receipts")
+ATTEMPT_ARCHIVE = Path("data/quarantine/opening-research-report-attempts")
+ATTEMPT_START = "opening_research_report_started_v1"
+ATTEMPT_COMPLETE = "opening_research_report_completed_v1"
 STAMP = "%Y%m%dT%H%M%S%fZ"
 QUOTE_CONNECTION_DELAY = timedelta(minutes=13)
 H1_RECONCILIATION_OFFSET = timedelta(minutes=49)
@@ -571,6 +574,10 @@ def session_status(
 
 def verify_saved_report(path, root, now):
     saved, metadata = read_saved_report(path, now, SESSIONS)
+    return replay_saved_report(saved, metadata, root)
+
+
+def replay_saved_report(saved, metadata, root):
     checked = opening_stream.parse_utc(metadata["checked_at_utc"])
     verified = {}
     for session, row in saved.items():
@@ -596,11 +603,26 @@ def verify_saved_report(path, root, now):
     return {"scope": "verified_opening_research_receipt", **metadata, "verified_sections": verified}
 
 
+def report_exit(report):
+    return (
+        3
+        if any(
+            H1_SECTION in row
+            and row[H1_SECTION]["status"] not in {"pending", "reproduced", "abstention_reproduced"}
+            for row in report["sessions"]
+        )
+        else 0
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=date.fromisoformat, choices=SESSIONS)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
+    parser.add_argument(
+        "--record-attempt", action="store_true", help="Publish start and completion receipts"
+    )
     parser.add_argument(
         "--include-quote-connections",
         action="store_true",
@@ -624,6 +646,8 @@ def main():
         "--verify-report", type=Path, help="Replay the entire retained report"
     )
     args = parser.parse_args()
+    if args.record_attempt and not (args.session and args.retain):
+        parser.error("Attempt recording requires one retained session report")
     if (args.verify_context or args.verify_report) and (
         args.session
         or args.retain
@@ -648,6 +672,17 @@ def main():
             print(json.dumps(verified, sort_keys=True))
             return
         sessions = (args.session,) if args.session else SESSIONS
+        attempt = None
+        if args.record_attempt:
+            attempt = root / ATTEMPT_ARCHIVE / args.session.isoformat() / f"{checked_at:{STAMP}}"
+            publish_timed_report(
+                attempt / "started.json",
+                {
+                    "scope": ATTEMPT_START,
+                    "session_date_et": args.session.isoformat(),
+                    "checked_at_utc": checked_at.isoformat(),
+                },
+            )
         report = {
             "scope": "scheduled_opening_research_input_receipts",
             "checked_at_utc": checked_at.isoformat(),
@@ -673,18 +708,23 @@ def main():
             report["available_at_utc"] = available.isoformat()
             destination = root / STATUS_ARCHIVE / f"{available:{STAMP}}.json"
             publish(checked_path(destination), report)
+            if attempt is not None:
+                publish_timed_report(
+                    attempt / "completed.json",
+                    {
+                        "scope": ATTEMPT_COMPLETE,
+                        "started_sha256": sha256(
+                            (attempt / "started.json").read_bytes()
+                        ).hexdigest(),
+                        "report_filename": destination.name,
+                        "report_sha256": sha256(destination.read_bytes()).hexdigest(),
+                        "exit_code": report_exit(report),
+                    },
+                )
     except auction.UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
-    return (
-        3
-        if any(
-            H1_SECTION in row
-            and row[H1_SECTION]["status"] not in {"pending", "reproduced", "abstention_reproduced"}
-            for row in report["sessions"]
-        )
-        else 0
-    )
+    return report_exit(report)
 
 
 if __name__ == "__main__":

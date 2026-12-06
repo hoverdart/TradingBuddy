@@ -8916,3 +8916,28 @@ Rejected order state at both 390 and 1,200 pixels.
 Private drill receipt `20261206T071508766755Z` has SHA-256
 `0cc3f0b6401924f0fe65ff583271ea84ccc95712f30b4183b6f45e6d4b0cbba8`.
 Actual broker recovery remains for the supervised paper drill.
+
+### E504. Detect a missing or unfinished opening report
+
+The opening report publisher now saves a start receipt before it
+checks the archives and a completion receipt after it publishes the
+report. A separate local job checks the first visible attempt. It
+distinguishes a missing start, an unfinished or late attempt, and a
+published report with required sections that need review. It checks
+the receipt hashes and replays the archived report at the publisher's
+original clock.
+[Opening report publisher](../scripts/check_opening_research_receipts.py) · [Operator check](../scripts/watch_opening_research_receipts.py)
+
+The private runtime distinguished an absent publisher from a process
+killed immediately after publishing its start receipt. Two synthetic
+published reports both verified the opening quotes. The report with
+an on-time H1 decision exited zero, but the operator check still
+flagged its missing research sections. The late H1 case kept its
+separate review status. Three earlier saved reports also reproduced.
+
+Both publishers and the operator job passed their off-window launch
+checks. The operator job runs at 10:52 a.m. Eastern December 7–10 and
+11:00 a.m. December 11. Its output stays local to the Mac. Private
+deployment receipt `20261206T072058909674Z` has SHA-256
+`fabc899fe673e0a68ff38c7b08230ad6ecda5c10f52a4520d3fdbd6764757835`.
+The market-hours results remain pending.
