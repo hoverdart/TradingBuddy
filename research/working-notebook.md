@@ -8294,3 +8294,34 @@ uv run python scripts/audit_c29_cpi_vintages.py verify \
   --root "$HOME/Library/Application Support/TradingBuddy-forward" \
   --archive tmpcsl1pwrg --as-of 2026-12-06T04:59:46.087054Z
 ```
+
+### E482. Schedule a timestamped November CPI observation
+
+The collection Mac registered checks for December 10 at 8:29, 8:30,
+8:31, 8:36, 8:45, 9:00 and 9:25 a.m. Eastern. The 8:29 check observes
+the October baseline if every receipt arrives before the scheduled
+release. On subsequent checks, each of the three BLS API series must
+contain all eleven months through November. An incomplete batch
+retains its raw receipts and the reason the edition was unverified.
+[BLS scheduled release](https://www.bls.gov/schedule/news_release/cpi.htm) · [Observer](../scripts/observe_c29_cpi_release.py)
+
+A complete observation preserves the two monthly changes calculated
+from the same API snapshot and any changes to levels from the bound
+October baseline. The report becomes visible at local publication.
+The 9:28 recovery trigger can publish complete receipts left by an
+interruption. It keeps their original request and receipt times and
+records whether the completed report met the original deadline.
+
+A launchd probe ran the deployed observer before the release window.
+All seven sampling slots were pending and the scheduled archive was
+absent. The installed date guard exited successfully on the probe date.
+The Mac was on AC power and the existing wake job was active through
+the collection window. The private readiness record
+`20261206T050744249162Z` binds the loaded calendar and deployed script,
+with SHA-256 `7f68369ebb88991ed5f0a8108cd31260a6dccdb3a430ea0b91775792d807f022`.
+The real November edition and its local availability remain pending.
+
+```sh
+uv run python scripts/observe_c29_cpi_release.py status \
+  --root "$HOME/Library/Application Support/TradingBuddy-forward"
+```
