@@ -21,7 +21,14 @@ from pypdf.errors import PyPdfError
 from tradingbuddy.data.access import _check
 
 ARCHIVE = Path("data/quarantine/c28-release-context-v1")
-BLS = "https://blsmon1.bls.gov/schedule/2026/home.htm"
+BLS = "https://www.bls.gov/schedule/2026/"
+LEGACY_BLS_MIRROR = "https://blsmon1.bls.gov/schedule/2026/home.htm"
+NYFED_BLS_TITLES = {
+    "Consumer Price Index": "Consumer Price Index",
+    "Producer Price Index (PPI)": "Producer Price Index",
+    "Real Earnings": "Real Earnings",
+    "Employment Situation": "Employment Situation",
+}
 BEA = "https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics"
 EIA = "https://ir.eia.gov/ngs/schedule.html"
 MICHIGAN = "https://data.sca.isr.umich.edu/fetchdoc.php?docid=79628"
@@ -35,9 +42,11 @@ def nyfed_name(day):
     return f"nyfed-{day:%Y-%m}"
 
 
-def source_urls(cohort):
+def source_urls(cohort, *, bls_url=BLS):
+    if bls_url not in (BLS, LEGACY_BLS_MIRROR):
+        raise ValueError("Unrecognized BLS annual calendar URL")
     return {
-        "bls": BLS,
+        "bls": bls_url,
         "bea": BEA,
         "eia": EIA,
         "michigan": MICHIGAN,
@@ -164,6 +173,19 @@ def event_rows(calendar, day, release):
     return sorted(rows, key=lambda row: (row["scheduled_at_utc"] or "", row["title"]))
 
 
+def new_york_fed_bls_disagreements(monthly, bls, day, release):
+    disagreements = []
+    official = bls.get(day, [])
+    for clock, title in monthly.get(day, []):
+        bls_name = NYFED_BLS_TITLES.get(title)
+        if bls_name is not None and not any(
+            other_clock == clock and other_title.startswith(f"{bls_name} for ")
+            for other_clock, other_title in official
+        ):
+            disagreements.append((clock, title))
+    return event_rows({day: disagreements}, day, release)
+
+
 def census_cohort(report):
     if report["status"] != "verified":
         raise ValueError("Verify the original Census edition report before using its cohort")
@@ -182,7 +204,8 @@ def census_cohort(report):
 def reconstruct(folder, census_folder, cutoff):
     census = bfs.verify(census_folder, cutoff)
     cohort = census_cohort(census)
-    urls = source_urls(cohort)
+    bls_receipt = json.loads(receipts.receipt_path(folder, "bls").read_bytes())
+    urls = source_urls(cohort, bls_url=bls_receipt["url"])
 
     def parse(*bodies):
         pages = dict(zip(urls, bodies, strict=True))
@@ -203,6 +226,10 @@ def reconstruct(folder, census_folder, cutoff):
                     for source, calendar in {**annual, "new_york_fed": monthly}.items()
                 },
             }
+            if urls["bls"] == BLS:
+                editions[label]["new_york_fed_bls_schedule_disagreements"] = (
+                    new_york_fed_bls_disagreements(monthly, annual["bls"], day, release)
+                )
         return {
             "scope": "c28_calendar_schedule_context",
             "census_report_sha256": census["report_sha256"],

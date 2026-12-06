@@ -53,3 +53,42 @@ def test_storage_holiday_replaces_the_regular_thursday_clock(context):
         regular: [(time(10, 30), "Weekly Natural Gas Storage Report")],
         date(2026, 11, 13): [(time(10, 30), "Weekly Natural Gas Storage Report")],
     }
+
+
+def test_canonical_bls_source_and_disagreements_with_secondary_calendar(context):
+    assert context.source_urls({})["bls"] == "https://www.bls.gov/schedule/2026/"
+    assert (
+        context.source_urls({}, bls_url=context.LEGACY_BLS_MIRROR)["bls"]
+        == context.LEGACY_BLS_MIRROR
+    )
+    with pytest.raises(ValueError, match="Unrecognized BLS annual calendar URL"):
+        context.source_urls({}, bls_url="https://example.com/calendar")
+
+    day = date(2026, 2, 11)
+    release = context.stamp("2026-02-11T15:00:00Z")
+    secondary = {
+        day: [
+            (time(8, 30), "Consumer Price Index"),
+            (time(8, 30), "Employment Situation"),
+            (time(8, 30), "Initial Claims"),
+            (time(10), "Real Earnings"),
+        ]
+    }
+    bls = {
+        day: [
+            (time(8, 30), "Employment Situation for January 2026"),
+            (time(8, 30), "Real Earnings for January 2026"),
+        ]
+    }
+    assert context.new_york_fed_bls_disagreements(secondary, bls, day, release) == [
+        {
+            "title": "Consumer Price Index",
+            "scheduled_at_utc": "2026-02-11T13:30:00+00:00",
+            "relation": "earlier_same_day",
+        },
+        {
+            "title": "Real Earnings",
+            "scheduled_at_utc": "2026-02-11T15:00:00+00:00",
+            "relation": "at_census_clock",
+        },
+    ]

@@ -7970,14 +7970,15 @@ The audit matched the ten E469 release dates and the upcoming December 11
 edition to the BLS, BEA, EIA, University of Michigan, and New York Fed
 calendars. Census is scheduled for 10:00 a.m. Eastern on each date. The
 table consolidates duplicate listings of the same event. The archived
-report preserves each calendar's own entries and UTC times.
-[Census release schedule](https://www.census.gov/econ/bfs/release_schedule.html) · [BLS annual calendar](https://blsmon1.bls.gov/schedule/2026/home.htm) · [BEA release schedule](https://www.bea.gov/news/schedule/full)
+report preserves each calendar's own entries and UTC times. The table
+includes the BLS corrections established in E477.
+[Census release schedule](https://www.census.gov/econ/bfs/release_schedule.html) · [BLS annual calendar](https://www.bls.gov/schedule/2026/) · [BEA release schedule](https://www.bea.gov/news/schedule/full)
 
 | Release date | Before 10:00 a.m. Eastern | At 10:00 a.m. Eastern | After 10:00 and before 11:00 a.m. Eastern |
 | --- | --- | --- | --- |
-| February 11 | 8:30 CPI and Real Earnings | — | — |
+| February 11 | 8:30 Employment Situation | — | — |
 | March 11 | 8:30 CPI and Real Earnings | — | — |
-| April 8 | — | — | — |
+| April 8 | — | BLS State Employment and Unemployment | — |
 | May 13 | 8:30 Producer Price Index | — | — |
 | June 10 | 8:30 CPI, Real Earnings, and BEA new foreign direct investment | — | — |
 | July 9 | 8:30 Initial Claims | NAR Existing-Home Sales | 10:30 EIA natural gas storage |
@@ -7995,21 +7996,22 @@ report to Friday, November 13.
 [Michigan calendar](https://data.sca.isr.umich.edu/fetchdoc.php?docid=79628) · [New York Fed September calendar](https://www.newyorkfed.org/research/calendars/i-sep26.html) · [NAR annual calendar](https://www.nar.realtor/press-releases/nar-releases-2026-statistical-news-release-schedule) · [EIA holiday schedule](https://ir.eia.gov/ngs/schedule.html)
 
 Nine of ten historical C28 dates had an earlier release in the sources
-checked. Three also had a separate release at the Census clock. April 8
-had no entries in these calendars. All ten dates still belong to the
-coverage audit. The calendar record leaves any market move's attribution
+checked. Four had a separate release at the Census clock. April 8
+had the simultaneous state employment release. All ten dates belong to
+the coverage audit. The calendar record leaves any market move's attribution
 unresolved. The December 11 calendar also lists the New York Fed Staff
 Nowcast at 12:45 p.m. Eastern. The release-day Census and market receipts
 remain pending.
 [New York Fed December calendar](https://www.newyorkfed.org/research/calendars/i-dec26.html)
 
-The private audit `tmpj7i426ua` retained 15 HTTP receipts and became
+The original private audit `tmpj7i426ua` retained 15 HTTP receipts and became
 available locally at `2026-12-06T04:09:21.150757Z`. Offline verification
 rebuilt SHA-256
 `ca33a98b11c92adeda117e02d136684b3af2f14f21466870015d132b66753dba`
 from the archived calendars and the bound Census edition report. One
 microsecond before publication, only the publication marker was visible.
-These are later schedule receipts. First-publication clocks remain unknown.
+The original receipt preserves the stale mirror entries. First-publication
+clocks remain unknown.
 [Calendar audit command](../scripts/audit_c28_release_context.py)
 
 ### E475. Schedule and rehearse the December 11 C28 collectors
@@ -8079,3 +8081,59 @@ The result was withheld one microsecond before publication. ALFRED
 vintage labels identify dates. The original intraday receipt clocks
 remain unknown.
 [Revision audit command](../scripts/audit_c28_bfs_revisions.py)
+
+### E477. Correct the BLS overlap on two C28 dates
+
+I checked the canonical BLS calendar across all eleven C28 dates, including
+the upcoming issue. The calendar mirror used in E474 was stale. BLS moved
+January CPI and Real Earnings from February 11 to February 13 after the
+lapse in appropriations. BLS moved the January Employment Situation to
+February 11 at 8:30 a.m. Eastern. The dated release confirms that clock.
+The New York Fed calendar retained the superseded CPI entry that morning.
+[BLS revised schedule](https://www.bls.gov/bls/2025-lapse-revised-release-dates.htm) · [Employment Situation release](https://www.bls.gov/news.release/archives/empsit_02112026.htm) · [CPI release](https://www.bls.gov/news.release/archives/cpi_02132026.htm) · [New York Fed February calendar](https://www.newyorkfed.org/research/calendars/i-feb26.html)
+
+On April 8 BLS issued January State Employment and Unemployment at
+10:00 a.m. Eastern, the same clock as Census. The updated context has
+four of ten historical dates with another release at the Census clock,
+and nine with an earlier release. The calendar review keeps the same
+ten historical dates and the same receipt windows.
+[State Employment and Unemployment release](https://www.bls.gov/news.release/archives/laus_04082026.htm) · [Canonical BLS calendar](https://www.bls.gov/schedule/2026/)
+
+New automated captures require the canonical BLS annual calendar. The
+verifier preserves the original mirror receipt for replay. It flags
+recognized BLS entries on the New York Fed calendar when the canonical
+BLS date or clock differs. The direct collector returned HTTP 403 for
+the canonical calendar during this review. The two corrections above
+come from opening the official calendar and dated releases. The private
+attempt `tmpxy2xkfel` retained that failure with SHA-256
+`e2218241d2b1ca81acc8a953dbb39ae367d71fccec27f061bb810b8d11d06bd4`.
+[Calendar audit command](../scripts/audit_c28_release_context.py)
+
+### E478. Propose a CPI composition check for an opening recovery
+
+C29 asks whether a slowdown in monthly core CPI provides the same
+context for an IWM recovery when core goods prices fall and core
+services prices still rise. The aggregate-only comparison uses the
+change in the published monthly core rate. The second arm uses the
+same rule and skips the conflicting goods and services case. Use the
+same dates and market setup in both arms. The decision clock, quote
+feed, exit, and costs remain unresolved.
+[BLS CPI item aggregation](https://www.bls.gov/cpi/additional-resources/cpi-item-aggregation.htm) · [IWM objective](https://www.ishares.com/us/products/239710/ishares-russell-2000-etf)
+
+Table A of the dated CPI-U release gives the current and preceding
+seasonally adjusted monthly changes for core CPI, core goods, and core
+services. The October edition printed +0.3% for core CPI, +0.2% for core
+goods, and +0.3% for core services. Read the actual month columns and
+preserve any missing figures. BLS can revise five years of seasonally
+adjusted values with the January CPI publication. Keep the dated table
+and its own preceding-month value together. All ten January–October
+2026 archives have the three rows and both month columns. BLS lists
+October 2025 as unpublished during the appropriations lapse.
+[BLS CPI archive](https://www.bls.gov/bls/news-release/cpi.htm) · [October CPI release](https://www.bls.gov/news.release/archives/cpi_11102026.htm) · [BLS seasonal adjustment notice](https://www.bls.gov/cpi/notices/2026/seasonal-adjustment-2027.htm)
+
+The scheduled November CPI release is December 10 at 8:30 a.m. Eastern.
+Real Earnings and weekly Initial Claims share that clock. Real Earnings
+uses CPI-U to deflate all-employee pay, so the two BLS reports share an
+input. The HTTP preflight found an outdated BLS mirror and restricted
+direct access to the dated archive. The publisher receipt path remains
+unverified. [CPI release schedule](https://www.bls.gov/schedule/news_release/cpi.htm) · [Real Earnings table and footnote](https://www.bls.gov/news.release/realer.t01.htm) · [New York Fed December calendar](https://www.newyorkfed.org/research/calendars/i-dec26.html)

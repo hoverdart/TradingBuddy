@@ -688,3 +688,24 @@ entries:
   - Counting the nested application series as independent evidence.
   - Conflating changes in payroll intent with actual hiring, market surprise, or exposure of IWM constituents.
   forward_evidence_shown: false
+- source_url: https://www.bls.gov/bls/news-release/cpi.htm
+  date: '2026-12-05'
+  creator: U.S. Bureau of Labor Statistics. C29 comparison proposed by TradingBuddy.
+  claim: 'C29 asks whether a slowdown in monthly core CPI provides different context
+    for an IWM recovery when core goods prices fall and core services prices still rise.'
+  entry_pseudocode: 'Candidate only. Require the locally verified dated CPI-U release.
+    Read the current and preceding seasonally adjusted core changes from Table A in
+    the same edition. Compare an aggregate slowdown rule with the same rule that
+    skips cases with falling core goods and rising core services. Define the market
+    setup, cutoff, and feed in registration.'
+  exit_pseudocode: 'Use the same exit, sizing, costs, and missed-fill treatment in
+    both arms. These remain unresolved.'
+  conditions:
+  - Use the national CPI-U rows for all items less food and energy, commodities less food and energy commodities, and services less energy services.
+  - Keep the release date, locally observed receipt, and the two Table A reference months with the evidence.
+  - Keep SPY as a separate benchmark and record other releases sharing the clock.
+  expected_failure_modes:
+  - Using an annually revised index or a year-over-year column in place of the dated monthly observation.
+  - Treating Real Earnings as independent corroboration of inflation or calling a published change a surprise without a consensus vintage.
+  - Attributing an opening move to CPI alone when labor or other releases share the clock.
+  forward_evidence_shown: false
