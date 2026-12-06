@@ -113,8 +113,11 @@ The archived venue report SHA-256 is
 `22f82a1a416da51c937b8490d49eadbef58a6e9c6c5f003d4d6bc5201c4cc767`.
 The launch readout is scheduled for Monday at 9:56 a.m.
 Eastern. It uses the existing historical archives and delayed
-stream frames. The original stream attribution is reported for
-both the delayed cutoff and capture deadline.
+stream frames. It reports the Sunday overnight opening and Monday
+4:00 a.m. transition separately. Venue counts are published for each
+fully observed receipt cutoff. An incomplete cutoff carries its
+coverage status, and a damaged stream archive is reported separately
+from the attribution verified in the other stream.
 
 ```sh
 uv run --no-sync python scripts/audit_overnight_quote_venues.py reference --as-of 2026-12-04T20:47:00Z

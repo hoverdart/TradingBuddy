@@ -130,49 +130,55 @@ def historical_venues(root, phase, at):
     return result
 
 
-def delayed_venues(root, at):
-    start, mark, end = delayed.marks()
+def delayed_venues(root, at, *, phase=delayed.PHASES[0]):
+    start, mark, end = delayed.marks(phase)
     delayed_end = end + delayed.DELAY
     deadline = delayed_end + delayed.CAPTURE_GRACE
     if at < deadline:
         return {"status": "pending"}
-    attempt = safe_path(root / delayed.ARCHIVE / str(delayed.SESSION) / "capture")
-    published = delayed.read_published_capture(attempt, at)
+    attempt = safe_path(delayed.capture_parent(root, phase) / "capture")
+    published = delayed.read_published_capture(attempt, at, phase=phase)
     if published is None:
         return {"status": "not_observed"}
     evidence, quotes, manifest_hash, available = published
-    if evidence["status"] != "verified_capture":
-        return {"status": "incomplete"}
-    return {
-        "status": "verified_capture",
+    checkpoints = {}
+    for label, cutoff in (("delayed_window_end", delayed_end), ("capture_deadline", deadline)):
+        coverage = evidence["quote_checkpoints"][label]["status"]
+        row = {"receipt_cutoff_utc": cutoff.isoformat()}
+        if coverage == "observed":
+            row["symbols"] = {
+                symbol: summarize_venues(
+                    (
+                        (event, record)
+                        for received, event, record in quotes[symbol]
+                        if received <= cutoff
+                    ),
+                    start,
+                    mark,
+                    end,
+                )
+                for symbol in delayed.SYMBOLS
+            }
+        else:
+            row["stream_coverage"] = coverage
+        checkpoints[label] = row
+    result = {
+        "status": evidence["status"],
         "feed": delayed.FEED,
         "venue_label_scope": "sip_stock_exchange_codes",
         "frames_sha256": evidence["frames_sha256"],
         "manifest_sha256": manifest_hash,
         "manifest_available_at_utc": available.isoformat(),
-        "checkpoints": {
-            label: {
-                "receipt_cutoff_utc": cutoff.isoformat(),
-                "symbols": {
-                    symbol: summarize_venues(
-                        (
-                            (event, row)
-                            for received, event, row in quotes[symbol]
-                            if received <= cutoff
-                        ),
-                        start,
-                        mark,
-                        end,
-                    )
-                    for symbol in delayed.SYMBOLS
-                },
-            }
-            for label, cutoff in (
-                ("delayed_window_end", delayed_end),
-                ("capture_deadline", deadline),
-            )
-        },
+        "checkpoints": checkpoints,
     }
+    if result["status"] != "verified_capture":
+        result["status"] = (
+            "partially_observed"
+            if any("symbols" in row for row in checkpoints.values())
+            else "incomplete"
+        )
+        result["stream_coverage_through_utc"] = evidence["coverage_through_utc"]
+    return result
 
 
 def audit(root, phase, at):
@@ -186,7 +192,14 @@ def audit(root, phase, at):
         "historical": historical_venues(root, phase, at),
     }
     if phase == "launch":
-        report["original_stream"] = delayed_venues(root, at)
+        for capture, field in (
+            ("overnight-opening", "original_stream"),
+            ("early-session", "early_session_stream"),
+        ):
+            try:
+                report[field] = delayed_venues(root, at, phase=capture)
+            except rollout.UNREADABLE as error:
+                report[field] = {"status": "invalid_archive", "reason": str(error)}
     return report
 
 

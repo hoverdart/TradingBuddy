@@ -7278,3 +7278,14 @@ excluded the quote received one microsecond after the delayed cutoff,
 then verified the retained partial result at publication. A disconnect
 one microsecond before the cutoff left the comparison incomplete.
 [Overnight cutoff coverage](reviews/2026-12-04-overnight-quote-rollout.md#coverage-at-each-cutoff)
+
+### E447. Keep venue attribution for both overnight boundaries
+
+The scheduled venue readout now reports the Sunday opening and
+Monday transition as separate delayed-stream observations. Each
+fully covered cutoff retains its bid and ask venue counts. The
+rehearsal at each boundary withheld counts for an uncovered cutoff
+and retained valid counts when the other stream archive was damaged.
+The prelaunch reference report reproduced from the retained archive.
+The launch observations are pending.
+[Overnight venue readout](reviews/2026-12-04-overnight-quote-rollout.md#exchange-codes-on-the-bid-and-ask)

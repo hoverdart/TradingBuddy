@@ -712,6 +712,9 @@ def test_overnight_comparison_preserves_the_observed_cutoff_after_disconnect(
     assert (
         compare.compare(tmp_path, history_receipt, phase=phase)["reason"] == "capture_not_verified"
     )
+    incomplete_venues = venues.delayed_venues(tmp_path, history_receipt, phase=phase)
+    assert incomplete_venues["status"] == "incomplete"
+    assert all("symbols" not in row for row in incomplete_venues["checkpoints"].values())
 
     write_capture(frames)
     partial = compare.compare(tmp_path, history_receipt, phase=phase)
@@ -722,6 +725,15 @@ def test_overnight_comparison_preserves_the_observed_cutoff_after_disconnect(
     assert partial["checkpoints"]["capture_deadline"] == {
         "receipt_cutoff_utc": deadline.isoformat(),
         "status": "uncompared",
+        "stream_coverage": "partial",
+    }
+    partial_venues = venues.delayed_venues(tmp_path, history_receipt, phase=phase)
+    assert partial_venues["status"] == "partially_observed"
+    assert partial_venues["stream_coverage_through_utc"] == (cutoff + tick).isoformat()
+    observed = partial_venues["checkpoints"]["delayed_window_end"]["symbols"]
+    assert observed["SPY"]["after"]["quote_updates"] == 1
+    assert partial_venues["checkpoints"]["capture_deadline"] == {
+        "receipt_cutoff_utc": deadline.isoformat(),
         "stream_coverage": "partial",
     }
 
@@ -738,6 +750,19 @@ def test_overnight_comparison_preserves_the_observed_cutoff_after_disconnect(
         compare.verify_retained(tmp_path, history_receipt, phase=phase)["status"] == "not_observed"
     )
     assert compare.verify_retained(tmp_path, published_at, phase=phase)["comparison"] == partial
+
+    other = next(item for item in delayed.PHASES if item != phase)
+    other_attempt = delayed.capture_parent(tmp_path, other) / "capture"
+    other_attempt.mkdir(parents=True)
+    timed.publish_timed_report(
+        other_attempt / "manifest.json", {"mode": "capture", "finished_at_utc": cutoff.isoformat()}
+    )
+    audit_at = max(published_at, delayed.marks(other)[2] + delayed.DELAY + delayed.CAPTURE_GRACE)
+    report = venues.audit(tmp_path, "launch", audit_at)
+    valid_key = "original_stream" if phase == "overnight-opening" else "early_session_stream"
+    other_key = "early_session_stream" if phase == "overnight-opening" else "original_stream"
+    assert report[valid_key] == partial_venues
+    assert report[other_key]["status"] == "invalid_archive"
 
 
 @pytest.mark.parametrize(
