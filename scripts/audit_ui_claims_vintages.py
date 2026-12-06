@@ -27,11 +27,11 @@ EASTERN = ZoneInfo("America/New_York")
 WEEK = timedelta(days=7)
 UNREADABLE = (OSError, ValueError, KeyError, IndexError, TypeError, PdfReadError)
 DATE = r"[A-Z][a-z]+ \d{1,2}"
-COUNT = r"[1-9]\d{0,2}(?:,\d{3})*"
+COUNT = r"[1-9]\d{0,2}(?:,\s*\d\s*\d\s*\d)*"
 MOTION = rf"(?:(?:an? (?P<direction>increase|decrease) of (?P<change>{COUNT}))|unchanged)"
 HEADLINE = (
     rf"was (?P<advance>{COUNT}), {MOTION} from the previous week's "
-    r"(?P<basis>revised|unrevised) level\."
+    rf"(?:(?P<basis>revised|unrevised) )?level(?: of (?P<prior_level>{COUNT}))?\."
 )
 INITIAL = (
     rf"In the week ending (?P<week>{DATE}), the advance figure for "
@@ -45,6 +45,10 @@ REVISION = re.compile(
     rf"The previous week's level was revised (?P<direction>up|down) (?:by )?"
     rf"(?P<change>{COUNT}) from (?P<old>{COUNT}) to (?P<new>{COUNT})\."
 )
+LEVEL_CONTEXT = re.compile(
+    rf"^This is the (?:highest|lowest) level for (?:initial claims|insured unemployment) "
+    rf"since {DATE}, \d{{4}} when it was {COUNT}\.\s*"
+)
 
 
 def dated_pdf(day):
@@ -52,7 +56,7 @@ def dated_pdf(day):
 
 
 def number(value):
-    return int(value.replace(",", ""))
+    return int(re.sub(r"[\s,]", "", value))
 
 
 def reference_week(text, release_day):
@@ -75,8 +79,11 @@ def claims_series(section, prefix, headline, day):
     prior_revised = advance - change
     if prior_revised <= 0:
         raise ValueError(f"Invalid previous {headline} level")
-    prior_advance = prior_revised
-    revision = REVISION.match(section[match.end() :].lstrip())
+    if match["prior_level"] and number(match["prior_level"]) != prior_revised:
+        raise ValueError(f"Inconsistent {headline} explicit prior level")
+    prior_advance = prior_revised if match["basis"] == "unrevised" else None
+    tail = LEVEL_CONTEXT.sub("", section[match.end() :].lstrip(), count=1)
+    revision = REVISION.match(tail)
     if (match["basis"] == "revised") != (revision is not None):
         raise ValueError(f"Inconsistent {headline} prior revision disclosure")
     if revision is not None:
@@ -106,6 +113,7 @@ def parse_edition(body, day):
     ):
         raise ValueError("DOL PDF does not identify the requested 8:30 a.m. claims edition")
     _, section = page.split("SEASONALLY ADJUSTED DATA", 1)
+    section = section.split("UNADJUSTED DATA", 1)[0]
     initial = claims_series(section, INITIAL, "initial claims", day)
     continuing = claims_series(section, CONTINUING, "insured unemployment", day)
     first_week = date.fromisoformat(initial["week_ending"])

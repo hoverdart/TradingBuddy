@@ -7482,3 +7482,32 @@ reader and the release coverage audit. All 28 registered
 triggers matched and each job exited successfully outside its
 window. The scheduled captures are still pending.
 [Release coverage operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
+
+### E457. Verify the 2025 claims editions and consecutive release pairs
+
+The Labor Department's 2025 calendar lists 46 dated PDFs, including
+five Wednesday releases. The older parser verified 22. It now handles
+explicit prior levels, record-high or record-low context before a
+revision, and spaces that PDF extraction inserts inside comma-grouped
+numbers. All 46 editions verified from their original receipt bytes.
+The five previously archived November–December 2026 editions still
+rebuild their original verified report.
+
+Across 45 adjacent edition pairs, 44 matched the preceding advance
+figure and advanced both reference weeks by seven days. Four verified
+pairs were published six days apart and three were eight days apart.
+The remaining pair, September 25 to November 20, crosses the seven
+weekly releases the department omitted during the funding lapse.
+The November 20 edition does not identify an original prior advance
+for either series.
+[DOL archive](https://oui.doleta.gov/unemploy/archive.asp) · [November 20 release](https://www.dol.gov/newsroom/releases/eta/eta20251120)
+
+The local audit rebuilt from the index and 46 PDF receipts. It became
+available at `2026-12-06T02:38:21.868152Z` and stayed hidden one
+microsecond earlier. Original historical receipt times remain unknown.
+The private `tmp9cl4mf0g` report SHA-256 is
+`80a70dbd0e1c66a55913bde7c9df40e5264a81448013d3db7ef51ddec44abf5f`.
+The updated parser is installed for the December publishers and their
+readers. All 31 scheduled triggers matched and the four jobs passed
+off-window checks.
+[Claims archive audit](../scripts/audit_ui_claims_2025_archive.py)

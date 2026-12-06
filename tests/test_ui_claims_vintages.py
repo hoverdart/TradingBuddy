@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import audit_ui_claims_2025_archive as archive_2025  # noqa: E402
 import audit_ui_claims_calendar as calendar_audit  # noqa: E402
 import audit_ui_claims_vintages as claims  # noqa: E402
 
@@ -76,6 +77,70 @@ def test_vintage_reconciliation_allows_revision_but_requires_the_original_advanc
     later["continuing_claims"]["previous_advance"] = 1729000
     with pytest.raises(ValueError, match="prior value for continuing_claims"):
         claims.reconcile_editions([original, later])
+
+
+def test_archive_wording_keeps_explicit_and_unqualified_prior_levels_separate(monkeypatch):
+    text = """
+    8:30 A.M. (Eastern) Thursday, August 7, 2025
+    UNEMPLOYMENT INSURANCE WEEKLY CLAIMS
+    SEASONALLY ADJUSTED DATA
+    In the week ending August 2, the advance figure for seasonally adjusted initial claims was
+    220,000, a decrease of 5,000 from the previous week's unrevised level of 225,000.
+    The advance number for seasonally adjusted insured unemployment during the week ending
+    July 26 was 1,750,000, an increase of 5,000 from the previous week's revised level.
+    This is the highest level for insured unemployment since November 1, 2021 when it was 1,800,000.
+    The previous week's level was revised down by 1,0 00 from 1,746,000 to 1,745,000.
+    UNADJUSTED DATA
+    """
+    monkeypatch.setattr(
+        claims,
+        "PdfReader",
+        lambda _: SimpleNamespace(pages=[SimpleNamespace(extract_text=lambda: text)]),
+    )
+    day = date(2025, 8, 7)
+    edition = claims.parse_edition(b"fixture", day)
+    assert edition["initial_claims"]["previous_advance"] == 225000
+    assert edition["continuing_claims"]["previous_advance"] == 1746000
+    original = text
+    text = original.replace("225,000", "226,000")
+    with pytest.raises(ValueError, match="explicit prior level"):
+        claims.parse_edition(b"fixture", day)
+    text = original.replace("unrevised level of 225,000", "level")
+    prior = claims.parse_edition(b"fixture", day)["initial_claims"]
+    assert prior["previous_advance"] is None
+    assert prior["previous_revised"] == 225000
+    text = original.replace("from 1,746,000 to 1,745,000", "from 1,747,000 to 1,745,000")
+    with pytest.raises(ValueError, match="revision arithmetic"):
+        claims.parse_edition(b"fixture", day)
+
+
+def test_publisher_archive_counts_shifted_releases_and_requires_adjacent_reference_weeks():
+    body = b"""
+    <a href="/press/2025/112025.pdf">20</a>
+    <a href="/press/2025/112625.pdf">26</a>
+    <a href="/press/2026/112526.pdf">25</a>
+    """
+    assert archive_2025.edition_dates(body) == [date(2025, 11, 20), date(2025, 11, 26)]
+    assert "2025-11-27" not in archive_2025.unlisted_thursdays(archive_2025.edition_dates(body))
+    assert "2025-11-13" in archive_2025.unlisted_thursdays(archive_2025.edition_dates(body))
+    with pytest.raises(ValueError, match="duplicate edition"):
+        archive_2025.edition_dates(body + body)
+    with pytest.raises(ValueError, match="inconsistent"):
+        archive_2025.edition_dates(body.replace(b">20<", b">21<"))
+
+    previous = {
+        "initial_claims": {"week_ending": "2025-09-20", "advance": 200000},
+        "continuing_claims": {"week_ending": "2025-09-13", "advance": 1750000},
+    }
+    resumed = {
+        "release_date_et": "2025-11-20",
+        "initial_claims": {"week_ending": "2025-11-15", "previous_advance": 200000},
+        "continuing_claims": {"week_ending": "2025-11-08", "previous_advance": 1750000},
+    }
+    assert archive_2025.pair_status(previous, resumed) == {
+        "status": "reference_week_gap",
+        "series": ["initial_claims", "continuing_claims"],
+    }
 
 
 def test_claims_calendar_matches_clocks_and_includes_the_opening_boundary():
