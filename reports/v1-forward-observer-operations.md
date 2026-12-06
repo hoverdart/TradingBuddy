@@ -2711,8 +2711,8 @@ pending.
 
 ## Prospective release research coverage
 
-The release research audit verifies the C20–C26 source and market
-archives. It covers the full six-release crude-oil pilot and its
+The release research audit verifies source and market archives for
+C20–C26 and C28. It covers the full six-release crude-oil pilot and its
 comparison sessions, the natural-gas comparison and weather context,
 the Census retail and wholesale observations, Fed consumer credit,
 and BLS productivity with NFIB context. The C25 check includes both
@@ -2725,6 +2725,14 @@ editions and IWM/SPY snapshots. Each pilot retains paired opening minute
 coverage and the claims pairs visible at 10:00 a.m. Eastern. A verified
 publisher edition, a verified pair and market coverage each have their
 own status.
+
+The December 11 audit checks the C28 Census HTML/PDF edition and seven
+IWM/SPY IEX REST quote samples. Both bind to the same verified Census
+schedule. The edition check retains each attempt's first availability
+and deadline status. The quote check retains its independent receipt
+and publication clocks and separate coverage for IWM and SPY. The
+December 11 capture statuses remain pending.
+[C28 collection rehearsal](../research/working-notebook.md#e475-schedule-and-rehearse-the-december-11-c28-collectors)
 
 The LaunchAgent runs at 4:15 p.m. Eastern on registered dates from
 December 7, 2026 through January 13, 2027. It archives a dated,
@@ -2775,5 +2783,9 @@ registered 4:15 p.m. Eastern audit. December 10 shares an existing
 audit, and December 17, 24 and 31 each add an audit. Launchd reported
 all 17 triggers on the staged runtime. An off-window launch exited
 successfully and left the production report archive empty.
+
+C28 adds two checks and a December 11 audit trigger at the same
+4:15 p.m. Eastern clock. The registry now covers 51 checks across 18
+sessions.
 
 [Release research audit](../scripts/check_release_research_receipts.py)

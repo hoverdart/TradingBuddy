@@ -1,8 +1,10 @@
+import base64
 import importlib
 import json
 import sys
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -18,7 +20,16 @@ def test_release_registry_matches_declared_seasons_and_starts_pending(monitor, t
     checks = monitor.scheduled_checks()
     keys = {(entry.case, entry.day, entry.name) for entry in checks}
     assert len(keys) == len(checks)
-    assert {entry.case for entry in checks} == {"C20", "C21", "C22", "C23", "C24", "C25", "C26"}
+    assert {entry.case for entry in checks} == {
+        "C20",
+        "C21",
+        "C22",
+        "C23",
+        "C24",
+        "C25",
+        "C26",
+        "C28",
+    }
     assert Counter(entry.name for entry in checks if entry.case == "C20") == {
         "eia_crude": 6,
         "matched_inputs": 6,
@@ -40,12 +51,78 @@ def test_release_registry_matches_declared_seasons_and_starts_pending(monitor, t
     assert {(entry.day, entry.name) for entry in checks if entry.case == "C26"} == (
         claims_publishers | claims_pilots
     )
+    assert {(entry.day, entry.name) for entry in checks if entry.case == "C28"} == {
+        (date(2026, 12, 11), "census_business_formation"),
+        (date(2026, 12, 11), "iex_release_samples"),
+    }
     assert all(entry.deadline < monitor.audit_clock(entry.day) for entry in checks)
 
     cutoff = datetime(2026, 12, 6, 1, tzinfo=UTC)
     values = monitor.audit(tmp_path.resolve(), checks, cutoff)["checks"]
     assert {item["status"] for item in values} == {"pending"}
     assert not list(tmp_path.iterdir())
+
+
+def test_c28_coverage_keeps_quote_receipts_when_the_publisher_archive_is_invalid(
+    monitor, tmp_path, monkeypatch
+):
+    publication = importlib.import_module("opening_receipt_publication")
+    day, release = monitor.C28_DAY, monitor.C28_RELEASE
+    checks = [check for check in monitor.scheduled_checks() if check.case == "C28"]
+    assert {row["status"] for row in monitor.audit(tmp_path, checks, release)["checks"]} == {
+        "schedule_unverified"
+    }
+    source = {
+        "status": "verified",
+        "scope": "c28_bfs_release_source_feasibility",
+        "archive": monitor.C28_CENSUS_ARCHIVE,
+        "report_sha256": monitor.C28_CENSUS_SHA256,
+        "available_at_utc": (release - timedelta(days=1)).isoformat(),
+        "next_scheduled": {
+            "reference_month": "2026-11",
+            "release_date_et": str(day),
+            "scheduled_at_utc": release.isoformat(),
+        },
+    }
+    monkeypatch.setattr(monitor.bfs, "verify", lambda *_: source)
+    market = monitor.bfs_market
+    binding = market.plan(monitor.bfs_publisher.plan(source)[0])
+    requested = release + timedelta(seconds=5)
+    received = requested + timedelta(milliseconds=2)
+    available = release + timedelta(seconds=11)
+    monkeypatch.setattr(market, "now_utc", lambda: available)
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    census_slot = tmp_path / monitor.bfs_publisher.ARCHIVE / "scheduled" / str(day)
+    publication.publish_timed_report(census_slot / "scheduled-release" / "observation.json", {})
+
+    quote = {"t": requested.isoformat(), "bp": 10, "ap": 11, "bs": 1, "as": 1, "bx": "V", "ax": "V"}
+    raw = json.dumps({"quotes": {"IWM": quote}}).encode()
+    sample = tmp_path / market.ARCHIVE / "scheduled" / str(day) / "+5s"
+    market.publish(sample / "plan.json", binding)
+    market.publish(
+        sample / "receipt.json",
+        {
+            "url": market.URL,
+            "requested_at_utc": requested.isoformat(),
+            "received_at_utc": received.isoformat(),
+            "http_status": 200,
+            "error": None,
+            "body_sha256": sha256(raw).hexdigest(),
+            "body": base64.b64encode(raw).decode(),
+        },
+    )
+    market.complete(sample, binding, binding["slots"]["+5s"])
+    _, early = monitor.audit(tmp_path, checks, available - timedelta(microseconds=1))["checks"]
+    assert early["samples"]["+5s"] == {"status": "not_observed"}
+
+    census, quotes = monitor.audit(tmp_path, checks, monitor.audit_clock(day))["checks"]
+    assert census["status"] == "invalid_archive"
+    assert quotes["status"] == "partial" and quotes["feed"] == "iex"
+    assert quotes["planned_samples"] == 7
+    assert quotes["quote_statuses"] == {"IWM": {"two_sided": 1}, "SPY": {"missing": 1}}
+    assert quotes["samples"]["+5s"]["received_at_utc"] == received.isoformat()
+    assert quotes["samples"]["+5s"]["available_at_utc"] == available.isoformat()
+    assert not quotes["samples"]["+5s"]["published_by_deadline"]
 
 
 def test_audit_keeps_a_verified_edition_distinct_from_a_verified_pair(monitor, tmp_path):

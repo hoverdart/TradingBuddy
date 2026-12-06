@@ -10,9 +10,12 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
+import audit_bfs_vintages as bfs
 import audit_eia_matched_receipts as oil_pair
 import audit_productivity_opening_history as productivity_history
 import audit_ui_claims_vintages as claims
+import observe_bfs_release as bfs_publisher
+import observe_c28_quote_snapshots as bfs_market
 import observe_eia_crude_inventory as crude
 import observe_eia_gas_seasonal_context as gas_context
 import observe_eia_natural_gas_quotes as gas_quotes
@@ -42,6 +45,14 @@ COVERAGE_SCOPE = "prospective_release_research_coverage_v1"
 AUDIT_START = time(16, 15)
 AUDIT_END = time(16, 25)
 REPORT_STAMP = "%Y%m%dT%H%M%S%fZ"
+C28_DAY = date(2026, 12, 11)
+C28_RELEASE = datetime.combine(C28_DAY, time(10), crude.EASTERN).astimezone(UTC)
+C28_CENSUS_ARCHIVE = "tmpgfty0v47"
+C28_CENSUS_SHA256 = "cd00ba9dda5dc2d813d3d195f61e82fee87715a9b4e10bc8542fdbe84153b245"
+C28_PUBLISHER_DEADLINE = max(publisher_receipts.release_slots(C28_RELEASE).values()) + timedelta(
+    minutes=2
+)
+C28_MARKET_DEADLINE = C28_PUBLISHER_DEADLINE + 2 * bfs_market.WINDOW
 UNREADABLE = (
     ArithmeticError,
     IndexError,
@@ -211,6 +222,61 @@ def wholesale_snapshots(root, cutoff):
         wholesale_rest.SYMBOLS,
         quote_for=lambda row, symbol: row["batch"]["symbols"][symbol],
     )
+
+
+def c28_schedule(root, cutoff):
+    folder = bfs.attempt(checked(root / bfs.ARCHIVE), C28_CENSUS_ARCHIVE)
+    source = bfs.verify(folder, cutoff)
+    if source["status"] == "not_observed":
+        return None
+    if source["report_sha256"] != C28_CENSUS_SHA256:
+        raise ValueError("C28 schedule digest differs from the registered Census source")
+    binding, slots = bfs_publisher.plan(source)
+    if (
+        stamp(binding["scheduled_at_utc"]) != C28_RELEASE
+        or max(stamp(slot["receipt_deadline_utc"]) for slot in binding["slots"].values())
+        != C28_PUBLISHER_DEADLINE
+    ):
+        raise ValueError("C28 Census publication clocks differ from the coverage registry")
+    return binding, slots
+
+
+def c28_publisher_status(root, cutoff):
+    schedule = c28_schedule(root, cutoff)
+    if schedule is None:
+        return {"status": "pending" if cutoff < C28_RELEASE else "schedule_unverified"}
+    binding, slots = schedule
+    folder = checked(root / bfs_publisher.ARCHIVE / "scheduled" / str(C28_DAY))
+    report = bfs_publisher.readout(folder, binding, slots, cutoff)
+    return {
+        **published_attempts(report, cutoff, C28_PUBLISHER_DEADLINE),
+        "schedule_report_sha256": binding["schedule_report_sha256"],
+    }
+
+
+def c28_market_status(root, cutoff):
+    schedule = c28_schedule(root, cutoff)
+    if schedule is None:
+        return {"status": "pending" if cutoff < C28_RELEASE else "schedule_unverified"}
+    binding = bfs_market.plan(schedule[0])
+    if (
+        max(stamp(slot["receipt_deadline_utc"]) for slot in binding["slots"].values())
+        != C28_MARKET_DEADLINE
+    ):
+        raise ValueError("C28 quote receipt clock differs from the coverage registry")
+    folder = checked(root / bfs_market.ARCHIVE / "scheduled" / str(C28_DAY))
+    rows = bfs_market.replay_snapshots(folder, binding, cutoff)
+    summary = snapshots_summary(
+        rows, bfs_market.SYMBOLS, quote_for=lambda row, symbol: row["symbols"][symbol]
+    )
+    receipt_fields = ("requested_at_utc", "http_status", "receipt_sha256")
+    for name, row in rows.items():
+        summary["samples"][name].update({key: row[key] for key in receipt_fields if key in row})
+    return {
+        **summary,
+        "feed": binding["request"]["feed"],
+        "schedule_report_sha256": binding["schedule_report_sha256"],
+    }
 
 
 def productivity_snapshots(root, cutoff):
@@ -561,6 +627,18 @@ def scheduled_checks():
                 ),
             )
         )
+    checks.extend(
+        (
+            Check(
+                "C28",
+                C28_DAY,
+                "census_business_formation",
+                C28_PUBLISHER_DEADLINE,
+                c28_publisher_status,
+            ),
+            Check("C28", C28_DAY, "iex_release_samples", C28_MARKET_DEADLINE, c28_market_status),
+        )
+    )
     return sorted(checks, key=lambda item: (item.day, item.case, item.name))
 
 

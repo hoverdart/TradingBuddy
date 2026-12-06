@@ -198,14 +198,21 @@ def run_due(folder, binding, clock):
     return started
 
 
-def readout(folder, binding, cutoff, census):
-    first = census["first_verified"]
-    publisher_available = stamp(first["available_at_utc"]) if first is not None else None
+def replay_snapshots(folder, binding, cutoff):
     snapshots = {}
     for name, slot in binding["slots"].items():
         row = {"status": "pending"}
         if stamp(slot["request_open_utc"]) <= cutoff:
             row = read(checked(folder / name), binding, cutoff, slot)
+        snapshots[name] = row
+    return snapshots
+
+
+def readout(folder, binding, cutoff, census):
+    first = census["first_verified"]
+    publisher_available = stamp(first["available_at_utc"]) if first is not None else None
+    snapshots = replay_snapshots(folder, binding, cutoff)
+    for row in snapshots.values():
         if "available_at_utc" in row:
             row.update(
                 census_verified_by_quote_receipt=(
@@ -217,7 +224,6 @@ def readout(folder, binding, cutoff, census):
                     and publisher_available <= stamp(row["available_at_utc"])
                 ),
             )
-        snapshots[name] = row
     return {
         **binding,
         "as_of_utc": cutoff.isoformat(),

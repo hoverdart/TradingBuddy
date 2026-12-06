@@ -8011,3 +8011,29 @@ from the archived calendars and the bound Census edition report. One
 microsecond before publication, only the publication marker was visible.
 These are later schedule receipts. First-publication clocks remain unknown.
 [Calendar audit command](../scripts/audit_c28_release_context.py)
+
+### E475. Schedule and rehearse the December 11 C28 collectors
+
+Two jobs are loaded on the collection Mac. The Census HTML/PDF checks
+start at 10:00, 10:01, and 10:06 a.m. Eastern. The IWM/SPY IEX REST
+collector starts at 9:59 a.m. and runs the seven E473 samples on its own
+request clock. Both jobs have a 10:09 a.m. recovery trigger, after their
+last receipt deadlines. The recovery check can publish complete
+receipts left by an interrupted run. The original market and publisher
+windows still govern new requests.
+
+The private runtime verified the retained October Census control and
+the two-symbol transport control from their original archives. The
+installed jobs' date guards exited cleanly on a different date. Two
+temporary launchd jobs then ran the same collector commands before
+their December 11 windows. All three Census slots and seven quote
+samples were pending, and neither command created a scheduled capture.
+
+The private readiness receipt `20261206T041505142190Z` records all six
+calendar triggers and two active AC sleep assertions, with SHA-256
+`3fd965d916c11f3e5c92bcba9e6f5a4354fff216aa5de305189531630671b18e`.
+The December 11 daily audit checks the verified Census edition and the
+IEX snapshot receipts separately at 4:15 p.m. Eastern. It retains usable
+market receipts even when the separate publisher archive fails
+verification. Release-day observations are pending.
+[Collection operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage) · [Daily coverage verifier](../scripts/check_release_research_receipts.py)
