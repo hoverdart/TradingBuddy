@@ -7584,3 +7584,31 @@ The private SIP report `tmpp5ji0ptz` has SHA-256
 The retained comparison has SHA-256
 `4bcbec44e0e547fd9d092076a84fb730584004718cd16f55b5ebd69490c89faa`.
 [Opening feed comparison](../scripts/audit_c26_historical_openings.py)
+
+### E461. Verify household-credit release inputs for C27
+
+C27 proposes filtering a post-release XLF recovery when the flows
+into serious delinquency are both higher than a year earlier, for
+credit cards and auto loans. Both arms use the same future market
+setup and eligible release dates. The New York Fed measures the
+annualized share of balances newly 90 days or more past due. This
+source addresses borrower delinquency. XLF provides broad financial
+sector exposure, including consumer finance.
+[New York Fed report](https://www.newyorkfed.org/newsevents/news/research/2026/20261110) · [XLF mandate](https://www.ssga.com/us/en/individual/etfs/state-street-financial-select-sector-spdr-etf-xlf)
+
+The audit verified seven consecutive editions from 2025 Q1 through
+2026 Q3. All seven advisories specified a public release at 11:00 a.m.
+Eastern, which was 15:00 UTC on four dates and 16:00 on three. Each
+dated press release printed both the current and year-ago flow rates
+for both loan categories. The September 2026 quarter showed auto
+loans at 3.02% versus 2.99% a year earlier and credit cards at 6.87%
+versus 7.05%. The November advisory also named a companion research
+post and a 9:30 a.m. press call.
+[May 2025 advisory](https://www.newyorkfed.org/newsevents/mediaadvisory/2025/0508-2025a) · [November 2026 advisory](https://www.newyorkfed.org/newsevents/mediaadvisory/2026/1104-2026)
+
+The private `tmp2xj2voo5` report rebuilt from 14 original HTTP receipts.
+It became available at `2026-12-06T02:56:51.522368Z` and stayed hidden
+one microsecond earlier. The original historical receipt clocks and
+the next public release date remain unverified. The report SHA-256 is
+`cc32f8e96b58846abbb377ad551aefd823b9e752709c0cd6a3b64ba81965dec7`.
+[Source audit](../scripts/audit_nyfed_household_debt_vintages.py) · [Candidate ledger](claims.yaml)

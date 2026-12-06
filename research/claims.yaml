@@ -641,3 +641,26 @@ entries:
   - Assigning a joint CPI and claims reaction to claims alone.
   - Discount-rate and cash-flow responses can work in opposite directions.
   forward_evidence_shown: false
+- source_url: https://www.newyorkfed.org/newsevents/news/research/2026/20261110
+  date: '2026-12-05'
+  creator: Federal Reserve Bank of New York. C27 comparison proposed by TradingBuddy.
+  claim: 'C27 asks whether simultaneous year-over-year increases in the share of
+    auto loan and credit card balances newly entering serious delinquency help
+    filter a post-release XLF recovery. Compare the same market setup on the same
+    eligible release dates with and without the filter.'
+  entry_pseudocode: 'Candidate only. Require the dated New York Fed press release
+    to be received and verified locally. Compare both loan categories with the same
+    quarter of the prior year as printed in that edition. The filtered arm omits
+    the long entry when both published rates are strictly higher.'
+  exit_pseudocode: 'The market setup, cutoff, feed, sizing, exit, costs and missed
+    fills remain open for a separate registration. Hold these fixed across arms.'
+  conditions:
+  - Read the annualized flow into 90-day delinquency for auto loans and credit cards.
+  - Confirm the public release time and log related publications and simultaneous disclosures.
+  - Use XLF as broad financial-sector exposure with SPY as separate market context.
+  expected_failure_modes:
+  - Substituting the stock of overdue balances or the growth in revolving credit for the flow.
+  - Replacing a historical edition with a later restatement or inferring receipt from the schedule.
+  - Attributing a combined reaction to the report when companion analysis was released alongside it.
+  - Treating the published change as a market surprise or as direct exposure for XLF holdings.
+  forward_evidence_shown: false
