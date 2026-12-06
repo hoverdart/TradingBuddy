@@ -2712,7 +2712,7 @@ pending.
 ## Prospective release research coverage
 
 The release research audit verifies source and market archives for
-C20–C26 and C28. It covers the full six-release crude-oil pilot and its
+C20–C26 and C28–C29. It covers the full six-release crude-oil pilot and its
 comparison sessions, the natural-gas comparison and weather context,
 the Census retail and wholesale observations, Fed consumer credit,
 and BLS productivity with NFIB context. The C25 check includes both
@@ -2733,6 +2733,15 @@ and deadline status. The quote check retains its independent receipt
 and publication clocks and separate coverage for IWM and SPY. The
 December 11 capture statuses remain pending.
 [C28 collection rehearsal](../research/working-notebook.md#e475-schedule-and-rehearse-the-december-11-c28-collectors)
+
+The December 10 audit checks the seven C29 BLS API attempts and their
+bound October baseline. It reports the first verified November edition
+and the first edition published within its original sampling deadline.
+`edition_verified_late` means every verified edition missed its own
+publication deadline. A corrupt attempt stays visible alongside other
+attempts that verify. The scheduled observer retains the CPI figures and
+original HTTP receipts.
+[CPI collection rehearsal](../research/working-notebook.md#e482-schedule-a-timestamped-november-cpi-observation)
 
 The LaunchAgent runs at 4:15 p.m. Eastern on registered dates from
 December 7, 2026 through January 13, 2027. It archives a dated,
@@ -2785,7 +2794,7 @@ all 17 triggers on the staged runtime. An off-window launch exited
 successfully and left the production report archive empty.
 
 C28 adds two checks and a December 11 audit trigger at the same
-4:15 p.m. Eastern clock. The registry now covers 51 checks across 18
-sessions.
+4:15 p.m. Eastern clock. C29 shares the December 10 trigger. The
+registry covers 52 checks across 18 sessions.
 
 [Release research audit](../scripts/check_release_research_receipts.py)

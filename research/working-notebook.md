@@ -8325,3 +8325,21 @@ The real November edition and its local availability remain pending.
 uv run python scripts/observe_c29_cpi_release.py status \
   --root "$HOME/Library/Application Support/TradingBuddy-forward"
 ```
+
+### E483. Add CPI to the scheduled research audit
+
+The December 10 audit at 4:15 p.m. Eastern now includes the November
+CPI observer. It verifies the October baseline and all seven attempt
+records. It reports the earliest available verified edition and the
+earliest edition published by its own slot deadline. A rehearsal
+preserved a late first edition, a later on-time edition and a corrupt
+sample in the same daily report. The daily report includes receipt
+hashes and clocks. The CPI values stay in the source observations.
+
+Before changing the collection Mac's audit job, the staged version
+matched all 51 existing checks at the same cutoff. The deployed job
+retained all 18 calendar triggers, and the off-window launch exited
+without a daily report. All seven CPI samples were pending. The private
+readiness record `20261206T051220331686Z` has SHA-256
+`0c95526b2f6e1a69bbbf277065ead00e704de2ad5fc8384ce4bc99288c9e455f`.
+[Daily audit operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)

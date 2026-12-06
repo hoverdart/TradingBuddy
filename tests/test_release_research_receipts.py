@@ -29,6 +29,7 @@ def test_release_registry_matches_declared_seasons_and_starts_pending(monitor, t
         "C25",
         "C26",
         "C28",
+        "C29",
     }
     assert Counter(entry.name for entry in checks if entry.case == "C20") == {
         "eia_crude": 6,
@@ -54,6 +55,9 @@ def test_release_registry_matches_declared_seasons_and_starts_pending(monitor, t
     assert {(entry.day, entry.name) for entry in checks if entry.case == "C28"} == {
         (date(2026, 12, 11), "census_business_formation"),
         (date(2026, 12, 11), "iex_release_samples"),
+    }
+    assert {(entry.day, entry.name) for entry in checks if entry.case == "C29"} == {
+        (date(2026, 12, 10), "bls_cpi_api"),
     }
     assert all(entry.deadline < monitor.audit_clock(entry.day) for entry in checks)
 
@@ -162,6 +166,94 @@ def test_audit_keeps_a_verified_edition_distinct_from_a_verified_pair(monitor, t
     observation["revision_percentage_points"] = {"test": "1.0"}
     paired = monitor.audit(tmp_path.resolve(), checks, cutoff)["checks"][1]
     assert paired["status"] == "pair_verified" and paired["verified_pairs"] == 1
+
+
+def test_c29_coverage_preserves_both_publication_clocks_and_isolates_a_bad_sample(
+    monitor, tmp_path, monkeypatch, capsys
+):
+    publication = importlib.import_module("opening_receipt_publication")
+    observer = monitor.cpi
+    release = observer.RELEASE
+    tick = timedelta(microseconds=1)
+    baseline_time = release - timedelta(days=4)
+    checks = [check for check in monitor.scheduled_checks() if check.case == "C29"]
+    (check,) = checks
+    assert check.deadline == release + timedelta(minutes=57)
+    folder = tmp_path / observer.ARCHIVE / "scheduled" / str(check.day)
+    baseline = {"sha256": "baseline-proof", "available_at_utc": baseline_time.isoformat()}
+    reports = {}
+
+    def read_baseline(_, cutoff):
+        return baseline if baseline_time <= cutoff else None
+
+    def reconstruct(path, start, bound):
+        assert bound is baseline and start == observer.SLOTS[path.name]
+        return reports[path.name]
+
+    def publish_slot(name, available, status="verified"):
+        clock = observer.SLOTS[name] + timedelta(seconds=2)
+        report = {
+            "status": status,
+            "last_source_received_at_utc": clock.isoformat(),
+            "receipt_sha256": {"core": f"{name}-receipt"},
+            "levels": {"core": "left in the source observation"},
+        }
+        reports[name] = report
+        path = folder / name / "observation.json"
+        monkeypatch.setattr(publication, "now_utc", lambda: available)
+        publication.publish_timed_report(path, report)
+        return path
+
+    def read(cutoff):
+        (row,) = monitor.audit(tmp_path, checks, cutoff)["checks"]
+        return row
+
+    monkeypatch.setattr(observer, "load_baseline", read_baseline)
+    monkeypatch.setattr(observer, "reconstruct", reconstruct)
+    assert read(baseline_time - tick)["status"] == "pending"
+    assert read(check.deadline)["status"] == "edition_unverified"
+
+    pre_release = release - timedelta(seconds=45)
+    publish_slot("minus-1m", pre_release, "baseline_observed")
+    assert read(pre_release)["verified_editions"] == 0
+    late, timely = release + timedelta(minutes=4), release + timedelta(minutes=7)
+    publish_slot("plus-1m", late)
+    row = read(late - tick)
+    assert row["status"] == "pending" and row["first_verified_at_utc"] is None
+    row = read(late)
+    assert row["status"] == "edition_verified_late"
+    assert row["first_verified_at_utc"] == late.isoformat() and row["first_on_time_at_utc"] is None
+
+    publish_slot("plus-6m", timely)
+    broken = publish_slot("plus-15m", release + timedelta(minutes=16))
+    broken.write_text("{}")
+    audit_time = monitor.audit_clock(check.day)
+    row = read(audit_time)
+    assert row["status"] == "edition_verified"
+    assert row["verified_editions"] == 2 and row["verified_on_time_editions"] == 1
+    assert row["first_verified_at_utc"] == late.isoformat()
+    assert row["first_on_time_at_utc"] == timely.isoformat()
+    assert row["attempts"]["plus-15m"]["status"] == "invalid_archive"
+    assert row["attempts"]["minus-1m"]["status"] == "baseline_observed"
+    assert "levels" not in row["attempts"]["plus-6m"]
+
+    monkeypatch.setattr(monitor, "now_utc", lambda: audit_time)
+    monkeypatch.setattr(publication, "now_utc", lambda: audit_time + tick)
+    monkeypatch.setattr(
+        sys, "argv", ["check_release_research_receipts.py", "run-due", "--root", str(tmp_path)]
+    )
+    assert monitor.main() == 0
+    reply = json.loads(capsys.readouterr().out)
+    path = tmp_path / reply["archive"]
+    assert publication.read_timed_report(path, audit_time) is None
+    payload, _ = publication.read_timed_report(path, audit_time + tick)
+    recorded = json.loads(payload)["checks"]
+    components = {(entry["case"], entry["component"]): entry for entry in recorded}
+    expected = {
+        (item.case, item.name) for item in monitor.scheduled_checks() if item.day == check.day
+    }
+    assert set(components) == expected
+    assert components[(check.case, check.name)] == row
 
 
 def test_scheduled_audit_retains_a_time_bound_receipt_for_the_selected_day(

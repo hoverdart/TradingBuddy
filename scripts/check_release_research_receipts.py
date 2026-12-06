@@ -16,6 +16,7 @@ import audit_productivity_opening_history as productivity_history
 import audit_ui_claims_vintages as claims
 import observe_bfs_release as bfs_publisher
 import observe_c28_quote_snapshots as bfs_market
+import observe_c29_cpi_release as cpi
 import observe_eia_crude_inventory as crude
 import observe_eia_gas_seasonal_context as gas_context
 import observe_eia_natural_gas_quotes as gas_quotes
@@ -53,6 +54,7 @@ C28_PUBLISHER_DEADLINE = max(publisher_receipts.release_slots(C28_RELEASE).value
     minutes=2
 )
 C28_MARKET_DEADLINE = C28_PUBLISHER_DEADLINE + 2 * bfs_market.WINDOW
+C29_PUBLISHER_DEADLINE = max(cpi.SLOTS.values()) + 2 * publisher_receipts.MINUTE
 UNREADABLE = (
     ArithmeticError,
     IndexError,
@@ -276,6 +278,46 @@ def c28_market_status(root, cutoff):
         **summary,
         "feed": binding["request"]["feed"],
         "schedule_report_sha256": binding["schedule_report_sha256"],
+    }
+
+
+def c29_publisher_status(root, cutoff):
+    baseline = cpi.load_baseline(root, cutoff)
+    if baseline is None:
+        return {"status": "pending" if cutoff < cpi.RELEASE else "baseline_unverified"}
+
+    folder = checked(root / cpi.ARCHIVE / "scheduled" / str(cpi.RELEASE_DAY))
+    attempts = {}
+    for name, start in cpi.SLOTS.items():
+        try:
+            attempts.update(
+                publisher_receipts.replay(
+                    folder,
+                    cutoff,
+                    {name: start},
+                    lambda slot, start: cpi.reconstruct(slot, start, baseline),
+                )
+            )
+        except UNREADABLE as error:
+            attempts[name] = {"status": "invalid_archive", "reason": str(error)}
+
+    summary = published_attempts({"attempts": attempts}, cutoff, C29_PUBLISHER_DEADLINE)
+    on_time = [
+        row["available_at_utc"]
+        for row in attempts.values()
+        if row["status"] == "verified" and row["published_by_deadline"]
+    ]
+    if not on_time and summary["verified_editions"]:
+        summary["status"] = "edition_verified_late"
+    elif not on_time and any(row["status"] == "invalid_archive" for row in attempts.values()):
+        summary["status"] = "invalid_archive"
+    return {
+        **summary,
+        "reference_month": cpi.REFERENCE_MONTH,
+        "baseline_sha256": baseline["sha256"],
+        "baseline_available_at_utc": baseline["available_at_utc"],
+        "verified_on_time_editions": len(on_time),
+        "first_on_time_at_utc": min(on_time, default=None),
     }
 
 
@@ -637,6 +679,9 @@ def scheduled_checks():
                 c28_publisher_status,
             ),
             Check("C28", C28_DAY, "iex_release_samples", C28_MARKET_DEADLINE, c28_market_status),
+            Check(
+                "C29", cpi.RELEASE_DAY, "bls_cpi_api", C29_PUBLISHER_DEADLINE, c29_publisher_status
+            ),
         )
     )
     return sorted(checks, key=lambda item: (item.day, item.case, item.name))
