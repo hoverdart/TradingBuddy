@@ -71,6 +71,47 @@ def source_pairs(archive, day, cutoff):
     return {"status": "checked" if current else "current_edition_not_observed", "pairs": pairs}
 
 
+def visible_pair_names(sources, cutoff):
+    return [
+        name
+        for name, pair in sources["pairs"].items()
+        if pair["status"] == "verified_pair" and stamp(pair["available_at_utc"]) <= cutoff
+    ]
+
+
+def paired_opening_coverage(snapshots):
+    """Summarize synchronized minute inputs and surface changed bar versions."""
+    missing = {symbol: [] for symbol in market.SYMBOLS}
+    changed = {symbol: [] for symbol in market.SYMBOLS}
+    paired, usable = 0, []
+    for minute in range(1, market.OPENING_MINUTES + 1):
+        observed, conflict = True, False
+        for symbol in market.SYMBOLS:
+            hashes = set(market.opening_bar_hashes(snapshots, symbol, minute).values()) - {None}
+            if not hashes:
+                missing[symbol].append(minute)
+                observed = False
+            elif len(hashes) > 1:
+                changed[symbol].append(minute)
+                conflict = True
+        if observed:
+            paired += 1
+            if not conflict:
+                usable.append(minute)
+    prefix = next(
+        (expected - 1 for expected, actual in enumerate(usable, 1) if expected != actual),
+        len(usable),
+    )
+    return {
+        "expected_minutes": market.OPENING_MINUTES,
+        "paired_minutes": paired,
+        "paired_minutes_without_observed_changes": len(usable),
+        "consecutive_paired_minutes_from_open_without_observed_changes": prefix,
+        "missing_minute_numbers_by_symbol": missing,
+        "changed_minute_numbers_by_symbol": changed,
+    }
+
+
 def readout(archive, folder, day, cutoff, windows):
     sources = source_pairs(archive, day, cutoff)
     snapshots = {}
@@ -82,34 +123,46 @@ def readout(archive, folder, day, cutoff, windows):
                 row = {"status": "invalid_archive", "reason": str(error)}
             if row["status"] == "observed":
                 available = stamp(row["available_at_utc"])
-                row["claims_pairs_visible_at_publication"] = [
-                    attempt
-                    for attempt, pair in sources["pairs"].items()
-                    if pair["status"] == "verified_pair"
-                    and stamp(pair["available_at_utc"]) <= available
-                ]
+                published_sources = (
+                    source_pairs(archive, day, available)
+                    if sources["status"] == "invalid_archive" and available < cutoff
+                    else sources
+                )
+                row["claims_pairs_visible_at_publication"] = visible_pair_names(
+                    published_sources, available
+                )
             snapshots[name] = row
     opening_cutoff = (
         windows["opening"][1][f"m{market.OPENING_MINUTES:02d}_first"].bar_start + market.MINUTE
     )
     opening_at_cutoff = None
+    opening_inputs = None
     if cutoff >= opening_cutoff:
-        opening_at_cutoff = market.opening_summary(
-            {
-                name: row
-                if row["status"] == "observed" and stamp(row["available_at_utc"]) <= opening_cutoff
-                else {}
-                for name, row in snapshots.items()
-            }
+        visible = {
+            name: row
+            if row["status"] == "observed" and stamp(row["available_at_utc"]) <= opening_cutoff
+            else {}
+            for name, row in snapshots.items()
+        }
+        opening_at_cutoff = market.opening_summary(visible)
+        opening_sources = (
+            sources if cutoff == opening_cutoff else source_pairs(archive, day, opening_cutoff)
         )
+        opening_inputs = {
+            "claims_status": opening_sources["status"],
+            "verified_claims_pairs": visible_pair_names(opening_sources, opening_cutoff),
+            "paired_minute_bars": paired_opening_coverage(visible),
+        }
     return {
         **plan(day, windows),
         "as_of_utc": cutoff.isoformat(),
         "claims": sources,
         "snapshots": snapshots,
         "opening_minute_bars": market.opening_summary(snapshots),
+        "paired_opening_minute_bars": paired_opening_coverage(snapshots),
         "opening_cutoff_utc": opening_cutoff.isoformat(),
         "opening_minute_bars_at_cutoff": opening_at_cutoff,
+        "opening_inputs_at_cutoff": opening_inputs,
     }
 
 

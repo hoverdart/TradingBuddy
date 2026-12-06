@@ -263,6 +263,15 @@ def read_slot(folder, name, sample, cutoff, *, session=SESSION):
     return inspect(*published, name, sample, session=session)
 
 
+def opening_bar_hashes(snapshots, symbol, minute):
+    hashes = {}
+    for label in ("first", "second"):
+        row = snapshots[f"m{minute:02d}_{label}"]
+        bar = row.get("symbols", {}).get(symbol, {}).get("minute_bar", {})
+        hashes[label] = bar.get("ohlcv_sha256") if bar.get("status") == "observed" else None
+    return hashes
+
+
 def opening_summary(snapshots):
     summary = {}
     for symbol in SYMBOLS:
@@ -274,14 +283,10 @@ def opening_summary(snapshots):
             "changed_between_samples": 0,
         }
         for index in range(1, OPENING_MINUTES + 1):
-            bars = []
-            for label in ("first", "second"):
-                row = snapshots[f"m{index:02d}_{label}"]
-                bar = row.get("symbols", {}).get(symbol, {}).get("minute_bar", {})
-                digest = bar.get("ohlcv_sha256") if bar.get("status") == "observed" else None
+            hashes = opening_bar_hashes(snapshots, symbol, index)
+            for label, digest in hashes.items():
                 counts[f"{label}_observed"] += digest is not None
-                bars.append(digest)
-            first, second = bars
+            first, second = hashes["first"], hashes["second"]
             counts["observed_in_either"] += first is not None or second is not None
             counts["changed_between_samples"] += (
                 first is not None and second is not None and first != second

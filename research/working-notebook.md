@@ -7424,3 +7424,26 @@ and normalized Parquet page. Both manifest hashes matched the approval.
 The strategy-start and paper-submission gates raised, and the guarded
 run recorded zero violations at the monitored entry points.
 [Approved replay runtime check](../reports/phase-1-approved-replay-clock.md#check-the-input-only-cli-under-runtime-guards)
+
+### E454. Check which IWM and SPY opening minutes were available together
+
+The C26 status command now reports matched IWM and SPY minute coverage,
+the uninterrupted matched prefix from the open, and the minutes where
+the two samples for one ETF disagree. The prefix stops at the first gap
+or change observed by the cutoff. A minute with only one sample can
+qualify. The two ETFs can come from different polls for the same
+completed minute.
+
+At 10:00 a.m. Eastern the readout includes only bars and verified
+claims pairs published by that cutoff. In a rehearsal, each symbol had
+three observed minutes but their overlap covered two, with one
+uninterrupted minute from the open. A later local publication revealed
+a changed IWM bar and another claims pair. A damaged later publisher
+receipt also left the earlier readout intact.
+
+The status command checked the private archive for both December 24
+and 31. Each still had 66 pending samples, with no opening cutoff
+readout available yet. Launchd matched all six market triggers and all
+six December 17–31 publisher triggers. The current checkout's status
+command rebuilds paired coverage from the installed collector's receipts.
+[C26 status command](../scripts/observe_ui_claims_market.py)

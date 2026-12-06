@@ -179,9 +179,11 @@ def test_claims_snapshots_keep_publisher_visibility_and_the_1000_cutoff(
     windows = market.calendar_windows(day, claims_market.claims.scheduled_at(day))
     folder = tmp_path / "market"
     release = windows["release"][1]["first_poll"]
-    first = windows["opening"][1]["m29_first"]
-    last = windows["opening"][1]["m30_first"]
-    assert first.start < last.bar_start + market.MINUTE < last.start
+    opening = windows["opening"][1]
+    first = opening["m29_first"]
+    last = opening["m30_first"]
+    cutoff = last.bar_start + market.MINUTE
+    assert first.start < cutoff < last.start
     assert claims_market.plan(day, windows)["calendar_context"] == "shortened_holiday_session"
 
     prior = {
@@ -211,6 +213,7 @@ def test_claims_snapshots_keep_publisher_visibility_and_the_1000_cutoff(
         **current,
         "initial_claims": {**current["initial_claims"], "previous_advance": 189000},
     }
+    late_pair = {**current, "available_at_utc": (cutoff + TICK).isoformat()}
     monkeypatch.setattr(
         claims_market.claims,
         "scheduled_attempts",
@@ -219,22 +222,80 @@ def test_claims_snapshots_keep_publisher_visibility_and_the_1000_cutoff(
         ),
     )
 
-    for name, sample in (("first_poll", release), ("m29_first", first), ("m30_first", last)):
+    samples = {
+        "first_poll": (release, market.SYMBOLS, 5, release.start + 2 * TICK),
+        "m01_first": (
+            opening["m01_first"],
+            market.SYMBOLS,
+            5,
+            opening["m01_first"].start + 2 * TICK,
+        ),
+        "m02_first": (opening["m02_first"], ("IWM",), 5, opening["m02_first"].start + 2 * TICK),
+        "m03_second": (opening["m03_second"], ("SPY",), 5, opening["m03_second"].start + 2 * TICK),
+        "m29_first": (first, market.SYMBOLS, 5, first.start + 2 * TICK),
+        "m29_second": (opening["m29_second"], ("IWM",), 7, cutoff + TICK),
+        "m30_first": (last, market.SYMBOLS, 5, last.start + 2 * TICK),
+    }
+    for name, (sample, symbols, volume, available) in samples.items():
         payload = {
-            symbol: {"latestQuote": {**QUOTE, "t": sample.start.isoformat()}}
-            for symbol in market.SYMBOLS
+            symbol: {"latestQuote": {**QUOTE, "t": sample.start.isoformat()}} for symbol in symbols
         }
         if sample.bar_start is not None:
             for row in payload.values():
-                row["minuteBar"] = {**BAR, "t": sample.bar_start.isoformat()}
-        available = sample.start + 2 * TICK
+                row["minuteBar"] = {**BAR, "t": sample.bar_start.isoformat(), "v": volume}
         monkeypatch.setattr(publication, "now_utc", lambda available=available: available)
         record = receipt(market, name, sample.start, sample.start + TICK, payload, session=day)
         publication.publish_timed_report(folder / name / "snapshot.json", record)
 
+    before = claims_market.readout(tmp_path, folder, day, cutoff - TICK, windows)
+    assert before["opening_inputs_at_cutoff"] is None
     report = claims_market.readout(tmp_path, folder, day, last.deadline, windows)
     assert report["claims"]["pairs"]["plus-6m"]["status"] == "unmatched_revision"
     assert report["snapshots"]["first_poll"]["claims_pairs_visible_at_publication"] == []
     assert report["snapshots"]["m29_first"]["claims_pairs_visible_at_publication"] == ["plus-1m"]
-    assert report["opening_minute_bars_at_cutoff"]["IWM"]["observed_in_either"] == 1
-    assert report["opening_minute_bars"]["IWM"]["observed_in_either"] == 2
+    assert report["opening_minute_bars_at_cutoff"]["IWM"]["observed_in_either"] == 3
+    assert report["opening_minute_bars"]["IWM"]["observed_in_either"] == 4
+
+    assert report["opening_inputs_at_cutoff"]["verified_claims_pairs"] == ["plus-1m"]
+    before_late = report["opening_inputs_at_cutoff"]["paired_minute_bars"]
+    assert before_late["expected_minutes"] == 30
+    assert (
+        before_late["paired_minutes"] == before_late["paired_minutes_without_observed_changes"] == 2
+    )
+    assert before_late["consecutive_paired_minutes_from_open_without_observed_changes"] == 1
+    assert before_late["missing_minute_numbers_by_symbol"]["IWM"][:2] == [3, 4]
+    assert before_late["missing_minute_numbers_by_symbol"]["SPY"][:2] == [2, 4]
+    assert before_late["changed_minute_numbers_by_symbol"] == {"IWM": [], "SPY": []}
+    final = report["paired_opening_minute_bars"]
+    assert final["paired_minutes"] == 3
+    assert final["paired_minutes_without_observed_changes"] == 2
+    assert final["changed_minute_numbers_by_symbol"] == {"IWM": [29], "SPY": []}
+
+    monkeypatch.setattr(
+        claims_market.claims,
+        "scheduled_attempts",
+        lambda _archive, session, _cutoff: (
+            {"plus-1m": prior} if session < day else {"plus-1m": current, "plus-6m": late_pair}
+        ),
+    )
+    late_report = claims_market.readout(tmp_path, folder, day, last.deadline, windows)
+    assert late_report["claims"]["pairs"]["plus-6m"]["status"] == "verified_pair"
+    assert late_report["snapshots"]["m30_first"]["claims_pairs_visible_at_publication"] == [
+        "plus-1m",
+        "plus-6m",
+    ]
+    assert late_report["opening_inputs_at_cutoff"] == report["opening_inputs_at_cutoff"]
+
+    def damaged_late_attempt(_archive, session, as_of):
+        if session < day:
+            return {"plus-1m": prior}
+        if as_of > cutoff:
+            raise ValueError("The later publisher receipt changed")
+        return {"plus-1m": current}
+
+    monkeypatch.setattr(claims_market.claims, "scheduled_attempts", damaged_late_attempt)
+    damaged = claims_market.readout(tmp_path, folder, day, last.deadline, windows)
+    assert damaged["claims"]["status"] == "invalid_archive"
+    assert damaged["opening_inputs_at_cutoff"] == report["opening_inputs_at_cutoff"]
+    assert damaged["snapshots"]["m29_first"]["claims_pairs_visible_at_publication"] == ["plus-1m"]
+    assert damaged["snapshots"]["m30_first"]["claims_pairs_visible_at_publication"] == []
