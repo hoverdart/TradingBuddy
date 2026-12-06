@@ -15,13 +15,18 @@ from probe_alpaca_stream import decode_message
 def receipt_frames(raw):
     for line in BytesIO(raw):
         envelope = json.loads(line)
-        yield timestamp({"t": envelope["received_at"]}), envelope["raw"], line
+        yield (
+            timestamp({"t": envelope["received_at"]}),
+            envelope["raw"],
+            line,
+            envelope.get("subscription_at_utc"),
+        )
 
 
 def book_at_receipt(group, received, ready):
     latest = None
     digests = set()
-    for _, raw, line in group:
+    for _, raw, line, _ in group:
         for row in decode_message(raw, parse_float=Decimal):
             if row["T"] != "q" or row["S"] != "XLF":
                 continue
@@ -47,7 +52,9 @@ def book_at_receipt(group, received, ready):
     }
 
 
-def quote_handoff(raw, first_commit, deadline, subscriptions, interruptions):
+def quote_handoff(
+    raw, first_commit, deadline, subscriptions, interruptions, *, require_frame_subscription=False
+):
     """Use a verified IEX archive; only post-commit events on the same connection qualify."""
     result = {
         "basis": "quote_local_receipt_after_required_bar_disk_commit",
@@ -62,6 +69,7 @@ def quote_handoff(raw, first_commit, deadline, subscriptions, interruptions):
     epoch = subscription_epoch(subscriptions, interruptions, ready)
     if epoch is None:
         return {**result, "status": "subscription_unavailable_at_bar_commit"}
+    expected_subscription = pd.Timestamp(subscriptions[epoch]).isoformat()
     for received, group in groupby(receipt_frames(raw), key=lambda frame: frame[0]):
         if received <= ready:
             continue
@@ -70,6 +78,12 @@ def quote_handoff(raw, first_commit, deadline, subscriptions, interruptions):
             or subscription_epoch(subscriptions, interruptions, received) != epoch
         ):
             break
+        if require_frame_subscription:
+            group = tuple(group)
+            if any(frame[3] is None for frame in group):
+                return {**result, "status": "quote_frame_subscription_unverified"}
+            if any(frame[3] != expected_subscription for frame in group):
+                return {**result, "status": "subscription_changed_before_quote"}
         if quote := book_at_receipt(group, received, ready):
             return {**result, "status": "subsequent_quote_received", **quote}
     if subscription_epoch(subscriptions, interruptions, deadline) != epoch:

@@ -82,7 +82,13 @@ def checkpoint_context(archive, session, cutoff, as_of):
         raise ValueError("Invalid quote prefix length")
     subscriptions = [stamp(item["received_at"]) for item in context["subscription_frames"]]
     interruptions = [stamp(item) for item in context["status_interruptions_at"]]
-    return start, subscriptions, interruptions, sha256(raw).hexdigest()
+    return (
+        start,
+        subscriptions,
+        interruptions,
+        sha256(raw).hexdigest(),
+        context.get("quote_subscription_in_frames") is True,
+    )
 
 
 def observe(root, session, *, clock=now_utc, pause=sleep, sync=os.fsync):
@@ -112,6 +118,8 @@ def observe(root, session, *, clock=now_utc, pause=sleep, sync=os.fsync):
             base["capture"] = archive.name
             if context is None:
                 context = checkpoint_context(archive, session, cutoff, checked_at)
+                if context is not None and not context[-1]:
+                    return {**base, "status": "quote_frame_subscription_unverified"}
             if context is not None and inputs is None:
                 try:
                     with checked(archive / "frames.jsonl").open("rb") as stream:
@@ -128,7 +136,9 @@ def observe(root, session, *, clock=now_utc, pause=sleep, sync=os.fsync):
                 except FileNotFoundError:
                     pass
             if inputs is not None and inputs < deadline:
-                start, subscriptions, interruptions, checkpoint_digest = context
+                start, subscriptions, interruptions, checkpoint_digest, has_frame_subscription = (
+                    context
+                )
                 offset = start if offset is None else offset
                 base["checkpoint_sha256"] = checkpoint_digest
                 with checked(archive / QUOTE_FRAMES_FILE).open("rb") as stream:
@@ -140,8 +150,19 @@ def observe(root, session, *, clock=now_utc, pause=sleep, sync=os.fsync):
                         digest.update(prefix)
                         offset += len(prefix)
                         quote = quote_handoff(
-                            prefix, inputs, receipt_at, subscriptions, interruptions
+                            prefix,
+                            inputs,
+                            receipt_at,
+                            subscriptions,
+                            interruptions,
+                            require_frame_subscription=has_frame_subscription,
                         )
+                        if quote["status"] in {
+                            "quote_frame_subscription_unverified",
+                            "subscription_changed_before_quote",
+                            "subscription_unavailable_at_bar_commit",
+                        }:
+                            return {**base, "status": quote["status"], "quote": quote}
                         if quote["status"] == "subsequent_quote_received":
                             sync(stream.fileno())
                             synced_at = clock()
@@ -196,7 +217,10 @@ def reconcile(root, session, as_of):
         raise ValueError("H1 quote visibility does not identify one opening capture")
     (archive,) = candidates
     observed_checkpoint = checkpoint_context(archive, session, cutoff, bars_at)
-    if observed_checkpoint is None or observed_checkpoint[-1] != report["checkpoint_sha256"]:
+    if observed_checkpoint is None:
+        raise ValueError("H1 quote visibility does not bind the published checkpoint")
+    start, _, _, checkpoint_digest, has_frame_subscription = observed_checkpoint
+    if checkpoint_digest != report["checkpoint_sha256"]:
         raise ValueError("H1 quote visibility does not bind the published checkpoint")
     try:
         manifest_raw = safe_read(archive / "manifest.json")
@@ -213,7 +237,7 @@ def reconcile(root, session, as_of):
         or manifest["provider"] != URL
         or manifest["session_date_et"] != session.isoformat()
         or stamp(manifest["first_minute_utc"]) != opening
-        or manifest["h1_entry_cutoff_sha256"] != observed_checkpoint[-1]
+        or manifest["h1_entry_cutoff_sha256"] != checkpoint_digest
         or manifest["h1_entry_publication_sha256"]
         != sha256(safe_read(marker_for(archive / H1_ENTRY_CUTOFF_FILE))).hexdigest()
         or sha256(frames).hexdigest() != manifest["frames_sha256"]
@@ -236,7 +260,6 @@ def reconcile(root, session, as_of):
         or any(commits[offset] > bars_at for offset in offsets)
     ):
         raise ValueError("H1 bar read-back disagrees with the committed bar frames")
-    start = observed_checkpoint[0]
     end = report["quote_tail_end_bytes"]
     if type(end) is not int or not start < end <= len(quotes):
         raise ValueError("Invalid H1 quote read-back boundary")
@@ -245,7 +268,14 @@ def reconcile(root, session, as_of):
         raise ValueError("H1 quote read-back does not cover complete archived frames")
     subscriptions = [stamp(item) for item in manifest["subscriptions_at"]]
     interruptions = [stamp(item) for item in manifest.get("status_interruptions_at", ())]
-    replayed = quote_handoff(tail, bars_at, quote_at, subscriptions, interruptions)
+    replayed = quote_handoff(
+        tail,
+        bars_at,
+        quote_at,
+        subscriptions,
+        interruptions,
+        require_frame_subscription=has_frame_subscription,
+    )
     if sha256(tail).hexdigest() != report["quote_tail_sha256"] or replayed != report["quote"]:
         raise ValueError("H1 quote read-back disagrees with the archived quote tail")
     confirmed = confirmation_at(path, raw, published, as_of)

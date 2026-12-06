@@ -30,6 +30,7 @@ from tradingbuddy.data.snapshots import sha256, write_json
 
 SYMBOLS = ("XLF", "SPY")
 MINUTE = timedelta(minutes=1)
+CAPTURE_GRACE = timedelta(seconds=45)
 FEED = "iex"
 URL = "wss://stream.data.alpaca.markets/v2/iex"
 ARCHIVE = Path("data/quarantine/alpaca-stream-readiness")
@@ -220,7 +221,7 @@ def opening_bounds(session, *, minutes=PROBE_MINUTES):
     if len(calendar) != 1:
         raise ValueError("The probe requires an exchange session")
     opening = calendar.open.iloc[0].to_pydatetime()
-    return opening, opening + minutes * MINUTE + timedelta(seconds=45)
+    return opening, opening + minutes * MINUTE + CAPTURE_GRACE
 
 
 def opening_archive(root, session, minutes):
@@ -384,6 +385,7 @@ async def capture(
                     "quote_prefix_bytes": h1_quote_prefix_bytes,
                     "quote_prefix_sha256": h1_quote_prefix.hexdigest(),
                     "quote_frame_count": quote_frame_count,
+                    "quote_subscription_in_frames": True,
                     "transport_epochs": transport_prefix(transport_epochs, checkpoint.cutoff),
                 }
                 quotes.flush()
@@ -459,7 +461,10 @@ async def capture(
                         has_quotes = quotes is not None and any(row["T"] == "q" for row in messages)
                         if not (selected or statuses or has_quotes):
                             continue
-                        line = json.dumps({"received_at": received.isoformat(), "raw": raw}) + "\n"
+                        envelope = {"received_at": received.isoformat(), "raw": raw}
+                        if has_quotes and record_h1_entry_cutoff:
+                            envelope["subscription_at_utc"] = subscriptions[-1]["received_at"]
+                        line = json.dumps(envelope) + "\n"
                         if has_quotes:
                             quotes.write(line)
                             quote_frame_count += 1
@@ -478,6 +483,10 @@ async def capture(
                                         "committed_at_utc": quote_committed_at.isoformat(),
                                     }
                                 )
+                            if record_h1_entry_cutoff and (
+                                checkpoint.cutoff <= received <= checkpoint.cutoff + CAPTURE_GRACE
+                            ):
+                                quotes.flush()
                         if not (selected or statuses):
                             continue
                         output.write(line)

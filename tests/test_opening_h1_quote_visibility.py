@@ -14,15 +14,25 @@ def visibility(monkeypatch):
     return importlib.import_module("observe_opening_h1_quote_visibility")
 
 
-def envelope(received, row):
+def envelope(received, row, *, subscription=None):
+    source = {"subscription_at_utc": subscription.isoformat()} if subscription is not None else {}
     return (
-        json.dumps({"received_at": received.isoformat(), "raw": json.dumps([row])}) + "\n"
+        json.dumps({"received_at": received.isoformat(), "raw": json.dumps([row]), **source}) + "\n"
     ).encode()
 
 
-@pytest.mark.parametrize("sync_late", [False, True])
+@pytest.mark.parametrize(
+    ("sync_late", "source", "expected"),
+    [
+        (False, "same", "quote_readback_on_time"),
+        (True, "same", "quote_sync_late"),
+        (False, "reconnected", "subscription_changed_before_quote"),
+        (False, "unbound", "quote_frame_subscription_unverified"),
+        (False, "legacy_checkpoint", "quote_frame_subscription_unverified"),
+    ],
+)
 def test_independent_reader_reconciles_synced_quote_against_capture(
-    tmp_path, monkeypatch, visibility, sync_late
+    tmp_path, monkeypatch, visibility, sync_late, source, expected
 ):
     probe = importlib.import_module("probe_alpaca_stream")
     publication = importlib.import_module("opening_receipt_publication")
@@ -54,6 +64,7 @@ def test_independent_reader_reconciles_synced_quote_against_capture(
                 "quote_prefix_bytes": 0,
                 "subscription_frames": [{"received_at": opening.isoformat()}],
                 "status_interruptions_at": [],
+                **({"quote_subscription_in_frames": True} if source != "legacy_checkpoint" else {}),
             },
         },
     )
@@ -92,7 +103,8 @@ def test_independent_reader_reconciles_synced_quote_against_capture(
         "ax": "V",
     }
     tape = archive / probe.QUOTE_FRAMES_FILE
-    raw_quote = envelope(cutoff + 3 * tick, quote)
+    subscription = {"same": opening, "reconnected": cutoff + tick}.get(source)
+    raw_quote = envelope(cutoff + 3 * tick, quote, subscription=subscription)
     tape.write_bytes(raw_quote[:-1])
     syncs = 0
 
@@ -108,8 +120,19 @@ def test_independent_reader_reconciles_synced_quote_against_capture(
         tape.write_bytes(raw_quote)
 
     result = visibility.observe(root, session, clock=lambda: now, pause=pause, sync=sync)
+    assert result["status"] == expected
+    if source != "same":
+        assert syncs == (0 if source == "legacy_checkpoint" else 1)
+        assert "quote_sync_return_at_utc" not in result
+        monkeypatch.setattr(visibility, "now_utc", lambda: now)
+        monkeypatch.setattr(visibility, "observe", lambda *_: result)
+        visibility.run_observer(root, session)
+        assert visibility.reconcile(root, session, now) == {
+            "status": "unconfirmed",
+            "observer_status": expected,
+        }
+        return
     assert syncs == 2
-    assert result["status"] == ("quote_sync_late" if sync_late else "quote_readback_on_time")
     assert result["bar_readback_at_utc"] == (cutoff + tick).isoformat()
     assert result["quote_readback_at_utc"] == (cutoff + 4 * tick).isoformat()
     assert result["quote"]["quote_frame_sha256s"] == [sha256(raw_quote).hexdigest()]

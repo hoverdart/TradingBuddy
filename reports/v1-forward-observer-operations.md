@@ -1792,6 +1792,15 @@ capture and distinguishes a verified on-time read-back from a late,
 unpublished, or unreproduced one.
 [Independent reader rehearsal](../research/working-notebook.md#e510-verify-a-later-h1-quote-from-a-separate-process)
 
+During that reader window the collector flushes each new quote frame
+and marks it with the connection's subscription receipt time. The
+reader compares that marker with the published H1 checkpoint before
+syncing the quote. A frame from a replacement connection or a frame
+with no subscription marker leaves the observation unconfirmed. The
+post-capture replay checks the same frame against the completed
+subscription and interruption timeline.
+[Connection rehearsal](../research/working-notebook.md#e526-bind-the-independent-h1-quote-to-its-connection)
+
 The 45-minute collector also publishes an H1-specific committed prefix
 for the 10:01 a.m. Eastern cutoff. The observation-only shadow reader
 can record a decision when that prefix is published. Its 10:19 audit

@@ -204,6 +204,7 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
                 (cutoff - tick, [quote, halt, {**quote, "S": "SPY", "ap": 98}]),
                 (cutoff, [{**quote, "t": cutoff.isoformat(), "bp": 100}]),
                 (cutoff + 2 * tick, [{**halt, "sc": "3", "t": (cutoff + tick).isoformat()}]),
+                (cutoff + 4 * tick, [{**quote, "t": (cutoff + 3 * tick).isoformat()}]),
             ]
         )
         messages.sort(key=lambda item: item[0])
@@ -227,6 +228,12 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
             async def recv(self):
                 if Clock.current == cutoff:
                     assert await asyncio.to_thread(checkpoint_written.wait, 5)
+                if Clock.current == cutoff + 4 * tick:
+                    tape = (archive / probe.QUOTE_FRAMES_FILE).read_bytes()
+                    frame = json.loads(tape.splitlines()[-1])
+                    assert frame["received_at"] == Clock.current.isoformat()
+                    assert frame["subscription_at_utc"] == opening.isoformat()
+                    assert not (archive / "manifest.json").exists()
                 Clock.current, payload = next(self.frames)
                 if Clock.current == cutoff - 3 * tick:
                     self.keepalive_samples.append(
@@ -326,6 +333,7 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert not report["complete_initial_grid"]
     assert report["frames_prefix_bytes"] < (archive / "frames.jsonl").stat().st_size
     assert report["market_context"]["quote_frame_count"] == 2
+    assert report["market_context"]["quote_subscription_in_frames"]
     assert report["quote_evidence_at_cutoff"]["connection_state"] == "subscribed"
     assert report["quote_evidence_at_cutoff"]["symbols"]["XLF"] == {
         "quote_event_at_utc": (cutoff - 2 * tick).isoformat(),

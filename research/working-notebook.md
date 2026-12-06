@@ -9459,3 +9459,32 @@ microsecond before publication. Private
 `2026-12-01--2026-12-04-20261206T090106703813Z.json` has SHA-256
 `7d606b39970af44b4ee526faab60a8d226a54c94cae240ca9e49d608d23a402b`.
 [Arrival audit](../scripts/audit_iex_opening_arrival_delays.py)
+
+### E526. Bind the independent H1 quote to its connection
+
+The December 2 and 4 full-opening IEX captures subscribed to bars
+without quotes, so they leave the bar-to-quote timing unobserved. The
+prospective December 11 check uses the 45-minute capture that includes
+quotes. Its independent reader previously used only the connection times
+in the 10:01 checkpoint. That left it unable to identify a replacement
+connection until the completed archive became available.
+
+H1 quote frames now carry the subscription receipt time of the
+connection that delivered them. The collector flushes new frames during
+the existing 45-second reader window so the reader can sync the quote
+while capture is still running. The reader checks the connection marker
+against the published checkpoint. A different connection or missing
+marker cannot confirm quote visibility. The final replay checks the same
+evidence against the completed connection timeline.
+
+The writer fixture confirmed the frame was visible before any final
+manifest existed. Reader fixtures confirmed a quote from the expected
+connection, preserved the late-sync outcome, and withheld confirmation
+for both a replacement connection and missing provenance. The staged
+scripts passed all 19 related checks. Four Mac jobs kept all eight
+calendar triggers and passed off-window launches. The market-hours
+observation is pending.
+
+Private `opening-h1-quote-connection-v1.944kl2yy/deployment.json` has
+SHA-256 `35ae4b55e0bf9ac617772fdb690992ef1a8ad81c0a7c476098ec4d85073ea82e`.
+[Independent quote reader](../scripts/observe_opening_h1_quote_visibility.py)
