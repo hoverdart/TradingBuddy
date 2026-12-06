@@ -1696,6 +1696,14 @@ This uses quotes received by the collector. Quote disk visibility at
 the decision process remains unverified.
 [H1 quote handoff](../research/working-notebook.md#e509-check-for-an-iex-quote-after-the-h1-bar-commits)
 
+The independent H1 quote reader runs at 10:01 a.m. Eastern on
+December 11. It records when it reads and syncs the required bar
+frames and a subsequent quote, then confirms its own publication.
+The opening report checks this observation against the completed
+capture and distinguishes a verified on-time read-back from a late,
+unpublished, or unreproduced one.
+[Independent reader rehearsal](../research/working-notebook.md#e510-verify-a-later-h1-quote-from-a-separate-process)
+
 The 45-minute collector also publishes an H1-specific committed prefix
 for the 10:01 a.m. Eastern cutoff. The observation-only shadow reader
 can record a decision when that prefix is published. Its 10:19 audit

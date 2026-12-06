@@ -72,6 +72,7 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         sections[receipts.H1_SECTION]["status"] = (
             "requires_review" if case == "section_failed" else "reproduced"
         )
+        sections[receipts.H1_VISIBILITY_SECTION]["status"] = "verified_on_time"
         return {"session_date_et": session.isoformat(), **sections}
 
     receipts_args = [
@@ -87,6 +88,7 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         "--include-h1-reconciliation",
         "--include-h1-inputs",
         "--include-h1-quote-handoff",
+        "--include-h1-quote-visibility",
     ]
     monkeypatch.setattr(sys, "argv", receipts_args)
     monkeypatch.setattr(receipts, "datetime", ReportClock)

@@ -9064,3 +9064,28 @@ scope. The prior H1 input report also reproduced. Private receipt
 `20261206T074714858234Z` has SHA-256
 `16dc3b76d18f6c3cef2e0ac6ea125c70e230058a7d52367fe772f5e0d9180ac1`.
 The real opening quote handoff remains pending.
+
+### E510. Verify a later H1 quote from a separate process
+
+A separate reader now starts at 10:01 a.m. Eastern on December 11.
+It uses the published H1 checkpoint to read the quote archive after
+the nominal cutoff. It checks that it can read and sync the required
+XLF bars, then accepts a two-sided quote whose event and receipt clocks
+are later than the bar read-back. The observer saves the input and
+quote hashes and reads its own published observation back. The
+opening report verifies those hashes against the completed capture
+and its original bar commit and subscription records.
+[Independent quote reader](../scripts/observe_opening_h1_quote_visibility.py)
+
+In a synthetic rehearsal, a separate writer exposed a partial quote
+frame and then delivered its terminator. The reader waited for a
+complete frame, read and synced it at 10:01:04.203302, and confirmed
+the observation at 10:01:04.204646. The finished archive reproduced
+the observation, and the operator report showed `verified_on_time`.
+The earlier report with collector-only quote timing also reproduced.
+
+The independent reader, opening report, and operator check passed
+off-window launch checks. Private deployment receipt
+`20261206T075506716162Z` has SHA-256
+`498b07c600f8327b2aefafb7c19d5f0149ea48cb68011336ed3fa0d76dac2822`.
+The market-hours observation remains pending.

@@ -23,8 +23,16 @@ REQUIRED = (
     "c2_iex_historical_quotes",
     "c2_iex_quote_connections",
 )
-EXTENDED = ("c1_delayed_sip_candles", "c1_delayed_sip_historical_bars", opening.H1_SECTION)
-H1_CLEAR = {"reproduced", "abstention_reproduced"}
+EXTENDED = (
+    "c1_delayed_sip_candles",
+    "c1_delayed_sip_historical_bars",
+    opening.H1_SECTION,
+    opening.H1_VISIBILITY_SECTION,
+)
+REVIEWED_STATUSES = {
+    opening.H1_SECTION: {"reproduced", "abstention_reproduced"},
+    opening.H1_VISIBILITY_SECTION: {"verified_on_time"},
+}
 
 
 def scheduled_start(session):
@@ -94,6 +102,7 @@ def completed_attempt(root, session, as_of, attempt, started, started_available,
             "include_h1_reconciliation",
             "include_h1_inputs",
             "include_h1_quote_handoff",
+            "include_h1_quote_visibility",
         ]
         required += EXTENDED
     if not all(metadata.get(scope) is True for scope in scopes):
@@ -142,7 +151,7 @@ def operator_check(root, session, as_of):
             else:
                 report.update(completed)
                 if any(
-                    status not in (H1_CLEAR if name == opening.H1_SECTION else {"verified"})
+                    status not in REVIEWED_STATUSES.get(name, {"verified"})
                     for name, status in completed["sections"].items()
                 ):
                     reasons.append("required_sections_need_review")

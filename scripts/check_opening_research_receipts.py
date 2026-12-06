@@ -10,6 +10,7 @@ from pathlib import Path
 import audit_delayed_sip_bar_versions as bar_history
 import audit_opening_auction_timeline as auction
 import compare_iex_opening_quotes as quote_history
+import observe_opening_h1_quote_visibility as h1_visibility
 import observe_opening_shadow_decision as h1_shadow
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
@@ -48,6 +49,7 @@ STAMP = "%Y%m%dT%H%M%S%fZ"
 QUOTE_CONNECTION_DELAY = timedelta(minutes=13)
 H1_RECONCILIATION_OFFSET = timedelta(minutes=49)
 H1_SECTION = "h1_shadow_reconciliation"
+H1_VISIBILITY_SECTION = "h1_independent_quote_visibility"
 # The historical bar section landed in c4c8cdb. The first retained context report
 # was checked on December 5 at this clock, before its add-context commit.
 HISTORICAL_SIP_BARS_START = datetime(2026, 12, 4, 20, 21, 45, tzinfo=UTC)
@@ -567,6 +569,7 @@ def session_status(
     include_h1_reconciliation=False,
     include_h1_inputs=False,
     include_h1_quote_handoff=False,
+    include_h1_quote_visibility=False,
 ):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
@@ -619,6 +622,11 @@ def session_status(
             report[H1_SECTION] = scheduled(
                 lambda: h1_reconciliation(root, session, due, checked_at), due, checked_at
             )
+        if include_h1_quote_visibility:
+            due = opening + H1_RECONCILIATION_OFFSET
+            report[H1_VISIBILITY_SECTION] = scheduled(
+                lambda: h1_visibility.reconcile(root, session, checked_at), due, checked_at
+            )
         candles = scheduled(
             lambda: delayed_candles(root, session, checked_at, reference),
             opening + timedelta(minutes=37),
@@ -652,6 +660,7 @@ def replay_saved_report(saved, metadata, root):
             include_h1_reconciliation=metadata.get("include_h1_reconciliation", False),
             include_h1_inputs=metadata.get("include_h1_inputs", False),
             include_h1_quote_handoff=metadata.get("include_h1_quote_handoff", False),
+            include_h1_quote_visibility=metadata.get("include_h1_quote_visibility", False),
         )
         if row != replayed:
             absent = object()
@@ -712,6 +721,11 @@ def main():
         action="store_true",
         help="Check the first XLF quote received after the initial H1 bar commits",
     )
+    parser.add_argument(
+        "--include-h1-quote-visibility",
+        action="store_true",
+        help="Reconcile the independent quote reader's saved observation",
+    )
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -732,6 +746,7 @@ def main():
         or args.include_h1_reconciliation
         or args.include_h1_inputs
         or args.include_h1_quote_handoff
+        or args.include_h1_quote_visibility
     ):
         parser.error(
             "Report verification uses the retained scope and accepts no new report options"
@@ -769,6 +784,7 @@ def main():
             **({"include_h1_reconciliation": True} if args.include_h1_reconciliation else {}),
             **({"include_h1_inputs": True} if args.include_h1_inputs else {}),
             **({"include_h1_quote_handoff": True} if args.include_h1_quote_handoff else {}),
+            **({"include_h1_quote_visibility": True} if args.include_h1_quote_visibility else {}),
             "sessions": [
                 session_status(
                     root,
@@ -779,6 +795,7 @@ def main():
                     include_h1_reconciliation=args.include_h1_reconciliation,
                     include_h1_inputs=args.include_h1_inputs,
                     include_h1_quote_handoff=args.include_h1_quote_handoff,
+                    include_h1_quote_visibility=args.include_h1_quote_visibility,
                 )
                 for session in sessions
             ],
