@@ -7963,3 +7963,51 @@ a day old at retrieval. The preflight report became available at
 `6e8eb84eda26e32dd590f962983e55546f5a44388cf4a14648c5af70c2e7de41`.
 The December 11 observations remain pending.
 [REST snapshot observer](../scripts/observe_c28_quote_snapshots.py)
+
+### E474. Identify other releases around the C28 clock
+
+The audit matched the ten E469 release dates and the upcoming December 11
+edition to the BLS, BEA, EIA, University of Michigan, and New York Fed
+calendars. Census is scheduled for 10:00 a.m. Eastern on each date. The
+table consolidates duplicate listings of the same event. The archived
+report preserves each calendar's own entries and UTC times.
+[Census release schedule](https://www.census.gov/econ/bfs/release_schedule.html) · [BLS annual calendar](https://blsmon1.bls.gov/schedule/2026/home.htm) · [BEA release schedule](https://www.bea.gov/news/schedule/full)
+
+| Release date | Before 10:00 a.m. Eastern | At 10:00 a.m. Eastern | After 10:00 and before 11:00 a.m. Eastern |
+| --- | --- | --- | --- |
+| February 11 | 8:30 CPI and Real Earnings | — | — |
+| March 11 | 8:30 CPI and Real Earnings | — | — |
+| April 8 | — | — | — |
+| May 13 | 8:30 Producer Price Index | — | — |
+| June 10 | 8:30 CPI, Real Earnings, and BEA new foreign direct investment | — | — |
+| July 9 | 8:30 Initial Claims | NAR Existing-Home Sales | 10:30 EIA natural gas storage |
+| August 12 | 8:30 CPI and Real Earnings | — | — |
+| September 11 | 8:30 CPI and Real Earnings | Michigan preliminary consumer survey | — |
+| October 14 | 8:30 CPI and Real Earnings | — | — |
+| November 12 | 8:30 Initial Claims | NAR Existing-Home Sales | — |
+| December 11, scheduled | 9:00 New York Fed DSGE Model | — | — |
+
+The University of Michigan's own calendar confirms September 11. The
+New York Fed supplies the survey's 10:00 a.m. clock. NAR's own calendar
+confirms July 9 and November 12. EIA's regular Thursday clock puts the July
+9 report at 10:30 a.m. Eastern. Its Veterans Day exception moved that week's
+report to Friday, November 13.
+[Michigan calendar](https://data.sca.isr.umich.edu/fetchdoc.php?docid=79628) · [New York Fed September calendar](https://www.newyorkfed.org/research/calendars/i-sep26.html) · [NAR annual calendar](https://www.nar.realtor/press-releases/nar-releases-2026-statistical-news-release-schedule) · [EIA holiday schedule](https://ir.eia.gov/ngs/schedule.html)
+
+Nine of ten historical C28 dates had an earlier release in the sources
+checked. Three also had a separate release at the Census clock. April 8
+had no entries in these calendars. All ten dates still belong to the
+coverage audit. The calendar record leaves any market move's attribution
+unresolved. The December 11 calendar also lists the New York Fed Staff
+Nowcast at 12:45 p.m. Eastern. The release-day Census and market receipts
+remain pending.
+[New York Fed December calendar](https://www.newyorkfed.org/research/calendars/i-dec26.html)
+
+The private audit `tmpj7i426ua` retained 15 HTTP receipts and became
+available locally at `2026-12-06T04:09:21.150757Z`. Offline verification
+rebuilt SHA-256
+`ca33a98b11c92adeda117e02d136684b3af2f14f21466870015d132b66753dba`
+from the archived calendars and the bound Census edition report. One
+microsecond before publication, only the publication marker was visible.
+These are later schedule receipts. First-publication clocks remain unknown.
+[Calendar audit command](../scripts/audit_c28_release_context.py)
