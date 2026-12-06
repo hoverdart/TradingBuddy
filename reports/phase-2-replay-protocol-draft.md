@@ -335,9 +335,17 @@ offline and contains only the selected trace and its report bindings.
 The approved-source check also reconstructs the ordered event stream.
 It verifies entry expirations, sizing rejections, exit decisions, risk
 halts, failed exits and unresolved positions at their recorded cutoffs.
-It checks the terminal unresolved-position flag when present. On a
-synthetic failed exit the audit requires both the failure and unresolved
+On a synthetic failed exit the audit requires both the failure and unresolved
 position events, in the order the replay emits them at that cutoff.
+
+Current-format receipts require the processed-session count, halt flag
+and unresolved-position flag in every scenario. The verifier checks
+unresolved exposure against the fill ledger even before it opens the
+approved source bars. A scenario with unresolved exposure must be
+halted. Source verification independently reconstructs the session
+count and terminal state from the frozen inputs. Earlier formats can
+still reproduce the evidence they retained.
+[Terminal-state verification](../research/working-notebook.md#e530-require-terminal-state-in-the-frozen-validation-evidence)
 
 On December 1, the approved exploration and validation splits ran again in
 fresh output directories. All 32 scenarios in each split matched their

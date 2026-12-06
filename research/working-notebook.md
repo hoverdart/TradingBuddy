@@ -9588,3 +9588,33 @@ has to supply its own evidence.
 Private `opening-h1-cutoff-readout-v1.6fh3zcy9/deployment.json` has SHA-256
 `ca19573d64fe9aa579c031bc4ec3361ca1b34a281d8abed7df4f1f833b604452`.
 [Opening report](../scripts/check_opening_research_receipts.py) · [Operator check](../scripts/watch_opening_research_receipts.py)
+
+### E530. Require terminal state in the frozen validation evidence
+
+A copy of the saved validation report still passed the CLI after the
+processed-session count, halt flag and unresolved-position flag were
+removed from a halted scenario. All three fields are now required for
+the current evidence format and must have their original JSON types.
+The execution-only verifier checks unresolved exposure against the
+fill ledger and requires an unresolved position to halt the scenario.
+The source verifier reconstructs the session count and halt verdict
+from the approved minutes. Earlier formats can still verify the fields
+they retained.
+
+The altered validation report now exits 2 before source access. The
+separate read-only input audit verified 129,360 XLF bars across 334
+exploration sessions and 32,370 bars across 83 validation sessions.
+That process opened only the manifest and normalized page for each
+selected split and refused order submission and strategy startup.
+
+The guarded source audit also verified the 32 scenarios in each original
+report, including all 64 unresolved-position flags. It read the selected
+approved manifest and bar page for each split. No new scenario evaluation
+ran. Private `phase2-terminal-evidence-b71t_27v/handoff.json` binds both
+verification receipts and the committed validation summary. Its SHA-256
+is `83b36a88dc53c26fa65c0be3db5d0e0d3116a6be82ae38eae5a61bf388a889c5`.
+
+The committed validation summary concludes that the frozen H1 and H2
+results do not support promotion. The replay approval covers exploration
+and validation. The final holdout remains outside that approval.
+[Frozen protocol and validation summary](../reports/phase-2-replay-protocol-draft.md#approval-and-verification)

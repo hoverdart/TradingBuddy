@@ -639,6 +639,26 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     tampered.write_text(json.dumps(modified))
     assert_rejected(tampered, "saved replay baseline data cost must be zero")
 
+    for field in ("sessions_processed", "halted", "unresolved_position"):
+        for remove in (True, False):
+            modified = deepcopy(report)
+            if remove:
+                modified["scenarios"][saved_row].pop(field)
+            else:
+                modified["scenarios"][saved_row][field] = None
+            tampered.write_text(json.dumps(modified))
+            assert_rejected(tampered, f"current evidence requires saved scenario {field}")
+
+    for field, value in (
+        ("sessions_processed", True),
+        ("halted", "false"),
+        ("unresolved_position", 0),
+    ):
+        modified = deepcopy(report)
+        modified["scenarios"][saved_row][field] = value
+        tampered.write_text(json.dumps(modified))
+        assert_rejected(tampered, f"scenarios.{saved_row}.{field}")
+
     for field, value in (
         ("buy_fills", 999),
         ("sell_fills", 999),
@@ -688,6 +708,9 @@ def test_saved_execution_evidence_verifies_without_replaying_or_reading_a_datase
     for row in legacy["scenarios"]:
         row["execution_evidence"].pop("entries")
         row["execution_evidence"].pop("rejections")
+        row.pop("sessions_processed")
+        row.pop("halted")
+        row.pop("unresolved_position")
     tampered.write_text(json.dumps(legacy))
     verify(tampered)
     assert "entries_verified" not in json.loads(capsys.readouterr().out)
@@ -1050,9 +1073,16 @@ def test_saved_evidence_matches_approved_sources_and_rejects_rewritten_provenanc
 
     modified = json.loads(raw)
     modified["scenarios"][0]["unresolved_position"] = True
-    rejects_rewritten(
-        modified, "unresolved position flag disagrees with the reconstructed lifecycle"
-    )
+    changed_path.write_text(json.dumps(modified))
+    for flags in ((), ("--verify-sources",)):
+        with pytest.raises(SystemExit) as failure:
+            verify(changed_path, *flags)
+        assert failure.value.code == 2
+        assert "unresolved position flag disagrees with the fill ledger" in capsys.readouterr().err
+
+    modified = json.loads(raw)
+    modified["scenarios"][0]["sessions_processed"] += 1
+    rejects_rewritten(modified, "saved session count disagrees with the reconstructed exit policy")
 
     modified = json.loads(raw)
     modified["infrastructure_sensitivity_usd"] = "0.00"
@@ -1319,6 +1349,10 @@ def test_policy_requires_both_events_for_a_failed_exit(saved_execution_reports):
         report.entry_observations,
     )
     _verify_scenario(*args, verify_sizing=True)
+    scenario.halted = False
+    with pytest.raises(ValueError, match="unresolved exposure must be halted"):
+        _verify_scenario(*args, verify_sizing=True)
+    scenario.halted = True
     query = FillTraceRequest(fill_id=buy.fill_id, as_of=sale.checked_at)
     traces = project_verified_fill(report, report.entry_observations, query)["scenarios"]
     projected = next(row for row in traces if row["scenario"] == list(scenario.identity()))

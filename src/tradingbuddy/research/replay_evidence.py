@@ -8,7 +8,7 @@ from functools import lru_cache
 from hashlib import sha256
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, StrictBool, ValidationError
 
 from buddycore.accounting import CashAccount
 from buddycore.contracts import (
@@ -124,9 +124,9 @@ class SavedScenario(BaseModel):
     profit_stop: bool
     slippage_bps_per_side: int
     primary: bool
-    sessions_processed: int | None = Field(default=None, gt=0)
-    halted: bool | None = None
-    unresolved_position: bool | None = None
+    sessions_processed: int | None = Field(default=None, strict=True, gt=0)
+    halted: StrictBool | None = None
+    unresolved_position: StrictBool | None = None
     buy_fills: Count
     sell_fills: Count
     closed_position_seconds: Count
@@ -403,9 +403,12 @@ def _check_account_summary(
         ),
         timedelta(),
     )
-    change = (
-        None if account is not None and account.position is not None else balance - STARTING_CASH
-    )
+    unresolved = account is not None and account.position is not None
+    if scenario.unresolved_position is not None and scenario.unresolved_position != unresolved:
+        raise ValueError("saved unresolved position flag disagrees with the fill ledger")
+    if unresolved and scenario.halted is False:
+        raise ValueError("saved scenario with unresolved exposure must be halted")
+    change = None if unresolved else balance - STARTING_CASH
     expected = {
         "buy_fills": len(buys),
         "sell_fills": len(sells),
@@ -429,6 +432,10 @@ def _verify_scenario(
     *,
     verify_sizing: bool,
 ) -> None:
+    if verify_sizing:
+        for name in ("sessions_processed", "halted", "unresolved_position"):
+            if getattr(scenario, name) is None:
+                raise ValueError(f"current evidence requires saved scenario {name}")
     evidence = scenario.execution_evidence
     fills = {fill.fill_id: fill for fill in evidence.fills}
     attempts = {attempt.intent.client_order_id: attempt for attempt in evidence.attempts}
