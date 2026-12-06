@@ -2652,3 +2652,36 @@ environment and published the report at its fixture boundary with all
 contains observations through December 4. The registered outcome remains
 pending.
 [Report command](../scripts/report_forward_results.py) · [Release and archive tests](../tests/test_forward_results.py)
+
+## Prospective release research coverage
+
+The release research audit verifies the C20–C25 source and market
+archives. It covers the full six-release crude-oil pilot and its
+comparison sessions, the natural-gas comparison and weather context,
+the Census retail and wholesale observations, Fed consumer credit,
+and BLS productivity with NFIB context. The private archive showed
+40 pending checks across 14 registered sessions before the first
+window.
+
+The LaunchAgent runs at 4:15 p.m. Eastern on registered dates from
+December 7, 2026 through January 13, 2027. It archives a dated,
+checksum-bound report with its actual local publication time under
+`data/quarantine/release-research-coverage-v1/`. A
+`coverage_recorded` result confirms publication of that report.
+Each component retains the result of its native verifier, including
+late receipts, invalid archives, unmatched editions and missing
+observations. For REST snapshots the report retains per-sample
+status and quote coverage. For IEX streams it retains tape checksums,
+bar coverage and the applicable timing basis. Passing an edition
+check and verifying a matched pair are tracked separately. A
+checksum error in one component leaves the other checks visible.
+
+The status command reconstructs coverage from local evidence at the
+requested cutoff. It can inspect a single scheduled session.
+
+```sh
+uv run python scripts/check_release_research_receipts.py status --session 2026-12-09
+uv run python scripts/check_release_research_receipts.py status --as-of 2026-12-09T21:15:00Z
+```
+
+[Release research audit](../scripts/check_release_research_receipts.py)

@@ -1,0 +1,514 @@
+"""Verify and summarize the prospective release-research receipts."""
+
+import argparse
+import json
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
+from pathlib import Path
+
+import audit_eia_matched_receipts as oil_pair
+import observe_eia_crude_inventory as crude
+import observe_eia_gas_seasonal_context as gas_context
+import observe_eia_natural_gas_quotes as gas_quotes
+import observe_eia_natural_gas_storage as gas
+import observe_eia_release_quotes as eia_quotes
+import observe_g19_market as g19
+import observe_iex_market_window as windows
+import observe_marts_opening as marts_market
+import observe_marts_release as marts
+import observe_nfib_context as nfib
+import observe_productivity_market as productivity_market
+import observe_productivity_release as productivity
+import observe_wholesale_market as wholesale_market
+import observe_wholesale_quote_snapshots as wholesale_rest
+import observe_wholesale_release as wholesale
+from check_forward_coverage import DEFAULT_ROOT
+from opening_receipt_publication import checked, publish_timed_report
+from public_http_receipt import now_utc, stamp
+from pypdf.errors import PyPdfError
+
+from tradingbuddy.data.access import _check
+
+ARCHIVE = Path("data/quarantine/release-research-coverage-v1")
+AUDIT_START = time(16, 15)
+AUDIT_END = time(16, 25)
+UNREADABLE = (
+    ArithmeticError,
+    IndexError,
+    KeyError,
+    OSError,
+    PyPdfError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+)
+
+
+@dataclass(frozen=True)
+class Check:
+    case: str
+    day: date
+    name: str
+    deadline: datetime
+    read: Callable[[Path, datetime], dict]
+
+
+def published_attempts(report, cutoff, deadline, *, match=None):
+    attempts = report["attempts"]
+    if isinstance(attempts, list):
+        attempts = {row["archive"]: row for row in attempts}
+    verified = [row for row in attempts.values() if row["status"] == "verified"]
+    eligible = [row for row in verified if match is None or match in row]
+    if eligible:
+        status = "pair_verified" if match else "edition_verified"
+    elif cutoff < deadline:
+        status = "pending"
+    else:
+        status = "pair_unverified" if verified and match else "edition_unverified"
+    keys = (
+        "status",
+        "available_at_utc",
+        "last_source_received_at_utc",
+        "published_by_deadline",
+        "published_by_receipt_deadline",
+        "receipt_sha256",
+        "archive_sha256",
+        "observation_sha256",
+        "reason",
+        "failures",
+        "comparison_error",
+    )
+    summary = {
+        "status": status,
+        "verified_editions": len(verified),
+        "first_verified_at_utc": min((row["available_at_utc"] for row in eligible), default=None),
+        "attempts": {
+            name: {key: row[key] for key in keys if key in row} for name, row in attempts.items()
+        },
+    }
+    if match:
+        summary["verified_pairs"] = len(eligible)
+    return summary
+
+
+def publisher_check(root, cutoff, *, relative, reader, deadline, match=None):
+    return published_attempts(
+        reader(checked(root / relative), cutoff), cutoff, deadline, match=match
+    )
+
+
+def bar_grid_summary(grids):
+    return {
+        symbol: {
+            "available_minutes": row["available_minutes"],
+            "expected_minutes": row["expected_minutes"],
+            "statuses": dict(Counter(item["status"] for item in row["minutes"])),
+        }
+        for symbol, row in grids.items()
+    }
+
+
+def market_summary(report, basis):
+    keys = (
+        "status",
+        "feed",
+        "available_at_utc",
+        "subscribed_at_utc",
+        "quote_updates",
+        "bar_coverage",
+        "capture_channels",
+        "raw_frames_sha256",
+        "manifest_sha256",
+        "interruption",
+        "reason",
+    )
+    result = {"timing_basis": basis, **{key: report[key] for key in keys if key in report}}
+    for key in ("completed_bars_after_capture", "supplemental_completed_bars_after_capture"):
+        if key in report:
+            result[key] = bar_grid_summary(report[key])
+    return result
+
+
+def stream_check(root, cutoff, *, relative, slot, deadline=None, quote_only=False, symbols=None):
+    attempt = checked(root / relative)
+    if deadline is None:
+        report, _ = windows.read_observation(attempt, slot, cutoff)
+        return market_summary(report, "local_report_publication")
+    if cutoff < deadline:
+        return {"status": "pending", "timing_basis": "recorded_frame_receipts"}
+    extra = {"symbols": symbols} if symbols else {}
+    report, _ = eia_quotes.verify(
+        attempt, slot, captured_by=cutoff, quote_only=quote_only, checkpoint_minutes=(), **extra
+    )
+    return market_summary(report, "recorded_frame_receipts")
+
+
+def snapshots_summary(rows, symbols, *, quote_for):
+    observed = [row for row in rows.values() if row["status"] == "observed"]
+    statuses = dict(Counter(row["status"] for row in rows.values()))
+    if rows and len(observed) == len(rows):
+        status = "observed"
+    elif observed:
+        status = "partial"
+    elif statuses.get("pending"):
+        status = "pending"
+    else:
+        status = "unverified"
+    return {
+        "status": status,
+        "planned_samples": len(rows),
+        "sample_statuses": statuses,
+        "quote_statuses": {
+            symbol: dict(Counter(quote_for(row, symbol)["status"] for row in observed))
+            for symbol in symbols
+        },
+        "latest_observed_at_utc": max((row["available_at_utc"] for row in observed), default=None),
+        "samples": {
+            name: {
+                key: row[key]
+                for key in (
+                    "status",
+                    "available_at_utc",
+                    "received_at_utc",
+                    "body_sha256",
+                    "response_sha256",
+                )
+                if key in row
+            }
+            for name, row in rows.items()
+        },
+    }
+
+
+def wholesale_snapshots(root, cutoff):
+    folder = checked(
+        root
+        / wholesale.ARCHIVE
+        / "release-mark-iex-snapshots"
+        / "scheduled"
+        / str(wholesale_market.SESSION)
+    )
+    market_open = wholesale_rest.opening()
+    rows = {
+        name: wholesale_rest.read_slot(checked(folder / name), start, market_open, cutoff)
+        for name, start in wholesale_rest.SLOTS.items()
+    }
+    return snapshots_summary(
+        rows,
+        wholesale_rest.SYMBOLS,
+        quote_for=lambda row, symbol: row["batch"]["symbols"][symbol],
+    )
+
+
+def productivity_snapshots(root, cutoff):
+    folder = checked(
+        root
+        / productivity.ARCHIVE
+        / "iex-opening-snapshots"
+        / "scheduled"
+        / str(productivity_market.SESSION)
+    )
+    rows = {
+        name: productivity_market.read_slot(folder, name, sample, cutoff)
+        for _, samples in productivity_market.calendar_windows().values()
+        for name, sample in samples.items()
+    }
+    return {
+        **snapshots_summary(
+            rows,
+            productivity_market.SYMBOLS,
+            quote_for=lambda row, symbol: row["symbols"][symbol].get(
+                "quote", row["symbols"][symbol]
+            ),
+        ),
+        "opening_minute_bars": productivity_market.opening_summary(rows),
+    }
+
+
+def nfib_status(root, cutoff, deadline):
+    report = nfib.replay(checked(root / productivity.ARCHIVE / nfib.RELATIVE), cutoff)
+    jobs = report["earlier_jobs"]
+    return {
+        **published_attempts(report, cutoff, deadline),
+        "earlier_jobs_available_at_utc": jobs["available_at_utc"] if jobs else None,
+    }
+
+
+def crude_matched(root, cutoff, day):
+    (pair,) = oil_pair.audit(root, cutoff, release_date=day)["pairs"]
+    publisher = pair["publisher"]
+    return {
+        "status": pair["status"],
+        "publisher_status": publisher["status"],
+        "publisher_available_at_utc": publisher.get("receipt", {}).get("available_at_utc"),
+        "market_statuses": {role: row["status"] for role, row in pair["market_archives"].items()},
+        "gaps": pair.get("gaps", []),
+    }
+
+
+def gas_matched(root, cutoff):
+    slots = gas_quotes.plan()
+    if cutoff < stamp(slots["release"]["end_utc"]) + gas_quotes.stream.GRACE:
+        return {"status": "pending"}
+    report = gas_quotes.audit(root, slots, cutoff)
+    matched = report["publisher_matched"]
+    return {
+        "status": matched["status"],
+        "publisher_available_at_utc": matched.get("publisher_available_at_utc"),
+        "market_statuses": {role: row["status"] for role, row in report["sessions"].items()},
+        "matched_checkpoints": {
+            role: {
+                lag: {
+                    "cutoff_utc": row["cutoff_utc"],
+                    "quote_statuses": {
+                        symbol: quote["status"] for symbol, quote in row["quotes"].items()
+                    },
+                }
+                for lag, row in checkpoints.items()
+            }
+            for role, checkpoints in matched.get("windows", {}).items()
+        },
+    }
+
+
+def seasonal_status(root, cutoff, name):
+    report = gas_context.replay(checked(root / gas_context.ARCHIVE / str(gas.RELEASE)), cutoff)
+    row = report["attempts"][name]
+    first = report["first_complete_before_release"]
+    keys = ("status", "available_at_utc", "available_before_release", "reason")
+    return {
+        **{key: row[key] for key in keys if key in row},
+        "first_complete_before_release_at_utc": first["available_at_utc"] if first else None,
+    }
+
+
+def scheduled_checks():
+    """Bind the registered cases to their native receipt verifiers."""
+    checks = []
+
+    def add_publisher(case, day, name, relative, deadline, reader, *, match=None):
+        checks.append(
+            Check(
+                case,
+                day,
+                name,
+                deadline,
+                partial(
+                    publisher_check,
+                    relative=relative,
+                    reader=reader,
+                    deadline=deadline,
+                    match=match,
+                ),
+            )
+        )
+
+    def add_stream(case, relative, slot, *, symbols=None, deadline=None, quote_only=False):
+        day = date.fromisoformat(slot["session_date_et"])
+        checks.append(
+            Check(
+                case,
+                day,
+                f"iex_{slot.get('role', 'release')}",
+                deadline or stamp(slot["capture_deadline_utc"]),
+                partial(
+                    stream_check,
+                    relative=relative,
+                    slot=slot,
+                    deadline=deadline,
+                    quote_only=quote_only,
+                    symbols=symbols,
+                ),
+            )
+        )
+
+    for day, slot in eia_quotes.plan().items():
+        end = eia_quotes.planned_capture_end(slot).to_pydatetime() + eia_quotes.BAR_GRACE
+        if slot["role"] == "release":
+            add_publisher(
+                "C20",
+                day,
+                "eia_crude",
+                crude.ARCHIVE / "scheduled" / str(day),
+                crude.scheduled_at(day) + timedelta(minutes=crude.CAPTURE_MINUTES),
+                lambda folder, cutoff, day=day: crude.replay(folder, day, cutoff),
+            )
+            checks.append(Check("C20", day, "matched_inputs", end, partial(crude_matched, day=day)))
+        add_stream("C20", eia_quotes.ARCHIVE / str(day), slot, deadline=end)
+
+    gas_slots = gas_quotes.plan()
+    for slot in gas_slots.values():
+        day = date.fromisoformat(slot["session_date_et"])
+        end = stamp(slot["end_utc"]) + gas_quotes.stream.GRACE
+        add_stream(
+            "C21",
+            gas_quotes.ARCHIVE / str(day),
+            slot,
+            symbols=gas_quotes.SYMBOLS,
+            deadline=end,
+            quote_only=True,
+        )
+    add_publisher(
+        "C21",
+        gas.RELEASE,
+        "eia_gas",
+        gas.ARCHIVE / "scheduled" / str(gas.RELEASE),
+        max(gas.SLOTS.values()) + timedelta(minutes=2),
+        gas.replay,
+    )
+    gas_end = stamp(gas_slots["release"]["end_utc"]) + gas_quotes.stream.GRACE
+    checks.append(Check("C21", gas.RELEASE, "matched_quotes", gas_end, gas_matched))
+    for name, start in gas_context.SLOTS.items():
+        day = start.astimezone(crude.EASTERN).date()
+        checks.append(
+            Check(
+                "C21",
+                day,
+                f"seasonal_{name}",
+                start + gas_context.LAUNCH_WINDOW,
+                partial(seasonal_status, name=name),
+            )
+        )
+
+    for case, module, publisher, market_folder in (
+        ("C22", marts_market, marts, "opening-iex"),
+        ("C23", g19, g19.publisher, "late-session-iex"),
+        ("C24", wholesale_market, wholesale, "post-release-iex"),
+    ):
+        day = module.SESSION
+        root = publisher.ARCHIVE
+        reader = publisher.replay
+        match = None
+        if case == "C24":
+            reader = read_wholesale_publisher
+            match = "revision"
+        add_publisher(
+            case,
+            day,
+            "publisher",
+            root / "scheduled" / str(day),
+            max(publisher.SLOTS.values()) + timedelta(minutes=2),
+            reader,
+            match=match,
+        )
+        add_stream(case, root / market_folder / "scheduled" / str(day), module.plan())
+
+    checks.append(
+        Check(
+            "C24",
+            wholesale_market.SESSION,
+            "iex_release_samples",
+            max(wholesale_rest.SLOTS.values()) + wholesale_rest.WINDOW,
+            wholesale_snapshots,
+        )
+    )
+    day = productivity_market.SESSION
+    add_publisher(
+        "C25",
+        day,
+        "bls_productivity",
+        productivity.ARCHIVE,
+        max(productivity.SLOTS.values()) + timedelta(minutes=2),
+        read_productivity_publisher,
+        match="revision_percentage_points",
+    )
+    nfib_deadline = max(nfib.FULL_SLOTS.values()) + timedelta(minutes=2)
+    checks.append(
+        Check("C25", day, "nfib", nfib_deadline, partial(nfib_status, deadline=nfib_deadline))
+    )
+    snapshots_end = max(
+        sample.deadline
+        for _, samples in productivity_market.calendar_windows().values()
+        for sample in samples.values()
+    )
+    checks.append(Check("C25", day, "iex_opening_samples", snapshots_end, productivity_snapshots))
+    return sorted(checks, key=lambda item: (item.day, item.case, item.name))
+
+
+def read_wholesale_publisher(folder, cutoff):
+    baseline = checked(folder.parents[1] / "baselines" / wholesale.EDITION)
+    return wholesale.replay(folder, baseline, cutoff)
+
+
+def read_productivity_publisher(archive, cutoff):
+    return productivity.replay(
+        archive, checked(archive / "scheduled" / str(productivity.REVISED)), cutoff
+    )
+
+
+def audit(root, checks, cutoff):
+    results = []
+    for check in checks:
+        try:
+            evidence = check.read(root, cutoff)
+        except UNREADABLE as error:
+            evidence = {"status": "invalid_archive", "reason": str(error)}
+        results.append(
+            {
+                "case": check.case,
+                "session_date_et": str(check.day),
+                "component": check.name,
+                "capture_deadline_utc": check.deadline.isoformat(),
+                **evidence,
+            }
+        )
+    return {
+        "scope": "prospective_release_research_coverage_v1",
+        "as_of_utc": cutoff.isoformat(),
+        "checks": results,
+    }
+
+
+def audit_clock(day):
+    return datetime.combine(day, AUDIT_START, crude.EASTERN).astimezone(UTC)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("plan", "status", "run-due"))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--as-of", type=stamp)
+    parser.add_argument("--session", type=date.fromisoformat)
+    args = parser.parse_args()
+    clock = now_utc()
+    if args.as_of is not None and (args.mode != "status" or args.as_of > clock):
+        parser.error("Only status accepts a past --as-of clock")
+    if args.session is not None and args.mode != "status":
+        parser.error("Only status accepts a --session filter")
+    try:
+        root = _check(args.root, collection=True)
+        checks = scheduled_checks()
+        days = sorted({check.day for check in checks})
+        if args.mode == "plan":
+            report = {"scheduled_audits_utc": [audit_clock(day).isoformat() for day in days]}
+        elif args.mode == "status":
+            checks = [check for check in checks if args.session in (None, check.day)]
+            if not checks:
+                parser.error("The requested date has no release research capture")
+            report = audit(root, checks, args.as_of or clock)
+        else:
+            local = clock.astimezone(crude.EASTERN)
+            if local.date() not in days or not AUDIT_START <= local.time() < AUDIT_END:
+                print(json.dumps({"status": "outside_audit_window"}))
+                return 0
+            report = audit(root, [check for check in checks if check.day == local.date()], clock)
+            path = checked(
+                root / ARCHIVE / local.date().isoformat() / f"{clock:%Y%m%dT%H%M%S%fZ}.json"
+            )
+            publish_timed_report(path, report)
+            report = {
+                "status": "coverage_recorded",
+                "archive": str(path.relative_to(root)),
+                "check_statuses": dict(Counter(row["status"] for row in report["checks"])),
+            }
+        print(json.dumps(report, indent=2, allow_nan=False))
+        return 0
+    except UNREADABLE as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -7219,3 +7219,15 @@ publishers' local availability, and identifies any changes to the
 earlier NFIB hiring and openings figures. The full November survey
 and the live market snapshots are pending.
 [NFIB release context for C25](reviews/2026-12-05-bls-productivity-vintages.md#account-for-nfibs-same-morning-survey)
+
+### E442. Verify release-research receipts after each scheduled session
+
+A read-only audit now checks the publisher editions, market captures
+and comparison inputs for C20–C25. It records verified editions and
+matched pairs separately. Late, missing and invalid evidence remains
+visible by component. The 4:15 p.m. Eastern job is loaded for 14
+registered sessions from December 7 through January 13. The private
+archive showed 40 pending checks before the windows opened. A
+rehearsal verified that a checksum failure leaves other components
+visible and that an archived report is hidden until its publication.
+[Release coverage operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
