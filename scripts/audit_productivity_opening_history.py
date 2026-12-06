@@ -43,8 +43,10 @@ def opening(day):
     return session.open.to_pydatetime()
 
 
-def request_parameters(day):
-    return historical_request(opening(day), symbols=market.SYMBOLS, minutes=market.OPENING_MINUTES)
+def request_parameters(day, *, feed="iex"):
+    return historical_request(
+        opening(day), symbols=market.SYMBOLS, minutes=market.OPENING_MINUTES, feed=feed
+    )
 
 
 def plan():
@@ -68,20 +70,24 @@ def minute_grid(day):
     return tuple(start + index * market.MINUTE for index in range(market.OPENING_MINUTES))
 
 
-def reconstruct(folder, day, after, deadline=None):
+def reconstruct(folder, day, after, deadline=None, *, feed="iex"):
     path = checked(folder / "historical-bars.json")
     raw = path.read_bytes()
     capture = json.loads(raw)
-    parameters = request_parameters(day)
+    parameters = request_parameters(day, feed=feed)
     pages = list(decode_archived_pages(capture, path.name, "bars", parameters, parse_float=Decimal))
     grid = {(symbol, start) for symbol in market.SYMBOLS for start in minute_grid(day)}
-    history = historical_rows(pages, grid, symbols=market.SYMBOLS)
+    history = historical_rows(
+        pages, grid, symbols=market.SYMBOLS, source=f"historical {feed.upper()} opening bar"
+    )
     handoffs = [stamp(page["retrieved_at_utc"]) for page in capture["pages"]]
     if handoffs != sorted(handoffs) or handoffs[0] < after:
-        raise ValueError("Historical IEX page handoff precedes its window or is out of order")
+        raise ValueError(
+            f"Historical {feed.upper()} page handoff precedes its window or is out of order"
+        )
     receipt_fields = archived_body_receipts(capture["pages"], handoffs, after)
     if "http_body_receipts_utc" not in receipt_fields:
-        raise ValueError("Historical IEX body receipt clocks are missing")
+        raise ValueError(f"Historical {feed.upper()} body receipt clocks are missing")
     status = (
         "late_receipts" if deadline is not None and handoffs[-1] > deadline else "verified_history"
     )

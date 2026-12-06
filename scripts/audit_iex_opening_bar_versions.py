@@ -30,10 +30,10 @@ OHLCV = {"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"}
 FIELDS = {**OHLCV, "n": "trade_count", "vw": "vwap"}
 
 
-def historical_request(opening, *, symbols=SYMBOLS, minutes=MODEL_MINUTES):
+def historical_request(opening, *, symbols=SYMBOLS, minutes=MODEL_MINUTES, feed=FEED):
     return {
         "symbols": ",".join(symbols),
-        "feed": FEED,
+        "feed": feed,
         "adjustment": "raw",
         "asof": "-",
         "timeframe": "1Min",

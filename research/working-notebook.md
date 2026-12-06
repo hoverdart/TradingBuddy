@@ -7559,3 +7559,28 @@ archives under a read-only data guard. It stayed hidden one microsecond
 before local publication. Its SHA-256 is
 `0d2fbd5220154c0cd1305d0ff5c8a3a05b083bad2d19b28d6cb4c0728d489156`.
 [Exact-minute gap audit](../scripts/audit_c26_iex_gap_receipts.py)
+
+### E460. Compare IEX and SIP opening coverage on the same claims dates
+
+The SIP audit used the same 46 DOL release dates, exchange calendar,
+symbols and raw one-minute request bounds as the IEX audit. SIP
+returned 1,380 bars each for IWM and SPY. That includes all eight
+IWM minutes absent from IEX. [Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+
+| Dates with all 30 minutes for both ETFs | IEX | SIP |
+| --- | ---: | ---: |
+| All 46 listed claims release dates | 40 | 46 |
+| 44 dates with verified consecutive claims editions | 38 | 44 |
+| 42 regular-length sessions with verified claims pairs | 37 | 42 |
+
+Each feed has its own raw archive and receipt. Offline verification
+rebuilt the comparison from 92 archived responses and withheld it one
+microsecond before the SIP archive publication. Live SIP access and
+the original delivery times at the 10:00 a.m. Eastern cutoff remain
+unverified.
+
+The private SIP report `tmpp5ji0ptz` has SHA-256
+`8fff9d36d8cf1a13455448bf237acfebdd9bb457fb34f531bc352675f279225b`.
+The retained comparison has SHA-256
+`4bcbec44e0e547fd9d092076a84fb730584004718cd16f55b5ebd69490c89faa`.
+[Opening feed comparison](../scripts/audit_c26_historical_openings.py)

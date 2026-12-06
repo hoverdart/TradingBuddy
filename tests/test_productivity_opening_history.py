@@ -145,8 +145,9 @@ def test_history_retains_late_pages_and_rejects_incomplete_or_duplicate_pages(
     assert vintage["status"] == "late_receipts"
 
 
+@pytest.mark.parametrize("feed", ("iex", "sip"))
 def test_c26_history_binds_exchange_dates_and_reports_the_actual_common_grid(
-    history, tmp_path, monkeypatch
+    history, tmp_path, monkeypatch, feed
 ):
     audit = importlib.import_module("audit_c26_historical_openings")
     publication = importlib.import_module("opening_receipt_publication")
@@ -160,7 +161,7 @@ def test_c26_history_binds_exchange_dates_and_reports_the_actual_common_grid(
         "editions": {day: {"status": "verified_edition"} for day in (day, *other_dates)},
         "pairs": {day: {"status": "verified_pair"}},
     }
-    binding = audit.plan(source)
+    binding = audit.plan(source, feed=feed)
     assert set(binding["dates"]) == {day, *other_dates}
     scope = binding["dates"][day]
     assert scope["request"]["start"] == f"{day}T14:30:00+00:00"
@@ -186,7 +187,7 @@ def test_c26_history_binds_exchange_dates_and_reports_the_actual_common_grid(
     class FixtureClient:
         def pages(self, kind, parameters):
             assert kind == "bars" and parameters == scope["request"]
-            assert parameters["feed"] == "iex" and parameters["adjustment"] == "raw"
+            assert parameters["feed"] == feed and parameters["adjustment"] == "raw"
             yield ReceiptPage(
                 json.dumps(payload).encode(),
                 payload,
@@ -216,6 +217,55 @@ def test_c26_history_binds_exchange_dates_and_reports_the_actual_common_grid(
     assert result["missing_minute_numbers_by_symbol"] == {"IWM": [4], "SPY": [2]}
     assert report["paired_minute_counts_with_verified_claims_pair"] == {"28": 1}
     assert report["coverage"]["2025-07-04"] == {"status": "no_opening_window"}
+
+    path = folder / day / "historical-bars.json"
+    capture = json.loads(path.read_bytes())
+    capture["request"]["feed"] = "sip" if feed == "iex" else "iex"
+    path.write_text(json.dumps(capture))
+    with pytest.raises(ValueError, match="Wrong request"):
+        audit.verify(folder, binding, publication.read_timed_report(marker, available))
+
+
+def test_c26_feed_comparison_binds_the_calendar_and_keeps_every_kind_of_gap(history):
+    audit = importlib.import_module("audit_c26_historical_openings")
+    day = "2025-12-24"
+    available = history.SLOTS["morning"].isoformat()
+    source = {
+        "status": "verified_archive",
+        "report_sha256": "publisher-fixture",
+        "available_at_utc": available,
+        "editions": {day: {"status": "verified_edition"}},
+        "pairs": {day: {"status": "verified_pair"}},
+    }
+
+    def verified(feed, missing):
+        return {
+            **audit.plan(source, feed=feed),
+            "archive": f"{feed}-fixture",
+            "report_sha256": f"{feed}-report",
+            "available_at_utc": available,
+            "paired_minute_counts": {"28": 1},
+            "paired_minute_counts_with_verified_claims_pair": {"28": 1},
+            "coverage": {day: {"missing_minute_numbers_by_symbol": {"IWM": missing, "SPY": []}}},
+        }
+
+    iex, sip = verified("iex", [1, 4]), verified("sip", [4, 10])
+    comparison = audit.compare_coverage(iex, sip)
+    assert comparison["release_dates"] == 1
+    assert comparison["feeds"]["iex"]["report_sha256"] == "iex-report"
+    assert comparison["feeds"]["sip"]["report_sha256"] == "sip-report"
+    assert comparison["minutes_with_missing_bars"] == {
+        day: {
+            "IWM": {
+                "missing_in_iex_only": [1],
+                "missing_in_sip_only": [10],
+                "missing_in_both_feeds": [4],
+            }
+        }
+    }
+    sip["dates"][day]["request"]["end"] = sip["dates"][day]["request"]["start"]
+    with pytest.raises(ValueError, match="opening scope differs"):
+        audit.compare_coverage(iex, sip)
 
 
 def test_c26_gap_recheck_requests_both_endpoints_for_every_frozen_gap(

@@ -1,4 +1,4 @@
-"""Measure raw IEX opening coverage on all DOL-listed 2025 claims dates."""
+"""Measure raw historical opening coverage on all DOL-listed 2025 claims dates."""
 
 import argparse
 import json
@@ -25,14 +25,20 @@ from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/c26-2025-iex-opening-coverage-v1")
+ARCHIVES = {
+    "iex": ARCHIVE,
+    "sip": Path("data/quarantine/c26-2025-sip-opening-coverage-v1"),
+}
 SYMBOLS = history.market.SYMBOLS
 MINUTE = timedelta(minutes=1)
 OPENING_MINUTES = history.market.OPENING_MINUTES
 
 
-def plan(source):
+def plan(source, *, feed="iex"):
     if source["status"] != "verified_archive":
         raise ValueError("A published DOL edition archive is required")
+    if feed not in ARCHIVES:
+        raise ValueError("Historical opening coverage supports IEX and SIP")
     calendar = schedule(f"{claims.YEAR}-01-01", f"{claims.YEAR}-12-31")
     sessions = {row.Index.date(): row for row in calendar.itertuples()}
     dates = {}
@@ -45,7 +51,9 @@ def plan(source):
             length = (row.close - row.open) // MINUTE
             calendar_status = "shortened_session" if length < 390 else "regular_session"
             if length >= OPENING_MINUTES:
-                request = historical_request(opening, symbols=SYMBOLS, minutes=OPENING_MINUTES)
+                request = historical_request(
+                    opening, symbols=SYMBOLS, minutes=OPENING_MINUTES, feed=feed
+                )
         dates[label] = {
             "edition_status": edition["status"],
             "claims_pair_status": source["pairs"].get(label, {}).get("status", "no_prior_edition"),
@@ -53,11 +61,11 @@ def plan(source):
             "request": request,
         }
     return {
-        "scope": "c26_2025_historical_iex_opening_coverage",
+        "scope": f"c26_2025_historical_{feed}_opening_coverage",
         "claims_archive_sha256": source["report_sha256"],
         "claims_available_at_utc": source["available_at_utc"],
         "symbols": list(SYMBOLS),
-        "feed": "iex",
+        "feed": feed,
         "adjustment": "raw",
         "opening_minutes": OPENING_MINUTES,
         "availability_basis": "historical_rest_retrieval",
@@ -82,17 +90,17 @@ def coverage(opening, bars):
 
 def reconstruct(folder, binding, started):
     if stamp(binding["claims_available_at_utc"]) > started:
-        raise ValueError("Historical IEX collection precedes its edition-date binding")
+        raise ValueError("Historical collection precedes its edition-date binding")
     days, upper = {}, started
     for label, scope in binding["dates"].items():
         if scope["request"] is None:
             days[label] = {"status": "no_opening_window"}
             continue
         source, bars = history.reconstruct(
-            checked(folder / label), date.fromisoformat(label), upper
+            checked(folder / label), date.fromisoformat(label), upper, feed=binding["feed"]
         )
         if source["request"] != scope["request"]:
-            raise ValueError("Historical IEX archive disagrees with the bound request")
+            raise ValueError("Historical archive disagrees with the bound request")
         upper = stamp(source["page_handoffs_utc"][-1])
         days[label] = {**source, **coverage(stamp(source["request"]["start"]), bars)}
     included = [row for row in days.values() if row.get("paired_minutes") is not None]
@@ -116,7 +124,7 @@ def reconstruct(folder, binding, started):
 def started_at(folder):
     marker = json.loads(checked(folder / "started.json").read_bytes())
     if not marker["requests_version"]:
-        raise ValueError("Historical IEX archive lacks transport metadata")
+        raise ValueError("Historical archive lacks transport metadata")
     return stamp(marker["started_at_utc"]), marker["requests_version"]
 
 
@@ -138,7 +146,7 @@ def verify(folder, binding, published):
         or evidence != reconstruct(folder, binding, started)
         or stamp(evidence["last_page_handoff_utc"]) > available
     ):
-        raise ValueError("Historical IEX coverage disagrees with its receipts or clock")
+        raise ValueError("Historical coverage disagrees with its receipts or clock")
     return {
         **evidence,
         "status": "verified_archive",
@@ -172,30 +180,108 @@ def check_gaps(parent, source, args, cutoff):
     return gap_receipts.verify(gap_folder, coverage, gap_publication)
 
 
+def compare_coverage(iex, sip):
+    if (
+        (iex["feed"], sip["feed"]) != ("iex", "sip")
+        or iex["claims_archive_sha256"] != sip["claims_archive_sha256"]
+        or iex["symbols"] != sip["symbols"]
+        or iex["adjustment"] != sip["adjustment"]
+        or iex["opening_minutes"] != sip["opening_minutes"]
+        or iex["dates"].keys() != sip["dates"].keys()
+    ):
+        raise ValueError("Expected verified IEX and SIP coverage on the same claims calendar")
+    differences = {}
+    for label, row in iex["dates"].items():
+        other = sip["dates"][label]
+        request = row["request"]
+        expected = request if request is None else {**request, "feed": "sip"}
+        if other != {**row, "request": expected}:
+            raise ValueError(f"Historical opening scope differs on {label}")
+        if request is None:
+            continue
+        missing = {}
+        for symbol in iex["symbols"]:
+            left = set(iex["coverage"][label]["missing_minute_numbers_by_symbol"][symbol])
+            right = set(sip["coverage"][label]["missing_minute_numbers_by_symbol"][symbol])
+            if left or right:
+                missing[symbol] = {
+                    "missing_in_iex_only": sorted(left - right),
+                    "missing_in_sip_only": sorted(right - left),
+                    "missing_in_both_feeds": sorted(left & right),
+                }
+        if missing:
+            differences[label] = missing
+    return {
+        "status": "compared",
+        "scope": "c26_2025_separate_historical_feed_coverage",
+        "claims_archive_sha256": iex["claims_archive_sha256"],
+        "release_dates": len(iex["dates"]),
+        "feeds": {
+            report["feed"]: {
+                key: report[key]
+                for key in (
+                    "archive",
+                    "report_sha256",
+                    "available_at_utc",
+                    "paired_minute_counts",
+                    "paired_minute_counts_with_verified_claims_pair",
+                )
+            }
+            for report in (iex, sip)
+        },
+        "minutes_with_missing_bars": differences,
+    }
+
+
+def compare_archives(root, source, args, cutoff):
+    published = []
+    for feed, name in (("iex", args.iex_archive), ("sip", args.sip_archive)):
+        folder = archive_folder(checked(root / ARCHIVES[feed]), name)
+        receipt = read_timed_report(checked(folder / "coverage.json"), cutoff)
+        if receipt is None:
+            return {"status": "not_observed"}
+        published.append((feed, folder, receipt))
+    edition_archive = claims.verify(source, cutoff)
+    reports = [
+        verify(folder, plan(edition_archive, feed=feed), receipt)
+        for feed, folder, receipt in published
+    ]
+    return compare_coverage(*reports)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "mode", choices=("plan", "collect", "verify", "collect-gaps", "verify-gaps")
+        "mode", choices=("plan", "collect", "verify", "collect-gaps", "verify-gaps", "compare")
     )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--claims-archive", required=True)
     parser.add_argument("--archive")
+    parser.add_argument("--feed", choices=ARCHIVES, default="iex")
     parser.add_argument("--gap-archive")
+    parser.add_argument("--iex-archive")
+    parser.add_argument("--sip-archive")
     parser.add_argument("--as-of", type=stamp)
     args = parser.parse_args()
     clock = now_utc()
     if args.as_of is not None and (
-        args.mode not in {"verify", "verify-gaps"} or args.as_of > clock
+        args.mode not in {"verify", "verify-gaps", "compare"} or args.as_of > clock
     ):
-        parser.error("Only verification accepts a past cutoff")
+        parser.error("Only read-only modes accept a past cutoff")
     if args.gap_archive is not None and args.mode != "verify-gaps":
         parser.error("Only verify-gaps accepts a gap archive name")
+    if args.mode in {"collect-gaps", "verify-gaps"} and args.feed != "iex":
+        parser.error("Exact-minute IEX gap checks require the IEX archive")
+    if args.mode != "compare" and (args.iex_archive is not None or args.sip_archive is not None):
+        parser.error("Use the feed-specific archive flags with compare")
     cutoff = args.as_of or clock
     try:
         root = _check(args.root, collection=True)
-        parent = checked(root / ARCHIVE)
+        parent = checked(root / ARCHIVES[args.feed])
         source = archive_folder(checked(root / claims.ARCHIVE), args.claims_archive)
-        if args.mode in {"collect-gaps", "verify-gaps"}:
+        if args.mode == "compare":
+            report = compare_archives(root, source, args, cutoff)
+        elif args.mode in {"collect-gaps", "verify-gaps"}:
             report = check_gaps(parent, source, args, cutoff)
         elif args.mode == "verify":
             folder = archive_folder(parent, args.archive)
@@ -203,10 +289,10 @@ def main():
             if published is None:
                 report = {"status": "not_observed"}
             else:
-                binding = plan(claims.verify(source, cutoff))
+                binding = plan(claims.verify(source, cutoff), feed=args.feed)
                 report = verify(folder, binding, published)
         else:
-            binding = plan(claims.verify(source, cutoff))
+            binding = plan(claims.verify(source, cutoff), feed=args.feed)
             report = binding
             if args.mode == "collect":
                 if args.archive is None:
