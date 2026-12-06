@@ -7643,3 +7643,33 @@ became available at `2026-12-06T03:01:00.863913Z` and stayed hidden
 one microsecond earlier. Its SHA-256 is
 `5aaac96659a7a8915190abfa6dd93d7f8d05a9902ef36a04b2d23b16817122dd`.
 [Release context audit](../scripts/audit_nyfed_household_debt_context.py)
+
+### E463. Measure historical IEX coverage after C27 releases
+
+All seven dates from E462 had a regular trading session and both XLF and
+SPY bars for the minute starting at 10:59 a.m. Eastern. The audit requested
+raw IEX bars through 11:59 a.m., the last bar start before noon. The
+11:00 a.m. bar is the first post-release minute and closes at 11:01 a.m.
+With the preceding minute included, continuous coverage for both symbols
+was **7/7** through five minutes, **5/7** through 15 minutes, **5/7**
+through 30 minutes, and **3/7** through 60 minutes. These are coverage
+checks. The candidate's decision cutoff and feed remain open.
+[Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+
+| Eastern release date | Post-release minutes with both symbols, out of 60 | Missing IEX minute numbers |
+| --- | ---: | --- |
+| 2025-05-13 | 59 | SPY 12 |
+| 2025-08-05 | 55 | XLF 31, 47, 48, 53, 55 |
+| 2025-11-05 | 60 | None |
+| 2026-02-10 | 60 | None |
+| 2026-05-12 | 60 | None |
+| 2026-08-11 | 59 | XLF 34 |
+| 2026-11-10 | 58 | XLF 9, 36 |
+
+The private `tmpcuii1w6c` archive binds the seven requests to E462 and
+preserves body and handoff timestamps for each page. The report became
+available at `2026-12-06T03:07:00.996157Z`, with SHA-256
+`93ac4eb116e115651b06acf4ab429205d3797991ca6bbe8828a8ce656825d976`.
+The receipts date the later historical retrieval. Original release-day
+market receipt times and quote coverage remain unverified.
+[Coverage audit](../scripts/audit_c27_historical_window.py)

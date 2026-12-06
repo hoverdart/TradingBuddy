@@ -71,14 +71,27 @@ def minute_grid(day):
 
 
 def reconstruct(folder, day, after, deadline=None, *, feed="iex"):
+    return reconstruct_window(folder, day, request_parameters(day, feed=feed), after, deadline)
+
+
+def reconstruct_window(folder, day, parameters, after, deadline=None):
+    feed = parameters["feed"]
+    symbols = tuple(parameters["symbols"].split(","))
+    start, end = (stamp(parameters[bound]) for bound in ("start", "end"))
+    intervals, remainder = divmod(end - start, market.MINUTE)
+    if intervals < 0 or remainder or start.second or start.microsecond:
+        raise ValueError("Historical request must use an ordered, minute-aligned window")
     path = checked(folder / "historical-bars.json")
     raw = path.read_bytes()
     capture = json.loads(raw)
-    parameters = request_parameters(day, feed=feed)
     pages = list(decode_archived_pages(capture, path.name, "bars", parameters, parse_float=Decimal))
-    grid = {(symbol, start) for symbol in market.SYMBOLS for start in minute_grid(day)}
+    grid = {
+        (symbol, start + index * market.MINUTE)
+        for symbol in symbols
+        for index in range(intervals + 1)
+    }
     history = historical_rows(
-        pages, grid, symbols=market.SYMBOLS, source=f"historical {feed.upper()} opening bar"
+        pages, grid, symbols=symbols, source=f"historical {feed.upper()} minute bar"
     )
     handoffs = [stamp(page["retrieved_at_utc"]) for page in capture["pages"]]
     if handoffs != sorted(handoffs) or handoffs[0] < after:
@@ -97,9 +110,7 @@ def reconstruct(folder, day, after, deadline=None, *, feed="iex"):
         "request": parameters,
         "archive_sha256": sha256(raw).hexdigest(),
         "page_handoffs_utc": [clock.isoformat() for clock in handoffs],
-        "record_counts": {
-            symbol: sum(name == symbol for name, _ in history) for symbol in market.SYMBOLS
-        },
+        "record_counts": {symbol: sum(name == symbol for name, _ in history) for symbol in symbols},
         **receipt_fields,
     }, history
 
