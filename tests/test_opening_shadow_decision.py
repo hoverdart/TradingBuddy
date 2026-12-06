@@ -337,6 +337,21 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     decision = shadow.run_due(root, session, shadow.H1_ENTRY)
     assert decision["decision"]["no_trade_reason"] == "opening_bars_unavailable"
     assert decision["decision"]["proposed_side"] == "none"
+    assert decision["visible_data_hash_basis"] == "h1_cutoff_receipt_sha256"
+    assert decision["decision"]["visible_data_hash"] == report["receipt_sha256"]
+    assert decision["market_readiness"] == {
+        "status": "blocked",
+        "order_symbol": "XLF",
+        "blockers": {
+            "opening_bar_grid": "incomplete_or_ambiguous",
+            "order_symbol_exchange_status": "exchange_halt",
+        },
+        "unreviewed_limits": [
+            "max_quote_age_seconds",
+            "max_spread_bps",
+            "heartbeat_timeout_seconds",
+        ],
+    }
     assert decision["evidence"]["receipt_sha256"] == report["receipt_sha256"]
     assert not (root / shadow.ARCHIVE).exists()
     before = shadow.reconcile_h1(root, session, available - tick)
@@ -350,6 +365,7 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert reconciled["decision"]["evidence_checked_at_utc"] == available.isoformat()
     assert reconciled["decision"]["published_by_deadline"]
     assert reconciled["decision"]["cutoff_receipt_sha256"] == archived["receipt_sha256"]
+    assert reconciled["decision"]["market_readiness"] == decision["market_readiness"]
     monkeypatch.setattr(
         sys,
         "argv",
@@ -399,6 +415,62 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert isolated["status"] == "requires_review"
     assert isolated["capture"]["status"] == "invalid"
     assert isolated["decision"]["status"] == "reproduced"
+    manifest.write_bytes(completed)
+
+    decision_path = root / shadow.H1_ENTRY.archive / session.isoformat() / "decision.json"
+    marker = publication.marker_for(decision_path)
+    previous = shadow.replace(shadow.H1_ENTRY, scope=shadow.H1_PREVIOUS_SCOPE)
+    code_hash = sha256(b"older reader bundle").hexdigest()
+    older = shadow.decision_record(
+        session, cutoff, report, available, previous, available, code_version=code_hash
+    )
+    for changed in (older, {**older, "market_readiness": decision["market_readiness"]}):
+        decision_path.write_text(json.dumps(changed))
+        metadata = json.loads(marker.read_bytes())
+        metadata["report_sha256"] = sha256(decision_path.read_bytes()).hexdigest()
+        marker.write_text(json.dumps(metadata))
+        outcome = shadow.reconcile_h1(root, session, Clock.current)["decision"]
+        assert outcome["status"] == ("reproduced" if changed is older else "invalid")
+
+    stripped = {
+        key: value
+        for key, value in decision.items()
+        if key not in {"published_at_utc", "market_readiness"}
+    }
+    decision_path.write_text(json.dumps(stripped))
+    metadata["report_sha256"] = sha256(decision_path.read_bytes()).hexdigest()
+    marker.write_text(json.dumps(metadata))
+    assert shadow.reconcile_h1(root, session, Clock.current)["decision"]["status"] == "invalid"
+
+
+def test_market_readiness_reports_order_symbol_and_threshold_review(shadow):
+    evidence = {
+        "status": "verified",
+        "complete_initial_grid": True,
+        "quote_evidence_at_cutoff": {
+            "connection_state": "subscribed",
+            "symbols": {"XLF": {"status": "two_sided_quote"}, "SPY": {"status": "unusable_quote"}},
+            "event_after_receipt_count": {"XLF": 0, "SPY": 1},
+        },
+        "trading_status_at_cutoff": {"symbols": {"XLF": {"state": "resumed"}}},
+        "transport_evidence_at_cutoff": {
+            "status": "reply_observed",
+            "last_reply": {"round_trip_ns": 1000},
+        },
+    }
+    report = shadow.market_readiness(evidence)
+    assert report["status"] == "awaiting_limit_review"
+    assert report["blockers"] == {}
+    evidence["quote_evidence_at_cutoff"]["symbols"]["XLF"]["status"] = "conflicting_quotes"
+    evidence["quote_evidence_at_cutoff"]["event_after_receipt_count"]["XLF"] = 1
+    evidence["trading_status_at_cutoff"]["symbols"]["XLF"]["state"] = "exchange_status_unverified"
+    evidence["transport_evidence_at_cutoff"] = {"status": "ping_pending"}
+    assert shadow.market_readiness(evidence)["blockers"] == {
+        "order_symbol_quote": "conflicting_quotes",
+        "order_symbol_quote_clock": "exchange_time_after_receipt",
+        "order_symbol_exchange_status": "exchange_status_unverified",
+        "transport_reply": "ping_pending",
+    }
 
 
 def test_h1_reconciliation_keeps_a_late_receipt_out_of_the_saved_abstention(
@@ -422,6 +494,8 @@ def test_h1_reconciliation_keeps_a_late_receipt_out_of_the_saved_abstention(
     saved = shadow.run_due(root, session, shadow.H1_ENTRY)
     assert saved["evidence_checked_at_utc"] == cutoff.isoformat()
     assert saved["decision"]["no_trade_reason"] == "opening_cutoff_unavailable"
+    assert saved["market_readiness"]["blockers"] == {"cutoff_receipt": "unavailable"}
+    assert saved["visible_data_hash_basis"] == "empty_evidence_sha256"
 
     path = probe.opening_archive(root, session, probe.RESEARCH_MINUTES) / "late"
     path.mkdir(parents=True)

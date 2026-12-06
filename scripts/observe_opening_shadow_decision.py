@@ -2,7 +2,8 @@
 
 import argparse
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -38,6 +39,9 @@ from tradingbuddy.data.snapshots import write_json
 
 ARCHIVE = Path("data/quarantine/iex-opening-shadow-decisions-v1")
 SCOPE = "iex_opening_shadow_decision_v1"
+H1_PREVIOUS_SCOPE = "iex_h1_entry_shadow_decision_v1"
+H1_ORDER_SYMBOL = "XLF"
+UNREVIEWED_MARKET_LIMITS = ("max_quote_age_seconds", "max_spread_bps", "heartbeat_timeout_seconds")
 UNREADABLE = (KeyError, OSError, TypeError, ValueError)
 
 
@@ -60,7 +64,7 @@ H1_ENTRY = Checkpoint(
     H1_ENTRY_MINUTES,
     H1_ENTRY_CUTOFF_FILE,
     Path("data/quarantine/iex-h1-entry-shadow-decisions-v1"),
-    "iex_h1_entry_shadow_decision_v1",
+    "iex_h1_entry_shadow_decision_v2",
     "iex-h1-entry-shadow",
     timed=True,
 )
@@ -285,15 +289,67 @@ def verify_entry_after_capture(root, session, as_of):
     }
 
 
-def decision_record(session, cutoff, evidence, recorded, checkpoint, checked_at=None):
-    if evidence["status"] == "verified":
-        reason = (
-            "observation_only" if evidence["complete_initial_grid"] else "opening_bars_unavailable"
+def market_readiness(evidence):
+    blockers = {}
+    if evidence["status"] != "verified":
+        blockers["cutoff_receipt"] = evidence["status"]
+    else:
+        if not evidence["complete_initial_grid"]:
+            blockers["opening_bar_grid"] = "incomplete_or_ambiguous"
+        quotes = evidence.get("quote_evidence_at_cutoff", {})
+        subscription = quotes.get("connection_state", "subscription_evidence_missing")
+        if subscription != "subscribed":
+            blockers["subscription"] = subscription
+        quote = (
+            quotes.get("symbols", {})
+            .get(H1_ORDER_SYMBOL, {})
+            .get("status", "quote_evidence_missing")
         )
+        if quote != "two_sided_quote":
+            blockers["order_symbol_quote"] = quote
+        if quotes.get("event_after_receipt_count", {}).get(H1_ORDER_SYMBOL, 0):
+            blockers["order_symbol_quote_clock"] = "exchange_time_after_receipt"
+        status = evidence["trading_status_at_cutoff"]["symbols"][H1_ORDER_SYMBOL]["state"]
+        if status != "resumed":
+            blockers["order_symbol_exchange_status"] = status
+        transport = evidence.get("transport_evidence_at_cutoff", {})
+        if "last_reply" not in transport:
+            blockers["transport_reply"] = transport.get("status", "transport_evidence_missing")
+    return {
+        "status": "blocked" if blockers else "awaiting_limit_review",
+        "order_symbol": H1_ORDER_SYMBOL,
+        "blockers": blockers,
+        "unreviewed_limits": list(UNREVIEWED_MARKET_LIMITS),
+    }
+
+
+def saved_checkpoint(raw, checkpoint):
+    if checkpoint == H1_ENTRY and raw["scope"] == H1_PREVIOUS_SCOPE:
+        return replace(checkpoint, scope=H1_PREVIOUS_SCOPE)
+    return checkpoint
+
+
+def decision_record(
+    session, cutoff, evidence, recorded, checkpoint, checked_at=None, *, code_version=None
+):
+    readiness = market_readiness(evidence) if checkpoint == H1_ENTRY else None
+    hash_basis = "committed_frame_prefix_sha256"
+    if evidence["status"] == "verified":
         fingerprint = evidence["frames_prefix_sha256"]
+        reason = "observation_only"
+        if not evidence["complete_initial_grid"]:
+            reason = "opening_bars_unavailable"
+        elif readiness is not None and readiness["status"] == "blocked":
+            reason = "opening_market_evidence_blocked"
     else:
         reason = f"opening_cutoff_{evidence['status']}"
         fingerprint = sha256(b"").hexdigest()
+    if readiness is not None:
+        if evidence["status"] == "verified":
+            hash_basis = "h1_cutoff_receipt_sha256"
+            fingerprint = evidence["receipt_sha256"]
+        else:
+            hash_basis = "empty_evidence_sha256"
     identifier = f"{checkpoint.decision_prefix}:{session.isoformat()}"
     decision = Decision(
         event_time=cutoff,
@@ -303,7 +359,7 @@ def decision_record(session, cutoff, evidence, recorded, checkpoint, checked_at=
         as_of=cutoff,
         run_id=identifier,
         strategy_version="observation-only",
-        code_version=sha256(Path(__file__).read_bytes()).hexdigest(),
+        code_version=code_version or sha256(Path(__file__).read_bytes()).hexdigest(),
         config_version=checkpoint.scope,
         visible_data_cutoff=cutoff,
         visible_data_hash=fingerprint,
@@ -318,9 +374,10 @@ def decision_record(session, cutoff, evidence, recorded, checkpoint, checked_at=
     return {
         "scope": checkpoint.scope,
         "feed": FEED,
-        "visible_data_hash_basis": "committed_frame_prefix_sha256",
+        "visible_data_hash_basis": hash_basis,
         "decision": decision.model_dump(mode="json"),
         "evidence": evidence,
+        **({"market_readiness": readiness} if readiness is not None else {}),
         **(
             {"evidence_checked_at_utc": checked_at.isoformat() if checked_at is not None else None}
             if checkpoint.timed
@@ -338,6 +395,7 @@ def validate_decision(raw, session, cutoff, checkpoint, visible_at):
         or decision.decision_id != identifier
         or decision.config_version != checkpoint.scope
         or decision.strategy_version != "observation-only"
+        or re.fullmatch(r"[0-9a-f]{64}", decision.code_version) is None
         or decision.session_date != session
         or decision.as_of != cutoff
         or decision.event_time != cutoff
@@ -365,7 +423,7 @@ def persist(path, session, cutoff, candidate, checkpoint):
         except FileExistsError:
             pass
     raw = json.loads(safe_read(path))
-    decision = validate_decision(raw, session, cutoff, checkpoint, now_utc())
+    decision = validate_decision(raw, session, cutoff, saved_checkpoint(raw, checkpoint), now_utc())
     publish_timed_report(path, raw)
     _, available = read_timed_report(path, now_utc())
     if available < decision.available_at:
@@ -402,7 +460,8 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
 
     raw, available = publication
     record = json.loads(raw)
-    decision = validate_decision(record, session, cutoff, H1_ENTRY, available)
+    recorded_checkpoint = saved_checkpoint(record, H1_ENTRY)
+    decision = validate_decision(record, session, cutoff, recorded_checkpoint, available)
     when = record["evidence_checked_at_utc"]
     checked_at = stamp(when) if when is not None else None
     if checked_at is not None and not (
@@ -411,13 +470,19 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
         raise ValueError("Shadow evidence was checked outside its decision window")
     evidence = {"status": "pending"}
     if checked_at is not None:
-        evidence = read_prefix(root, session, checked_at, H1_ENTRY)
+        evidence = read_prefix(root, session, checked_at, recorded_checkpoint)
     if evidence["status"] == "pending":
         if decision.available_at < deadline:
             raise ValueError("Unavailable decision was recorded before the reader deadline")
         evidence = {"status": "unavailable"}
     expected = decision_record(
-        session, cutoff, evidence, decision.available_at, H1_ENTRY, checked_at
+        session,
+        cutoff,
+        evidence,
+        decision.available_at,
+        recorded_checkpoint,
+        checked_at,
+        code_version=decision.code_version,
     )
     if record != expected:
         raise ValueError("Saved shadow decision disagrees with its source at the reader clock")
@@ -431,6 +496,11 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
         "cutoff_receipt_sha256": evidence.get("receipt_sha256"),
         "published_at_utc": available.isoformat(),
         "published_by_deadline": available <= deadline,
+        **(
+            {"market_readiness": expected["market_readiness"]}
+            if recorded_checkpoint == H1_ENTRY
+            else {}
+        ),
     }
 
 

@@ -8683,3 +8683,30 @@ at three cutoffs. Retained synthetic receipt `20261206T062656890859Z`
 has SHA-256 `1cc8d8cb0969aa0e1d08cfd71e51a9896069467471d2d5b03ac26dfd89d80cd6`.
 The controlled broker drill still needs to establish how its API proves
 the binding when the acknowledgment is lost.
+
+### E495. Explain entry blockers at the 10:01 cutoff
+
+The updated December 11 shadow reader records blocked or unverified
+market conditions alongside its observation-only decision. It checks
+the paired opening-bar grid, the active subscription, XLF quote quality
+and exchange status, and whether a keepalive reply was visible. XLF is
+the frozen order symbol. SPY remains part of the paired bar grid. A
+missing exchange status stays unverified. A pending keepalive with an
+earlier reply still leaves reply age for threshold review.
+[Frozen symbol configuration](../configs/experiment_v0.yaml) · [Shadow reader](../scripts/observe_opening_shadow_decision.py)
+
+The rehearsal reproduced both the incomplete opening grid and the
+XLF halt at 10:01. SPY's crossed quote remained in the source evidence.
+The decision now binds the full cutoff receipt digest, including the
+quote and transport evidence. Evidence that first arrived after the
+reader's recorded time stays out of reconciliation. A clean observed
+snapshot still awaits review of the quote-age, spread, and heartbeat
+limits.
+
+The private runtime reproduced an earlier-format shadow receipt from
+its original capture and independently generated and verified the new
+format from the same source. The December 11 reader is installed for
+10:01 and 10:19 a.m. Eastern and passed its off-window launch check.
+Private receipt `20261206T063128535274Z` has SHA-256
+`e9b2b0148948a2abc4641e3ca4298b611f19da16a26e075bf3022892a84b2991`.
+The market-hours run remains pending.

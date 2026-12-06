@@ -1702,6 +1702,14 @@ timeline. A preflight outside market hours observed a confirmed reply
 with no market messages. The scheduled market-hours run remains pending.
 [H1 transport check](../research/working-notebook.md#e492-record-iex-keepalive-evidence-at-the-h1-cutoff)
 
+The 10:01 shadow record now includes the observed entry blockers. It
+checks the paired opening bar grid and the subscription, then looks at
+XLF quote quality, exchange status, and whether a keepalive reply was
+visible. When the observed checks are clear, the record waits for
+review of the quote-age, spread, and heartbeat limits. The 10:19 audit
+rebuilds these findings using the recorded evidence time.
+[H1 market readiness](../research/working-notebook.md#e495-explain-entry-blockers-at-the-1001-cutoff)
+
 #### Deployment preflight for December 6–11
 
 The preflight imported 55 distinct Python entry points referenced by
