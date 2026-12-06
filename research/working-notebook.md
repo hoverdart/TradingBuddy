@@ -8893,3 +8893,26 @@ blocked a new decision with `order_receipt_conflict`.
 Private drill receipt `20261206T071008021100Z` has SHA-256
 `5f25e15886241d81379eaca5496234d0e23688d892d7e686037fac0bcd959131`.
 The supervised paper-broker recovery drill is still pending.
+
+### E503. Reconcile an explicitly rejected instruction after a timeout
+
+A restart with an unresolved synthetic order still blocks a new
+entry, even when the account reports no positions or open orders.
+The journal can now resolve the instruction from an explicit rejection
+that identifies the broker order, matches the client ID and order
+terms, and reports zero fills. The gate then requires a matching
+account snapshot from the rejection receipt time or later. A
+contradictory acceptance or fill is recorded as a conflict and blocks
+the run after restart.
+[Order state transitions](../src/tradingbuddy/research/limit_rehearsal.py) · [Restart audit](../scripts/audit_synthetic_readiness.py)
+
+The offline drill reproduced four decisions. An empty account after
+a timeout and a snapshot taken before the rejection both stayed
+blocked. The exact rejection plus a fresh matching snapshot cleared
+the account gate. A contradictory fill then blocked it again after
+reopening the journal. Chrome rendered the Rejection checkpoint and
+Rejected order state at both 390 and 1,200 pixels.
+
+Private drill receipt `20261206T071508766755Z` has SHA-256
+`0cc3f0b6401924f0fe65ff583271ea84ccc95712f30b4183b6f45e6d4b0cbba8`.
+Actual broker recovery remains for the supervised paper drill.

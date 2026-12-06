@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from buddycore.contracts import Fill, OrderIntent, PositiveDecimal, Record
+from buddycore.contracts import Fill, NonnegativeDecimal, OrderIntent, PositiveDecimal, Record
 
 BrokerOrderID = Annotated[str, StringConstraints(pattern=r"\S")]
 
@@ -21,22 +21,38 @@ class BrokerLimitOrder(BaseModel):
     order_type: Literal["limit"]
     quantity: PositiveDecimal
     limit_price: PositiveDecimal
+    client_order_id: BrokerOrderID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    filled_quantity: NonnegativeDecimal | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class OrderUpdate(Record):
     event_id: str
     client_order_id: str
-    action: Literal["activate", "cancel"]
+    action: Literal["activate", "cancel", "reject"]
     broker_order: BrokerLimitOrder | None = Field(
         default=None, exclude_if=lambda order: order is None
     )
+
+    @property
+    def binds_broker_order(self) -> bool:
+        return self.action in {"activate", "reject"} and self.broker_order is not None
+
+
+class OrderRejectionConflict(ValueError):
+    """Conflicting evidence about whether a broker rejected an instruction."""
 
 
 @dataclass(frozen=True)
 class OrderState:
     intent: OrderIntent
     remaining: Decimal
-    status: Literal["planned", "open", "filled", "cancelled", "cash_denied", "sales_pending"]
+    status: Literal[
+        "planned", "open", "filled", "cancelled", "rejected", "cash_denied", "sales_pending"
+    ]
     active_at: datetime | None = None
     last_fill_at: datetime | None = None
     cancelled_at: datetime | None = None
@@ -84,8 +100,30 @@ def _update(event, orders, wallet, require_broker_order):
         or broker.order_type != intent.order_type
         or broker.quantity != intent.quantity
         or broker.limit_price != intent.price_constraint
+        or broker.client_order_id not in (None, intent.client_order_id)
     ):
         raise ValueError("Broker order terms disagree with the saved instruction")
+    if event.action == "reject":
+        if (
+            broker is None
+            or broker.client_order_id != intent.client_order_id
+            or broker.filled_quantity != 0
+        ):
+            raise ValueError("Rejection requires the exact broker client ID and zero filled shares")
+        if state.status == "planned":
+            return replace(state, status="rejected", broker_order_id=broker.order_id)
+        if state.status == "rejected" and broker.order_id == state.broker_order_id:
+            return state
+        raise OrderRejectionConflict("Broker rejection contradicts the saved order status")
+    if (
+        state.status == "rejected"
+        and broker is not None
+        and (
+            broker.order_id == state.broker_order_id
+            or broker.client_order_id == intent.client_order_id
+        )
+    ):
+        raise OrderRejectionConflict("Broker update contradicts the saved order rejection")
     if event.action == "cancel":
         if state.status != "open" or event.event_time < (state.last_fill_at or state.active_at):
             raise ValueError("Cancellation requires an active instruction")
@@ -123,6 +161,8 @@ def _update(event, orders, wallet, require_broker_order):
 
 def _reduce_fill(event: Fill, state: OrderState) -> OrderState:
     intent = state.intent
+    if state.status == "rejected" and event.symbol == intent.symbol:
+        raise OrderRejectionConflict("Broker fill contradicts the saved order rejection")
     remaining = state.remaining - event.quantity
     preceded_cancellation = (
         state.status == "cancelled"
@@ -204,10 +244,10 @@ def replay_limit_evidence(
             fills.append(event)
         else:
             state = _update(event, orders, wallet, require_broker_order)
-            if event.action == "activate" and state.broker_order_id is not None:
-                if state.broker_order_id in broker_bindings:
+            if event.binds_broker_order and state.broker_order_id is not None:
+                prior = broker_bindings.setdefault(state.broker_order_id, name)
+                if prior != name:
                     raise ValueError("Broker order ID is already bound to an instruction")
-                broker_bindings[state.broker_order_id] = name
         orders[name] = state
         seen[identifier] = event
         previous = event.available_at

@@ -15,7 +15,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from buddycore.contracts import Fill, MarketObservation, OrderIntent, UTCDateTime, utc
 from buddycore.sqlite_recovery import committed_snapshot, stage_new_journal
 from tradingbuddy.data.access import _check
-from tradingbuddy.research.limit_rehearsal import OrderState, OrderUpdate, replay_limit_evidence
+from tradingbuddy.research.limit_rehearsal import (
+    OrderRejectionConflict,
+    OrderState,
+    OrderUpdate,
+    replay_limit_evidence,
+)
 from tradingbuddy.research.settlement_calendar import (
     PublishedSettlementDate,
     published_settlement_date,
@@ -110,7 +115,7 @@ class SyntheticLimitFixture(BaseModel):
                 )
             else:
                 order_id = event.client_order_id
-                if event.action == "activate" and event.broker_order is not None:
+                if event.binds_broker_order:
                     prior = broker_bindings.setdefault(event.broker_order.order_id, order_id)
                     if prior != order_id:
                         raise ValueError("Broker order ID is already bound to an instruction")
@@ -157,6 +162,9 @@ class OrderReceiptConflict(BaseModel):
 
     available_at_utc: UTCDateTime
     refused_receipt: Receipt
+    admitted_receipt_count: int | None = Field(
+        default=None, gt=0, exclude_if=lambda count: count is None
+    )
 
 
 @dataclass(frozen=True)
@@ -288,7 +296,7 @@ class SyntheticOrderJournal:
             receipts.append(event)
         return fixture, tuple(receipts)
 
-    def _load_conflict(self, connection, receipts) -> OrderReceiptConflict | None:
+    def _load_conflict(self, connection, fixture, receipts) -> OrderReceiptConflict | None:
         # Older journals have no conflict table until their first conflicting delivery.
         if not connection.execute(
             "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'receipt_conflict'"
@@ -301,6 +309,18 @@ class SyntheticOrderJournal:
             raise ValueError("Synthetic receipt conflict digest disagrees")
         conflict = OrderReceiptConflict.model_validate_json(row[0])
         refused = conflict.refused_receipt
+        if conflict.admitted_receipt_count is not None:
+            prefix = receipts[: conflict.admitted_receipt_count]
+            if len(prefix) != conflict.admitted_receipt_count or (
+                conflict.available_at_utc != refused.available_at
+                or refused.available_at < prefix[-1].available_at
+            ):
+                raise ValueError("Rejection conflict disagrees with the admitted receipt prefix")
+            try:
+                fixture.replay((*prefix, refused), refused.available_at)
+            except OrderRejectionConflict:
+                return conflict
+            raise ValueError("Retained rejection conflict does not reproduce")
         committed = next(
             (item for item in receipts if receipt_key(item) == receipt_key(refused)), None
         )
@@ -312,8 +332,8 @@ class SyntheticOrderJournal:
             raise ValueError("Synthetic receipt conflict disagrees with the committed receipt")
         return conflict
 
-    def _record_conflict(self, connection, receipts, event):
-        if self._load_conflict(connection, receipts) is not None:
+    def _record_conflict(self, connection, fixture, receipts, event, *, rejection=False):
+        if self._load_conflict(connection, fixture, receipts) is not None:
             return
         connection.execute(
             """CREATE TABLE receipt_conflict (
@@ -324,6 +344,7 @@ class SyntheticOrderJournal:
         conflict = OrderReceiptConflict(
             available_at_utc=max(event.available_at, receipts[-1].available_at),
             refused_receipt=event,
+            admitted_receipt_count=len(receipts) if rejection else None,
         )
         payload = conflict.model_dump_json()
         connection.execute(
@@ -333,6 +354,7 @@ class SyntheticOrderJournal:
     def append(self, event: Receipt) -> bool:
         """Commit a new receipt or keep the first availability time for a redelivery."""
         key = receipt_key(event)
+        conflict = None
         with closing(self._connect()) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             fixture, receipts = self._load(connection)
@@ -340,18 +362,25 @@ class SyntheticOrderJournal:
             if previous is not None:
                 if same_event(previous, event):
                     return False
-                self._record_conflict(connection, receipts, event)
+                self._record_conflict(connection, fixture, receipts, event)
+                conflict = ValueError("Conflicting receipt requires reconciliation")
             else:
                 if receipts and event.available_at < receipts[-1].available_at:
                     raise ValueError("Receipt predates the committed journal cutoff")
-                fixture.replay((*receipts, event), event.available_at)
-                payload = event.model_dump_json()
-                connection.execute(
-                    "INSERT INTO receipts (kind, event_id, payload, sha256) VALUES (?, ?, ?, ?)",
-                    (*key, payload, digest(payload)),
-                )
-        if previous is not None:
-            raise ValueError("Conflicting receipt requires reconciliation")
+                try:
+                    fixture.replay((*receipts, event), event.available_at)
+                except OrderRejectionConflict as error:
+                    self._record_conflict(connection, fixture, receipts, event, rejection=True)
+                    conflict = error
+                else:
+                    payload = event.model_dump_json()
+                    connection.execute(
+                        "INSERT INTO receipts (kind, event_id, payload, sha256) "
+                        "VALUES (?, ?, ?, ?)",
+                        (*key, payload, digest(payload)),
+                    )
+        if conflict is not None:
+            raise conflict
         return True
 
     def _snapshot(self) -> tuple[SyntheticLimitFixture, tuple[Receipt, ...]]:
@@ -375,7 +404,7 @@ class SyntheticOrderJournal:
         """Check for receipts or a conflict outside a previously verified snapshot."""
         with committed_snapshot(self._connect) as connection:
             fixture, receipts = self._load(connection)
-            conflict = self._load_conflict(connection, receipts)
+            conflict = self._load_conflict(connection, fixture, receipts)
         visible = tuple(receipt for receipt in receipts if receipt.available_at <= evidence.cutoff)
         original = OrderJournalEvidence(
             self.run_id, evidence.cutoff, fixture, visible, conflict if evidence.conflict else None
@@ -398,7 +427,7 @@ class SyntheticOrderJournal:
         cutoff = utc(as_of)
         with committed_snapshot(self._connect) as connection:
             fixture, receipts = self._load(connection)
-            conflict = self._load_conflict(connection, receipts)
+            conflict = self._load_conflict(connection, fixture, receipts)
         if receipt_count is None:
             visible = tuple(receipt for receipt in receipts if receipt.available_at <= cutoff)
         else:

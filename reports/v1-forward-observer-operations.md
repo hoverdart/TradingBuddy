@@ -2353,6 +2353,16 @@ and suppresses its account quantities. The prior decision remains
 auditable at the evidence it originally saw.
 [Conflict restart rehearsal](../research/working-notebook.md#e502-preserve-a-conflicting-execution-receipt-across-restart)
 
+#### An explicit rejection after an unacknowledged instruction
+
+An empty account snapshot leaves the instruction unresolved. An
+explicit rejection moves a planned order to a terminal state when it
+identifies the broker order and exact client instruction and reports
+zero fills. The entry gate still requires a matching account snapshot
+at or after the rejection receipt. A broker update or fill that
+contradicts the rejection leaves a durable conflict for review.
+[Rejection rehearsal](../research/working-notebook.md#e503-reconcile-an-explicitly-rejected-instruction-after-a-timeout)
+
 #### Reproduce a synthetic readiness verdict
 
 ```sh

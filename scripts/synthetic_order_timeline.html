@@ -162,11 +162,12 @@
       matching_receipt_not_observed: ['No matching tape receipt', 'quiet'],
       quote_not_recorded: ['Quote not recorded', 'quiet'],
     };
-    const orderLabel = {planned: 'Planned', open: 'Open', filled: 'Filled', cancelled: 'Cancelled', cash_denied: 'Cash denied', sales_pending: 'Sales pending'};
+    const orderLabel = {planned: 'Planned', open: 'Open', filled: 'Filled', cancelled: 'Cancelled', rejected: 'Rejected', cash_denied: 'Cash denied', sales_pending: 'Sales pending'};
+    const updateLabel = {activate: 'Activation', cancel: 'Cancellation', reject: 'Rejection'};
     const get = id => document.getElementById(id);
     const utc = stamp => stamp.replace('T', ' ').replace(/(?:\+00:00|Z)$/, 'Z');
     const dollars = value => '$' + value;
-    const receiptLabel = receipt => receipt.record_type === 'fill' ? 'Fill' : receipt.action === 'activate' ? 'Activation' : 'Cancellation';
+    const receiptLabel = receipt => receipt.record_type === 'fill' ? 'Fill' : updateLabel[receipt.action];
     function node(tag, value = null, className = '') {
       const element = document.createElement(tag);
       if (value !== null) element.textContent = value;

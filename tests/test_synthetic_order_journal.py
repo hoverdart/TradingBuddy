@@ -373,6 +373,108 @@ def test_order_recovery_rejects_lookalike_ids_and_late_broker_activation(
     assert journal.append(cancellation.model_copy(update={"broker_order": binding}))
 
 
+def test_exact_broker_rejection_resolves_plan_only_after_receipt_and_fresh_account_check(
+    tmp_path, opening
+):
+    fixture = opening.model_copy(update={"require_broker_order": True})
+    journal = SyntheticOrderJournal.initialize(tmp_path / "rejected.sqlite3", RUN, fixture)
+    binding = broker_order(fixture.intent)
+    rejected = update("reject", 7000, 8000)
+    before = independent_snapshot(
+        rejected.available_at - timedelta(milliseconds=25), held=0, cash=505, reserved=0, orders=()
+    )
+    for invalid, reason in (
+        (rejected, "identity evidence"),
+        (rejected.model_copy(update={"broker_order": binding}), "exact broker client ID"),
+        (
+            rejected.model_copy(
+                update={"broker_order": binding.model_copy(update={"client_order_id": "wrong"})}
+            ),
+            "terms disagree",
+        ),
+        (
+            rejected.model_copy(
+                update={
+                    "broker_order": binding.model_copy(
+                        update={"client_order_id": ORDER_ID, "filled_quantity": 1}
+                    )
+                }
+            ),
+            "zero filled shares",
+        ),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            journal.append(invalid)
+    assert check_snapshot(journal, before, before.available_at).reasons == ("plan_unresolved",)
+
+    exact = rejected.model_copy(
+        update={
+            "broker_order": binding.model_copy(
+                update={"client_order_id": ORDER_ID, "filled_quantity": Decimal(0)}
+            )
+        }
+    )
+    assert journal.append(exact)
+    assert not journal.append(exact)
+    reopened = SyntheticOrderJournal(journal.path, RUN)
+    assert check_snapshot(reopened, before, before.available_at).reasons == ("plan_unresolved",)
+    stale = check_snapshot(reopened, before, exact.available_at)
+    assert not stale.ready_for_new_decision and stale.reasons == (
+        "journal_advanced_after_snapshot",
+    )
+    fresh = independent_snapshot(exact.available_at, held=0, cash=505, reserved=0, orders=())
+    assert check_snapshot(reopened, fresh, fresh.available_at).ready_for_new_decision
+    wallet, (order,), fills = reopened.replay(fresh.available_at)
+    assert (order.status, order.broker_order_id, order.reserved_cash) == ("rejected", BROKER_ID, 0)
+    assert wallet.cash.settled_cash == 505 and not wallet.shares and not fills
+    reported = reopened.timeline(fresh.available_at)["checkpoints"]
+    assert reported[-2]["receipts"] == [exact.model_dump(mode="json")]
+    assert reported[-1]["orders"][0]["status"] == "rejected"
+
+
+@pytest.mark.parametrize(
+    "contradiction",
+    ["accepted_after_rejection", "fill_after_rejection", "rejected_after_acceptance"],
+)
+def test_distinct_receipt_that_contradicts_rejection_leaves_durable_conflict(
+    tmp_path, opening, partial_fill, contradiction
+):
+    fixture = opening.model_copy(update={"require_broker_order": True})
+    journal = SyntheticOrderJournal.initialize(tmp_path / "contradiction.sqlite3", RUN, fixture)
+    binding = broker_order(fixture.intent).model_copy(
+        update={"client_order_id": ORDER_ID, "filled_quantity": Decimal(0)}
+    )
+    rejection = update("reject", 7000, 8000).model_copy(update={"broker_order": binding})
+    activation = update("activate", 100, 200).model_copy(update={"broker_order": binding})
+    if contradiction == "rejected_after_acceptance":
+        first, second = activation, rejection
+    else:
+        first = rejection
+        late = first.available_at + timedelta(milliseconds=100)
+        second = (
+            activation.model_copy(update={"available_at": late})
+            if contradiction == "accepted_after_rejection"
+            else partial_fill.model_copy(
+                update={"broker_order_id": BROKER_ID, "available_at": late}
+            )
+        )
+    assert journal.append(first)
+    with pytest.raises(ValueError, match="contradicts the saved order"):
+        journal.append(second)
+    reopened = SyntheticOrderJournal(journal.path, RUN)
+    historical = reopened.evidence_at(second.available_at - timedelta(microseconds=1))
+    assert historical.receipts == (first,) and historical.conflict is None
+    retained = reopened.evidence_at(second.available_at)
+    assert retained.receipts == (first,)
+    assert retained.conflict is not None and retained.conflict.refused_receipt == second
+    assert retained.conflict.admitted_receipt_count == 1
+    assert historical.sha256 != retained.sha256
+    snapshot = independent_snapshot(second.available_at, held=0, cash=505, reserved=0, orders=())
+    assert check_snapshot(reopened, snapshot, snapshot.available_at).reasons == (
+        "order_receipt_conflict",
+    )
+
+
 def interrupt_journal_writer(path, kind, operation, payload, at):
     writer_code = """
 import os
