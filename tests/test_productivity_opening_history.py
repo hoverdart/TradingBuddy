@@ -19,35 +19,34 @@ def history(monkeypatch):
     return importlib.import_module("audit_productivity_opening_history")
 
 
-def test_c27_release_window_preserves_gaps_and_checks_bound_requests(history, tmp_path):
+@pytest.mark.parametrize("symbol", ["XLF", "IWM"])
+def test_release_window_preserves_gaps_and_checks_bound_requests(history, tmp_path, symbol):
     audit = importlib.import_module("audit_c27_historical_window")
     day = "2025-05-13"
     release = audit.stamp(f"{day}T15:00:00+00:00")
     started = release + timedelta(days=1)
-    binding = audit.plan(
+    binding = audit.window_plan(
+        [(day, release)],
         {
-            "scope": "c27_household_credit_release_context",
             "report_sha256": "fixture",
             "available_at_utc": (started - TICK).isoformat(),
-            "editions": {
-                "2025 Q1": {
-                    "release_date_et": day,
-                    "household_credit_scheduled_at_utc": release.isoformat(),
-                },
-            },
-        }
+        },
+        feed="iex",
+        symbols=(symbol, "SPY"),
+        scope="fixture",
     )
     request = binding["dates"][day]["request"]
     assert request["start"] == f"{day}T14:59:00+00:00"
     assert request["end"] == f"{day}T15:59:00+00:00"
     assert request["feed"] == "iex"
+    assert request["symbols"] == f"{symbol},SPY"
 
     def bar(minute):
         return {"t": (release + (minute - 1) * audit.MINUTE).isoformat(), **VALUES}
 
     payload = {
         "bars": {
-            "XLF": [bar(minute) for minute in range(61) if minute not in (0, 31)],
+            symbol: [bar(minute) for minute in range(61) if minute not in (0, 31)],
             "SPY": [bar(minute) for minute in range(61) if minute != 12],
         },
         "next_page_token": None,
@@ -69,7 +68,7 @@ def test_c27_release_window_preserves_gaps_and_checks_bound_requests(history, tm
     audit.archived_response_bytes(archive_path, "bars", request, Client())
     evidence = audit.reconstruct(archive, binding, started)
     row = evidence["coverage"][day]
-    assert row["missing_minute_numbers_by_symbol"] == {"XLF": [0, 31], "SPY": [12]}
+    assert row["missing_minute_numbers_by_symbol"] == {symbol: [0, 31], "SPY": [12]}
     assert row["post_release_paired_minutes"] == {"5": 5, "15": 14, "30": 29, "60": 58}
     assert evidence["sessions_complete_including_preceding_minute"] == dict.fromkeys(
         ("5", "15", "30", "60"), 0
@@ -78,7 +77,7 @@ def test_c27_release_window_preserves_gaps_and_checks_bound_requests(history, tm
         history.reconstruct_window(archive_path.parent, day, {**request, "feed": "sip"}, started)
 
     archive_path.unlink()
-    payload["bars"]["XLF"].append(bar(61))
+    payload["bars"][symbol].append(bar(61))
     audit.archived_response_bytes(archive_path, "bars", request, Client())
     with pytest.raises(ValueError, match="Unexpected or duplicate historical IEX minute bar"):
         audit.reconstruct(archive, binding, started)

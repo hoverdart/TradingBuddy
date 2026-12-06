@@ -1,4 +1,4 @@
-"""Requery the exact missing IEX minutes from a verified C26 or C27 coverage archive."""
+"""Requery exact missing IEX minutes from the verified C26 through C28 coverage archives."""
 
 import json
 from collections import Counter
@@ -26,6 +26,11 @@ GAP_REPORTS = {
     ),
     "c27_historical_iex_release_window_coverage": (
         "c27_historical_iex_release_window_gap_recheck",
+        "release_window_coverage",
+        0,
+    ),
+    "c28_historical_iex_release_window_coverage": (
+        "c28_historical_iex_release_window_gap_recheck",
         "release_window_coverage",
         0,
     ),
@@ -90,7 +95,7 @@ def audit(folder, source, clients, transport):
         or source["feed"] != "iex"
         or scope not in GAP_REPORTS
     ):
-        raise ValueError("Use a verified C26 or C27 IEX coverage archive")
+        raise ValueError("Use a verified IEX coverage archive for C26, C27, or C28")
     report_scope, source_key, first_minute = GAP_REPORTS[scope]
     cutoff = stamp(source["available_at_utc"])
     last = cutoff

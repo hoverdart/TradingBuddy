@@ -32,31 +32,43 @@ HORIZONS = (5, 15, 30, 60)
 def plan(source, *, feed="iex"):
     if source.get("scope") != "c27_household_credit_release_context":
         raise ValueError("A verified household-credit release context archive is required")
+    releases = [
+        (row["release_date_et"], stamp(row["household_credit_scheduled_at_utc"]))
+        for row in source["editions"].values()
+    ]
+    return window_plan(
+        releases,
+        source,
+        feed=feed,
+        symbols=SYMBOLS,
+        scope=f"c27_historical_{feed}_release_window_coverage",
+    )
+
+
+def window_plan(releases, source, *, feed, symbols, scope):
     if feed not in ARCHIVES:
         raise ValueError("Historical coverage supports IEX and SIP")
     dates = {}
-    for edition in sorted(source["editions"].values(), key=lambda row: row["release_date_et"]):
-        day = edition["release_date_et"]
-        release = stamp(edition["household_credit_scheduled_at_utc"])
+    for day, release in sorted(releases, key=lambda row: row[0]):
         start = release - MINUTE
         end = release + HORIZONS[-1] * MINUTE
         sessions = schedule(day, day)
         in_session = any(row.open <= start and end <= row.close for row in sessions.itertuples())
         if day in dates:
-            raise ValueError("Duplicate household-credit release date")
+            raise ValueError("Duplicate release date")
         dates[day] = {
             "scheduled_release_at_utc": release.isoformat(),
             "request": historical_request(
-                start, symbols=SYMBOLS, minutes=HORIZONS[-1] + 1, feed=feed
+                start, symbols=symbols, minutes=HORIZONS[-1] + 1, feed=feed
             )
             if in_session
             else None,
         }
     return {
-        "scope": f"c27_historical_{feed}_release_window_coverage",
+        "scope": scope,
         "context_report_sha256": source["report_sha256"],
         "context_available_at_utc": source["available_at_utc"],
-        "symbols": list(SYMBOLS),
+        "symbols": list(symbols),
         "feed": feed,
         "post_release_minutes": list(HORIZONS),
         "availability_basis": "historical_rest_retrieval",
@@ -64,7 +76,7 @@ def plan(source, *, feed="iex"):
     }
 
 
-def coverage(release, bars):
+def coverage(release, bars, symbols):
     # Minute 0 ends at release. Minute 1 begins at release and completes a minute later.
     missing = {
         symbol: [
@@ -72,7 +84,7 @@ def coverage(release, bars):
             for minute in range(HORIZONS[-1] + 1)
             if (symbol, release + (minute - 1) * MINUTE) not in bars
         ]
-        for symbol in SYMBOLS
+        for symbol in symbols
     }
     absent = set().union(*missing.values())
     return {
@@ -99,7 +111,7 @@ def reconstruct(folder, binding, started):
             raise ValueError("Historical collection started before the end of a release window")
         evidence, bars = reconstruct_window(folder / day, date.fromisoformat(day), request, latest)
         latest = stamp(evidence["page_handoffs_utc"][-1])
-        days[day] = {**evidence, **coverage(release, bars)}
+        days[day] = {**evidence, **coverage(release, bars, binding["symbols"])}
     eligible = [row for row in days.values() if row["status"] == "verified_history"]
     return {
         **binding,
@@ -171,7 +183,7 @@ def collect(folder, binding):
     return verify(folder, publication, binding)
 
 
-def compare_coverage(iex, sip):
+def compare_coverage(iex, sip, *, scope="c27_separate_historical_release_window_feeds"):
     differences = {}
     for day, row in iex["coverage"].items():
         if row["status"] == "outside_exchange_session":
@@ -191,7 +203,7 @@ def compare_coverage(iex, sip):
             differences[day] = missing
     return {
         "status": "compared",
-        "scope": "c27_separate_historical_release_window_feeds",
+        "scope": scope,
         "context_report_sha256": iex["context_report_sha256"],
         "available_at_utc": max(
             stamp(report["available_at_utc"]) for report in (iex, sip)

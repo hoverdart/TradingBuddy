@@ -7862,3 +7862,37 @@ without making new requests or moving availability back to the original
 receipt time. The due check made no release request before the scheduled
 window. The November release-day receipt remains unobserved.
 [Publisher observer](../scripts/observe_bfs_release.py)
+
+### E471. Compare historical IWM and SPY bar coverage around C28 releases
+
+The audit used all ten E469 release dates, including the two annual-update
+editions. Every date had an exchange session covering the requested
+window. Each feed was queried separately for raw one-minute bars with
+starts from 9:59 through 10:59 a.m. Eastern. The first post-release bar
+starts at 10:00 and completes at 10:01. These intervals measure coverage.
+The decision clock and strategy feed remain open.
+[Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+
+| Complete for IWM and SPY, including 9:59 a.m. Eastern | IEX | SIP |
+| --- | ---: | ---: |
+| Through 5 minutes after release | 10/10 | 10/10 |
+| Through 15 minutes | 10/10 | 10/10 |
+| Through 30 minutes | 10/10 | 10/10 |
+| Through 60 minutes | 9/10 | 10/10 |
+
+The only missing symbol-minute was IWM on May 13 at 10:55 a.m. Eastern.
+The exact-minute IEX bar request still returned no bar. The corresponding
+trade request returned four IEX trades, all tagged odd lot. This agrees
+with Alpaca's documented rule that odd lots can contribute volume while
+leaving the bar's prices unset. SIP contained the bar in its separate
+series. Historical retrieval verifies coverage. Original local market
+arrival times and quote coverage remain unobserved.
+[Alpaca aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+| Private report | Local availability, UTC | SHA-256 |
+| --- | --- | --- |
+| IEX `tmpwlxya2fy` | `2026-12-06T03:46:50.901006Z` | `cb032bf30850c663fadcbe9e4869820037bc95b211423ee01af8b04760bfc8eb` |
+| SIP `tmpooaciqjk` | `2026-12-06T03:46:57.365665Z` | `3c1eceba8b49df198012f787990827d27500e432051f4e0851786552702f6d83` |
+| IEX recheck `tmp380jq02l` | `2026-12-06T03:47:52.804952Z` | `cdbcf210388e2acf9d9a5f07ec9d357f9387cfa2371b9915cfdfbec57be53271` |
+
+[Coverage and gap audit](../scripts/audit_c28_historical_window.py)
