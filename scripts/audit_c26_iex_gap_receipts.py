@@ -1,4 +1,4 @@
-"""Requery the exact missing minutes from a verified C26 opening archive."""
+"""Requery the exact missing IEX minutes from a verified C26 or C27 coverage archive."""
 
 import json
 from collections import Counter
@@ -18,19 +18,35 @@ from public_http_receipt import now_utc, stamp
 from tradingbuddy.data.alpaca import Credentials
 from tradingbuddy.data.alpaca_receipts import HistoricalReceiptClient
 
+GAP_REPORTS = {
+    "c26_2025_historical_iex_opening_coverage": (
+        "c26_2025_historical_iex_opening_gap_recheck",
+        "opening_coverage",
+        1,
+    ),
+    "c27_historical_iex_release_window_coverage": (
+        "c27_historical_iex_release_window_gap_recheck",
+        "release_window_coverage",
+        0,
+    ),
+}
+
 
 class IexTradeHistory(StockTradeHistory):
     feed = "iex"
 
 
-def gap_targets(source):
+def gap_targets(source, first_minute):
     for label, row in sorted(source["coverage"].items()):
         if row["status"] != "verified_history":
             continue
-        opening = pd.Timestamp(row["request"]["start"])
+        start, end = (pd.Timestamp(row["request"][bound]) for bound in ("start", "end"))
         for symbol, missing in sorted(row["missing_minute_numbers_by_symbol"].items()):
             for number in missing:
-                yield label, symbol, number, opening + (number - 1) * MINUTE
+                minute = start + (number - first_minute) * MINUTE
+                if not start <= minute <= end:
+                    raise ValueError("IEX gap falls outside the original request")
+                yield label, symbol, number, minute
 
 
 def check_minute(folder, symbol, minute, clients):
@@ -68,12 +84,18 @@ def check_minute(folder, symbol, minute, clients):
 
 
 def audit(folder, source, clients, transport):
-    if source["status"] != "verified_archive" or source["feed"] != "iex":
-        raise ValueError("Use a verified C26 IEX opening archive")
+    scope = source.get("scope")
+    if (
+        source["status"] != "verified_archive"
+        or source["feed"] != "iex"
+        or scope not in GAP_REPORTS
+    ):
+        raise ValueError("Use a verified C26 or C27 IEX coverage archive")
+    report_scope, source_key, first_minute = GAP_REPORTS[scope]
     cutoff = stamp(source["available_at_utc"])
     last = cutoff
     rows = []
-    for label, symbol, number, minute in gap_targets(source):
+    for label, symbol, number, minute in gap_targets(source, first_minute):
         target = checked(folder / label / f"{number:02d}" / symbol)
         row = check_minute(target, symbol, minute, clients)
         for kind in ("trade_receipt", "bar_receipt"):
@@ -83,9 +105,9 @@ def audit(folder, source, clients, transport):
             last = clocks[-1]
         rows.append({"session_date_et": label, "symbol": symbol, "minute_number": number, **row})
     return {
-        "scope": "c26_2025_historical_iex_opening_gap_recheck",
-        "opening_coverage_sha256": source["report_sha256"],
-        "opening_coverage_available_at_utc": source["available_at_utc"],
+        "scope": report_scope,
+        f"{source_key}_sha256": source["report_sha256"],
+        f"{source_key}_available_at_utc": source["available_at_utc"],
         "last_source_received_at_utc": last.isoformat(),
         "requests_version": transport,
         "windows": rows,

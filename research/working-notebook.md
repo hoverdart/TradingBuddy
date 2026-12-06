@@ -7698,3 +7698,24 @@ visible. The audit confirms historical bar coverage for these requests.
 Release-day market receipt clocks, live SIP entitlement, and executable
 quote coverage remain unverified. The strategy feed remains open.
 [Coverage comparison](../scripts/audit_c27_historical_window.py) · [Alpaca feed definitions](https://docs.alpaca.markets/us/reference/stockbars)
+
+### E465. Requery each C27 IEX gap individually
+
+All nine IEX gaps from E463 persisted in exact-symbol, one-minute bar
+requests. Separate IEX trade requests returned 36 trades across those
+minutes, eight for SPY and 28 for XLF. Every trade carried Alpaca's `I`
+odd-lot condition. Each minute had between one and eight such records.
+Eight of the affected minutes were for XLF and one was for SPY.
+
+The returned trade conditions are consistent with Alpaca's published
+aggregation rules. Odd-lot trades can contribute volume but cannot
+establish bar prices. Treat these IEX intervals as missing bar inputs.
+The later receipts establish historical coverage. Release-day delivery
+and execution quality remain unverified.
+[Alpaca aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+The private `tmpnwhvnrqx` report replays the original 18 API responses
+from the trade and bar requests. It is bound to E463 and became available
+locally at `2026-12-06T03:13:53.388585Z`. Its report SHA-256 is
+`9649e85470234a88e09076e4d31eea1bcb57dfa5cefef7b90319d9a0ff2459e2`.
+[Exact-minute audit](../scripts/audit_c27_historical_window.py)

@@ -8,6 +8,7 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import mkdtemp
 
+import audit_c26_iex_gap_receipts as gap_receipts
 import audit_nyfed_household_debt_context as context
 from audit_iex_opening_bar_versions import historical_request
 from audit_productivity_opening_history import reconstruct_window
@@ -232,7 +233,9 @@ def compare(root, release, calendar, names, cutoff):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("plan", "collect", "verify", "compare"))
+    parser.add_argument(
+        "mode", choices=("plan", "collect", "verify", "compare", "collect-gaps", "verify-gaps")
+    )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--household-archive", required=True)
     parser.add_argument("--context-archive", required=True)
@@ -240,17 +243,25 @@ def main():
     parser.add_argument("--feed", choices=ARCHIVES)
     parser.add_argument("--iex-archive")
     parser.add_argument("--sip-archive")
+    parser.add_argument("--gap-archive")
     parser.add_argument("--as-of", type=stamp)
     args = parser.parse_args()
     clock = now_utc()
-    if args.as_of is not None and (args.mode not in {"verify", "compare"} or args.as_of > clock):
-        parser.error("Only verify and compare accept a past cutoff")
+    if args.as_of is not None and (
+        args.mode not in {"verify", "compare", "verify-gaps"} or args.as_of > clock
+    ):
+        parser.error("Only read-only modes accept a past cutoff")
     if args.mode == "compare" and (args.feed is not None or args.archive is not None):
         parser.error("Compare requires the two feed-specific archive flags")
     if args.mode != "compare" and (args.iex_archive is not None or args.sip_archive is not None):
         parser.error("Use the feed-specific archive flags with compare")
+    if args.gap_archive is not None and args.mode != "verify-gaps":
+        parser.error("Use the gap archive flag with verify-gaps")
     cutoff = args.as_of or clock
     feed = args.feed or "iex"
+    gap_mode = args.mode in {"collect-gaps", "verify-gaps"}
+    if gap_mode and feed != "iex":
+        parser.error("Exact-minute gap checks require the IEX archive")
     try:
         root = _check(args.root, collection=True)
         release = context.attempt(checked(root / context.household.ARCHIVE), args.household_archive)
@@ -261,20 +272,39 @@ def main():
             print(json.dumps(report, indent=2, sort_keys=True))
             return
         parent = checked(root / ARCHIVES[feed])
+        uses_retained_coverage = args.mode == "verify" or gap_mode
         folder = (
-            context.attempt(parent, args.archive) if args.archive or args.mode == "verify" else None
+            context.attempt(parent, args.archive)
+            if args.archive or uses_retained_coverage
+            else None
         )
-        if args.mode == "verify":
+        if gap_mode:
+            gap_root = checked(folder / "gap-checks")
+            if args.mode == "verify-gaps":
+                gap_folder = context.attempt(gap_root, args.gap_archive)
+                gap_publication = read_timed_report(
+                    checked(gap_folder / "gap-coverage.json"), cutoff
+                )
+                if gap_publication is None:
+                    print(json.dumps({"status": "not_observed"}))
+                    return
+        if uses_retained_coverage:
             publication = read_timed_report(checked(folder / "coverage.json"), cutoff)
             if publication is None:
+                if gap_mode:
+                    raise ValueError("Publish the original IEX coverage before rechecking gaps")
                 print(json.dumps({"status": "not_observed"}))
                 return
             source_cutoff = publication[1]
         else:
             source_cutoff = cutoff
         binding = plan(context.verify(calendar, release, source_cutoff), feed=feed)
-        if args.mode == "verify":
+        if uses_retained_coverage:
             report = verify(folder, publication, binding)
+            if args.mode == "collect-gaps":
+                report = gap_receipts.collect(checked(gap_root / "preflight"), report)
+            elif args.mode == "verify-gaps":
+                report = gap_receipts.verify(gap_folder, report, gap_publication)
         elif args.mode == "collect":
             if folder is None:
                 preflight = checked(parent / "preflight")

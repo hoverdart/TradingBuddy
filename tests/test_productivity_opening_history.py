@@ -341,6 +341,7 @@ def test_c26_gap_recheck_requests_both_endpoints_for_every_frozen_gap(
     label = "2025-03-06"
     start = "2025-03-06T14:30:00+00:00"
     source = {
+        "scope": "c26_2025_historical_iex_opening_coverage",
         "status": "verified_archive",
         "feed": "iex",
         "report_sha256": "source",
@@ -348,7 +349,7 @@ def test_c26_gap_recheck_requests_both_endpoints_for_every_frozen_gap(
         "coverage": {
             label: {
                 "status": "verified_history",
-                "request": {"start": start},
+                "request": {"start": start, "end": "2025-03-06T14:59:00+00:00"},
                 "missing_minute_numbers_by_symbol": {"IWM": [4, 5], "SPY": []},
             }
         },
@@ -380,3 +381,24 @@ def test_c26_gap_recheck_requests_both_endpoints_for_every_frozen_gap(
     assert report["trade_status_counts"] == {"odd_lot_only": 1, "no_trades": 1}
     assert report["windows"][0]["trade_condition_sets"] == [{"codes": ["@", "I"], "records": 1}]
     assert report["opening_coverage_sha256"] == "source"
+
+
+def test_c27_gap_minutes_use_the_preceding_bar_as_minute_zero(history):
+    gaps = importlib.import_module("audit_c26_iex_gap_receipts")
+    label = "2025-05-13"
+    start = gaps.pd.Timestamp(f"{label}T14:59:00+00:00")
+    end = start + 60 * gaps.MINUTE
+    row = {
+        "status": "verified_history",
+        "request": {"start": start.isoformat(), "end": end.isoformat()},
+        "missing_minute_numbers_by_symbol": {"SPY": [0, 12], "XLF": [60]},
+    }
+    source = {"coverage": {label: row}}
+    assert list(gaps.gap_targets(source, 0)) == [
+        (label, "SPY", 0, start),
+        (label, "SPY", 12, start + 12 * gaps.MINUTE),
+        (label, "XLF", 60, end),
+    ]
+    row["missing_minute_numbers_by_symbol"]["SPY"].append(-1)
+    with pytest.raises(ValueError, match="outside the original request"):
+        list(gaps.gap_targets(source, 0))
