@@ -1,0 +1,143 @@
+import base64
+import importlib
+import json
+from datetime import timedelta
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+
+TICK = timedelta(microseconds=1)
+VALUES = {"o": 100, "h": 102, "l": 99, "c": 101, "v": 20}
+
+
+@pytest.fixture
+def history(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    return importlib.import_module("audit_productivity_opening_history")
+
+
+def archive_vintage(history, archive, name, pages, *, handoff=None):
+    start = history.SLOTS[name]
+    folder = archive / history.RELATIVE / "scheduled" / name
+    folder.mkdir(parents=True)
+    path = folder / "historical-bars.json"
+    params = history.request_parameters(history.market.SESSION)
+    receipts, request = [], params
+    for index, payload in enumerate(pages):
+        body = json.dumps(payload).encode()
+        received = start + (2 * index + 1) * TICK
+        receipts.append(
+            {
+                "body": base64.b64encode(body).decode(),
+                "sha256": sha256(body).hexdigest(),
+                "request": request,
+                "response_received_at_utc": received.isoformat(),
+                "retrieved_at_utc": (handoff or received + TICK).isoformat(),
+            }
+        )
+        request = {**params, "page_token": payload.get("next_page_token")}
+    path.write_text(json.dumps({"kind": "bars", "request": params, "pages": receipts}))
+    return folder
+
+
+def test_history_gates_comparison_and_keeps_missing_opening_snapshots_missing(
+    history, monkeypatch, tmp_path
+):
+    publication = importlib.import_module("opening_receipt_publication")
+    archive = tmp_path.resolve()
+    start = history.SLOTS["morning"]
+    grid = history.minute_grid(history.market.SESSION)
+    sample = {"t": grid[0].isoformat(), **VALUES}
+    history_page = {"bars": {"IWM": [sample], "SPY": [sample]}, "next_page_token": None}
+    folder = archive_vintage(history, archive, "morning", [history_page])
+    available = start + 3 * TICK
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    reconstructed, _ = history.reconstruct(
+        folder, history.market.SESSION, start, start + history.WINDOW
+    )
+    publication.publish_timed_report(
+        folder / "history-receipt.json",
+        {
+            **reconstructed,
+            "transport": {"client": "HistoricalReceiptClient", "requests_version": "test"},
+        },
+    )
+    assert history.audit(archive, available - TICK)["historical_vintages"]["morning"] == {
+        "status": "pending"
+    }
+
+    snapshots = {
+        f"m{index:02d}_{poll}": {"status": "unobserved"}
+        for index in range(1, 31)
+        for poll in ("first", "second")
+    }
+    original_time = grid[0] + timedelta(seconds=65)
+    snapshots["m01_first"] = {
+        "status": "observed",
+        "available_at_utc": original_time.isoformat(),
+        "published_by_deadline": False,
+        "symbols": {
+            "IWM": {"minute_bar": history.market.bar_coverage(sample, original_time, grid[0])},
+            "SPY": {"status": "missing"},
+        },
+    }
+    snapshots["m01_second"] = {
+        **snapshots["m01_first"],
+        "symbols": {
+            "IWM": {
+                "minute_bar": history.market.bar_coverage(
+                    {**sample, "v": 19}, original_time, grid[0]
+                )
+            }
+        },
+    }
+    monkeypatch.setattr(history, "snapshot_rows", lambda *_: snapshots)
+    readout = history.audit(archive, available)
+    iwm = readout["snapshot_comparisons"]["morning"]["IWM"]
+    assert iwm["snapshot_comparisons"]["first"] == {"same": 1, "both_missing": 29}
+    assert iwm["snapshot_comparisons"]["second"]["changed"] == 1
+    assert iwm["minutes"][0]["first"]["snapshot_available_at_utc"] == original_time.isoformat()
+    assert not iwm["minutes"][0]["first"]["snapshot_published_by_deadline"]
+    spy = readout["snapshot_comparisons"]["morning"]["SPY"]
+    assert spy["minutes"][0]["first"]["status"] == "later_only"
+    assert spy["minutes"][0]["first"]["snapshot_status"] == "observed"
+    assert spy["minutes"][0]["first"]["bar_status"] == "missing"
+    assert spy["minutes"][0]["first"]["bar_available_at_utc"] is None
+
+    post = history.SLOTS["post-close"]
+    new_page = {"bars": {"IWM": [{**sample, "v": 21}]}, "next_page_token": None}
+    late_folder = archive_vintage(history, archive, "post-close", [new_page])
+    monkeypatch.setattr(publication, "now_utc", lambda: post + 3 * TICK)
+    history.collect(late_folder, history.market.SESSION, post, post + history.WINDOW, client=None)
+    later = history.audit(archive, post + 3 * TICK)
+    assert later["history_to_history"]["IWM"] == {"changed": 1, "both_missing": 29}
+    assert later["history_to_history"]["SPY"] == {"earlier_only": 1, "both_missing": 29}
+
+
+def test_history_retains_late_pages_and_rejects_incomplete_or_duplicate_pages(
+    history, tmp_path, monkeypatch
+):
+    root = tmp_path.resolve()
+    start = history.SLOTS["morning"]
+    day = history.market.SESSION
+    sample = {"t": history.minute_grid(day)[0].isoformat(), **VALUES}
+    first = {"bars": {"IWM": [sample]}, "next_page_token": "next"}
+    second = {"bars": {"IWM": [sample]}, "next_page_token": None}
+    invalid = archive_vintage(history, root / "duplicate", "morning", [first, second])
+    with pytest.raises(ValueError, match="duplicate"):
+        history.reconstruct(invalid, day, start)
+    invalid = archive_vintage(history, root / "incomplete", "morning", [first])
+    with pytest.raises(ValueError, match="pagination"):
+        history.reconstruct(invalid, day, start)
+
+    after = start + history.WINDOW + TICK
+    folder = archive_vintage(history, root / "late", "morning", [second], handoff=after)
+    publication = importlib.import_module("opening_receipt_publication")
+    monkeypatch.setattr(publication, "now_utc", lambda: after + TICK)
+    report = history.collect(folder, day, start, start + history.WINDOW, client=None)
+    assert report["status"] == "late_receipts"
+    vintage, comparable = history.read_vintage(folder, start, after + TICK)
+    assert comparable is None
+    assert vintage["archive_sha256"] == report["archive_sha256"]
+    assert vintage["status"] == "late_receipts"

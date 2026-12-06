@@ -4,6 +4,7 @@ import argparse
 import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
@@ -157,6 +158,12 @@ def quote_coverage(row, received, opening):
     return result
 
 
+def ohlcv_sha256(values):
+    return sha256(
+        ",".join(str(Decimal(value).normalize()) for value in values).encode()
+    ).hexdigest()
+
+
 def bar_coverage(row, received, expected):
     if row is None:
         return {"status": "missing"}
@@ -180,11 +187,10 @@ def bar_coverage(row, received, expected):
                 volume=row["v"],
             )
             prices = (bar.open, bar.high, bar.low, bar.close, bar.volume)
-            version_hash = sha256(",".join(str(value.normalize()) for value in prices).encode())
             return {
                 "status": "observed",
                 "bar_start_utc": start.isoformat(),
-                "ohlcv_sha256": version_hash.hexdigest(),
+                "ohlcv_sha256": ohlcv_sha256(prices),
             }
     except (ArithmeticError, KeyError, OverflowError, TypeError, ValueError):
         return {"status": "invalid"}
@@ -217,7 +223,7 @@ def inspect(raw, available, name, sample):
     if record["http_status"] != 200 or record["error"] is not None:
         return {**report, "status": "source_unavailable", "error": record["error"]}
     try:
-        snapshot = json.loads(body)
+        snapshot = json.loads(body, parse_float=Decimal)
     except (ValueError, UnicodeError):
         return {**report, "status": "invalid_response"}
     if not isinstance(snapshot, dict) or set(snapshot) - set(SYMBOLS):

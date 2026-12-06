@@ -30,6 +30,7 @@ def test_release_registry_matches_declared_seasons_and_starts_pending(monitor, t
     assert ("C22", date(2026, 12, 16), "iex_release") in keys
     assert ("C24", date(2026, 12, 9), "iex_release_samples") in keys
     assert ("C25", date(2026, 12, 8), "nfib") in keys
+    assert ("C25", date(2026, 12, 8), "iex_opening_history") in keys
     assert all(entry.deadline < monitor.audit_clock(entry.day) for entry in checks)
 
     cutoff = datetime(2026, 12, 6, 1, tzinfo=UTC)

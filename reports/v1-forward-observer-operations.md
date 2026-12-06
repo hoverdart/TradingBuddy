@@ -2660,8 +2660,9 @@ archives. It covers the full six-release crude-oil pilot and its
 comparison sessions, the natural-gas comparison and weather context,
 the Census retail and wholesale observations, Fed consumer credit,
 and BLS productivity with NFIB context. The private archive showed
-40 pending checks across 14 registered sessions before the first
-window.
+41 pending checks across 14 registered sessions before the first
+window. The C25 check includes both later IEX bar pulls and their
+comparison with the received opening snapshots.
 
 The LaunchAgent runs at 4:15 p.m. Eastern on registered dates from
 December 7, 2026 through January 13, 2027. It archives a dated,

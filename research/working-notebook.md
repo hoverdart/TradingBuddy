@@ -7231,3 +7231,15 @@ archive showed 40 pending checks before the windows opened. A
 rehearsal verified that a checksum failure leaves other components
 visible and that an archived report is hidden until its publication.
 [Release coverage operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
+
+### E443. Reconcile C25 opening snapshots with two later IEX vintages
+
+Raw IEX history for the December 8 IWM and SPY opening will be
+retrieved at 10:20 a.m. and 4:05 p.m. Eastern. Each version will be
+matched by symbol and minute to the two opening snapshots. The
+report keeps the original availability clocks and marks a
+history-only minute separately. A December 4 control verified
+30 minutes per symbol and preserved the HTTP body receipt clock.
+The two December 8 pulls are loaded and feed the after-close
+coverage audit. Both live historical vintages remain pending.
+[C25 opening-history comparison](reviews/2026-12-05-bls-productivity-vintages.md#compare-the-opening-samples-with-later-iex-bars)

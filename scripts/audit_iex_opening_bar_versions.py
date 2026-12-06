@@ -30,15 +30,15 @@ OHLCV = {"o": "open", "h": "high", "l": "low", "c": "close", "v": "volume"}
 FIELDS = {**OHLCV, "n": "trade_count", "vw": "vwap"}
 
 
-def historical_request(opening):
+def historical_request(opening, *, symbols=SYMBOLS, minutes=MODEL_MINUTES):
     return {
-        "symbols": ",".join(SYMBOLS),
+        "symbols": ",".join(symbols),
         "feed": FEED,
         "adjustment": "raw",
         "asof": "-",
         "timeframe": "1Min",
         "start": opening.isoformat(),
-        "end": (opening + (MODEL_MINUTES - 1) * MINUTE).isoformat(),
+        "end": (opening + (minutes - 1) * MINUTE).isoformat(),
         "sort": "asc",
         "limit": 10000,
     }
@@ -72,8 +72,8 @@ def captured_rows(frames, availability):
     return rows
 
 
-def historical_rows(pages, expected, *, source="historical IEX opening bar"):
-    grouped = market_rows(pages, "bars", symbols=SYMBOLS)
+def historical_rows(pages, expected, *, symbols=SYMBOLS, source="historical IEX opening bar"):
+    grouped = market_rows(pages, "bars", symbols=symbols)
     rows = {}
     for symbol, group in grouped.items():
         for stamp, row in group:

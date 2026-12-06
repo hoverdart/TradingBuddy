@@ -10,6 +10,7 @@ from functools import partial
 from pathlib import Path
 
 import audit_eia_matched_receipts as oil_pair
+import audit_productivity_opening_history as productivity_history
 import observe_eia_crude_inventory as crude
 import observe_eia_gas_seasonal_context as gas_context
 import observe_eia_natural_gas_quotes as gas_quotes
@@ -228,6 +229,40 @@ def productivity_snapshots(root, cutoff):
     }
 
 
+def productivity_history_status(root, cutoff):
+    report = productivity_history.audit(checked(root / productivity.ARCHIVE), cutoff)
+    vintages = report["historical_vintages"]
+    verified = sum(row["status"] == "verified_history" for row in vintages.values())
+    if verified == len(vintages):
+        status = "verified_history"
+    elif verified:
+        status = "partial"
+    elif any(row["status"] == "pending" for row in vintages.values()):
+        status = "pending"
+    else:
+        status = "unverified"
+    keys = (
+        "status",
+        "available_at_utc",
+        "published_by_deadline",
+        "archive_sha256",
+        "record_counts",
+        "http_body_receipts_utc",
+        "reason",
+    )
+    return {
+        "status": status,
+        "vintages": {
+            name: {key: row[key] for key in keys if key in row} for name, row in vintages.items()
+        },
+        "snapshot_comparisons": {
+            name: {symbol: row["snapshot_comparisons"] for symbol, row in summaries.items()}
+            for name, summaries in report.get("snapshot_comparisons", {}).items()
+        },
+        **{key: report[key] for key in ("history_to_history", "snapshot_archive") if key in report},
+    }
+
+
 def nfib_status(root, cutoff, deadline):
     report = nfib.replay(checked(root / productivity.ARCHIVE / nfib.RELATIVE), cutoff)
     jobs = report["earlier_jobs"]
@@ -425,6 +460,10 @@ def scheduled_checks():
         for sample in samples.values()
     )
     checks.append(Check("C25", day, "iex_opening_samples", snapshots_end, productivity_snapshots))
+    history_end = max(productivity_history.SLOTS.values()) + productivity_history.WINDOW
+    checks.append(
+        Check("C25", day, "iex_opening_history", history_end, productivity_history_status)
+    )
     return sorted(checks, key=lambda item: (item.day, item.case, item.name))
 
 

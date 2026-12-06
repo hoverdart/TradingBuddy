@@ -146,3 +146,28 @@ one opening observation can say about the BLS revision's role.
 ```sh
 uv run python scripts/observe_nfib_context.py status
 ```
+
+## Compare the opening samples with later IEX bars
+
+Two December 8 pulls request the same IWM and SPY opening minutes
+from the raw IEX historical endpoint at 10:20 a.m. and 4:05 p.m.
+Eastern. Each request covers the minute starts from 9:30 through
+9:59 and preserves the original pages, request parameters, HTTP
+body receipt and local publication clocks. The December 4 control
+verified all 30 requested minutes for each symbol.
+[Alpaca historical bars endpoint](https://docs.alpaca.markets/us/reference/stockbars)
+
+The comparison checks open, high, low, close and volume against
+both opening snapshots for the same symbol and minute. It records
+the original publication clock when an opening bar was observed
+and distinguishes a bar found only in later history. Each later
+pull also retains its own availability clock. Changes between the
+two historical pulls are reported separately from changes between
+an opening snapshot and history.
+
+The 4:15 p.m. release research audit includes this comparison.
+Both historical pulls and the opening snapshots remain pending.
+
+```sh
+uv run python scripts/audit_productivity_opening_history.py status
+```
