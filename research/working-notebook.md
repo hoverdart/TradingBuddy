@@ -7801,3 +7801,42 @@ Using E467's real advisory archive, both the plan and due check returned
 `awaiting_verified_schedule`. Actual release-day market and publisher
 receipts remain unobserved.
 [Market observer](../scripts/observe_c27_market.py)
+
+### E469. Check Census business-application editions for C28
+
+C28 asks whether simultaneous monthly declines in high-propensity
+applications and applications with planned wages add information to an
+IWM recovery after the Business Formation Statistics release. Compare
+the same setup and release dates with and without the condition. Census
+defines planned-wages applications as a subset of high-propensity
+applications. These filings measure employer intent, while IWM represents
+broad exposure to listed U.S. small-cap stocks. The market setup, feed,
+decision clock, and execution assumptions remain open.
+[Census methodology](https://www.census.gov/econ/bfs/technicaldocumentation/methodology.html) · [IWM mandate](https://www.ishares.com/us/products/239710/ishares-russell-2000-etf)
+
+The source audit verified ten releases for January through October 2026.
+Each PDF's printed release clock matched the Census master calendar. The
+national seasonally adjusted application counts and changes agreed across
+the compact table and the U.S. column of the regional table. Nine editions
+came from dated archive links. October came from the publisher's current
+page and PDF, both verified as October. Census printed October monthly
+changes of −2.0% for high-propensity applications and −4.5% for
+applications with planned wages.
+[Historical PDFs](https://www.census.gov/econ/bfs/data/historic.html) · [Current Census release](https://www.census.gov/econ/bfs/current/index.html)
+
+January and October carried annual-update notices. January also compares
+against December 2025, which Census flagged as affected by the IRS EIN
+Assistant outage. Census changed the high-propensity definition in the
+January edition, including removal of internet-sales applications from
+that series. Keep those qualifications attached before defining eligible
+comparison dates. Both Census calendars schedule the November edition for
+December 11 at 10:00 a.m. Eastern. The Census master list shows no other
+indicator on that date. Other publishers' calendars and actual release-day
+receipt still need verification.
+[Census notices](https://www.census.gov/econ/bfs/index.html) · [BFS release schedule](https://www.census.gov/econ/bfs/release_schedule.html) · [Census master calendar](https://www.census.gov/economic-indicators/calendar-listview-2026.html)
+
+The private `tmpgfty0v47` report rebuilt from 14 HTTP receipts and
+became available at `2026-12-06T03:37:32.640053Z`, with report SHA-256
+`cd00ba9dda5dc2d813d3d195f61e82fee87715a9b4e10bc8542fdbe84153b245`.
+The receipt clocks document the later retrieval of these editions.
+[Source audit](../scripts/audit_bfs_vintages.py) · [Candidate ledger](claims.yaml)

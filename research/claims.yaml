@@ -664,3 +664,27 @@ entries:
   - Attributing a combined reaction to the report when companion analysis was released alongside it.
   - Treating the published change as a market surprise or as direct exposure for XLF holdings.
   forward_evidence_shown: false
+- source_url: https://www.census.gov/econ/bfs/data/historic.html
+  date: '2026-12-05'
+  creator: U.S. Census Bureau. C28 comparison proposed by TradingBuddy.
+  claim: 'C28 asks whether simultaneous declines in high-propensity business
+    applications and applications with planned wages help filter a post-release
+    IWM recovery. Both arms use the same setup and eligible release dates.'
+  entry_pseudocode: 'Candidate only. Require a locally verified dated release.
+    Read both published national seasonally adjusted month-over-month changes
+    from the same PDF. In the filtered arm, omit a long entry when both changes
+    are strictly negative. Define market setup, cutoff and feed in registration.'
+  exit_pseudocode: 'Hold entry, sizing, exit, costs and missed-fill treatment fixed
+    across arms. These remain unresolved.'
+  conditions:
+  - Use the monthly application table and keep SPY as a separate benchmark series.
+  - Treat planned-wages applications as a subset of high-propensity applications.
+  - Retain the reference month, printed clock, original edition and actual local receipt.
+  - Record the EIN outage and annual updates before defining eligible dates.
+  - Log other scheduled releases and keep below-reporting-threshold changes unclassified.
+  expected_failure_modes:
+  - Substituting projected or realized formations, regional rates, or weekly filings.
+  - Using latest revised levels in place of the period's originally published changes.
+  - Counting the nested application series as independent evidence.
+  - Conflating changes in payroll intent with actual hiring, market surprise, or exposure of IWM constituents.
+  forward_evidence_shown: false
