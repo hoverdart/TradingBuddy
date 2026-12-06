@@ -842,6 +842,15 @@ by the cutoff. Exit 1 identifies an incomplete capture and exit 3 identifies
 a verified capture with input unavailable at the cutoff. The real December 2
 run returned 3. The decision here covers opening-minute availability.
 
+The opening shadow reader runs at 10:00 a.m. Eastern on December 7–10.
+It checks the collector's committed prefix and writes one observation-only
+decision under `data/quarantine/iex-opening-shadow-decisions-v1/`. The
+reader can verify the prefix before the full archive is published.
+The saved record includes the evidence hash and actual publication clock.
+Missing or invalid evidence produces an abstention. Repeated runs reuse
+the saved decision.
+[Shadow reader](../scripts/observe_opening_shadow_decision.py)
+
 Two follow-up LaunchAgents were loaded for December 4, 7, 8, 9 and 10.
 The existing read-only 30-minute IEX probe is scheduled for 6:29 a.m.
 Pacific. Its verifier is scheduled for 7:03 a.m. with `--require-cutoff`

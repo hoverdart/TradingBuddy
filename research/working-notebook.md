@@ -8445,3 +8445,29 @@ private decision clocks directory. The report was available at
 uv run python scripts/audit_huber_decision_clocks.py \
   --as-of 2026-12-06T05:31:57.995564Z
 ```
+
+### E487. Record the opening shadow decision as the session runs
+
+The shadow reader checks the IEX collector's committed opening prefix
+for the 10:00 a.m. Eastern cutoff. It can verify the prefix while the
+collector is still running. Each session has one immutable observation-
+only decision with its cutoff, actual record and publication clocks,
+source hash and abstention reason. Missing or invalid evidence produces
+an abstention, and a retry reuses the first saved decision.
+[Shadow decision command](../scripts/observe_opening_shadow_decision.py)
+
+A rehearsal reused the real December 4 committed prefix. It read
+29 of 30 bars for each symbol and recorded `opening_bars_unavailable`
+at a simulated reader clock. A later retry returned the same decision.
+The rehearsal used a scratch archive and retained the real prefix's
+SHA-256 `f504df7580c5479a7cd8eadf18425cb38b0917ae3a0b829d8274559d755fb540`.
+The private rehearsal `tmpujok2g_9` has SHA-256
+`e883b951ecfd531a2bb46c1a5a166d64593b688bc4a5778d033c79108fd817f3`.
+
+The collection Mac loaded four shadow reader triggers for December
+7–10 at 10:00 a.m. Eastern. The existing IEX capture starts at 9:29 a.m.
+on all four dates. A launchd smoke test ran the deployed reader before
+its decision window and created no record. The private readiness
+receipt `20261206T053859108013Z` has SHA-256
+`21d5c81810eea9304528e0acd11ef1e32eb60acf0270337be4727ae39fb72676`.
+The first scheduled decision remains pending.
