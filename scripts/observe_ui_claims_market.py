@@ -117,10 +117,7 @@ def readout(archive, folder, day, cutoff, windows):
     snapshots = {}
     for _, slots in windows.values():
         for name, sample in slots.items():
-            try:
-                row = market.read_slot(folder, name, sample, cutoff, session=day)
-            except UNREADABLE as error:
-                row = {"status": "invalid_archive", "reason": str(error)}
+            row = market.read_slot(folder, name, sample, cutoff, session=day)
             if row["status"] == "observed":
                 available = stamp(row["available_at_utc"])
                 published_sources = (

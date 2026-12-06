@@ -2739,6 +2739,13 @@ bar coverage and the applicable timing basis. Passing an edition
 check and verifying a matched pair are tracked separately. A
 checksum error in one component leaves the other checks visible.
 
+The C25 and C26 IEX sampler records its local start before making a
+request. An attempt with a visible start and no publication marker
+appears as `capture_unpublished`. The reader verifies the start
+against the published receipt and keeps the response hidden until its
+publication time. A restart during the same window skips a reserved
+slot and can still collect later due samples.
+
 The status command reconstructs coverage from local evidence at the
 requested cutoff. It can inspect a single scheduled session.
 

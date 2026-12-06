@@ -24,6 +24,7 @@ from buddycore.contracts import Bar
 from tradingbuddy.data.access import _check
 from tradingbuddy.data.alpaca import Credentials
 from tradingbuddy.data.calendar import schedule
+from tradingbuddy.research.registration import publish
 
 SESSION = publisher.REVISED
 MARK = publisher.RELEASE
@@ -101,7 +102,7 @@ def plan(windows, *, session=SESSION, mark=MARK, scope="c25_bls_and_iex_opening_
     }
 
 
-def capture(path, credentials, name, *, session=SESSION):
+def capture(path, credentials, name, *, session=SESSION, started=None):
     record = request(
         URL,
         headers={
@@ -118,6 +119,7 @@ def capture(path, credentials, name, *, session=SESSION):
             "planned_session_date_et": session.isoformat() if name else None,
             "adjustment": "raw",
             "transport_version": version("requests"),
+            **({"started_at_utc": started.isoformat()} if started is not None else {}),
         },
     )
 
@@ -140,8 +142,12 @@ def run_due(folder, clock, windows, *, session=SESSION):
             attempt.mkdir(mode=0o700, parents=True)
         except FileExistsError:
             continue
-        if now_utc() < sample.deadline:
-            capture(attempt / "snapshot.json", credentials, name, session=session)
+        started = now_utc()
+        if not sample.start <= started < sample.deadline:
+            continue
+        publish(checked(attempt / "started.json"), {"started_at_utc": started.isoformat()})
+        if started <= now_utc() < sample.deadline:
+            capture(attempt / "snapshot.json", credentials, name, session=session, started=started)
     return True
 
 
@@ -197,7 +203,7 @@ def bar_coverage(row, received, expected):
     return {"status": status, "bar_start_utc": start.isoformat()}
 
 
-def inspect(raw, available, name, sample, *, session=SESSION):
+def inspect(raw, available, name, sample, *, session=SESSION, started=None):
     record = json.loads(raw)
     if (
         record["sample"] != name
@@ -209,6 +215,12 @@ def inspect(raw, available, name, sample, *, session=SESSION):
     if body is None:
         raise ValueError("IEX market snapshot publication precedes the receipt")
     requested = stamp(record["requested_at_utc"])
+    recorded_start = record.get("started_at_utc")
+    if (started is None and recorded_start is not None) or (
+        started is not None
+        and (recorded_start is None or stamp(recorded_start) != started or requested < started)
+    ):
+        raise ValueError("IEX market snapshot start disagrees with its attempt ledger")
     report = {
         "available_at_utc": available.isoformat(),
         "requested_at_utc": requested.isoformat(),
@@ -216,6 +228,8 @@ def inspect(raw, available, name, sample, *, session=SESSION):
         "http_status": record["http_status"],
         "body_sha256": record["body_sha256"],
     }
+    if started is not None:
+        report["started_at_utc"] = started.isoformat()
     if sample is not None:
         report["published_by_deadline"] = available <= sample.deadline
         if not sample.start <= requested < sample.deadline or received > sample.deadline:
@@ -255,12 +269,32 @@ def preflight(root):
     return {**inspect(raw, available, None, None), "archive": path.parent.name}
 
 
-def read_slot(folder, name, sample, cutoff, *, session=SESSION):
-    path = checked(folder / name / "snapshot.json")
-    published = read_timed_report(path, cutoff) if sample.start <= cutoff else None
+def _read_due_slot(folder, name, sample, cutoff, session):
+    attempt = checked(folder / name)
+    published = read_timed_report(attempt / "snapshot.json", cutoff)
+    ledger = checked(attempt / "started.json")
+    try:
+        raw = ledger.read_bytes()
+    except FileNotFoundError:
+        started = None
+    else:
+        started = stamp(json.loads(raw)["started_at_utc"])
+        if started <= cutoff and not sample.start <= started < sample.deadline:
+            raise ValueError("IEX market snapshot attempt started outside its sample window")
     if published is None:
+        if started is not None and started <= cutoff:
+            return {"status": "capture_unpublished", "started_at_utc": started.isoformat()}
         return {"status": "pending" if cutoff <= sample.deadline else "unobserved"}
-    return inspect(*published, name, sample, session=session)
+    return inspect(*published, name, sample, session=session, started=started)
+
+
+def read_slot(folder, name, sample, cutoff, *, session=SESSION):
+    if cutoff < sample.start:
+        return {"status": "pending"}
+    try:
+        return _read_due_slot(folder, name, sample, cutoff, session)
+    except (ArithmeticError, KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
+        return {"status": "invalid_archive", "reason": str(error)}
 
 
 def opening_bar_hashes(snapshots, symbol, minute):

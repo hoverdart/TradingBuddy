@@ -155,6 +155,19 @@ def test_claims_report_publishes_matching_evidence_even_when_market_samples_are_
     started = monitor.audit_clock(day)
     publication = importlib.import_module("opening_receipt_publication")
     tick = timedelta(microseconds=1)
+    _, release_slots = monitor.productivity_market.calendar_windows(
+        day, monitor.claims.scheduled_at(day)
+    )["release"]
+    claim_start = release_slots["before_release"].start
+    attempt = (
+        tmp_path
+        / monitor.claims.ARCHIVE
+        / "iex-opening-snapshots"
+        / "scheduled"
+        / str(day)
+        / "before_release"
+    )
+    publication.publish(attempt / "started.json", {"started_at_utc": claim_start.isoformat()})
     prior = {
         "status": "verified",
         "available_at_utc": (claims_at - timedelta(days=7)).isoformat(),
@@ -207,7 +220,11 @@ def test_claims_report_publishes_matching_evidence_even_when_market_samples_are_
     assert pairs["pairs"]["plus-1m"]["current_receipt_sha256"] == {"dated-pdf": "current-edition"}
     assert "initial_claims" not in pairs["pairs"]["plus-1m"]
     market = checks["iex_opening_samples"]
-    assert market["sample_statuses"] == {"unobserved": 66}
+    assert market["sample_statuses"] == {"capture_unpublished": 1, "unobserved": 65}
+    assert market["samples"]["before_release"] == {
+        "status": "capture_unpublished",
+        "started_at_utc": claim_start.isoformat(),
+    }
     assert market["opening_inputs_at_cutoff"]["verified_claims_pairs"] == ["plus-1m"]
     assert market["opening_inputs_at_cutoff"]["paired_minute_bars"]["paired_minutes"] == 0
 

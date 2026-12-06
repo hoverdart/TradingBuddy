@@ -153,9 +153,15 @@ def test_sampler_claims_each_due_rest_request_once(market, monkeypatch, tmp_path
     calls = []
     monkeypatch.setattr(market.Credentials, "from_environment", object)
     monkeypatch.setattr(market, "now_utc", lambda: clock)
-    monkeypatch.setattr(
-        market, "capture", lambda _path, _credentials, name, **_: calls.append(name)
-    )
+
+    def capture(path, _credentials, name, *, session, started):
+        assert session == market.SESSION
+        assert json.loads((path.parent / "started.json").read_bytes()) == {
+            "started_at_utc": started.isoformat()
+        }
+        calls.append(name)
+
+    monkeypatch.setattr(market, "capture", capture)
 
     def wait(seconds):
         nonlocal clock
@@ -168,6 +174,67 @@ def test_sampler_claims_each_due_rest_request_once(market, monkeypatch, tmp_path
     clock = launch
     assert market.run_due(folder, launch, windows)
     assert calls == list(samples)
+
+
+def test_snapshot_restart_preserves_an_unpublished_attempt_and_continues_other_samples(
+    market, monkeypatch, tmp_path
+):
+    publication = importlib.import_module("opening_receipt_publication")
+    windows = market.calendar_windows()
+    _, samples = windows["release"]
+    name, sample = next(iter(samples.items()))
+    clock = sample.start + TICK
+    started = clock
+    path = tmp_path / name / "snapshot.json"
+    attempts = []
+    monkeypatch.setattr(
+        market.Credentials, "from_environment", lambda: market.Credentials("fixture", "fixture")
+    )
+    monkeypatch.setattr(market, "now_utc", lambda: clock)
+    monkeypatch.setattr(
+        market, "request", lambda *_args, **_: receipt(market, name, clock, clock + TICK, {})
+    )
+    monkeypatch.setattr(publication, "now_utc", lambda: clock + 2 * TICK)
+
+    def wait(seconds):
+        nonlocal clock
+        clock += timedelta(seconds=seconds)
+
+    def publish_snapshot(target, record):
+        attempts.append(record["sample"])
+        if target == path:
+            market.publish(target, record)
+            raise InterruptedError("before the publication marker")
+        publication.publish_timed_report(target, record)
+
+    monkeypatch.setattr(market, "sleep", wait)
+    monkeypatch.setattr(market, "publish_timed_report", publish_snapshot)
+    with pytest.raises(InterruptedError, match="publication marker"):
+        market.run_due(tmp_path, clock, windows)
+    assert path.is_file()
+    assert market.read_slot(tmp_path, name, sample, started - TICK) == {"status": "pending"}
+    unpublished = {"status": "capture_unpublished", "started_at_utc": started.isoformat()}
+    assert market.read_slot(tmp_path, name, sample, started) == unpublished
+    assert market.run_due(tmp_path, clock, windows)
+    assert attempts == list(samples)
+    assert market.read_slot(tmp_path, name, sample, clock) == unpublished
+    final_name = next(reversed(samples))
+    final = market.read_slot(tmp_path, final_name, samples[final_name], clock + 2 * TICK)
+    assert final["status"] == "observed"
+    assert final["published_by_deadline"] is True
+
+    monkeypatch.setattr(publication, "now_utc", lambda: clock)
+    publication.publish_timed_report(path, json.loads(path.read_bytes()))
+    assert market.read_slot(tmp_path, name, sample, clock - TICK) == unpublished
+    observed = market.read_slot(tmp_path, name, sample, clock)
+    assert observed["status"] == "observed"
+    assert observed["started_at_utc"] == started.isoformat()
+    assert observed["published_by_deadline"] is False
+    (path.parent / "started.json").unlink()
+    invalid = market.read_slot(tmp_path, name, sample, clock)
+    assert invalid["status"] == "invalid_archive"
+    assert "attempt ledger" in invalid["reason"]
+    assert market.read_slot(tmp_path, final_name, samples[final_name], clock + 2 * TICK) == final
 
 
 def test_claims_snapshots_keep_publisher_visibility_and_the_1000_cutoff(

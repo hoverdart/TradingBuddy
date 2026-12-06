@@ -178,6 +178,7 @@ def snapshots_summary(rows, symbols, *, quote_for):
                 key: row[key]
                 for key in (
                     "status",
+                    "started_at_utc",
                     "available_at_utc",
                     "received_at_utc",
                     "body_sha256",

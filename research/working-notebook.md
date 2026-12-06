@@ -7463,3 +7463,22 @@ existing audit and December 17, 24 and 31 add new ones. The installed
 job exited successfully outside its window. All 49 checks and all
 17 production publications were still pending.
 [Release coverage operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
+
+### E456. Preserve the start of an interrupted IEX snapshot
+
+The C25 and C26 samplers record a start before the HTTP request.
+An interrupted attempt stays visible as unpublished, with its
+start clock. The after-session audit includes that clock for each
+affected sample. Older published snapshots remain readable.
+
+A rehearsal interrupted the sampler after it wrote the response
+and before it published the receipt. A restart skipped that slot
+and published the two later release samples. The interrupted
+response stayed unavailable until the rehearsal published its
+marker. Removing its start record invalidated only that receipt.
+
+Launchd reloaded the two snapshot samplers, the C25 history
+reader and the release coverage audit. All 28 registered
+triggers matched and each job exited successfully outside its
+window. The scheduled captures are still pending.
+[Release coverage operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
