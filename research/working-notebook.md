@@ -8203,3 +8203,44 @@ analyst session can grow out of that workflow once the source review is
 reliable. This comparison covers the pinned source releases and paper.
 Hosted data behavior and end-to-end execution were outside the review.
 [TradingBuddy experiment catalog](experiment-catalog.md) · [Signed research proposals](proposals/README.md)
+
+### E480. Answer an FDIC margin question at an evidence cutoff
+
+The first research report accepts one of the eight registered FDIC
+quarters and an explicit UTC cutoff. It checks source receipt hashes,
+verifies the quarterly overview and the linked dated documents, and
+extracts each statement from its original text. It reports support
+separately for the margin level, change in basis points, and direction.
+JSON includes citation IDs, source and receipt hashes, and the time
+each source and its dependencies became available. The Markdown report
+links each claim to the sources and statements a reader can inspect.
+[Report command](../scripts/report_fdic_margin_evidence.py)
+
+The Q2 2025 sources were retrieved on December 5, 2026. The report
+changed as those archived receipts became visible.
+
+| Local cutoff, UTC | Margin level | Quarter-over-quarter change |
+| --- | --- | --- |
+| `20:04:52.937766` | Insufficient | Insufficient |
+| `20:04:52.937767` | Insufficient | Overview reports down one basis point |
+| `20:04:53.013362` | Press reports 3.26% | Overview says down and press says up |
+| `20:04:53.114097` | Press and briefing corroborate 3.26% | Conflict remains |
+
+The quarter-over-quarter figure remains unresolved in the report while
+the sources disagree. Offline verification reconstructed all eight
+margin levels from their original statements. The Q2 2025 direction
+was the only conflict. The original 2025 intraday publication clocks
+remain unknown.
+[FDIC overview](https://www.fdic.gov/quarterly-banking-profile/quarterly-banking-profile-q2-2025) · [FDIC briefing](https://www.fdic.gov/news/speeches/2025/fdic-quarterly-banking-profile-second-quarter-2025)
+
+The private proof `tmp8ajmbvy0` includes the four checkpoints and the
+other seven editions. It became available at
+`2026-12-06T04:52:01.979395Z` with SHA-256
+`b9b4bf093acbd43796b37d55f7fa364928931b81e8c49d48bf5271bf549d8035`.
+The publication reader withheld it one microsecond earlier. The
+registered source-review evaluation and signed proposal are unchanged.
+
+```sh
+uv run python scripts/report_fdic_margin_evidence.py --edition 2025-Q2 \
+  --as-of 2026-12-05T20:04:53.114097Z --format markdown
+```
