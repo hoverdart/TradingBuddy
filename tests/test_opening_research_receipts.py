@@ -47,16 +47,31 @@ def test_operator_export_binds_first_saved_report_and_omits_detail(tmp_path, mon
     assert export.read_bytes() == first
 
 
-@pytest.mark.parametrize("case", ["verified", "section_failed", "late_start", "tampered_report"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "verified",
+        "section_failed",
+        "section_late",
+        "late_start",
+        "completion_at_deadline",
+        "late_completion",
+        "tampered_report",
+    ],
+)
 def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
     tmp_path, monkeypatch, capsys, case
 ):
     session = receipts.EXTENDED_SESSION
     scheduled = operator.scheduled_start(session)
     started = scheduled + timedelta(minutes=1 if case == "late_start" else 0, seconds=3)
-    available = started + timedelta(seconds=7)
-    checked = scheduled + timedelta(minutes=7)
     tick = timedelta(microseconds=1)
+    deadline = delivery.operator_time(session)
+    available = {
+        "completion_at_deadline": deadline - tick,
+        "late_completion": deadline,
+    }.get(case, started + timedelta(seconds=7))
+    checked = deadline + (timedelta(seconds=3) if case == "late_completion" else timedelta())
     clock = started
     report_clocks = iter((started, available))
 
@@ -73,6 +88,9 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
             "requires_review" if case == "section_failed" else "reproduced"
         )
         sections[receipts.H1_VISIBILITY_SECTION]["status"] = "verified_on_time"
+        if case == "section_late":
+            sections["c1_delayed_sip_candles"]["status"] = "late"
+            sections[receipts.H1_VISIBILITY_SECTION]["status"] = "verified_published_late"
         return {"session_date_et": session.isoformat(), **sections}
 
     receipts_args = [
@@ -120,7 +138,10 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
     reasons = {
         "verified": [],
         "section_failed": ["required_sections_need_review"],
+        "section_late": ["required_sections_late"],
         "late_start": ["publisher_started_late"],
+        "completion_at_deadline": [],
+        "late_completion": ["publisher_completed_late"],
         "tampered_report": ["publisher_evidence_unverified"],
     }[case]
 
@@ -143,6 +164,9 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
     assert publication.read_timed_report(path, checked) is None
     raw, _ = publication.read_timed_report(path, clock)
     assert json.loads(raw) == report
+    if case == "late_completion":
+        on_schedule = operator.operator_check(tmp_path, session, deadline)
+        assert on_schedule["reasons"] == ["publisher_completion_not_observed"]
 
 
 def test_operator_distinguishes_no_start_from_an_interrupted_start(tmp_path, monkeypatch):

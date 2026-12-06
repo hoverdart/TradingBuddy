@@ -21,6 +21,8 @@ REASONS = {
     "publisher_start_not_observed",
     "publisher_started_late",
     "publisher_completion_not_observed",
+    "publisher_completed_late",
+    "required_sections_late",
     "required_sections_need_review",
     "publisher_evidence_unverified",
 }

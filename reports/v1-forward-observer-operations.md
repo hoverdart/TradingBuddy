@@ -1979,7 +1979,12 @@ The local operator job runs at 10:52 a.m. Eastern on December 7–10
 and 11:00 a.m. Eastern on December 11. It saves its result under
 `data/quarantine/opening-research-operator-checks/` in the private
 runtime. Exit 3 identifies an absent start, missing completion, late
-start, unverifiable evidence, or a required section that needs review.
+start or completion, unverifiable evidence, or a required section
+that arrived late or otherwise needs review. The publisher's completion
+receipt must be visible by the operator job's scheduled instant, even
+when launchd starts the operator job later. A delayed SIP candle or an
+H1 quote observation confirmed after its own cutoff is reported as a
+late section of a completed report.
 The retained check applies to the first visible attempt and preserves
 its result when a later retry publishes. Delivery is local to the Mac.
 [Operator rehearsal](../research/working-notebook.md#e504-detect-a-missing-or-unfinished-opening-report)

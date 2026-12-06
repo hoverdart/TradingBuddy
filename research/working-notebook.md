@@ -9128,3 +9128,21 @@ their individual fill receipts and independent account snapshot. This
 was exercised with synthetic receipts. The supervised Alpaca drill is
 still pending.
 [Order recovery regression tests](../tests/test_synthetic_order_journal.py)
+
+### E513. Separate late publisher completion from late market inputs
+
+The operator check uses its scheduled start as the publisher completion
+deadline. In the rehearsal, a report completed one microsecond after
+that deadline was absent at the scheduled check. A check started later
+could reproduce it and labeled the publisher late. Completion at the
+deadline itself passed. A publisher that completed on time could still
+report a late SIP candle or late confirmation of the independent H1
+quote observation. The redacted export preserves these distinctions.
+
+The updated Mac job retained all five December 7–11 triggers. Its
+off-window launch exited zero and read-only preflights for December 7
+and 11 both returned pending. Private deployment receipt
+`20261206T080816251880Z.json` has SHA-256
+`4f2e8981ee3dc6dbde538a7206a2a98ccbd5f498b90a8672271db843f17317f1`.
+The market-hours checks and Pi delivery remain unverified.
+[Operator check](../scripts/watch_opening_research_receipts.py) · [Independent receiver](../scripts/opening_operator_delivery.py)

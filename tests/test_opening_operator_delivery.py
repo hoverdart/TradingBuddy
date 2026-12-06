@@ -13,7 +13,11 @@ def delivery(monkeypatch):
     return importlib.import_module("opening_operator_delivery")
 
 
-def test_delivery_separates_missing_unavailable_and_tampered_exports(delivery):
+@pytest.mark.parametrize(
+    "reason",
+    ["publisher_completion_not_observed", "publisher_completed_late", "required_sections_late"],
+)
+def test_delivery_separates_missing_unavailable_and_tampered_exports(delivery, reason):
     session = delivery.EXTENDED
     started = delivery.operator_time(session)
     as_of = started + timedelta(minutes=1)
@@ -31,7 +35,7 @@ def test_delivery_separates_missing_unavailable_and_tampered_exports(delivery):
         "session_date_et": session.isoformat(),
         "checked_at_utc": started.isoformat(),
         "status": "attention_required",
-        "reasons": ["publisher_completion_not_observed"],
+        "reasons": [reason],
     }
     export = delivery.make_export(report, "a" * 64, as_of)
     checker = check(lambda _: json.dumps(export))

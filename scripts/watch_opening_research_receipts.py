@@ -33,6 +33,7 @@ REVIEWED_STATUSES = {
     opening.H1_SECTION: {"reproduced", "abstention_reproduced"},
     opening.H1_VISIBILITY_SECTION: {"verified_on_time"},
 }
+LATE_STATUSES = {"late", "verified_published_late"}
 
 
 def scheduled_start(session):
@@ -121,11 +122,13 @@ def completed_attempt(root, session, as_of, attempt, started, started_available,
 
 def operator_check(root, session, as_of):
     scheduled = scheduled_start(session)
+    operator_deadline = operator_time(session)
     report = {
         "scope": "opening_research_operator_check_v1",
         "session_date_et": session.isoformat(),
         "checked_at_utc": as_of.isoformat(),
         "publisher_scheduled_at_utc": scheduled.isoformat(),
+        "operator_scheduled_at_utc": operator_deadline.isoformat(),
     }
     if as_of < scheduled + opening.MINUTE:
         return {**report, "status": "pending"}
@@ -150,10 +153,16 @@ def operator_check(root, session, as_of):
                 reasons.append("publisher_completion_not_observed")
             else:
                 report.update(completed)
-                if any(
-                    status not in REVIEWED_STATUSES.get(name, {"verified"})
+                if stamp(completed["completion_available_at_utc"]) > operator_deadline:
+                    reasons.append("publisher_completed_late")
+                unresolved = {
+                    status
                     for name, status in completed["sections"].items()
-                ):
+                    if status not in REVIEWED_STATUSES.get(name, {"verified"})
+                }
+                if unresolved & LATE_STATUSES:
+                    reasons.append("required_sections_late")
+                if unresolved - LATE_STATUSES:
                     reasons.append("required_sections_need_review")
     except UNREADABLE as error:
         reasons.append("publisher_evidence_unverified")
