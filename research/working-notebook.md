@@ -7195,3 +7195,14 @@ with its local publication clock. Two Department of Labor polls are
 loaded for December 8 at 8:31 and 8:36 a.m. Eastern. The Q3 revised
 edition and IWM and SPY market evidence remain pending.
 [C25 and BLS vintage audit](reviews/2026-12-05-bls-productivity-vintages.md)
+
+### E440. Add IWM and SPY coverage at the C25 release and open
+
+The December 8 IEX plan samples IWM and SPY around the BLS publication
+and regular open. Two snapshots follow each of the first 30 completed
+minutes. Each bar must match the intended minute and be complete when
+the response arrives. The readout records coverage, changes between
+the two OHLCV observations and the BLS edition available at each
+sample's publication. The after-hours preflight returned both
+symbols and minute bars. Live samples are still pending.
+[C25 market snapshot protocol](reviews/2026-12-05-bls-productivity-vintages.md#observe-iwm-and-spy-through-the-regular-opening)

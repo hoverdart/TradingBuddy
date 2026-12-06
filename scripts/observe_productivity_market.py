@@ -1,0 +1,347 @@
+"""Capture C25 IEX snapshots around the BLS release and through the equity opening."""
+
+import argparse
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from hashlib import sha256
+from importlib.metadata import version
+from pathlib import Path
+from tempfile import mkdtemp
+from time import sleep
+from urllib.parse import urlencode
+
+import observe_productivity_release as publisher
+from check_forward_coverage import DEFAULT_ROOT
+from check_sector_data_pilot import timestamp
+from opening_receipt_publication import checked, publish_timed_report, read_timed_report
+from probe_sector_quote_clock import observation
+from public_http_receipt import now_utc, request, stamp, verify_response
+
+from buddycore.contracts import Bar
+from tradingbuddy.data.access import _check
+from tradingbuddy.data.alpaca import Credentials
+from tradingbuddy.data.calendar import schedule
+
+SESSION = publisher.REVISED
+MARK = publisher.RELEASE
+SYMBOLS = ("IWM", "SPY")
+ENDPOINT = "https://data.alpaca.markets/v2/stocks/snapshots"
+URL = f"{ENDPOINT}?{urlencode({'symbols': ','.join(SYMBOLS), 'feed': 'iex'})}"
+MINUTE = timedelta(minutes=1)
+WINDOW = timedelta(seconds=5)
+OPENING_MINUTES = 30
+
+
+@dataclass(frozen=True)
+class Sample:
+    start: datetime
+    bar_start: datetime | None = None
+    quote_open: datetime | None = None
+
+    @property
+    def deadline(self):
+        return self.start + WINDOW
+
+
+def calendar_windows():
+    (session,) = schedule(str(SESSION), str(SESSION)).itertuples()
+    opening, close = session.open.to_pydatetime(), session.close.to_pydatetime()
+    if not MARK < opening - MINUTE < opening + OPENING_MINUTES * MINUTE < close:
+        raise ValueError("The productivity release must precede a regular IWM opening")
+    opening_samples = {
+        "before_open": Sample(opening - timedelta(seconds=10)),
+        "just_after_open": Sample(opening + timedelta(seconds=2), quote_open=opening),
+    }
+    for index in range(1, OPENING_MINUTES + 1):
+        closed = opening + index * MINUTE
+        for label, delay in (("first", 2), ("second", 32)):
+            opening_samples[f"m{index:02d}_{label}"] = Sample(
+                closed + timedelta(seconds=delay), closed - MINUTE, opening
+            )
+    return {
+        "release": (
+            MARK - MINUTE,
+            {
+                name: Sample(MARK + timedelta(seconds=delay))
+                for name, delay in (("before_release", -10), ("release", 5), ("first_poll", 65))
+            },
+        ),
+        "backup": (MARK + 6 * MINUTE, {"second_poll": Sample(MARK + timedelta(seconds=365))}),
+        "opening": (opening - MINUTE, opening_samples),
+    }
+
+
+def plan(windows):
+    return {
+        "scope": "c25_bls_and_iex_opening_snapshots_v1",
+        "session_date_et": SESSION.isoformat(),
+        "release_mark_utc": MARK.isoformat(),
+        "symbols": list(SYMBOLS),
+        "feed": "iex",
+        "request_url": URL,
+        "windows": {
+            group: {
+                "launch_at_utc": launch.isoformat(),
+                "samples": {
+                    name: {
+                        "request_open_utc": sample.start.isoformat(),
+                        "receipt_deadline_utc": sample.deadline.isoformat(),
+                        "expected_bar_start_utc": sample.bar_start.isoformat()
+                        if sample.bar_start
+                        else None,
+                    }
+                    for name, sample in slots.items()
+                },
+            }
+            for group, (launch, slots) in windows.items()
+        },
+    }
+
+
+def capture(path, credentials, name):
+    record = request(
+        URL,
+        headers={
+            "APCA-API-KEY-ID": credentials.key,
+            "APCA-API-SECRET-KEY": credentials.secret,
+            "Cache-Control": "no-cache",
+        },
+    )
+    publish_timed_report(
+        path,
+        {
+            **record,
+            "sample": name,
+            "planned_session_date_et": SESSION.isoformat() if name else None,
+            "adjustment": "raw",
+            "transport_version": version("requests"),
+        },
+    )
+
+
+def run_due(folder, clock, windows):
+    for launch, slots in windows.values():
+        if launch <= clock < max(sample.deadline for sample in slots.values()):
+            break
+    else:
+        return False
+    credentials = Credentials.from_environment()
+    for name, sample in slots.items():
+        delay = (sample.start - now_utc()).total_seconds()
+        if delay > 0:
+            sleep(delay)
+        if not sample.start <= now_utc() < sample.deadline:
+            continue
+        attempt = checked(folder / name)
+        try:
+            attempt.mkdir(mode=0o700, parents=True)
+        except FileExistsError:
+            continue
+        if now_utc() < sample.deadline:
+            capture(attempt / "snapshot.json", credentials, name)
+    return True
+
+
+def quote_coverage(row, received, opening):
+    if row is None:
+        return {"status": "missing"}
+    try:
+        event = timestamp(row)
+        result = observation(row, event, received)
+    except (KeyError, OverflowError, TypeError, ValueError):
+        return {"status": "invalid"}
+    if opening is not None and event < opening:
+        result["status"] = "before_regular_open"
+    return result
+
+
+def bar_coverage(row, received, expected):
+    if row is None:
+        return {"status": "missing"}
+    try:
+        start = timestamp(row)
+        if start != start.floor("min"):
+            raise ValueError("Minute bar start is unaligned")
+        end = start + MINUTE
+        if end > received:
+            status = "incomplete_at_receipt"
+        elif expected is not None and start != expected:
+            status = "different_minute"
+        else:
+            bar = Bar(
+                start=start,
+                end=end,
+                open=row["o"],
+                high=row["h"],
+                low=row["l"],
+                close=row["c"],
+                volume=row["v"],
+            )
+            prices = (bar.open, bar.high, bar.low, bar.close, bar.volume)
+            version_hash = sha256(",".join(str(value.normalize()) for value in prices).encode())
+            return {
+                "status": "observed",
+                "bar_start_utc": start.isoformat(),
+                "ohlcv_sha256": version_hash.hexdigest(),
+            }
+    except (ArithmeticError, KeyError, OverflowError, TypeError, ValueError):
+        return {"status": "invalid"}
+    return {"status": status, "bar_start_utc": start.isoformat()}
+
+
+def inspect(raw, available, name, sample):
+    record = json.loads(raw)
+    if (
+        record["sample"] != name
+        or record["planned_session_date_et"] != (SESSION.isoformat() if name else None)
+        or record["adjustment"] != "raw"
+    ):
+        raise ValueError("Productivity market snapshot scope disagrees")
+    body, received = verify_response(record, URL, available)
+    if body is None:
+        raise ValueError("Productivity market snapshot publication precedes the receipt")
+    requested = stamp(record["requested_at_utc"])
+    report = {
+        "available_at_utc": available.isoformat(),
+        "requested_at_utc": requested.isoformat(),
+        "received_at_utc": received.isoformat(),
+        "http_status": record["http_status"],
+        "body_sha256": record["body_sha256"],
+    }
+    if sample is not None:
+        report["published_by_deadline"] = available <= sample.deadline
+        if not sample.start <= requested < sample.deadline or received > sample.deadline:
+            return {**report, "status": "outside_receipt_window"}
+    if record["http_status"] != 200 or record["error"] is not None:
+        return {**report, "status": "source_unavailable", "error": record["error"]}
+    try:
+        snapshot = json.loads(body)
+    except (ValueError, UnicodeError):
+        return {**report, "status": "invalid_response"}
+    if not isinstance(snapshot, dict) or set(snapshot) - set(SYMBOLS):
+        return {**report, "status": "invalid_response"}
+    symbols = {}
+    for symbol in SYMBOLS:
+        row = snapshot.get(symbol)
+        if not isinstance(row, dict):
+            symbols[symbol] = {"status": "missing" if row is None else "invalid"}
+            continue
+        symbols[symbol] = {
+            "quote": quote_coverage(
+                row.get("latestQuote"), received, sample.quote_open if sample else None
+            )
+        }
+        if sample is None or sample.bar_start is not None:
+            symbols[symbol]["minute_bar"] = bar_coverage(
+                row.get("minuteBar"), received, sample.bar_start if sample else None
+            )
+    return {**report, "status": "observed", "symbols": symbols}
+
+
+def preflight(root):
+    folder = checked(root / "preflight")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = Path(mkdtemp(dir=folder)) / "snapshot.json"
+    capture(path, Credentials.from_environment(), None)
+    raw, available = read_timed_report(path, now_utc())
+    return {**inspect(raw, available, None, None), "archive": path.parent.name}
+
+
+def read_slot(folder, name, sample, cutoff):
+    path = checked(folder / name / "snapshot.json")
+    published = read_timed_report(path, cutoff) if sample.start <= cutoff else None
+    if published is None:
+        return {"status": "pending" if cutoff <= sample.deadline else "unobserved"}
+    return inspect(*published, name, sample)
+
+
+def opening_summary(snapshots):
+    summary = {}
+    for symbol in SYMBOLS:
+        counts = {
+            "expected": OPENING_MINUTES,
+            "first_observed": 0,
+            "second_observed": 0,
+            "observed_in_either": 0,
+            "changed_between_samples": 0,
+        }
+        for index in range(1, OPENING_MINUTES + 1):
+            bars = []
+            for label in ("first", "second"):
+                row = snapshots[f"m{index:02d}_{label}"]
+                bar = row.get("symbols", {}).get(symbol, {}).get("minute_bar", {})
+                digest = bar.get("ohlcv_sha256") if bar.get("status") == "observed" else None
+                counts[f"{label}_observed"] += digest is not None
+                bars.append(digest)
+            first, second = bars
+            counts["observed_in_either"] += first is not None or second is not None
+            counts["changed_between_samples"] += (
+                first is not None and second is not None and first != second
+            )
+        summary[symbol] = counts
+    return summary
+
+
+def readout(archive, folder, cutoff, windows):
+    snapshots = {
+        name: read_slot(folder, name, sample, cutoff)
+        for _, slots in windows.values()
+        for name, sample in slots.items()
+    }
+    result = {
+        **plan(windows),
+        "as_of_utc": cutoff.isoformat(),
+        "snapshots": snapshots,
+        "opening_minute_bars": opening_summary(snapshots),
+    }
+    observed = [row for row in snapshots.values() if row["status"] == "observed"]
+    if not observed:
+        return result
+    try:
+        full = publisher.replay(archive, checked(archive / "scheduled" / str(SESSION)), cutoff)
+    except publisher.UNREADABLE as error:
+        return {**result, "bls_archive": {"status": "invalid", "reason": str(error)}}
+    pairs = {
+        name: stamp(row["available_at_utc"])
+        for name, row in full["attempts"].items()
+        if row["status"] == "verified" and "revision_percentage_points" in row
+    }
+    for row in observed:
+        available = stamp(row["available_at_utc"])
+        row["bls_pairs_visible_at_publication"] = [
+            name for name, clock in pairs.items() if clock <= available
+        ]
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("plan", "preflight", "run-due", "status"))
+    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--as-of", type=stamp)
+    args = parser.parse_args()
+    clock = now_utc()
+    if args.as_of is not None and (args.mode != "status" or args.as_of > clock):
+        parser.error("Only status accepts a past --as-of clock")
+    try:
+        windows = calendar_windows()
+        archive = checked(_check(args.root, collection=True) / publisher.ARCHIVE)
+        root = checked(archive / "iex-opening-snapshots")
+        folder = checked(root / "scheduled" / str(SESSION))
+        if args.mode == "plan":
+            report = plan(windows)
+        elif args.mode == "preflight":
+            report = preflight(root)
+        elif args.mode == "run-due" and not run_due(folder, clock, windows):
+            report = {"status": "outside_capture_window"}
+        else:
+            report = readout(archive, folder, args.as_of or now_utc(), windows)
+        print(json.dumps(report, indent=2, allow_nan=False))
+        return int(args.mode == "preflight" and report["status"] != "observed")
+    except (*publisher.UNREADABLE, RuntimeError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -81,3 +81,34 @@ pending.
 ```sh
 uv run python scripts/observe_productivity_release.py status
 ```
+
+## Observe IWM and SPY through the regular opening
+
+The December 8 market collector requests IWM and SPY in the same
+IEX REST snapshot around the release and equity open. The jobs launch
+at 8:29, 8:36 and 9:29 a.m. Eastern. Release samples target 8:29:50,
+8:30:05, 8:31:05 and 8:36:05. Opening snapshots target 9:29:50 and
+9:30:02, then 2 and 32 seconds after each of the first 30 minutes
+ends. The last request targets 10:00:32. This uses 66 HTTPS requests
+and leaves the scheduled XLF and SPY WebSocket capture available.
+[Alpaca stock snapshots endpoint](https://docs.alpaca.markets/us/reference/stocksnapshots-1)
+
+Each request has a five-second receipt window and a verified local
+publication clock. The latest quote keeps its exchange and response
+times, with stale or unusable quotes marked explicitly. An opening
+minute counts only when the snapshot contains that exact completed
+bar. If both requests observe it, the readout compares their OHLCV
+values and records a change when they differ. A missing or late
+sample stays visible, and no value fills a gap. The BLS edition is
+listed only when its verified pair was already published locally by
+the snapshot's publication time. Sampled quotes leave gaps between
+requests.
+
+The private runtime preflight returned HTTP 200 with both symbols and
+their minute bars. Its off-hours quotes were stale for IWM and unusable
+for SPY. All three launch times are loaded and the 66 scheduled
+samples are still pending.
+
+```sh
+uv run python scripts/observe_productivity_market.py status
+```
