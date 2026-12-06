@@ -2515,6 +2515,25 @@ Both responses omitted `settled_cash`, `cash_withdrawable` and
 receipt times and keeps the settled-cash gate unverified. The account was
 flat and had no fills. [Broker cash field review](../research/reviews/2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)
 
+### Inspect an offline IBKR cash update capture
+
+The audit reads a private JSON Lines capture with `received_at_utc`
+and `callback` on every row. A local `subscription_started` record has
+the account ID. `updateAccountValue` records have `account`, `key`,
+`value`, and `currency`. `accountDownloadEnd` records have `account`.
+A local `disconnect` record closes the current download. Retain the
+account IDs privately and pass a separate file containing the full
+SHA-256 of the expected ID. The report omits the account ID and the pin.
+
+`--max-cash-age-seconds` sets the permitted local receipt age for the
+check. `--as-of` can reconstruct an earlier observation. The default
+balance key is `SettledCashByDate-S`, with `SettledCashByDate` available
+as an explicit aggregate check. Status 0 confirms the pinned download
+contained the requested, current USD balance. Status 3 means it could
+not verify that observation. The check uses local receipt times, and
+the result gives no account-type or order-reservation qualification.
+[Offline cash rehearsal](../research/working-notebook.md#e507-reproduce-the-current-usd-settlement-balance-from-ibkr-callbacks)
+
 ### Historical IEX and SIP coverage
 
 The project uses IEX for live-data readiness and SIP for the registered

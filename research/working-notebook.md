@@ -8994,3 +8994,27 @@ These fields suggest a way to reconcile executions, cash movements,
 and the current balance. An authenticated account observation must
 still show when the credited proceeds actually became spendable.
 [IBKR trade confirmation fields](https://www.ibkrguides.com/reportingreference/reportguide/trade%20confirmation%20configuration.htm) · [IBKR Statement of Funds](https://www.ibkrguides.com/reportingreference/reportguide/statement%20of%20fundsfq.htm) · [IBKR settled cash updates](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/updates#settledcashbydate)
+
+### E507. Reproduce the current USD settlement balance from IBKR callbacks
+
+The offline reader checks the pinned account and waits for its account
+download to finish. It requires the first dated balance to match the
+current Eastern date and keeps later cumulative balances separate. For U.S.
+equities it defaults to the securities balance and requires the
+explicit USD callback. The account aggregate must be requested
+explicitly. A reset or disconnect invalidates the download until a
+fresh subscription completes.
+[IBKR account updates](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/updates) · [Callback audit](../scripts/audit_ibkr_cash_updates.py)
+
+The rehearsal replayed the provider’s published numeric balance example
+inside synthetic callbacks. The prior balance stayed hidden before the
+download completed, during a reset, and after disconnection. The next
+complete download restored the current value. The stale copy also stayed
+unusable after the calendar advanced. The read-only audit records when
+the balance first became visible and hashes the callback prefix.
+Private receipt `20261206T073502584622Z` has SHA-256
+`6d44881055ba5aaf505e2fff22038e82a6783f2c357d95ffb1b9ea7a21c4ab0e`.
+
+The current balance is one piece of the broker evidence. The cash
+account type, order reservations, and release of individual sell fills
+remain to be verified against an authenticated account observation.
