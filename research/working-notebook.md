@@ -8604,3 +8604,56 @@ with no market frames while waiting. Its monotonic round trip was
 The December 11 jobs now use this recorder and passed their off-window
 launch checks. Deployment receipt `20261206T061308072569Z` has SHA-256
 `4121652c6d4087f6758b83e05c0483753195e036a9981c63977406e4e8b62109`.
+
+### E493. Qualify a broker for settled-cash trading
+
+The live pilot plan calls for a cash account funded with settled cash.
+Alpaca says its direct accounts use margin and that limited-margin
+accounts can trade with unsettled funds. Its existing paper account
+remains suitable for the separate order-recovery rehearsal. Cash-account
+funding needs evidence from an account that actually enforces the policy.
+[Cash-account policy](../TradingBuddy_Implementation_Plan.md#4-non-negotiable-risk-and-execution-behavior) · [Alpaca account types](https://alpaca.markets/support/alpaca-cash-accounts)
+
+| API | What the public contract establishes | Remaining qualification |
+| --- | --- | --- |
+| TradeStation v3 | The account endpoint identifies `Cash`, and balances expose `BalanceDetail.UnsettledFunds` separately from `CashBalance`, `BuyingPower`, and `UnclearedDeposit`. The SIM host is separate and the API supports refresh tokens. | Confirm an actual SIM cash account exposes those fields, then tie a change in spendable cash to a dated sale settlement. SIM documents instant fills, which leaves partial-fill recovery open. [API specification](https://api.tradestation.com/docs/specification/) · [SIM behavior](https://api.tradestation.com/docs/fundamentals/sim-vs-live/) · [Refresh tokens](https://api.tradestation.com/docs/fundamentals/authentication/refresh-tokens/) |
+| Interactive Brokers | The Web API ledger includes a currency-specific `settledcash` balance. The retail Client Portal Gateway requires daily manual authentication. The TWS account summary supplies `SettledCash` with changes reported every three minutes. | Verify the broker balance and the restart cadence on a pinned cash account. [Web API ledger](https://www.interactivebrokers.com/campus/ibkr-api-page/web-api-trading/) · [Retail authentication](https://www.interactivebrokers.com/docs/web-api/authentication/cpgw/client-portal-gateway-faq) · [TWS account summary](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/summary) |
+| Tradier | The cash balance response separates `unsettled_funds`, pending cash, and `cash_available`. Personal tokens work without daily OAuth, and the paper environment uses delayed data. | Confirm which cash field excludes unsettled proceeds and how a timed-out order can be located reliably. The documented order `tag` is a user label. [Cash balance](https://docs.tradier.com/docs/balances) · [Auth and tokens](https://docs.tradier.com/brokerage-api/overview/authentication) · [Order tags](https://docs.tradier.com/trading/place-equity-order) |
+
+TradeStation is the first candidate for a read-only check because its
+public v3 schema exposes both the account type and the unsettled amount.
+The schema defines `OrderConfirmID` as a duplicate-prevention identifier
+of up to 22 characters. The published order response schema omits that
+field. Recovery after a lost broker acknowledgment still needs an
+account-level drill demonstrating how to identify the exact order before
+considering a retry. [TradeStation v3 schema](https://api.tradestation.com/docs/specification/)
+
+The simulator preflight is pinned to the SIM host and account. It captures
+two read-only observations of account type, balances, positions and the
+first orders page. If the page continues, the report withholds the clear
+result. It records field presence and agreement and leaves the cash gate
+unverified. Tests covered a margin account, mismatched identities,
+missing cash fields, and paginated orders. The local check stopped before
+any broker request because SIM credentials and an account pin were absent.
+[Simulator preflight](../scripts/check_tradestation_sim_account.py) · [Preflight tests](../tests/test_tradestation_sim_account.py)
+
+The preflight reads `TRADESTATION_SIM_TOKEN` and
+`TRADESTATION_SIM_ACCOUNT_ID` from the local process environment. The
+TradeStation authorization flow offers a `ReadAccount` scope for these
+requests. [TradeStation scopes](https://api.tradestation.com/docs/fundamentals/authentication/scopes/)
+
+To qualify settlement, collect timestamped account observations before a
+controlled sale, after its fill while the proceeds are unsettled, and
+again when the broker makes them spendable. Reconcile the fill, any
+remaining order reservations, and other cash movements against each
+snapshot. A calendar date alone establishes when to check. A read-only
+SIM result can qualify API field behavior and still leaves actual broker
+cash release unverified.
+
+The December 6 UTC public-source capture preserved the official
+TradeStation OpenAPI asset with SHA-256
+`87fe21c0d1fd09365c8e8b5cc2dc6e5ff44a8cf380a115197670044e8c747926`.
+Receipt `20261206T062001729808Z` has SHA-256
+`9f62e59941b4b14c945933a7c48375f6ffda328df86e9521d583d3f557e40ea3`
+and records which direct HTTP captures succeeded. The linked IBKR
+ledger and Tradier reference were reviewed via the public web pages.
