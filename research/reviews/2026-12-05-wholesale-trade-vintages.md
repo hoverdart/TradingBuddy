@@ -85,10 +85,9 @@ The IEX subscription starts at 10:02 a.m. Eastern, with planned XLI and
 SPY coverage from 10:03 through 10:25 and 45 seconds to receive the final
 bars. The existing opening stream runs through 10:00:45 and the next
 scheduled IEX connection launches at 10:28. This window covers the
-post-release period beginning at 10:03. It provides no observation at
-10:00 or before the release. A 10:27 readout reconstructs the availability
-of quotes, completed bars and the verified Census pair at each minute
-cutoff. [Alpaca WebSocket connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data#connection)
+post-release period beginning at 10:03. A 10:27 readout reconstructs
+the availability of quotes, completed bars and the verified Census pair
+at each minute cutoff. [Alpaca WebSocket connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data#connection)
 
 The publisher preflight verified the September control (CB26-168) against
 both Census endpoints and rebuilt the staged October advance (CB26-195).
@@ -99,4 +98,31 @@ on a rehearsal launch. December 9 receipts remain pending.
 ```sh
 uv run python scripts/observe_wholesale_release.py status
 uv run python scripts/observe_wholesale_market.py status
+```
+
+## Sample quotes around 10:00 a.m.
+
+A separate job makes six IEX latest-quote requests for XLI and SPY in
+the same batch. It launches at 9:59 a.m. Eastern and targets 9:59:50,
+10:00:05, 10:00:30, 10:01:00, 10:02:00 and 10:02:50. Each request has
+a five-second receipt window. These point samples supplement the
+10:03 streaming coverage and cannot reconstruct the tape between
+requests. They use HTTPS without opening a second streaming connection.
+[Alpaca latest quotes endpoint](https://docs.alpaca.markets/us/reference/stocklatestquotes-1)
+
+The private archive records the original body and the exchange,
+request, receipt and local publication times. The coverage check treats
+crossed or one-sided quotes as unusable and identifies missing, stale,
+future-dated and late evidence. The existing two-second age check
+measures exchange time against receipt of the HTTP response. Each
+on-time decoded response lists the Census polls whose paired editions
+were locally available by the time the sample was published.
+
+The after-hours preflight returned HTTP 200 with both requested symbols.
+XLI's last quote was stale and SPY's quote was unusable. The scheduled
+job returned the expected outside-window status when rehearsed. The six
+live receipts are still due December 9.
+
+```sh
+uv run python scripts/observe_wholesale_quote_snapshots.py status
 ```

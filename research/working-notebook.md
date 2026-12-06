@@ -7171,3 +7171,14 @@ The 10:27 readout will show which verified Census pair and market inputs
 were locally available at each minute cutoff. The full report and live
 market receipts are due December 9.
 [C24 observation plan](reviews/2026-12-05-wholesale-trade-vintages.md#observe-the-december-9-release)
+
+### E438. Add point-in-time IEX quotes around the wholesale release
+
+The XLI and SPY stream starts at 10:03 a.m. Eastern to fit between
+existing connections. Six separate HTTPS samples are now scheduled from
+9:59:50 to 10:02:50 on December 9. Their local publication clocks will
+let the readout identify which Census pairs were already visible.
+These are point samples, with gaps between requests left explicit.
+The preflight confirmed the endpoint and both symbols. It classified
+the after-hours XLI quote as stale and SPY as unusable.
+[C24 quote snapshot protocol](reviews/2026-12-05-wholesale-trade-vintages.md#sample-quotes-around-1000-am)

@@ -6,6 +6,7 @@ import hashlib
 import json
 import time
 from datetime import UTC, date, datetime, timedelta
+from importlib.metadata import version
 from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -76,9 +77,9 @@ def joint_event_time(rows, cutoff):
     return result
 
 
-def cohort_status(rows):
+def cohort_status(rows, *, symbols=SYMBOLS):
     passing = sum(row["status"] == "present" for row in rows.values())
-    return {"all_present": passing == len(SYMBOLS), "present": passing, "symbols": rows}
+    return {"all_present": passing == len(symbols), "present": passing, "symbols": rows}
 
 
 def historical():
@@ -126,12 +127,12 @@ def scheduled_folder(root, session):
     return checked_path(root / ARCHIVE / session.isoformat())
 
 
-def quote_batch(body, received, opening=None):
+def quote_batch(body, received, opening=None, *, symbols=SYMBOLS):
     quotes = json.loads(body)["quotes"]
-    if not isinstance(quotes, dict) or set(quotes) - set(SYMBOLS):
+    if not isinstance(quotes, dict) or set(quotes) - set(symbols):
         raise ValueError("Unexpected symbols or invalid IEX quote envelope")
     rows = {}
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         row = quotes.get(symbol)
         if row is None:
             rows[symbol] = {"status": "missing"}
@@ -147,18 +148,23 @@ def quote_batch(body, received, opening=None):
         rows[symbol] = observation(row, event, received)
         if opening is not None and event < opening:
             rows[symbol]["status"] = "before_regular_open"
-    return cohort_status(rows)
+    return cohort_status(rows, symbols=symbols)
 
 
 def verify_capture(path, session):
     source = json.loads(checked_path(path).read_bytes())
+    bounds = session_bounds(session) if session is not None else None
+    return inspect_capture(source, session, bounds=bounds)
+
+
+def inspect_capture(source, session, *, bounds=None, symbols=SYMBOLS):
     raw = base64.b64decode(source["body"], validate=True)
     digest = hashlib.sha256(raw).hexdigest()
     started = utc(datetime.fromisoformat(source["requested_at_utc"]))
     received = utc(datetime.fromisoformat(source["received_at_utc"]))
     if (
         source["endpoint"] != URL
-        or source["parameters"] != PARAMETERS
+        or source["parameters"] != batch_parameters(symbols)
         or source["sha256"] != digest
         or source["planned_session_date_et"] != (session.isoformat() if session else None)
         or received < started
@@ -166,14 +172,14 @@ def verify_capture(path, session):
         raise ValueError("Sector IEX capture provenance mismatch")
     opening = None
     on_time = False
-    if session is not None:
-        opening, earliest, deadline = session_bounds(session)
-        on_time = earliest <= started <= received <= deadline
+    if bounds is not None:
+        opening, earliest, deadline = bounds
+        on_time = earliest <= started < deadline and received <= deadline
     batch = None
     error = source["transport_error"]
     if source["http_status"] == 200:
         try:
-            batch = quote_batch(raw, received, opening)
+            batch = quote_batch(raw, received, opening, symbols=symbols)
         except (KeyError, ValueError, UnicodeError):
             error = "invalid_quote_response"
     return {
@@ -185,9 +191,47 @@ def verify_capture(path, session):
         "response_sha256": digest,
         "http_status": source["http_status"],
         "error": error,
-        "on_time": on_time if session else None,
+        "on_time": on_time if bounds is not None else None,
         "qualified": bool(on_time and batch and batch["all_present"]),
         "batch": batch,
+    }
+
+
+def batch_parameters(symbols):
+    return {**PARAMETERS, "symbols": ",".join(symbols)}
+
+
+def request_capture(session, credentials, started, *, symbols=SYMBOLS):
+    parameters = batch_parameters(symbols)
+    status, body, error = None, b"", None
+    try:
+        response = requests.get(
+            URL,
+            params=parameters,
+            headers={
+                "APCA-API-KEY-ID": credentials.key,
+                "APCA-API-SECRET-KEY": credentials.secret,
+                "Accept-Encoding": "identity",
+            },
+            allow_redirects=False,
+            timeout=(2, 3),
+        )
+        received = datetime.now(UTC)
+        status, body = response.status_code, response.content
+    except requests.RequestException as failure:
+        received = datetime.now(UTC)
+        error = type(failure).__name__
+    return {
+        "endpoint": URL,
+        "parameters": parameters,
+        "planned_session_date_et": session.isoformat() if session else None,
+        "requested_at_utc": started.isoformat(),
+        "received_at_utc": received.isoformat(),
+        "http_status": status,
+        "transport_error": error,
+        "transport_version": version("requests"),
+        "body": base64.b64encode(body).decode("ascii"),
+        "sha256": hashlib.sha256(body).hexdigest(),
     }
 
 
@@ -211,38 +255,7 @@ def capture(root, session, *, wait=False):
     started = datetime.now(UTC)
     if session and not earliest <= started < deadline:
         raise ValueError("Local setup consumed the sector quote request window")
-    status, body, error = None, b"", None
-    try:
-        response = requests.get(
-            URL,
-            params=PARAMETERS,
-            headers={
-                "APCA-API-KEY-ID": credentials.key,
-                "APCA-API-SECRET-KEY": credentials.secret,
-                "Accept-Encoding": "identity",
-            },
-            allow_redirects=False,
-            timeout=(2, 3),
-        )
-        received = datetime.now(UTC)
-        status, body = response.status_code, response.content
-    except requests.RequestException as failure:
-        received = datetime.now(UTC)
-        error = type(failure).__name__
-    write_json(
-        path,
-        {
-            "endpoint": URL,
-            "parameters": PARAMETERS,
-            "planned_session_date_et": session.isoformat() if session else None,
-            "requested_at_utc": started.isoformat(),
-            "received_at_utc": received.isoformat(),
-            "http_status": status,
-            "transport_error": error,
-            "body": base64.b64encode(body).decode("ascii"),
-            "sha256": hashlib.sha256(body).hexdigest(),
-        },
-    )
+    write_json(path, request_capture(session, credentials, started))
     return verify_capture(path, session)
 
 
