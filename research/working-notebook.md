@@ -7776,3 +7776,28 @@ The private schedule check `tmp0c1oepjm` published at
 `8b1dd9553351fef4d12276074a0214dd116ffde986bf879e34381024f032e7f0`.
 It records `awaiting_advisory` with no active capture slots.
 [Publisher observer](../scripts/observe_c27_release.py)
+
+### E468. Rehearse the C27 publisher and market receipt clocks together
+
+The market observer rechecks the dated NY Fed advisory during launch. A
+moved, missing, or late advisory leaves the stream unopened. The planned
+IEX capture for XLF and SPY starts one minute before the confirmed
+release and continues for the first hour afterward. It keeps local
+receipt times for quotes, minute bars, and revisions. The measurements
+are at release, one minute afterward, and the 5-, 15-, 30-, and 60-minute
+coverage marks. The strategy decision cutoff remains open.
+[Alpaca real-time stock data](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+The offline rehearsal moved a synthetic advisory during the launch
+refresh and verified that the observer never looked up stream
+credentials. In a separate rehearsal, an XLF quote arrived after the
+scheduled clock and before the first verified publisher report. An XLF
+bar arrived after that publisher report. Replay exposed each only at the
+later applicable receipt clock and kept an absent SPY bar missing. The
+market report itself stayed hidden until publication. A retry rebuilt
+the report after an interrupted publication from the retained capture.
+
+Using E467's real advisory archive, both the plan and due check returned
+`awaiting_verified_schedule`. Actual release-day market and publisher
+receipts remain unobserved.
+[Market observer](../scripts/observe_c27_market.py)

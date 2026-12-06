@@ -155,6 +155,11 @@ def read_advisory(folder, cutoff):
     }
 
 
+def discover(archive, clock):
+    report = receipts.preflight(archive, clock, capture_advisory, reconstruct_advisory)
+    return read_advisory(attempt(archive, report["archive"]), now_utc())
+
+
 def observe(archive, advisory, cutoff, *, collect=False):
     if advisory.get("announcement_status") != "announced":
         return {
@@ -241,11 +246,11 @@ def main():
     try:
         root = checked(_check(args.root, collection=True) / ARCHIVE)
         cutoff = args.as_of or clock
-        name = args.archive
         if args.mode == "discover":
-            report = receipts.preflight(root, clock, capture_advisory, reconstruct_advisory)
-            name, cutoff = report["archive"], now_utc()
-        advisory = read_advisory(attempt(root, name), cutoff)
+            advisory = discover(root, clock)
+            cutoff = now_utc()
+        else:
+            advisory = read_advisory(attempt(root, args.archive), cutoff)
         report = observe(root, advisory, cutoff, collect=args.mode == "run-due")
     except household.UNREADABLE as error:
         parser.error(str(error))
