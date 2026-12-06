@@ -1986,24 +1986,28 @@ when launchd starts the operator job later. A delayed SIP candle or an
 H1 quote observation confirmed after its own cutoff is reported as a
 late section of a completed report.
 The retained check applies to the first visible attempt and preserves
-its result when a later retry publishes. Delivery is local to the Mac.
+its result when a later retry publishes.
 [Operator rehearsal](../research/working-notebook.md#e504-detect-a-missing-or-unfinished-opening-report)
 
 ```sh
 uv run --no-sync python scripts/watch_opening_research_receipts.py --session 2026-12-11
 ```
 
-The scheduled Mac check also exports its first result to
-`data/quarantine/opening-research-operator-export/`. The standalone
-receiver uses read-only SSH with an existing trusted host key. After
-the scheduled check minute ends it can distinguish an unavailable
-source, absent export, invalid export, and a received result. It exits
-3 when the result requires attention or delivery cannot be verified.
-SV Pi installation and delivery are pending SSH access.
-[Independent observer rehearsal](../research/working-notebook.md#e508-prepare-the-opening-check-for-an-independent-observer)
+The scheduled Mac check exports its first result to
+`data/quarantine/opening-research-operator-export/` and sends that
+redacted export to SV Pi over SSH using an existing trusted host key.
+The Pi validates the export and records its own receipt time in a
+private inbox. An identical retry preserves the first receipt time.
+The Pi timer checks its own inbox at 10:54 a.m. Eastern on December
+7–10 and 11:02 a.m. on December 11. Missing, late, invalid, and
+received results that need attention exit 3 in the Pi service journal.
+The authenticated transfer rehearsal used a synthetic export and a
+separate temporary inbox. Scheduled market-hours transfers are pending.
+[Independent observer rehearsal](../research/working-notebook.md#e514-deliver-the-opening-check-to-sv-pi)
 
 ```sh
-python3 scripts/opening_operator_delivery.py --session 2026-12-11 --ssh-host "$tradingbuddy_mac_ssh"
+systemctl --user status tradingbuddy-opening-operator.timer
+journalctl --user -u tradingbuddy-opening-operator.service
 ```
 
 #### Historical quote verification and late receipts

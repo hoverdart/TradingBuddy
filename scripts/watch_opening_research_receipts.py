@@ -2,13 +2,20 @@
 
 import argparse
 import json
+import subprocess
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import check_opening_research_receipts as opening
-from opening_operator_delivery import EXPORT_ARCHIVE, make_export, operator_time, verified_export
+from opening_operator_delivery import (
+    EXPORT_ARCHIVE,
+    make_export,
+    operator_time,
+    push_export,
+    verified_export,
+)
 from opening_receipt_publication import publish_timed_report, read_timed_report
 from public_http_receipt import stamp
 
@@ -175,8 +182,9 @@ def export_operator_result(root, session, result, receipt_path, now):
         return
     destination = opening.checked_path(root / EXPORT_ARCHIVE / f"{session.isoformat()}.json")
     if destination.is_file():
-        verified_export(destination.read_bytes(), session, now)
-        return
+        raw = destination.read_bytes()
+        verified_export(raw, session, now)
+        return raw
     source = read_timed_report(receipt_path, now)
     if source is None or json.loads(source[0]) != result:
         raise ValueError("Off-host export requires the published local operator result")
@@ -184,6 +192,7 @@ def export_operator_result(root, session, result, receipt_path, now):
     payload = make_export(result, sha256(raw).hexdigest(), now)
     verified_export(json.dumps(payload), session, now)
     publish(destination, payload)
+    return destination.read_bytes()
 
 
 def main():
@@ -194,12 +203,15 @@ def main():
     parser.add_argument("--root", type=Path, default=opening.DEFAULT_ROOT)
     parser.add_argument("--retain", action="store_true")
     parser.add_argument("--export-operator-status", action="store_true")
+    parser.add_argument("--push-operator-status-ssh", help="Push the redacted export to a Pi inbox")
     parser.add_argument(
         "--as-of", type=stamp, help="Check a past clock without retaining a receipt"
     )
     args = parser.parse_args()
     if args.export_operator_status and not args.retain:
         parser.error("Off-host export requires a retained local operator check")
+    if args.push_operator_status_ssh and not args.export_operator_status:
+        parser.error("Off-host push requires a saved export")
     now = datetime.now(UTC)
     if args.as_of is not None and (args.retain or args.as_of > now):
         parser.error("A past clock is only supported for read-only checks")
@@ -212,8 +224,17 @@ def main():
             path = root / ARCHIVE / args.session.isoformat() / f"{now:{opening.STAMP}}.json"
             publish_timed_report(path, result)
             if args.export_operator_status:
-                export_operator_result(root, args.session, result, path, datetime.now(UTC))
-    except UNREADABLE as error:
+                exported = export_operator_result(
+                    root, args.session, result, path, datetime.now(UTC)
+                )
+                if exported is not None and args.push_operator_status_ssh:
+                    result = {
+                        **result,
+                        "independent_inbox_receipt": push_export(
+                            args.push_operator_status_ssh, args.session, exported, datetime.now(UTC)
+                        ),
+                    }
+    except (*UNREADABLE, subprocess.SubprocessError) as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))
     return 3 if result["status"] == "attention_required" else 0

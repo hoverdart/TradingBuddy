@@ -1,7 +1,7 @@
 import importlib
 import json
 import subprocess
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -66,3 +66,68 @@ def test_remote_read_uses_existing_ssh_host_keys_and_reports_missing_file(delive
     assert delivery.read_remote("user@host.local", directory, session) is None
     with pytest.raises(ValueError, match="Expected an SSH hostname"):
         delivery.read_remote("-oProxyCommand=bad", directory, session)
+
+
+def test_pi_inbox_uses_first_receipt_and_keeps_late_arrivals_unhealthy(delivery, tmp_path):
+    session = date(2020, 12, 7)
+    exported = delivery.operator_time(session)
+    deadline = delivery.inbox_deadline(session)
+    source = {
+        "session_date_et": session.isoformat(),
+        "checked_at_utc": exported.isoformat(),
+        "status": "verified",
+        "reasons": [],
+    }
+    export = delivery.make_export(source, "a" * 64, exported)
+    raw = json.dumps(export).encode()
+    late = deadline + timedelta(microseconds=1)
+
+    def check(at):
+        return delivery.delivery_status(
+            session, at, lambda _: delivery.read_inbox(tmp_path, session), inbox=True
+        )
+
+    assert check(deadline)["status"] == "operator_result_missing"
+    receipt = delivery.receive_export(tmp_path, session, raw, late)
+    assert receipt == {
+        "export_sha256": export["export_sha256"],
+        "received_at_utc": late.isoformat(),
+    }
+    assert check(deadline)["status"] == "operator_result_missing"
+    assert check(late)["status"] == "operator_result_late"
+    assert check(late)["operator_result"] == export
+    assert delivery.receive_export(tmp_path, session, raw, late + timedelta(minutes=1)) == receipt
+    changed = json.dumps(delivery.make_export(source, "b" * 64, exported)).encode()
+    with pytest.raises(ValueError, match="different result"):
+        delivery.receive_export(tmp_path, session, changed, late)
+    assert check(late)["operator_result"] == export
+
+
+def test_push_binds_the_receipt_to_the_export_over_trusted_ssh(delivery, monkeypatch):
+    session = date(2020, 12, 7)
+    exported = delivery.operator_time(session)
+    export = delivery.make_export(
+        {
+            "session_date_et": session.isoformat(),
+            "checked_at_utc": exported.isoformat(),
+            "status": "verified",
+            "reasons": [],
+        },
+        "a" * 64,
+        exported,
+    )
+    raw = json.dumps(export).encode()
+    receipt = {"export_sha256": export["export_sha256"], "received_at_utc": exported.isoformat()}
+
+    def send(args, **kwargs):
+        assert args[-2] == "user@pi.local"
+        assert "BatchMode=yes" in args and "StrictHostKeyChecking=yes" in args
+        assert "--receive" in args[-1]
+        assert kwargs == {"input": raw, "timeout": 10, "check": True, "capture_output": True}
+        return subprocess.CompletedProcess(args, 0, stdout=json.dumps(receipt).encode())
+
+    monkeypatch.setattr(subprocess, "run", send)
+    assert delivery.push_export("user@pi.local", session, raw, datetime.now(UTC)) == receipt
+    receipt["export_sha256"] = "bad"
+    with pytest.raises(ValueError, match="does not match"):
+        delivery.push_export("user@pi.local", session, raw, datetime.now(UTC))

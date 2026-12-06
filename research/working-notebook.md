@@ -9146,3 +9146,24 @@ and 11 both returned pending. Private deployment receipt
 `4f2e8981ee3dc6dbde538a7206a2a98ccbd5f498b90a8672271db843f17317f1`.
 The market-hours checks and Pi delivery remain unverified.
 [Operator check](../scripts/watch_opening_research_receipts.py) · [Independent receiver](../scripts/opening_operator_delivery.py)
+
+### E514. Deliver the opening check to SV Pi
+
+The Mac can authenticate to the Pi with the existing SSH key. The
+reverse connection is refused, so the Mac now pushes only the redacted
+operator export. The Pi verifies the digest, records when it received
+the bytes, and keeps that first clock when the same export is retried.
+Its independent systemd timer checks after the two-minute delivery
+window. A Pi check can flag a missing result even if the Mac is offline.
+
+A synthetic result sent over the authenticated connection matched
+the retained export hash. The on-device rehearsal used disposable
+inboxes and checked missing, on-time attention, and late arrival, plus
+deduplication of a retry. The Mac's five scheduled triggers were
+preserved and the Pi timer is enabled and active. The first check is
+December 7 at 10:54 a.m. Eastern. Market-hours delivery and human alert
+delivery are still pending.
+
+Private deployment receipt `20261206T081446054773Z.json` has SHA-256
+`16fc9eaab7d112f07d05fe5d1c68ad7b3b4a24ef60fbf3a92a59b7e374937bf4`.
+[Pi receiver](../scripts/opening_operator_delivery.py) · [Operator runbook](../reports/v1-forward-observer-operations.md#opening-report-operator-check)
