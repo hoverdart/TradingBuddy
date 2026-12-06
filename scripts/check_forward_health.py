@@ -90,6 +90,11 @@ def verify_normalized_fields(frame, source, label):
 
 
 def verify_forward_bar_snapshot(path, checksum, params, day, close):
+    frame, terminal, _ = read_verified_forward_bar_snapshot(path, checksum, params, day, close)
+    return len(frame), terminal
+
+
+def read_verified_forward_bar_snapshot(path, checksum, params, day, close):
     manifest = verify_snapshot(path)
     symbol = params["symbols"]
     if (
@@ -148,16 +153,16 @@ def verify_forward_bar_snapshot(path, checksum, params, day, close):
     quality = validate_bars(frame, day, day)
     if not quality["quality_pass"] or quality["missing_minutes"]:
         raise ValueError("bar data failed the regular-session quality check")
-    return len(frame), previous_receipt
+    return frame, previous_receipt, manifest
 
 
-def forward_bar_snapshot(root, day, symbol):
+def forward_bar_snapshot(root, day, symbol, *, marker=None):
     folder = root / BAR_ARCHIVE / day / symbol
-    marker = json.loads((folder / "snapshot.json").read_bytes())
-    path = _check(root / marker["path"], collection=True)
+    record = json.loads((folder / "snapshot.json").read_bytes() if marker is None else marker)
+    path = _check(root / record["path"], collection=True)
     if path.parent != folder:
         raise ValueError("snapshot outside session directory")
-    return path, marker["checksum"]
+    return path, record["checksum"]
 
 
 def check_bar_archive(root, now, due):

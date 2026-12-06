@@ -16,6 +16,7 @@ from tradingbuddy.data.snapshots import fetch_snapshot, sha256, verify_snapshot,
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_forward_retrieval_cutoffs as retrieval  # noqa: E402
 import audit_huber_active_quote_clock as active_clock  # noqa: E402
+import audit_huber_input_coverage as huber_inputs  # noqa: E402
 import check_forward_health as health  # noqa: E402
 import collect_forward_quotes as quotes  # noqa: E402
 import collect_huber_active as active  # noqa: E402
@@ -293,6 +294,65 @@ def test_forward_bar_health_uses_original_response_fields(
     status = health.archive_status(tmp_path, now)
     assert status["opening-structure-observer"] is (problem is None)
     assert diagnostic in capsys.readouterr().out
+
+
+def test_huber_input_coverage_follows_the_immediately_previous_close(tmp_path, monkeypatch):
+    calendar = schedule("2024-11-27", "2024-12-04")
+    monkeypatch.setattr(huber_inputs, "registered_calendar", lambda _: calendar)
+
+    class Client:
+        def pages(self, kind, params):
+            payload = {kind: {params["symbols"]: rows}}
+            yield Page(json.dumps(payload).encode(), payload, params, datetime.now(UTC).isoformat())
+
+    for day, timing in calendar.iterrows():
+        label = day.date().isoformat()
+        starts = pd.date_range(timing.open, timing.close, freq="min", inclusive="left")
+        for symbol in ("XLF", "SPY"):
+            rows = [
+                {"t": minute.isoformat(), "o": 50, "h": 50, "l": 50, "c": 50, "v": 1}
+                for minute in starts
+            ]
+            if label == "2024-12-02" and symbol == "XLF":
+                rows[0]["v"] = 0
+            if label == "2024-12-03" and symbol == "SPY":
+                rows[-1]["v"] = 0
+            folder = tmp_path / health.BAR_ARCHIVE / label / symbol
+            snapshot = fetch_snapshot(
+                Client(), folder, "bars", bar_parameters(symbol, "sip", label, label)
+            )
+            marker = {
+                "path": str(snapshot.relative_to(tmp_path)),
+                "checksum": verify_snapshot(snapshot)["checksum"],
+            }
+            write_json(folder / "snapshot.json", marker)
+
+    early_cutoff = calendar.close.iloc[-1] + timedelta(minutes=20)
+    read_bytes = Path.read_bytes
+
+    def guard_later_pages(path):
+        assert path.parent.name not in {"raw", "normalized"}
+        return read_bytes(path)
+
+    with monkeypatch.context() as early:
+        early.setattr(Path, "read_bytes", guard_later_pages)
+        records = huber_inputs.audit(tmp_path, Path("."), early_cutoff)["sessions"]
+        assert records["2024-12-04"]["symbols"]["XLF"] == {"status": "not_yet_retrieved"}
+
+    report = huber_inputs.audit(tmp_path, Path("."), datetime.now(UTC))
+    records = report["sessions"]
+    assert report["original_market_receipts"] == "unobserved"
+    assert records["2024-11-27"]["role"] == "warmup"
+    assert records["2024-11-29"]["role"] == "short_session_context"
+    assert records["2024-12-02"]["previous_session_et"] == "2024-11-29"
+    assert all(records["2024-12-02"]["prior_close_ready"].values())
+    assert records["2024-12-02"]["symbols"]["XLF"]["status"] == "verified"
+    assert records["2024-12-02"]["symbols"]["XLF"]["opening_minutes_ready"] == 29
+    assert not records["2024-12-02"]["decision_inputs_ready_under_bar_clock"]
+    assert records["2024-12-03"]["decision_inputs_ready_under_bar_clock"]
+    assert not records["2024-12-03"]["symbols"]["SPY"]["all_minutes_ready"]
+    assert records["2024-12-04"]["prior_close_ready"] == {"XLF": True, "SPY": False}
+    assert not records["2024-12-04"]["decision_inputs_ready_under_bar_clock"]
 
 
 def test_quote_collector_recovers_interrupt_and_empty_window(

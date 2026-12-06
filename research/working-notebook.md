@@ -7289,3 +7289,15 @@ and retained valid counts when the other stream archive was damaged.
 The prelaunch reference report reproduced from the retained archive.
 The launch observations are pending.
 [Overnight venue readout](reviews/2026-12-04-overnight-quote-rollout.md#exchange-codes-on-the-bid-and-ask)
+
+### E448. Verify the registered Huber input windows for the first week
+
+The audit rechecked all 3,900 raw SIP minutes in the five due
+sessions against their original responses. The November 30 warm-up
+supplied the first prior close. All four decision dates had both
+required prior closes and all 240 opening symbol-minutes under the
+bar-end assumption. The full decision-day snapshots finished
+downloading after the opening cutoff. Original market receipts remain
+unobserved. A fixture with two zero-volume minutes showed how a valid
+minute grid can lose an opening input or the next session's prior close.
+[Registered input coverage](../reports/v1-forward-observer-operations.md#registered-huber-input-coverage-before-evaluation)

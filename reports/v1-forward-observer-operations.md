@@ -185,6 +185,38 @@ The recovery receipt has SHA-256
 `8235839c6fdbee92203c09232dc01f27cb204a40bcb55b82f5015facd2440157`.
 [Recovery checker](../scripts/check_forward_health.py) · [Bar integrity tests](../tests/test_forward_health.py)
 
+### Registered Huber input coverage before evaluation
+
+The input audit reuses the original-response verifier and checks
+positive volume and assumed availability at bar completion. It
+checks the first 30 minutes of both symbols and the immediately
+preceding session's close for every registered decision date.
+Warm-up and shortened sessions provide context. The audit reports
+full-session unusable minutes separately from decision inputs and
+withholds a snapshot before its final HTTP page receipt.
+
+Through December 4, the five due sessions supplied 3,900 verified
+one-minute bars across ten snapshots. All four decision dates had the
+required prior closes and all 240 opening symbol-minutes under the
+historical bar-end assumption. No verified bar had zero volume or
+arrived late under that assumption. The eight decision-day snapshots
+were downloaded after their decision cutoffs. Original market-time
+receipt remains unobserved.
+
+At the December 4 scheduled coverage check, neither snapshot's final
+page had arrived. XLF was visible one microsecond before SPY's terminal
+page receipt at `2026-12-05T00:05:36.792542Z`. Both snapshots first
+passed the reconstructed input check at that terminal page receipt.
+
+```sh
+uv run --no-sync python scripts/audit_huber_input_coverage.py --retain
+```
+
+The private `huber-input-coverage-v1/20261206T014036215923Z.json`
+receipt has SHA-256
+`3d4e75ec98b469b7db4cc5584f91e9d276cce4145d357e3da4da9628e2b91cff`.
+[Input coverage audit](../scripts/audit_huber_input_coverage.py)
+
 ### Same-day collection retry
 
 On the research Mac, `org.tradingbuddy.forward-collection-recovery`
