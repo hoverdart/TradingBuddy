@@ -8824,3 +8824,28 @@ reports without the new scope. Deployment receipt
 `20261206T065341775480Z` has SHA-256
 `dbb6f13360756ae46dab63ce0ba5f0cf90d4066319ae172b54b5ccd8839f1ee1`.
 The December 11 market-hours report remains pending.
+
+### E500. Rehearse full-window quote load against the decision deadline
+
+The installed H1 reader verified and published a shadow decision in
+9.423 seconds against a 218.8 MB synthetic quote checkpoint. With the
+same checkpoint first visible at 10:01:44 a.m. Eastern, the reader
+finished after the 10:01:45 deadline and recorded
+`opening_cutoff_deadline_missed`. The post-capture audit reproduced the
+decision and marked it `requires_review`.
+
+| Checkpoint | Quote frames | Bytes | Elapsed from cold start | Deadline result |
+| --- | ---: | ---: | ---: | --- |
+| Repeated five-minute sample | 105,294 | 54,698,123 | 2.847 s | On time |
+| Fourfold repetition | 421,170 | 218,790,413 | 9.423 s | On time |
+| Fourfold repetition, one second remaining | 421,170 | 218,790,413 | 9.544 s | Processing finished late |
+
+The fixture repeats the timing and messages of the verified December 4
+IEX sample from 17:42 to 17:47 UTC over a synthetic 31-minute decision
+window. It uses the existing synthetic opening bars and status frames.
+Elapsed time includes startup, checkpoint verification, publication,
+and confirmation on the installed runtime. The December 11 market run
+will supply the actual opening workload and scheduler timing.
+
+Private receipt `20261206T065807875202Z` has SHA-256
+`93508f4b9b7a1a1dbf2e024d953a251cc340f229eb09763bfcbe3e9e8cba0dc2`.
