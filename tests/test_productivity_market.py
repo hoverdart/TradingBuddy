@@ -89,11 +89,24 @@ def test_opening_snapshots_keep_two_versions_and_gate_bls_on_the_publication_clo
         }
 
     monkeypatch.setattr(market.publisher, "replay", load_bls)
+    monkeypatch.setattr(
+        market.nfib,
+        "replay",
+        lambda *_: {
+            "earlier_jobs": {"available_at_utc": first.start.isoformat()},
+            "attempts": {
+                "plus-1m": {"status": "verified", "available_at_utc": second.start.isoformat()}
+            },
+        },
+    )
     assert market.read_slot(folder, first_name, first, first.start + TICK) == {"status": "pending"}
     report = market.readout(folder, folder, second.start + 2 * TICK, windows)
     samples = report["snapshots"]
     assert samples[first_name]["bls_pairs_visible_at_publication"] == []
     assert samples[second_name]["bls_pairs_visible_at_publication"] == ["plus-1m"]
+    assert samples[first_name]["nfib_jobs_visible_at_publication"]
+    assert samples[first_name]["nfib_full_polls_visible_at_publication"] == []
+    assert samples[second_name]["nfib_full_polls_visible_at_publication"] == ["plus-1m"]
     assert samples[first_name]["symbols"]["IWM"]["quote"]["status"] == "present"
     assert samples[first_name]["symbols"]["SPY"]["minute_bar"]["status"] == "different_minute"
     summary = report["opening_minute_bars"]

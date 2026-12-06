@@ -608,6 +608,7 @@ entries:
   - Verify that the revised release's previously published row matches the archived preliminary edition.
   - Treat the initial and scheduled revised releases as one pair per quarter.
   - Record later annual updates and funding-lapse delays separately.
+  - Preserve same-morning NFIB releases and the earlier jobs report with their own availability clocks.
   - Keep SPY as separate market context and treat the IWM mandate as a broad proxy.
   expected_failure_modes:
   - Substituting annual-average or year-over-year growth for the current-quarter rate.

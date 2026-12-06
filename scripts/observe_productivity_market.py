@@ -11,6 +11,7 @@ from tempfile import mkdtemp
 from time import sleep
 from urllib.parse import urlencode
 
+import observe_nfib_context as nfib
 import observe_productivity_release as publisher
 from check_forward_coverage import DEFAULT_ROOT
 from check_sector_data_pilot import timestamp
@@ -295,23 +296,44 @@ def readout(archive, folder, cutoff, windows):
         "snapshots": snapshots,
         "opening_minute_bars": opening_summary(snapshots),
     }
+    nfib_clocks, jobs_clock = {}, None
+    try:
+        context = nfib.replay(checked(archive / nfib.RELATIVE), cutoff)
+        result["nfib"] = context
+        nfib_clocks = {
+            name: stamp(row["available_at_utc"])
+            for name, row in context["attempts"].items()
+            if row["status"] == "verified"
+        }
+        if context["earlier_jobs"] is not None:
+            jobs_clock = stamp(context["earlier_jobs"]["available_at_utc"])
+    except nfib.UNREADABLE as error:
+        result["nfib"] = {"status": "invalid_archive", "reason": str(error)}
     observed = [row for row in snapshots.values() if row["status"] == "observed"]
     if not observed:
         return result
+    pairs = {}
     try:
         full = publisher.replay(archive, checked(archive / "scheduled" / str(SESSION)), cutoff)
+        pairs = {
+            name: stamp(row["available_at_utc"])
+            for name, row in full["attempts"].items()
+            if row["status"] == "verified" and "revision_percentage_points" in row
+        }
     except publisher.UNREADABLE as error:
-        return {**result, "bls_archive": {"status": "invalid", "reason": str(error)}}
-    pairs = {
-        name: stamp(row["available_at_utc"])
-        for name, row in full["attempts"].items()
-        if row["status"] == "verified" and "revision_percentage_points" in row
-    }
+        result["bls_archive"] = {"status": "invalid", "reason": str(error)}
     for row in observed:
         available = stamp(row["available_at_utc"])
         row["bls_pairs_visible_at_publication"] = [
             name for name, clock in pairs.items() if clock <= available
         ]
+        if result["nfib"].get("status") != "invalid_archive":
+            row["nfib_jobs_visible_at_publication"] = (
+                jobs_clock is not None and jobs_clock <= available
+            )
+            row["nfib_full_polls_visible_at_publication"] = [
+                name for name, clock in nfib_clocks.items() if clock <= available
+            ]
     return result
 
 

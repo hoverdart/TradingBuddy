@@ -7206,3 +7206,16 @@ the two OHLCV observations and the BLS edition available at each
 sample's publication. The after-hours preflight returned both
 symbols and minute bars. Live samples are still pending.
 [C25 market snapshot protocol](reviews/2026-12-05-bls-productivity-vintages.md#observe-iwm-and-spy-through-the-regular-opening)
+
+### E441. Track NFIB alongside the December 8 productivity revision
+
+NFIB's 6:00 a.m. Eastern release precedes the 8:30 BLS revision.
+Its December 3 jobs PDF already reported November hiring plans, job
+openings and wage plans. The October control matched the early
+hiring and openings figures to the full edition. On December 8 four
+polls will check NFIB's active edition and its expected-real-sales
+row before the open. The updated C25 market readout tracks both
+publishers' local availability, and identifies any changes to the
+earlier NFIB hiring and openings figures. The full November survey
+and the live market snapshots are pending.
+[NFIB release context for C25](reviews/2026-12-05-bls-productivity-vintages.md#account-for-nfibs-same-morning-survey)

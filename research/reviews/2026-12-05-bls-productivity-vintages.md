@@ -112,3 +112,37 @@ samples are still pending.
 ```sh
 uv run python scripts/observe_productivity_market.py status
 ```
+
+## Account for NFIB's same-morning survey
+
+NFIB publishes its monthly Small Business Economic Trends index at
+6:00 a.m. Eastern on the second Tuesday. That places the November
+report on December 8, two and a half hours before the scheduled BLS
+revision. NFIB's December 3 jobs release had already reported a net
+15% planning to hire, 35% with unfilled openings and a net 25%
+planning to raise compensation, all seasonally adjusted. The
+full report's net share expecting higher real sales is a separate
+survey item. It was absent from the earlier jobs edition.
+[NFIB publication schedule](https://www.nfib-sbet.org/) · [December 3 jobs release](https://www.nfib.com/news/press-release/nfib-jobs-report-small-business-labor-market-cools-but-remains-solid-in-november-2/)
+
+The October control corroborated hiring plans at 18% and openings at
+36% across the early and full editions. The October full report
+placed expected real sales at net 9%, unchanged from September.
+The November jobs PDF was staged on December 6 at
+`00:58:14.110079 UTC`. That local clock establishes its availability
+for the December 8 checks. The release-day comparison will show any
+changes in hiring plans or openings between the two November editions.
+[October jobs PDF](https://www.nfib.com/wp-content/uploads/2026/11/NFIB-October-2026-Jobs-Report.pdf) · [October full PDF](https://www.nfib.com/wp-content/uploads/2026/11/SBET-Report-October-2026.pdf)
+
+The collector polls NFIB at 6:01, 6:06, 8:26 and 9:26 a.m. Eastern.
+Each poll reads the portal's public current-edition pointer and
+verifies the cover month and seasonally adjusted rows in the linked
+PDF. Pointing at a future survey in configuration metadata does not
+establish publication. The IWM and SPY readout now shows which NFIB
+and BLS receipts were available by each market snapshot's local
+publication time. Their appearance on the same morning limits what
+one opening observation can say about the BLS revision's role.
+
+```sh
+uv run python scripts/observe_nfib_context.py status
+```
