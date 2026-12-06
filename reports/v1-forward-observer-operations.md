@@ -3172,6 +3172,14 @@ coverage and the claims pairs visible at 10:00 a.m. Eastern. A verified
 publisher edition, a verified pair and market coverage each have their
 own status.
 
+The opening readout includes the exact claims values and citation IDs
+from the pair visible at 10:00. It records the prior advance, the revised
+prior level, and the current advance and weekly change for each series.
+If visible captures of an edition disagree on a required field, the
+audit lists the conflicting fields and withholds the pair from the
+opening inputs. Earlier market snapshots retain the evidence visible
+at their own publication times.
+
 The release claim checker can verify a seasonally adjusted initial or
 continuing claims figure by edition, reference Saturday, and field.
 For prior-week fields, the checker uses the prior reference Saturday.

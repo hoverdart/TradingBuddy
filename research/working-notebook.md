@@ -9749,3 +9749,29 @@ uv run --no-sync python scripts/verify_release_claim.py --edition 2026-12-03 \
 The private `jobless-claim-field-replay-1vcwgik6/rehearsal.json` has SHA-256
 `e68459338d3c39fd89a9eec28383848f8711c1736545fcacae098c6061478941`.
 [C26 operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
+
+### E536. Carry source disagreements into the C26 opening readout
+
+The 10:00 a.m. Eastern research readout now includes the exact initial
+and continuing claims figures and their citations. A reader can trace
+each original prior count to its own earlier edition and each revised
+prior count to the current one. The published weekly change keeps the
+current edition's revised baseline.
+
+Two captures can both reconcile with the prior edition while reporting
+different current counts. The release audit now withholds the pair
+when such a disagreement becomes visible and identifies the affected
+series and fields. It also checks the prior edition's first estimate
+across captures. In a rehearsal, a conflict arriving after 10:00
+blocked the later view and left the 10:00 readout and earlier market
+snapshots intact. A conflict present at the query cutoff blocked the
+matched-edition coverage check even when both pairs had reconciled
+individually.
+
+The installed observer and release audit both replayed December 24 and
+31 before their captures. Each showed 66 pending market samples and
+three pending C26 audit components. The two jobs kept their original
+calendar triggers. Private
+`c26-claims-cutoff-evidence-b9cr13u8/deployment.json` has SHA-256
+`31b47f4e38b41aeaac687c7ec1f4d4d3c14ed382c0d7c3999478e3d3d2d01fcc`.
+[C26 opening observer](../scripts/observe_ui_claims_market.py) · [Release coverage](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)

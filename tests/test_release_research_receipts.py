@@ -351,13 +351,17 @@ def test_claims_report_publishes_matching_evidence_even_when_market_samples_are_
         "receipt_sha256": {"dated-pdf": "current-edition"},
         "initial_claims": {
             "week_ending": "2026-12-19",
+            "advance": 192000,
             "previous_advance": 190000,
             "previous_revised": 191000,
+            "published_weekly_change": 1000,
         },
         "continuing_claims": {
             "week_ending": "2026-12-12",
+            "advance": 1742000,
             "previous_advance": 1740000,
             "previous_revised": 1741000,
+            "published_weekly_change": 1000,
         },
     }
 
@@ -395,7 +399,82 @@ def test_claims_report_publishes_matching_evidence_even_when_market_samples_are_
         "started_at_utc": claim_start.isoformat(),
     }
     assert market["opening_inputs_at_cutoff"]["verified_claims_pairs"] == ["plus-1m"]
+    assert (
+        market["opening_inputs_at_cutoff"]["claims_evidence"]["plus-1m"]["initial_claims"][
+            "published_weekly_change"
+        ]
+        == 1000
+    )
     assert market["opening_inputs_at_cutoff"]["paired_minute_bars"]["paired_minutes"] == 0
+
+
+def test_c26_conflicting_current_counts_withhold_otherwise_matched_pairs(
+    monitor, tmp_path, monkeypatch
+):
+    day = date(2026, 12, 24)
+    prior_day = day - timedelta(days=7)
+    first = monitor.claims.scheduled_at(day) + timedelta(minutes=1)
+    second = first + timedelta(minutes=5)
+    prior = {
+        "status": "verified",
+        "release_date_et": str(prior_day),
+        "available_at_utc": (first - timedelta(days=7)).isoformat(),
+        "receipt_sha256": {"dated-pdf": "prior"},
+        "initial_claims": {"week_ending": "2026-12-12", "advance": 190000},
+        "continuing_claims": {"week_ending": "2026-12-05", "advance": 1740000},
+    }
+    current = {
+        "status": "verified",
+        "release_date_et": str(day),
+        "available_at_utc": first.isoformat(),
+        "receipt_sha256": {"dated-pdf": "first"},
+        "initial_claims": {
+            "week_ending": "2026-12-19",
+            "advance": 192000,
+            "previous_advance": 190000,
+            "previous_revised": 191000,
+            "published_weekly_change": 1000,
+        },
+        "continuing_claims": {
+            "week_ending": "2026-12-12",
+            "advance": 1742000,
+            "previous_advance": 1740000,
+            "previous_revised": 1741000,
+            "published_weekly_change": 1000,
+        },
+    }
+    conflicting = {
+        **current,
+        "available_at_utc": second.isoformat(),
+        "receipt_sha256": {"dated-pdf": "second"},
+        "initial_claims": {
+            **current["initial_claims"],
+            "advance": 190000,
+            "published_weekly_change": -1000,
+        },
+    }
+    monkeypatch.setattr(
+        monitor.claims,
+        "scheduled_attempts",
+        lambda _, session, _cutoff: (
+            {"plus-1m": prior}
+            if session == prior_day
+            else {
+                "plus-1m": current,
+                "plus-6m": conflicting,
+            }
+        ),
+    )
+    before = second - timedelta(microseconds=1)
+    assert (
+        monitor.claims_pair_status(tmp_path, before, day=day, deadline=second)["status"]
+        == "pair_verified"
+    )
+    after = monitor.claims_pair_status(tmp_path, second, day=day, deadline=second)
+    assert after["status"] == "pair_unverified" and after["verified_pairs"] == 0
+    assert [row["status"] for row in after["pairs"].values()] == ["verified_pair", "verified_pair"]
+    assert {row["field"] for row in after["conflicts"]} == {"advance", "published_weekly_change"}
+    assert {row["series"] for row in after["conflicts"]} == {"initial_claims"}
 
 
 def test_publications_distinguish_missing_late_corrupt_and_wrong_session(

@@ -267,17 +267,22 @@ def test_claims_snapshots_keep_publisher_visibility_and_the_1000_cutoff(
         "receipt_sha256": {"dated-pdf": "current"},
         "initial_claims": {
             "week_ending": "2026-12-19",
+            "advance": 192000,
             "previous_advance": 190000,
             "previous_revised": 191000,
+            "published_weekly_change": 1000,
         },
         "continuing_claims": {
             "week_ending": "2026-12-12",
+            "advance": 1742000,
             "previous_advance": 1740000,
             "previous_revised": 1741000,
+            "published_weekly_change": 1000,
         },
     }
     mismatch = {
         **current,
+        "available_at_utc": (cutoff + 2 * TICK).isoformat(),
         "initial_claims": {**current["initial_claims"], "previous_advance": 189000},
     }
     late_pair = {**current, "available_at_utc": (cutoff + TICK).isoformat()}
@@ -318,12 +323,23 @@ def test_claims_snapshots_keep_publisher_visibility_and_the_1000_cutoff(
     assert before["opening_inputs_at_cutoff"] is None
     report = claims_market.readout(tmp_path, folder, day, last.deadline, windows)
     assert report["claims"]["pairs"]["plus-6m"]["status"] == "unmatched_revision"
+    assert report["claims"]["status"] == "conflicting_editions"
     assert report["snapshots"]["first_poll"]["claims_pairs_visible_at_publication"] == []
     assert report["snapshots"]["m29_first"]["claims_pairs_visible_at_publication"] == ["plus-1m"]
+    assert report["snapshots"]["m30_first"]["claims_pairs_visible_at_publication"] == []
     assert report["opening_minute_bars_at_cutoff"]["IWM"]["observed_in_either"] == 3
     assert report["opening_minute_bars"]["IWM"]["observed_in_either"] == 4
 
     assert report["opening_inputs_at_cutoff"]["verified_claims_pairs"] == ["plus-1m"]
+    assert report["opening_inputs_at_cutoff"]["claims_conflicts"] == []
+    evidence = report["opening_inputs_at_cutoff"]["claims_evidence"]["plus-1m"]
+    assert evidence["initial_claims"]["previous_revised"] == 191000
+    assert evidence["initial_claims"]["citations"]["previous_revised"] == (
+        "2026-12-24/plus-1m#initial_claims/previous_revised"
+    )
+    assert evidence["initial_claims"]["citations"]["previous_advance"] == (
+        "2026-12-17/plus-1m#initial_claims/advance"
+    )
     before_late = report["opening_inputs_at_cutoff"]["paired_minute_bars"]
     assert before_late["expected_minutes"] == 30
     assert (

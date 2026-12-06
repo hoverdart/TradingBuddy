@@ -375,8 +375,14 @@ def claims_pair_status(root, cutoff, *, day, deadline):
     report = claims_market.source_pairs(checked(root / claims.ARCHIVE), day, cutoff)
     if report["status"] == "invalid_archive":
         return report
-    verified = [pair for pair in report["pairs"].values() if pair["status"] == "verified_pair"]
-    status = "pair_verified" if verified else "pending" if cutoff < deadline else "pair_unverified"
+    verified = [report["pairs"][name] for name in claims_market.visible_pair_names(report, cutoff)]
+    conflicts = claims_market.visible_conflicts(report, cutoff)
+    if conflicts:
+        status = "pair_unverified"
+    else:
+        status = (
+            "pair_verified" if verified else "pending" if cutoff < deadline else "pair_unverified"
+        )
     keys = (
         "status",
         "available_at_utc",
@@ -390,6 +396,7 @@ def claims_pair_status(root, cutoff, *, day, deadline):
         "source_status": report["status"],
         "verified_pairs": len(verified),
         "first_verified_at_utc": min((pair["available_at_utc"] for pair in verified), default=None),
+        **({"conflicts": conflicts} if conflicts else {}),
         "pairs": {
             name: {key: pair[key] for key in keys if key in pair}
             for name, pair in report["pairs"].items()

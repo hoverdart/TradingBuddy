@@ -19,6 +19,9 @@ CONTEXT = {
 }
 WEEK = timedelta(days=7)
 UNREADABLE = (*claims.UNREADABLE, RuntimeError)
+SERIES = ("initial_claims", "continuing_claims")
+PRIOR_FIELDS = ("week_ending", "advance")
+CURRENT_FIELDS = (*PRIOR_FIELDS, "previous_advance", "previous_revised", "published_weekly_change")
 
 
 def plan(day, windows):
@@ -38,8 +41,54 @@ def verified_attempts(archive, day, cutoff):
     return {
         name: row
         for name, row in claims.scheduled_attempts(archive, day, cutoff).items()
-        if row["status"] == "verified"
+        if row["status"] == "verified" and stamp(row["available_at_utc"]) <= cutoff
     }
+
+
+def edition_conflicts(side, attempts, fields):
+    ordered = sorted(attempts.items(), key=lambda item: stamp(item[1]["available_at_utc"]))
+    if not ordered:
+        return []
+    first_name, first = ordered[0]
+    conflicts = []
+    for series in SERIES:
+        for field in fields:
+            initial = first[series][field]
+            for name, edition in ordered[1:]:
+                value = edition[series][field]
+                if value != initial:
+                    conflicts.append(
+                        {
+                            "edition_role": side,
+                            "series": series,
+                            "field": field,
+                            "attempt_values": {first_name: initial, name: value},
+                            "available_at_utc": edition["available_at_utc"],
+                        }
+                    )
+                    break
+    return conflicts
+
+
+def pair_fields(pair, day, prior_day, name, prior_name, edition, prior):
+    for series in SERIES:
+        row = edition[series]
+        original = prior[series]
+        pair[series].update(
+            {
+                "week_ending": row["week_ending"],
+                "prior_week_ending": original["week_ending"],
+                "advance": row["advance"],
+                "previous_advance": original["advance"],
+                "previous_revised": row["previous_revised"],
+                "published_weekly_change": row["published_weekly_change"],
+                "citations": {
+                    field: f"{day}/{name}#{series}/{field}"
+                    for field in ("advance", "previous_revised", "published_weekly_change")
+                }
+                | {"previous_advance": f"{prior_day}/{prior_name}#{series}/advance"},
+            }
+        )
 
 
 def source_pairs(archive, day, cutoff):
@@ -49,13 +98,18 @@ def source_pairs(archive, day, cutoff):
         current = verified_attempts(archive, day, cutoff)
     except UNREADABLE as error:
         return {"status": "invalid_archive", "reason": str(error), "pairs": {}}
+    conflicts = [
+        *edition_conflicts("prior", previous, PRIOR_FIELDS),
+        *edition_conflicts("current", current, CURRENT_FIELDS),
+    ]
     if not previous:
-        return {"status": "prior_edition_not_observed", "pairs": {}}
+        return {"status": "prior_edition_not_observed", "pairs": {}, "conflicts": conflicts}
     prior_name, prior = min(previous.items(), key=lambda item: stamp(item[1]["available_at_utc"]))
     pairs = {}
     for name, edition in current.items():
         try:
             (pair,) = claims.reconcile_editions([prior, edition])
+            pair_fields(pair, day, prior_day, name, prior_name, edition, prior)
         except ValueError as error:
             pairs[name] = {"status": "unmatched_revision", "reason": str(error)}
             continue
@@ -68,10 +122,23 @@ def source_pairs(archive, day, cutoff):
             "prior_receipt_sha256": prior["receipt_sha256"],
             "current_receipt_sha256": edition["receipt_sha256"],
         }
-    return {"status": "checked" if current else "current_edition_not_observed", "pairs": pairs}
+    status = (
+        "conflicting_editions"
+        if conflicts
+        else "checked"
+        if current
+        else "current_edition_not_observed"
+    )
+    return {"status": status, "pairs": pairs, "conflicts": conflicts}
+
+
+def visible_conflicts(sources, cutoff):
+    return [row for row in sources.get("conflicts", []) if stamp(row["available_at_utc"]) <= cutoff]
 
 
 def visible_pair_names(sources, cutoff):
+    if visible_conflicts(sources, cutoff):
+        return []
     return [
         name
         for name, pair in sources["pairs"].items()
@@ -145,9 +212,12 @@ def readout(archive, folder, day, cutoff, windows):
         opening_sources = (
             sources if cutoff == opening_cutoff else source_pairs(archive, day, opening_cutoff)
         )
+        visible_names = visible_pair_names(opening_sources, opening_cutoff)
         opening_inputs = {
             "claims_status": opening_sources["status"],
-            "verified_claims_pairs": visible_pair_names(opening_sources, opening_cutoff),
+            "verified_claims_pairs": visible_names,
+            "claims_evidence": {name: opening_sources["pairs"][name] for name in visible_names},
+            "claims_conflicts": visible_conflicts(opening_sources, opening_cutoff),
             "paired_minute_bars": paired_opening_coverage(visible),
         }
     return {
