@@ -2597,6 +2597,16 @@ not verify that observation. The check uses local receipt times, and
 the result gives no account-type or order-reservation qualification.
 [Offline cash rehearsal](../research/working-notebook.md#e507-reproduce-the-current-usd-settlement-balance-from-ibkr-callbacks)
 
+The capture can also retain native `error` callbacks with an integer
+`code` and native `connectionClosed` callbacks. A broker-server
+disconnect invalidates the active cash download, even while the
+local API socket is open. After a restoration notice, the audit
+requires a new pinned subscription, a completed account download,
+and the requested USD balance. Market-data farm notices leave the
+cash check alone. The result includes the code and local clock of
+the last account-relevant notice.
+[IBKR error codes](https://www.interactivebrokers.com/docs/tws-api/doc/error/codes) · [Recovery rehearsal](../research/working-notebook.md#e517-withhold-ibkr-cash-through-broker-reconnects)
+
 ### Historical IEX and SIP coverage
 
 The project uses IEX for live-data readiness and SIP for the registered

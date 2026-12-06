@@ -16,6 +16,26 @@ EASTERN = ZoneInfo("America/New_York")
 SECURITIES_KEY = "SettledCashByDate-S"
 TOTAL_KEY = "SettledCashByDate"
 DATED_AMOUNT = re.compile(r"(\d{8}):([+-]?\d+(?:\.\d+)?)", re.ASCII)
+SERVER_LOST = {1100, 2110}
+SERVER_RESTORED = {1101, 1102}
+UNRELATED_FARM_NOTICES = {2103, 2104, 2105, 2106, 2107, 2108, 2158}
+ACCOUNT_INTERRUPTED = {513, 2100, 2101}
+
+
+def account_notice(code):
+    if type(code) is not int:
+        raise ValueError("IBKR error callbacks require an integer code")
+    if code in UNRELATED_FARM_NOTICES:
+        return None
+    if code in SERVER_LOST:
+        return "broker_connection_lost"
+    if code in SERVER_RESTORED:
+        return "fresh_account_download_required_after_restore"
+    if code == 1300:
+        return "api_socket_reset"
+    if code in ACCOUNT_INTERRUPTED:
+        return "account_subscription_interrupted"
+    return "unclassified_ibkr_error"
 
 
 def parse_settled_cash(value: str) -> tuple[tuple[date, Decimal], ...]:
@@ -72,6 +92,8 @@ def examine_cash_updates(
     digest = sha256()
     epoch = None
     previous = None
+    server_down = False
+    last_notice = None
     for line in lines:
         row = json.loads(line)
         received = utc(datetime.fromisoformat(row["received_at_utc"]))
@@ -82,15 +104,33 @@ def examine_cash_updates(
         previous = received
         digest.update(line)
         callback = row["callback"]
-        if callback == "disconnect":
+        if callback in {"disconnect", "connectionClosed"}:
+            server_down = False
             if epoch is not None:
                 epoch.blocker = "disconnected"
+            continue
+        if callback == "error":
+            code = row["code"]
+            if reason := account_notice(code):
+                if code in SERVER_LOST:
+                    server_down = True
+                elif code in SERVER_RESTORED or code == 1300:
+                    server_down = False
+                last_notice = {
+                    "code": code,
+                    "received_at_utc": received.isoformat(),
+                    "reason": reason,
+                }
+                if epoch is not None:
+                    epoch.blocker = reason
             continue
         if callback not in {"subscription_started", "updateAccountValue", "accountDownloadEnd"}:
             raise ValueError("Unexpected event in the retained IBKR callback stream")
         account_matches = compare_digest(sha256(row["account"].encode()).hexdigest(), account_pin)
         if callback == "subscription_started":
             epoch = AccountDownload(received)
+            if server_down:
+                epoch.blocker = "broker_connection_lost"
         if epoch is None:
             raise ValueError("IBKR callbacks require a local subscription start record")
         if not account_matches:
@@ -112,6 +152,8 @@ def examine_cash_updates(
         "balance_key": balance_key,
         "callback_prefix_sha256": digest.hexdigest(),
     }
+    if last_notice is not None:
+        result["last_account_notice"] = last_notice
     if epoch is not None:
         result["subscription_started_at_utc"] = epoch.started_at.isoformat()
         if epoch.completed_at is not None:

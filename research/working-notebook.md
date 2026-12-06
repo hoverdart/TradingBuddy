@@ -9224,3 +9224,29 @@ uv run python scripts/verify_release_claim.py --edition 2026-10 \
 
 Private rehearsal `20261206T082343085137Z.json` has SHA-256
 `b28705ec8c014d19ac00e6302f26049981d8d5c1348a035c9409b0084dca16b6`.
+
+### E517. Withhold IBKR cash through broker reconnects
+
+IBKR distinguishes a broker-server interruption from an API socket
+closing. The cash audit now reads both types of notice and also
+recognizes an ended or rejected account subscription. A restoration
+notice alone leaves the cash unavailable. The audit requires a new
+pinned subscription and account download with a current USD securities
+balance. Market and historical data-farm notices leave the cash
+check alone.
+[IBKR error codes](https://www.interactivebrokers.com/docs/tws-api/doc/error/codes) · [IBKR account updates](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/updates)
+
+Nine command-line checks replayed a synthetic callback stream around
+the broker's documented balance example. The prior balance was
+available one microsecond before the interruption and withheld at the
+interruption. A later buying-power update, a restored connection, and
+a completed download containing the base-currency alias each left the
+cash unavailable. An explicit USD balance in the new download restored
+the observation. A subsequent subscription cancellation withheld it
+again.
+
+Private rehearsal `20261206T082803602099Z.json` has SHA-256
+`87e9453e85954a57585bbd7f43f84d977176ad8f27dcb8860a300dd97c2c677d`.
+An authenticated cash-account observation and proof of order reserves
+and sale settlement remain pending.
+[Offline callback audit](../scripts/audit_ibkr_cash_updates.py)
