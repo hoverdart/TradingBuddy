@@ -1688,6 +1688,14 @@ check it shows whether the full set had arrived or committed by
 The saved shadow decision still uses the nominal cutoff.
 [H1 input timing](../research/working-notebook.md#e505-measure-when-h1s-exact-bar-inputs-become-available)
 
+The December 11 report also checks whether a two-sided IEX XLF quote
+arrived after the first H1 input set was fully committed. It requires
+the exchange event and local receipt to follow the final required
+bar commit on the same subscription, within the observer deadline.
+This uses quotes received by the collector. Quote disk visibility at
+the decision process remains unverified.
+[H1 quote handoff](../research/working-notebook.md#e509-check-for-an-iex-quote-after-the-h1-bar-commits)
+
 The 45-minute collector also publishes an H1-specific committed prefix
 for the 10:01 a.m. Eastern cutoff. The observation-only shadow reader
 can record a decision when that prefix is published. Its 10:19 audit

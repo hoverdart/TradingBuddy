@@ -89,7 +89,12 @@ def completed_attempt(root, session, as_of, attempt, started, started_available,
     scopes = ["include_quote_connections"]
     required = REQUIRED
     if session == opening.EXTENDED_SESSION:
-        scopes += ["include_wick_inputs", "include_h1_reconciliation", "include_h1_inputs"]
+        scopes += [
+            "include_wick_inputs",
+            "include_h1_reconciliation",
+            "include_h1_inputs",
+            "include_h1_quote_handoff",
+        ]
         required += EXTENDED
     if not all(metadata.get(scope) is True for scope in scopes):
         raise ValueError("Opening report omitted a scheduled scope")

@@ -86,6 +86,7 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         "--include-wick-inputs",
         "--include-h1-reconciliation",
         "--include-h1-inputs",
+        "--include-h1-quote-handoff",
     ]
     monkeypatch.setattr(sys, "argv", receipts_args)
     monkeypatch.setattr(receipts, "datetime", ReportClock)
@@ -766,11 +767,7 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         "verification_sha256": "verified-digest",
         "verification_available_at_utc": (opened + timedelta(minutes=48)).isoformat(),
     }
-    monkeypatch.setattr(
-        receipts,
-        "iex_opening",
-        lambda *_, include_wick_inputs=False, include_h1_inputs=False: original,
-    )
+    monkeypatch.setattr(receipts, "iex_opening", lambda *_, **__: original)
     body_time = last_page - timedelta(milliseconds=15)
     report = {
         "stream_verification_sha256": original["verification_sha256"],

@@ -229,6 +229,11 @@ def read_saved_report(path, now, sessions):
     include_h1_inputs = receipt.get("include_h1_inputs", False)
     if "include_h1_inputs" in receipt and include_h1_inputs is not True:
         raise ValueError("Unexpected H1 bar input scope in retained opening research report")
+    include_h1_quote_handoff = receipt.get("include_h1_quote_handoff", False)
+    if "include_h1_quote_handoff" in receipt and (
+        include_h1_quote_handoff is not True or not include_h1_inputs
+    ):
+        raise ValueError("Unexpected H1 quote handoff scope in retained opening research report")
     return by_session, {
         "receipt_sha256": sha256(raw).hexdigest(),
         "checked_at_utc": checked.isoformat(),
@@ -237,6 +242,7 @@ def read_saved_report(path, now, sessions):
         **({"include_wick_inputs": True} if include_wick_inputs else {}),
         **({"include_h1_reconciliation": True} if include_h1_reconciliation else {}),
         **({"include_h1_inputs": True} if include_h1_inputs else {}),
+        **({"include_h1_quote_handoff": True} if include_h1_quote_handoff else {}),
     }
 
 

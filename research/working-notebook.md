@@ -9039,3 +9039,28 @@ delivery therefore remain unverified.
 
 Private deployment receipt `20261206T074200155965Z` has SHA-256
 `55c9699cc9795a349fceeb2d3dc5713015506a5b4c920ba9de938e35663efc73`.
+
+### E509. Check for an IEX quote after the H1 bar commits
+
+The December 11 report now checks whether the collector received an
+unambiguous two-sided XLF quote after all required H1 bars were
+committed. Both the exchange event and local quote receipt must be
+strictly after the last bar commit. The check stays on the same
+subscription through the 10:01:45 observer deadline and records the
+quote frame hash, waiting time and spread.
+[Quote handoff audit](../scripts/opening_quote_handoff.py)
+
+The 45-minute archive records quote receipt times but lacks per-frame
+quote disk commit times. The audit shows what reached the collector
+and when. The saved H1 decision continues to use its original cutoff.
+In rehearsal, a quote received at 10:01:04 appeared in the audit, and
+a quote received at 10:01:46 did not. Both cases reproduced the saved
+10:01 abstention. A real December 4 IEX quote arrived 33.106 ms after
+the fixed 17:44:30 UTC preflight anchor. That preflight measured quote
+receipt timing alone.
+
+The December 11 publisher and operator check are loaded with the new
+scope. The prior H1 input report also reproduced. Private receipt
+`20261206T074714858234Z` has SHA-256
+`16dc3b76d18f6c3cef2e0ac6ea125c70e230058a7d52367fe772f5e0d9180ac1`.
+The real opening quote handoff remains pending.

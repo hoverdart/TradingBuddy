@@ -15,6 +15,7 @@ import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
 from opening_context_receipts import opening_context_status, read_saved_report, verify_saved_context
+from opening_quote_handoff import quote_handoff
 from opening_receipt_publication import publish_timed_report, read_timed_report
 from opening_reference_windows import (
     MINUTE,
@@ -26,6 +27,7 @@ from opening_reference_windows import (
 from probe_alpaca_stream import (
     H1_ENTRY_MINUTES,
     MODEL_MINUTES,
+    QUOTE_FRAMES_FILE,
     RESEARCH_MINUTES,
     SYMBOLS,
     opening_bounds,
@@ -211,6 +213,7 @@ def iex_opening(
     *,
     include_wick_inputs=False,
     include_h1_inputs=False,
+    include_h1_quote_handoff=False,
 ):
     attempt, manifest, blocker = opening_capture(root, session, checked_at, minutes)
     if blocker:
@@ -240,20 +243,26 @@ def iex_opening(
     if minutes == MODEL_MINUTES:
         result["bar_cutoff_outcome"], _ = opening_stream.cutoff_outcome(verified)
     else:
+        observer_deadline = (
+            opening_bounds(session, minutes=H1_ENTRY_MINUTES)[1] if include_h1_inputs else None
+        )
         result["bar_capture_status"] = verified["status"]
-        result["opening_reference_coverage"] = opening_reference_receipts(
+        references = opening_reference_receipts(
             verified,
             observations,
             opening,
             minutes,
             missing_bars_only=bool(source["missing"]) and not source["interruptions"],
             include_wick_inputs=include_wick_inputs,
-            h1_observer_deadline=(
-                opening_bounds(session, minutes=H1_ENTRY_MINUTES)[1] if include_h1_inputs else None
-            ),
+            h1_observer_deadline=observer_deadline,
         )
+        result["opening_reference_coverage"] = references
         if quotes["status"] == "verified":
             result["quote_boundary_coverage"] = verified["quote_boundary_coverage"]
+        if include_h1_quote_handoff:
+            result["h1_input_quote_handoff"] = h1_input_quote_handoff(
+                attempt, source, quotes, references, observer_deadline
+            )
     if quotes["status"] == "verified":
         result.update(
             quote_frames_sha256=quotes["frames_sha256"],
@@ -266,6 +275,24 @@ def iex_opening(
     elif reason := quotes.get("reason"):
         result["reason"] = reason
     return result
+
+
+def h1_input_quote_handoff(attempt, manifest, quotes, references, observer_deadline):
+    if quotes["status"] != "verified":
+        return {"status": "quote_archive_unverified"}
+    first = references.get("h1_xlf_inputs", {}).get("at_disk_commit", {}).get(str(H1_ENTRY_MINUTES))
+    complete = first["first_complete_inputs_at_utc"] if first is not None else None
+    raw = opening_stream.safe_read(attempt / QUOTE_FRAMES_FILE) if complete is not None else b""
+    if complete is not None and sha256(raw).hexdigest() != quotes["frames_sha256"]:
+        raise ValueError("Opening quote archive changed during the H1 handoff audit")
+    parse = opening_stream.parse_utc
+    return quote_handoff(
+        raw,
+        parse(complete) if complete is not None else None,
+        observer_deadline,
+        [parse(item) for item in manifest["subscriptions_at"]],
+        [parse(item) for item in manifest.get("status_interruptions_at", ())],
+    )
 
 
 def boundary_status_counts(rows):
@@ -539,6 +566,7 @@ def session_status(
     include_wick_inputs=False,
     include_h1_reconciliation=False,
     include_h1_inputs=False,
+    include_h1_quote_handoff=False,
 ):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
@@ -553,6 +581,7 @@ def session_status(
             minutes,
             include_wick_inputs=include_wick_inputs,
             include_h1_inputs=include_h1_inputs,
+            include_h1_quote_handoff=include_h1_quote_handoff,
         ),
         opening + timedelta(minutes=minutes + 3),
         checked_at,
@@ -622,6 +651,7 @@ def replay_saved_report(saved, metadata, root):
             include_wick_inputs=metadata.get("include_wick_inputs", False),
             include_h1_reconciliation=metadata.get("include_h1_reconciliation", False),
             include_h1_inputs=metadata.get("include_h1_inputs", False),
+            include_h1_quote_handoff=metadata.get("include_h1_quote_handoff", False),
         )
         if row != replayed:
             absent = object()
@@ -677,6 +707,11 @@ def main():
         action="store_true",
         help="Check the frozen H1 bar inputs at each extended opening cutoff",
     )
+    parser.add_argument(
+        "--include-h1-quote-handoff",
+        action="store_true",
+        help="Check the first XLF quote received after the initial H1 bar commits",
+    )
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -685,6 +720,8 @@ def main():
         "--verify-report", type=Path, help="Replay the entire retained report"
     )
     args = parser.parse_args()
+    if args.include_h1_quote_handoff and not args.include_h1_inputs:
+        parser.error("The H1 quote handoff requires the H1 input audit")
     if args.record_attempt and not (args.session and args.retain):
         parser.error("Attempt recording requires one retained session report")
     if (args.verify_context or args.verify_report) and (
@@ -694,6 +731,7 @@ def main():
         or args.include_wick_inputs
         or args.include_h1_reconciliation
         or args.include_h1_inputs
+        or args.include_h1_quote_handoff
     ):
         parser.error(
             "Report verification uses the retained scope and accepts no new report options"
@@ -730,6 +768,7 @@ def main():
             **({"include_wick_inputs": True} if args.include_wick_inputs else {}),
             **({"include_h1_reconciliation": True} if args.include_h1_reconciliation else {}),
             **({"include_h1_inputs": True} if args.include_h1_inputs else {}),
+            **({"include_h1_quote_handoff": True} if args.include_h1_quote_handoff else {}),
             "sessions": [
                 session_status(
                     root,
@@ -739,6 +778,7 @@ def main():
                     include_wick_inputs=args.include_wick_inputs,
                     include_h1_reconciliation=args.include_h1_reconciliation,
                     include_h1_inputs=args.include_h1_inputs,
+                    include_h1_quote_handoff=args.include_h1_quote_handoff,
                 )
                 for session in sessions
             ],
