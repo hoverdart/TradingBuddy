@@ -15,7 +15,12 @@ import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
 from opening_context_receipts import opening_context_status, read_saved_report, verify_saved_context
 from opening_receipt_publication import read_timed_report
-from opening_reference_windows import MINUTE, OPENING_RANGE_MINUTES, reference_windows
+from opening_reference_windows import (
+    MINUTE,
+    OPENING_RANGE_MINUTES,
+    reference_windows,
+    wick_input_windows,
+)
 from probe_alpaca_stream import MODEL_MINUTES, RESEARCH_MINUTES, SYMBOLS, opening_bounds
 from probe_alpaca_stream import opening_archive as opening_archive
 from verify_alpaca_stream import opening_capture
@@ -51,7 +56,9 @@ def scheduled(check, scheduled_at, checked_at):
     return {"scheduled_at_utc": scheduled_at.isoformat(), **result}
 
 
-def opening_reference_receipts(verified, observations, opening, minutes, *, missing_bars_only):
+def opening_reference_receipts(
+    verified, observations, opening, minutes, *, missing_bars_only, include_wick_inputs=False
+):
     checked_separately = {"missing_duplicate_or_early_bar"}
     if missing_bars_only:
         checked_separately.add("capture_incomplete_or_interrupted")
@@ -66,11 +73,14 @@ def opening_reference_receipts(verified, observations, opening, minutes, *, miss
         by_frame.setdefault(key, opening_stream.parse_utc(item["committed_at_utc"]))
 
     received, committed = ({symbol: {} for symbol in SYMBOLS} for _ in range(2))
+    xlf_positive_volume = set()
     for item in observations:
         symbol, stamp = item.symbol, item.bar.start
         if stamp in received[symbol] or item.received_time < item.bar.end:
             return {"status": "unverified", "reason": "duplicate_or_early_initial_bar"}
         received[symbol][stamp] = item.available_at
+        if include_wick_inputs and symbol == "XLF" and item.bar.volume > 0:
+            xlf_positive_volume.add(stamp)
         if commits is not None:
             key = item.vendor_response_hash, item.received_time
             if key not in by_frame:
@@ -88,16 +98,39 @@ def opening_reference_receipts(verified, observations, opening, minutes, *, miss
             for label, clocks in {**by_symbol, "paired": paired}.items()
         }
 
-    return {
+    report = {
         "status": "verified",
         "bar_version": "first_published",
         "at_local_receipt": coverage(received),
         "frame_commit_evidence": "not_observed" if commits is None else "verified",
         **({"at_disk_commit": coverage(committed)} if commits is not None else {}),
     }
+    if include_wick_inputs:
+        report["h2_xlf_inputs"] = {
+            "at_local_receipt": wick_input_windows(expected, received["XLF"], xlf_positive_volume),
+            **(
+                {
+                    "at_disk_commit": wick_input_windows(
+                        expected, committed["XLF"], xlf_positive_volume
+                    )
+                }
+                if commits is not None
+                else {}
+            ),
+        }
+    return report
 
 
-def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINUTES):
+def iex_opening(
+    root,
+    session,
+    checked_at,
+    opening,
+    deadline,
+    minutes=MODEL_MINUTES,
+    *,
+    include_wick_inputs=False,
+):
     attempt, manifest, blocker = opening_capture(root, session, checked_at, minutes)
     if blocker:
         status = "incomplete" if attempt else "not_observed"
@@ -133,6 +166,7 @@ def iex_opening(root, session, checked_at, opening, deadline, minutes=MODEL_MINU
             opening,
             minutes,
             missing_bars_only=bool(source["missing"]) and not source["interruptions"],
+            include_wick_inputs=include_wick_inputs,
         )
         if quotes["status"] == "verified":
             result["quote_boundary_coverage"] = verified["quote_boundary_coverage"]
@@ -412,12 +446,22 @@ def delayed_history(root, session, checked_at, reference, candles):
     }
 
 
-def session_status(root, session, checked_at, *, include_quote_connections=False):
+def session_status(
+    root, session, checked_at, *, include_quote_connections=False, include_wick_inputs=False
+):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
     opening, deadline = opening_bounds(session, minutes=minutes)
     stream = scheduled(
-        lambda: iex_opening(root, session, checked_at, opening, deadline, minutes),
+        lambda: iex_opening(
+            root,
+            session,
+            checked_at,
+            opening,
+            deadline,
+            minutes,
+            include_wick_inputs=include_wick_inputs,
+        ),
         opening + timedelta(minutes=minutes + 3),
         checked_at,
     )
@@ -474,6 +518,7 @@ def verify_saved_report(path, root, now):
             session,
             checked,
             include_quote_connections=metadata.get("include_quote_connections", False),
+            include_wick_inputs=metadata.get("include_wick_inputs", False),
         )
         if row != replayed:
             absent = object()
@@ -499,6 +544,11 @@ def main():
         action="store_true",
         help="Check the independently published quote connection audit",
     )
+    parser.add_argument(
+        "--include-wick-inputs",
+        action="store_true",
+        help="Check when H2's XLF bar inputs were received and committed in the extended capture",
+    )
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -508,7 +558,7 @@ def main():
     )
     args = parser.parse_args()
     if (args.verify_context or args.verify_report) and (
-        args.session or args.retain or args.include_quote_connections
+        args.session or args.retain or args.include_quote_connections or args.include_wick_inputs
     ):
         parser.error(
             "Report verification uses the retained scope and accepts no new report options"
@@ -531,12 +581,14 @@ def main():
             "scope": "scheduled_opening_research_input_receipts",
             "checked_at_utc": checked_at.isoformat(),
             **({"include_quote_connections": True} if args.include_quote_connections else {}),
+            **({"include_wick_inputs": True} if args.include_wick_inputs else {}),
             "sessions": [
                 session_status(
                     root,
                     session,
                     checked_at,
                     include_quote_connections=args.include_quote_connections,
+                    include_wick_inputs=args.include_wick_inputs,
                 )
                 for session in sessions
             ],

@@ -600,7 +600,7 @@ def test_history_waits_for_pages_and_retains_verified_differences(tmp_path, monk
         "verification_sha256": "verified-digest",
         "verification_available_at_utc": (opened + timedelta(minutes=48)).isoformat(),
     }
-    monkeypatch.setattr(receipts, "iex_opening", lambda *_: original)
+    monkeypatch.setattr(receipts, "iex_opening", lambda *_, include_wick_inputs=False: original)
     body_time = last_page - timedelta(milliseconds=15)
     report = {
         "stream_verification_sha256": original["verification_sha256"],
@@ -780,7 +780,7 @@ def test_opening_reference_coverage_uses_receive_and_committed_clocks_independen
                 "v": 1,
             }
             received = end + tick if offset == 31 and symbol == "SPY" else end
-            committed = received + tick if offset == 30 and symbol == "XLF" else received
+            committed = received + tick if offset in (30, 34) and symbol == "XLF" else received
             ((_, observation),) = probe.opening_bar_events(
                 json.dumps([row]), [row], received, opening, session, minutes=minutes
             )
@@ -807,6 +807,36 @@ def test_opening_reference_coverage_uses_receive_and_committed_clocks_independen
     assert result["at_local_receipt"]["paired"]["32"]["max_complete_trailing_lookback_minutes"] == 0
     assert result["at_disk_commit"]["paired"]["33"]["max_complete_trailing_lookback_minutes"] == 31
     assert result["at_disk_commit"]["paired"]["45"]["opening_range_and_test_pair_complete"]
+    assert "h2_xlf_inputs" not in result
+
+    with_wick = receipts.opening_reference_receipts(
+        verified, observations, opening, minutes, missing_bars_only=False, include_wick_inputs=True
+    )
+    wick = with_wick["h2_xlf_inputs"]
+    assert list(wick["at_local_receipt"]) == ["35", "40", "45"]
+    assert wick["at_local_receipt"]["35"]["status"] == "inputs_available_at_cutoff"
+    assert wick["at_disk_commit"]["35"] == {
+        "cutoff_utc": (opening + 35 * receipts.MINUTE).isoformat(),
+        "status": "history_incomplete_at_cutoff",
+        "required_minutes": 35,
+        "unrecorded_minutes": [],
+        "minutes_available_after_cutoff": [(opening + 34 * receipts.MINUTE).isoformat()],
+        "final_minute_positive_volume_at_cutoff": None,
+        "first_complete_history_at_utc": (opening + 35 * receipts.MINUTE + tick).isoformat(),
+    }
+    assert wick["at_disk_commit"]["40"]["status"] == "inputs_available_at_cutoff"
+    assert wick["at_disk_commit"]["45"]["status"] == "inputs_available_at_cutoff"
+
+    missing_minute = opening + 41 * receipts.MINUTE
+    trimmed = [
+        item for item in observations if (item.symbol, item.event_time) != ("XLF", missing_minute)
+    ]
+    with_gap = receipts.opening_reference_receipts(
+        verified, trimmed, opening, minutes, missing_bars_only=True, include_wick_inputs=True
+    )["h2_xlf_inputs"]["at_disk_commit"]["45"]
+    assert with_gap["unrecorded_minutes"] == [missing_minute.isoformat()]
+    assert not with_gap["minutes_available_after_cutoff"]
+    assert with_gap["first_complete_history_at_utc"] is None
 
     removed = receipts.opening_reference_receipts(
         {**verified, "frame_commit_receipts": commits[1:]},
@@ -827,6 +857,18 @@ def test_opening_reference_coverage_uses_receive_and_committed_clocks_independen
         "status": "unverified",
         "capture_blockers": ["capture_incomplete_or_interrupted"],
     }
+
+
+def test_wick_input_clock_requires_positive_volume_on_the_current_minute_only():
+    opening, _ = receipts.opening_bounds(receipts.EXTENDED_SESSION, minutes=45)
+    expected = [opening + offset * receipts.MINUTE for offset in range(45)]
+    available = {minute: minute + receipts.MINUTE for minute in expected}
+    positive = set(expected).difference((expected[5], expected[39]))
+    windows = receipts.wick_input_windows(expected, available, positive)
+    assert windows["35"]["status"] == "inputs_available_at_cutoff"
+    assert windows["40"]["status"] == "final_minute_lacks_positive_volume"
+    assert windows["40"]["final_minute_positive_volume_at_cutoff"] is False
+    assert windows["45"]["status"] == "inputs_available_at_cutoff"
 
 
 def test_late_candles_bind_to_the_reference_capture_without_reclassifying_original_close(

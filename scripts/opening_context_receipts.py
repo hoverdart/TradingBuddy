@@ -220,11 +220,15 @@ def read_saved_report(path, now, sessions):
     include_connections = receipt.get("include_quote_connections", False)
     if "include_quote_connections" in receipt and include_connections is not True:
         raise ValueError("Unexpected quote connection scope in retained opening research report")
+    include_wick_inputs = receipt.get("include_wick_inputs", False)
+    if "include_wick_inputs" in receipt and include_wick_inputs is not True:
+        raise ValueError("Unexpected wick input scope in retained opening research report")
     return by_session, {
         "receipt_sha256": sha256(raw).hexdigest(),
         "checked_at_utc": checked.isoformat(),
         "available_at_utc": available.isoformat(),
         **({"include_quote_connections": True} if include_connections else {}),
+        **({"include_wick_inputs": True} if include_wick_inputs else {}),
     }
 
 

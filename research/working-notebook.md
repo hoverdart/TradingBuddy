@@ -8769,3 +8769,33 @@ and 10:19 a.m. Eastern. Its off-window launch passed. Private receipt
 `20261206T064238552602Z` has SHA-256
 `31e30dbe6b8cb4e79d8938debb0f84c21727de2af95fd59875df68974ce87859`.
 The market-hours run remains pending.
+
+### E498. Check the five-minute wick inputs at their original clocks
+
+The December 11 report now checks H2 at 10:05, 10:10, and 10:15 a.m.
+Eastern. The frozen rule needs XLF's minute history from the open both
+for the candle and for session VWAP. The audit checks only availability
+and positive volume on the final minute. It records which bars were
+unobserved, which became visible after the boundary, and when the
+complete history first existed. Local receipt and disk commit are
+separate clocks. [Frozen H2 rule](../src/tradingbuddy/strategies/wick_rejection.py) · [Receipt audit](../scripts/check_opening_research_receipts.py)
+
+In the real December 2 and 4 IEX captures, the last required XLF bar
+arrived late at all twelve five-minute boundaries through 10:00.
+Delays ranged from 52.585 to 228.635 ms. Those captures ended before
+the 35-minute H2 warmup. The private `dec02-dec04-warmup-context.json`
+receipt has SHA-256
+`d30d82c5d8a47837be18aff21ae91c4b1d7861b844feae46b983a6975a7393e8`.
+
+The extended synthetic IEX capture reproduced the complete H2 history
+one microsecond after each scheduled boundary, with all three original
+cutoffs missing their final minute. A second case received the final
+minute at the cutoff and committed it one microsecond later. The two
+views then disagreed at that cutoff. These observations leave the
+registered strategy clock in force.
+
+The private runtime replayed three previous reports and the new
+scoped preflight. The loaded 10:53 a.m. Eastern job passed its
+off-window launch check. Deployment receipt `20261206T064850879410Z`
+has SHA-256 `2e94206133e67fff7509cda24b375526891c1f6d5b325ffe40c60980d11fe4b6`.
+The market-hours H2 input result remains pending.

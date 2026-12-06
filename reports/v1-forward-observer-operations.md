@@ -1674,6 +1674,13 @@ out of the disk view when the sync finished one microsecond later.
 The December 11 market observation is still pending.
 [Scheduled receipt checker](../scripts/check_opening_research_receipts.py)
 
+The 10:53 report also checks the XLF history required for H2 at
+10:05, 10:10, and 10:15 a.m. Eastern. It records unobserved minutes,
+minutes that became available after the cutoff, and the first time
+the full history was present, using both local receipt and disk
+commit clocks. The December 11 job is loaded with this scope.
+[H2 input timing](../research/working-notebook.md#e498-check-the-five-minute-wick-inputs-at-their-original-clocks)
+
 The 45-minute collector also publishes an H1-specific committed prefix
 for the 10:01 a.m. Eastern cutoff. The observation-only shadow reader
 can record a decision when that prefix is published. Its 10:19 audit

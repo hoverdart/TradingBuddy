@@ -674,6 +674,17 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
         "max_complete_trailing_lookback_minutes": 1,
     }
     assert reference["at_disk_commit"] == reference["at_local_receipt"]
+    h2 = research_receipts.iex_opening(
+        tmp_path,
+        session,
+        reviewed_at,
+        opening,
+        deadline,
+        minutes,
+        include_wick_inputs=True,
+    )["opening_reference_coverage"]["h2_xlf_inputs"]
+    assert h2["at_disk_commit"]["35"]["status"] == "history_incomplete_at_cutoff"
+    assert len(h2["at_disk_commit"]["35"]["unrecorded_minutes"]) == 32
 
     monkeypatch.setattr(verify, "datetime", datetime)
     agreement = quote_agreement.receipt_audit(archive)
