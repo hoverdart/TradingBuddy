@@ -2717,6 +2717,27 @@ Both responses omitted `settled_cash`, `cash_withdrawable` and
 receipt times and keeps the settled-cash gate unverified. The account was
 flat and had no fills. [Broker cash field review](../research/reviews/2026-12-04-equity-settlement-calendar.md#what-the-alpaca-paper-account-exposes)
 
+#### Verify the supervised recovery journal
+
+```sh
+uv run --no-sync python scripts/audit_paper_recovery_drill.py
+```
+
+The audit reads the pinned account's local supervisor and intent
+journals. It checks a single submission attempt, the broker observation
+before SIGKILL, zero acknowledgements to the stopped executor, and two
+committed post-kill recoveries. Both recoveries must match the saved
+order and fill history. The partial-fill verdict requires a
+`partially_filled` observation before the kill.
+An unfinished sequence stays incomplete. The verdict applies to the
+retained files. A separate broker read is required to confirm the
+current order and fill state.
+
+Pass `--fixture-dir` for a fake-broker rehearsal. The audit labels this
+source synthetic and checks the actual request count in the fixture's
+broker ledger. Both modes read the files under shared locks and report
+their SHA-256 hashes without including the account or the broker ID.
+
 ### Inspect an offline IBKR cash update capture
 
 Use `scripts/capture_ibkr_cash_updates.py` to collect one account

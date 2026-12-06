@@ -9672,3 +9672,23 @@ has SHA-256
 `ec56bed7dd7f2f1700d191bfe2f6cbcb5593d205f4defe71c70174028ca25775`.
 The market-hours observation is still pending.
 [Shadow observer operations](../reports/v1-forward-observer-operations.md#december-11-h1-cutoff-readout)
+
+### E533. Reproduce the paper drill from its committed journals
+
+The new offline audit matches the supervisor's order and pre-kill fill
+observation to the original intent and both committed restart reads. It
+checks the fault sequence, the withheld acknowledgement and the fill
+and cash identities. In a fresh fake-broker run it recovered one share
+twice and counted one request in the fixture's separate broker ledger.
+Fixtures rejected a duplicate request, a conflicting committed recovery
+and a partial-fill claim based only on a cancellation with shares.
+
+The pinned paper journal still reported zero intents and zero submission
+attempts. The audit reproduced both outcomes without credentials or
+network calls. It will verify the locally retained evidence after the
+approved broker drill. A separate broker read is needed to confirm the
+actual order and fill state.
+
+The private `supervised-paper-local-audit-fn39wpyg/audit.json` has SHA-256
+`f25b1f1be7f13bc00e3ae010385c09c8306680b4c42ecde13a3bb88ac2b67780`.
+[Audit command](../scripts/audit_paper_recovery_drill.py) · [Operator notes](../reports/v1-forward-observer-operations.md#verify-the-supervised-recovery-journal)
