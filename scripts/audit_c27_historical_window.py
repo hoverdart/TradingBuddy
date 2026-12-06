@@ -1,4 +1,4 @@
-"""Measure historical IEX minute coverage around quarterly household-credit releases."""
+"""Measure historical minute coverage around quarterly household-credit releases."""
 
 import argparse
 import json
@@ -22,15 +22,17 @@ from tradingbuddy.data.calendar import schedule
 from tradingbuddy.research.registration import publish
 
 ARCHIVE = Path("data/quarantine/c27-iex-release-window-v1")
+ARCHIVES = {"iex": ARCHIVE, "sip": Path("data/quarantine/c27-sip-release-window-v1")}
 SYMBOLS = ("XLF", "SPY")
-FEED = "iex"
 MINUTE = timedelta(minutes=1)
 HORIZONS = (5, 15, 30, 60)
 
 
-def plan(source):
+def plan(source, *, feed="iex"):
     if source.get("scope") != "c27_household_credit_release_context":
         raise ValueError("A verified household-credit release context archive is required")
+    if feed not in ARCHIVES:
+        raise ValueError("Historical coverage supports IEX and SIP")
     dates = {}
     for edition in sorted(source["editions"].values(), key=lambda row: row["release_date_et"]):
         day = edition["release_date_et"]
@@ -44,17 +46,17 @@ def plan(source):
         dates[day] = {
             "scheduled_release_at_utc": release.isoformat(),
             "request": historical_request(
-                start, symbols=SYMBOLS, minutes=HORIZONS[-1] + 1, feed=FEED
+                start, symbols=SYMBOLS, minutes=HORIZONS[-1] + 1, feed=feed
             )
             if in_session
             else None,
         }
     return {
-        "scope": "c27_historical_iex_release_window_coverage",
+        "scope": f"c27_historical_{feed}_release_window_coverage",
         "context_report_sha256": source["report_sha256"],
         "context_available_at_utc": source["available_at_utc"],
         "symbols": list(SYMBOLS),
-        "feed": FEED,
+        "feed": feed,
         "post_release_minutes": list(HORIZONS),
         "availability_basis": "historical_rest_retrieval",
         "dates": dates,
@@ -168,22 +170,97 @@ def collect(folder, binding):
     return verify(folder, publication, binding)
 
 
+def compare_coverage(iex, sip):
+    differences = {}
+    for day, row in iex["coverage"].items():
+        if row["status"] == "outside_exchange_session":
+            continue
+        other = sip["coverage"][day]
+        missing = {}
+        for symbol in iex["symbols"]:
+            left = set(row["missing_minute_numbers_by_symbol"][symbol])
+            right = set(other["missing_minute_numbers_by_symbol"][symbol])
+            if left or right:
+                missing[symbol] = {
+                    "missing_in_iex_only": sorted(left - right),
+                    "missing_in_sip_only": sorted(right - left),
+                    "missing_in_both_feeds": sorted(left & right),
+                }
+        if missing:
+            differences[day] = missing
+    return {
+        "status": "compared",
+        "scope": "c27_separate_historical_release_window_feeds",
+        "context_report_sha256": iex["context_report_sha256"],
+        "available_at_utc": max(
+            stamp(report["available_at_utc"]) for report in (iex, sip)
+        ).isoformat(),
+        "release_dates": len(iex["dates"]),
+        "feeds": {
+            report["feed"]: {
+                key: report[key]
+                for key in (
+                    "archive",
+                    "available_at_utc",
+                    "report_sha256",
+                    "eligible_session_count",
+                    "sessions_with_preceding_minute_pair",
+                    "sessions_complete_including_preceding_minute",
+                )
+            }
+            for report in (iex, sip)
+        },
+        "minutes_with_missing_bars": differences,
+    }
+
+
+def compare(root, release, calendar, names, cutoff):
+    retained = []
+    for feed, name in names.items():
+        folder = context.attempt(checked(root / ARCHIVES[feed]), name)
+        publication = read_timed_report(checked(folder / "coverage.json"), cutoff)
+        if publication is None:
+            return {"status": "not_observed"}
+        retained.append((feed, folder, publication))
+    source = context.verify(calendar, release, min(receipt[1] for _, _, receipt in retained))
+    reports = [
+        verify(folder, publication, plan(source, feed=feed))
+        for feed, folder, publication in retained
+    ]
+    return compare_coverage(*reports)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("plan", "collect", "verify"))
+    parser.add_argument("mode", choices=("plan", "collect", "verify", "compare"))
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--household-archive", required=True)
     parser.add_argument("--context-archive", required=True)
     parser.add_argument("--archive")
+    parser.add_argument("--feed", choices=ARCHIVES)
+    parser.add_argument("--iex-archive")
+    parser.add_argument("--sip-archive")
     parser.add_argument("--as-of", type=stamp)
     args = parser.parse_args()
     clock = now_utc()
-    if args.as_of is not None and (args.mode != "verify" or args.as_of > clock):
-        parser.error("Only verify accepts a past cutoff")
+    if args.as_of is not None and (args.mode not in {"verify", "compare"} or args.as_of > clock):
+        parser.error("Only verify and compare accept a past cutoff")
+    if args.mode == "compare" and (args.feed is not None or args.archive is not None):
+        parser.error("Compare requires the two feed-specific archive flags")
+    if args.mode != "compare" and (args.iex_archive is not None or args.sip_archive is not None):
+        parser.error("Use the feed-specific archive flags with compare")
     cutoff = args.as_of or clock
+    feed = args.feed or "iex"
     try:
         root = _check(args.root, collection=True)
-        parent = checked(root / ARCHIVE)
+        release = context.attempt(checked(root / context.household.ARCHIVE), args.household_archive)
+        calendar = context.attempt(checked(root / context.ARCHIVE), args.context_archive)
+        if args.mode == "compare":
+            names = {"iex": args.iex_archive, "sip": args.sip_archive}
+            report = compare(root, release, calendar, names, cutoff)
+            print(json.dumps(report, indent=2, sort_keys=True))
+            return
+        parent = checked(root / ARCHIVES[feed])
         folder = (
             context.attempt(parent, args.archive) if args.archive or args.mode == "verify" else None
         )
@@ -195,9 +272,7 @@ def main():
             source_cutoff = publication[1]
         else:
             source_cutoff = cutoff
-        release = context.attempt(checked(root / context.household.ARCHIVE), args.household_archive)
-        calendar = context.attempt(checked(root / context.ARCHIVE), args.context_archive)
-        binding = plan(context.verify(calendar, release, source_cutoff))
+        binding = plan(context.verify(calendar, release, source_cutoff), feed=feed)
         if args.mode == "verify":
             report = verify(folder, publication, binding)
         elif args.mode == "collect":

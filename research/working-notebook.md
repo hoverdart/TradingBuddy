@@ -7673,3 +7673,28 @@ available at `2026-12-06T03:07:00.996157Z`, with SHA-256
 The receipts date the later historical retrieval. Original release-day
 market receipt times and quote coverage remain unverified.
 [Coverage audit](../scripts/audit_c27_historical_window.py)
+
+### E464. Compare the same C27 windows on historical SIP
+
+The separate raw SIP requests returned all 61 one-minute bars per symbol
+on all seven release dates, including 10:59 a.m. Eastern. SIP contained all
+nine symbol-minutes missing from the IEX responses, eight for XLF and one
+for SPY. The comparison uses the same symbols, release dates, minute
+bounds, and raw adjustment for each feed. It keeps the two sets of bars
+separate.
+
+| Complete for XLF and SPY, including 10:59 a.m. Eastern | IEX | SIP |
+| --- | ---: | ---: |
+| Through 5 minutes after release | 7/7 | 7/7 |
+| Through 15 minutes | 5/7 | 7/7 |
+| Through 30 minutes | 5/7 | 7/7 |
+| Through 60 minutes | 3/7 | 7/7 |
+
+The private SIP archive `tmpg2fcvx2x` became available locally at
+`2026-12-06T03:10:26.923372Z`, with report SHA-256
+`edd4ef08d857f6b940898a29936b7253c885bb54ef96c304204380d08b0a4f65`.
+The comparison is available from that clock, when both reports are
+visible. The audit confirms historical bar coverage for these requests.
+Release-day market receipt clocks, live SIP entitlement, and executable
+quote coverage remain unverified. The strategy feed remains open.
+[Coverage comparison](../scripts/audit_c27_historical_window.py) · [Alpaca feed definitions](https://docs.alpaca.markets/us/reference/stockbars)
