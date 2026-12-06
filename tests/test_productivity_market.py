@@ -1,7 +1,7 @@
 import base64
 import importlib
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
 
@@ -18,7 +18,7 @@ def market(monkeypatch):
     return importlib.import_module("observe_productivity_market")
 
 
-def receipt(market, name, requested, received, body):
+def receipt(market, name, requested, received, body, *, session=None):
     source = json.dumps(body).encode()
     return {
         "url": market.URL,
@@ -29,7 +29,7 @@ def receipt(market, name, requested, received, body):
         "body": base64.b64encode(source).decode(),
         "body_sha256": sha256(source).hexdigest(),
         "sample": name,
-        "planned_session_date_et": market.SESSION.isoformat(),
+        "planned_session_date_et": (session or market.SESSION).isoformat(),
         "adjustment": "raw",
     }
 
@@ -153,7 +153,9 @@ def test_sampler_claims_each_due_rest_request_once(market, monkeypatch, tmp_path
     calls = []
     monkeypatch.setattr(market.Credentials, "from_environment", object)
     monkeypatch.setattr(market, "now_utc", lambda: clock)
-    monkeypatch.setattr(market, "capture", lambda _path, _credentials, name: calls.append(name))
+    monkeypatch.setattr(
+        market, "capture", lambda _path, _credentials, name, **_: calls.append(name)
+    )
 
     def wait(seconds):
         nonlocal clock
@@ -166,3 +168,73 @@ def test_sampler_claims_each_due_rest_request_once(market, monkeypatch, tmp_path
     clock = launch
     assert market.run_due(folder, launch, windows)
     assert calls == list(samples)
+
+
+def test_claims_snapshots_keep_publisher_visibility_and_the_1000_cutoff(
+    market, monkeypatch, tmp_path
+):
+    claims_market = importlib.import_module("observe_ui_claims_market")
+    publication = importlib.import_module("opening_receipt_publication")
+    day = date(2026, 12, 24)
+    windows = market.calendar_windows(day, claims_market.claims.scheduled_at(day))
+    folder = tmp_path / "market"
+    release = windows["release"][1]["first_poll"]
+    first = windows["opening"][1]["m29_first"]
+    last = windows["opening"][1]["m30_first"]
+    assert first.start < last.bar_start + market.MINUTE < last.start
+    assert claims_market.plan(day, windows)["calendar_context"] == "shortened_holiday_session"
+
+    prior = {
+        "status": "verified",
+        "available_at_utc": (release.start - timedelta(days=7)).isoformat(),
+        "receipt_sha256": {"dated-pdf": "previous"},
+        "initial_claims": {"week_ending": "2026-12-12", "advance": 190000},
+        "continuing_claims": {"week_ending": "2026-12-05", "advance": 1740000},
+    }
+    current = {
+        "status": "verified",
+        "release_date_et": str(day),
+        "available_at_utc": (release.start + 3 * TICK).isoformat(),
+        "receipt_sha256": {"dated-pdf": "current"},
+        "initial_claims": {
+            "week_ending": "2026-12-19",
+            "previous_advance": 190000,
+            "previous_revised": 191000,
+        },
+        "continuing_claims": {
+            "week_ending": "2026-12-12",
+            "previous_advance": 1740000,
+            "previous_revised": 1741000,
+        },
+    }
+    mismatch = {
+        **current,
+        "initial_claims": {**current["initial_claims"], "previous_advance": 189000},
+    }
+    monkeypatch.setattr(
+        claims_market.claims,
+        "scheduled_attempts",
+        lambda _archive, session, _cutoff: (
+            {"plus-1m": prior} if session < day else {"plus-1m": current, "plus-6m": mismatch}
+        ),
+    )
+
+    for name, sample in (("first_poll", release), ("m29_first", first), ("m30_first", last)):
+        payload = {
+            symbol: {"latestQuote": {**QUOTE, "t": sample.start.isoformat()}}
+            for symbol in market.SYMBOLS
+        }
+        if sample.bar_start is not None:
+            for row in payload.values():
+                row["minuteBar"] = {**BAR, "t": sample.bar_start.isoformat()}
+        available = sample.start + 2 * TICK
+        monkeypatch.setattr(publication, "now_utc", lambda available=available: available)
+        record = receipt(market, name, sample.start, sample.start + TICK, payload, session=day)
+        publication.publish_timed_report(folder / name / "snapshot.json", record)
+
+    report = claims_market.readout(tmp_path, folder, day, last.deadline, windows)
+    assert report["claims"]["pairs"]["plus-6m"]["status"] == "unmatched_revision"
+    assert report["snapshots"]["first_poll"]["claims_pairs_visible_at_publication"] == []
+    assert report["snapshots"]["m29_first"]["claims_pairs_visible_at_publication"] == ["plus-1m"]
+    assert report["opening_minute_bars_at_cutoff"]["IWM"]["observed_in_either"] == 1
+    assert report["opening_minute_bars"]["IWM"]["observed_in_either"] == 2

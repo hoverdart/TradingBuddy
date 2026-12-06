@@ -7377,3 +7377,29 @@ The publisher-only follow-up job is loaded for December 17, 24 and
 outside the capture window. The documented AC sleep assertion runs
 through December 18. The later polls need the Mac awake at launch.
 [AC assertion handoff](../reports/v1-forward-observer-operations.md#december-11-to-18-ac-assertion-handoff)
+
+### E451. Pair C26 claims receipts with the holiday and year-end opens
+
+The December 24 and 31 market observations use the same IWM and SPY
+IEX snapshot plan with separate calendar labels. Each day has four
+samples around the claims release, two around the regular open, and
+two after each of the first 30 completed minutes. The readout reports
+coverage at 10:00 a.m. Eastern independently of coverage after the
+later samples. The planned requests for the final minute start after
+10:00, so they cannot supply that minute at the exact cutoff.
+
+Each market publication shows which current and immediately previous
+claims editions had already been verified and matched to their prior
+advance figures. Missing or mismatched releases leave the market
+coverage visible. A rehearsal excluded a claims pair published one
+microsecond after a market sample and withheld the final opening bar
+from the 10:00 view.
+
+The staged IEX preflight returned both symbols and both minute bars.
+The after-hours IWM quote was stale and the SPY quote was unusable.
+The preflight receipt SHA-256 is
+`b4f63e76f14fc0b3c0686607031e8448cc43be054776593b7f4eaffb47b609a2`.
+The 8:29, 8:36 and 9:29 a.m. Eastern launch windows are loaded for
+both dates. The installed job exited cleanly outside its window.
+The live captures are pending and require the Mac awake at launch.
+[Claims market observer](../scripts/observe_ui_claims_market.py)

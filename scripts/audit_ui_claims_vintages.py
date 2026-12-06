@@ -158,6 +158,23 @@ def scheduled_at(day):
     return datetime.combine(day, time(8, 30), EASTERN).astimezone(UTC)
 
 
+def read_scheduled_edition(folder, start, day):
+    sources = {"dated-pdf": dated_pdf(day)}
+    return receipts.reconstruct(
+        folder, sources, lambda body: parse_edition(body, day), UNREADABLE, start
+    )
+
+
+def scheduled_attempts(archive, day, cutoff):
+    folder = checked(archive / "scheduled" / str(day))
+    return receipts.replay(
+        folder,
+        cutoff,
+        receipts.release_slots(scheduled_at(day)),
+        lambda slot, start: read_scheduled_edition(slot, start, day),
+    )
+
+
 def plan(day=PILOT_DATE):
     release = scheduled_at(day)
     return {
@@ -229,25 +246,18 @@ def main():
             folder = checked(archive / "scheduled" / str(day))
             slots = receipts.release_slots(scheduled_at(day))
 
-            def reconstruct(slot, start):
-                return receipts.reconstruct(
-                    slot, sources, lambda body: parse_edition(body, day), UNREADABLE, start
-                )
-
             if args.mode == "run-due" and not receipts.run_due(
                 folder,
                 clock,
                 slots,
                 lambda slot, started: receipts.capture(slot, sources, started, request),
-                reconstruct,
+                lambda slot, start: read_scheduled_edition(slot, start, day),
             ):
                 report = {"status": "outside_capture_window"}
             else:
                 report = {
                     **plan(day),
-                    "attempts": receipts.replay(
-                        folder, args.as_of or now_utc(), slots, reconstruct
-                    ),
+                    "attempts": scheduled_attempts(archive, day, args.as_of or now_utc()),
                 }
     except UNREADABLE as error:
         parser.error(str(error))

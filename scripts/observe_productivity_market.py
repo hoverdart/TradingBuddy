@@ -46,11 +46,11 @@ class Sample:
         return self.start + WINDOW
 
 
-def calendar_windows():
-    (session,) = schedule(str(SESSION), str(SESSION)).itertuples()
+def calendar_windows(day=SESSION, mark=MARK):
+    (session,) = schedule(str(day), str(day)).itertuples()
     opening, close = session.open.to_pydatetime(), session.close.to_pydatetime()
-    if not MARK < opening - MINUTE < opening + OPENING_MINUTES * MINUTE < close:
-        raise ValueError("The productivity release must precede a regular IWM opening")
+    if not mark < opening - MINUTE < opening + OPENING_MINUTES * MINUTE < close:
+        raise ValueError("The scheduled release must precede the IWM opening window")
     opening_samples = {
         "before_open": Sample(opening - timedelta(seconds=10)),
         "just_after_open": Sample(opening + timedelta(seconds=2), quote_open=opening),
@@ -63,22 +63,22 @@ def calendar_windows():
             )
     return {
         "release": (
-            MARK - MINUTE,
+            mark - MINUTE,
             {
-                name: Sample(MARK + timedelta(seconds=delay))
+                name: Sample(mark + timedelta(seconds=delay))
                 for name, delay in (("before_release", -10), ("release", 5), ("first_poll", 65))
             },
         ),
-        "backup": (MARK + 6 * MINUTE, {"second_poll": Sample(MARK + timedelta(seconds=365))}),
+        "backup": (mark + 6 * MINUTE, {"second_poll": Sample(mark + timedelta(seconds=365))}),
         "opening": (opening - MINUTE, opening_samples),
     }
 
 
-def plan(windows):
+def plan(windows, *, session=SESSION, mark=MARK, scope="c25_bls_and_iex_opening_snapshots_v1"):
     return {
-        "scope": "c25_bls_and_iex_opening_snapshots_v1",
-        "session_date_et": SESSION.isoformat(),
-        "release_mark_utc": MARK.isoformat(),
+        "scope": scope,
+        "session_date_et": session.isoformat(),
+        "release_mark_utc": mark.isoformat(),
         "symbols": list(SYMBOLS),
         "feed": "iex",
         "request_url": URL,
@@ -101,7 +101,7 @@ def plan(windows):
     }
 
 
-def capture(path, credentials, name):
+def capture(path, credentials, name, *, session=SESSION):
     record = request(
         URL,
         headers={
@@ -115,14 +115,14 @@ def capture(path, credentials, name):
         {
             **record,
             "sample": name,
-            "planned_session_date_et": SESSION.isoformat() if name else None,
+            "planned_session_date_et": session.isoformat() if name else None,
             "adjustment": "raw",
             "transport_version": version("requests"),
         },
     )
 
 
-def run_due(folder, clock, windows):
+def run_due(folder, clock, windows, *, session=SESSION):
     for launch, slots in windows.values():
         if launch <= clock < max(sample.deadline for sample in slots.values()):
             break
@@ -141,7 +141,7 @@ def run_due(folder, clock, windows):
         except FileExistsError:
             continue
         if now_utc() < sample.deadline:
-            capture(attempt / "snapshot.json", credentials, name)
+            capture(attempt / "snapshot.json", credentials, name, session=session)
     return True
 
 
@@ -197,17 +197,17 @@ def bar_coverage(row, received, expected):
     return {"status": status, "bar_start_utc": start.isoformat()}
 
 
-def inspect(raw, available, name, sample):
+def inspect(raw, available, name, sample, *, session=SESSION):
     record = json.loads(raw)
     if (
         record["sample"] != name
-        or record["planned_session_date_et"] != (SESSION.isoformat() if name else None)
+        or record["planned_session_date_et"] != (session.isoformat() if name else None)
         or record["adjustment"] != "raw"
     ):
-        raise ValueError("Productivity market snapshot scope disagrees")
+        raise ValueError("IEX market snapshot scope disagrees")
     body, received = verify_response(record, URL, available)
     if body is None:
-        raise ValueError("Productivity market snapshot publication precedes the receipt")
+        raise ValueError("IEX market snapshot publication precedes the receipt")
     requested = stamp(record["requested_at_utc"])
     report = {
         "available_at_utc": available.isoformat(),
@@ -255,12 +255,12 @@ def preflight(root):
     return {**inspect(raw, available, None, None), "archive": path.parent.name}
 
 
-def read_slot(folder, name, sample, cutoff):
+def read_slot(folder, name, sample, cutoff, *, session=SESSION):
     path = checked(folder / name / "snapshot.json")
     published = read_timed_report(path, cutoff) if sample.start <= cutoff else None
     if published is None:
         return {"status": "pending" if cutoff <= sample.deadline else "unobserved"}
-    return inspect(*published, name, sample)
+    return inspect(*published, name, sample, session=session)
 
 
 def opening_summary(snapshots):
