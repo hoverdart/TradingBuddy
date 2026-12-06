@@ -10,6 +10,7 @@ from importlib.metadata import version
 from pathlib import Path
 from tempfile import mkdtemp
 
+import audit_c26_iex_gap_receipts as gap_receipts
 import audit_productivity_opening_history as history
 import audit_ui_claims_2025_archive as claims
 from audit_iex_opening_bar_versions import historical_request
@@ -154,23 +155,49 @@ def archive_folder(parent, name):
     return checked(parent / name)
 
 
+def check_gaps(parent, source, args, cutoff):
+    folder = archive_folder(parent, args.archive)
+    gap_root = checked(folder / "gap-checks")
+    if args.mode == "verify-gaps":
+        gap_folder = archive_folder(gap_root, args.gap_archive)
+        gap_publication = read_timed_report(checked(gap_folder / "gap-coverage.json"), cutoff)
+        if gap_publication is None:
+            return {"status": "not_observed"}
+    published = read_timed_report(checked(folder / "coverage.json"), cutoff)
+    if published is None:
+        raise ValueError("Publish the original IEX opening coverage before rechecking gaps")
+    coverage = verify(folder, plan(claims.verify(source, cutoff)), published)
+    if args.mode == "collect-gaps":
+        return gap_receipts.collect(gap_root, coverage)
+    return gap_receipts.verify(gap_folder, coverage, gap_publication)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("plan", "collect", "verify"))
+    parser.add_argument(
+        "mode", choices=("plan", "collect", "verify", "collect-gaps", "verify-gaps")
+    )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--claims-archive", required=True)
     parser.add_argument("--archive")
+    parser.add_argument("--gap-archive")
     parser.add_argument("--as-of", type=stamp)
     args = parser.parse_args()
     clock = now_utc()
-    if args.as_of is not None and (args.mode != "verify" or args.as_of > clock):
-        parser.error("Only verify accepts a past cutoff")
+    if args.as_of is not None and (
+        args.mode not in {"verify", "verify-gaps"} or args.as_of > clock
+    ):
+        parser.error("Only verification accepts a past cutoff")
+    if args.gap_archive is not None and args.mode != "verify-gaps":
+        parser.error("Only verify-gaps accepts a gap archive name")
     cutoff = args.as_of or clock
     try:
         root = _check(args.root, collection=True)
         parent = checked(root / ARCHIVE)
         source = archive_folder(checked(root / claims.ARCHIVE), args.claims_archive)
-        if args.mode == "verify":
+        if args.mode in {"collect-gaps", "verify-gaps"}:
+            report = check_gaps(parent, source, args, cutoff)
+        elif args.mode == "verify":
             folder = archive_folder(parent, args.archive)
             published = read_timed_report(checked(folder / "coverage.json"), cutoff)
             if published is None:

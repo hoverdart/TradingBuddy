@@ -216,3 +216,52 @@ def test_c26_history_binds_exchange_dates_and_reports_the_actual_common_grid(
     assert result["missing_minute_numbers_by_symbol"] == {"IWM": [4], "SPY": [2]}
     assert report["paired_minute_counts_with_verified_claims_pair"] == {"28": 1}
     assert report["coverage"]["2025-07-04"] == {"status": "no_opening_window"}
+
+
+def test_c26_gap_recheck_requests_both_endpoints_for_every_frozen_gap(
+    history, tmp_path, monkeypatch
+):
+    gaps = importlib.import_module("audit_c26_iex_gap_receipts")
+    coverage_at = history.SLOTS["morning"]
+    label = "2025-03-06"
+    start = "2025-03-06T14:30:00+00:00"
+    source = {
+        "status": "verified_archive",
+        "feed": "iex",
+        "report_sha256": "source",
+        "available_at_utc": coverage_at.isoformat(),
+        "coverage": {
+            label: {
+                "status": "verified_history",
+                "request": {"start": start},
+                "missing_minute_numbers_by_symbol": {"IWM": [4, 5], "SPY": []},
+            }
+        },
+    }
+    queries = []
+
+    def read_pages(path, kind, request, _client):
+        minute = gaps.pd.Timestamp(request["start"])
+        number = minute.minute - 29
+        assert request["feed"] == "iex" and request["symbols"] == "IWM"
+        assert path.parent.parent.name == f"{number:02d}"
+        queries.append((number, kind))
+        if kind == "trades":
+            assert gaps.pd.Timestamp(request["end"]) == minute + gaps.MINUTE - gaps.pd.Timedelta(
+                nanoseconds=1
+            )
+            rows = [(minute, {"c": ["I", "@"], "x": "V"})] if number == 4 else []
+        else:
+            assert request["start"] == request["end"]
+            assert request["timeframe"] == "1Min" and request["adjustment"] == "raw"
+            rows = [(minute, VALUES)] if number == 5 else []
+        clock = coverage_at + timedelta(seconds=number * 2 + (kind == "bars"))
+        return rows, {"historical_page_receipts_utc": [clock.isoformat()]}
+
+    monkeypatch.setattr(gaps, "read_pages", read_pages)
+    report = gaps.audit(tmp_path, source, {"bars": None, "trades": None}, "fixture")
+    assert queries == [(4, "trades"), (4, "bars"), (5, "trades"), (5, "bars")]
+    assert report["bar_status_counts"] == {"missing": 1, "positive_volume": 1}
+    assert report["trade_status_counts"] == {"odd_lot_only": 1, "no_trades": 1}
+    assert report["windows"][0]["trade_condition_sets"] == [{"codes": ["@", "I"], "records": 1}]
+    assert report["opening_coverage_sha256"] == "source"

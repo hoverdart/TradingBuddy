@@ -7539,3 +7539,23 @@ market delivery at the original 10:00 a.m. cutoff remains unobserved.
 The private `tmpv5ypdjtg` report SHA-256 is
 `44fee2400adddc7af03e8283cea9f502c4e11ac38ce9eb4e4095f9a8f4112c64`.
 [Opening coverage audit](../scripts/audit_c26_historical_openings.py)
+
+### E459. Explain the eight missing IWM minute bars
+
+The recheck used the eight missing minutes from E458. Each IWM minute
+got a new single-symbol raw IEX bar request and a separate IEX trade
+request. The original paired coverage report remained the source
+of the target dates and minutes.
+
+All eight bar requests returned zero bars. The eight trade requests
+returned 47 records, all on IEX and all carrying the odd-lot code.
+Alpaca documents that odd lots contribute volume but do not update the
+prices needed to emit a bar. The missing aggregates agree with that
+rule. The eight minutes remain gaps in the opening series.
+[Alpaca aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq#how-are-bars-aggregated)
+
+The private `tmpfnz6ur8p` report rebuilt from 16 original response
+archives under a read-only data guard. It stayed hidden one microsecond
+before local publication. Its SHA-256 is
+`0d2fbd5220154c0cd1305d0ff5c8a3a05b083bad2d19b28d6cb4c0728d489156`.
+[Exact-minute gap audit](../scripts/audit_c26_iex_gap_receipts.py)
