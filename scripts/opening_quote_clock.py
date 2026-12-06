@@ -77,6 +77,16 @@ def boundary_state(book, boundary):
     }
 
 
+def book_prices(book):
+    ((_, bid, _, _, ask, _),) = book.books
+    bid, ask = Decimal(bid), Decimal(ask)
+    return {
+        "bid": str(bid),
+        "ask": str(ask),
+        "spread_bps": str((ask - bid) * 20_000 / (ask + bid)),
+    }
+
+
 def price_only_state(book, full_book):
     if full_book["status"] != "conflicting_quotes":
         return full_book
@@ -162,6 +172,7 @@ def quote_clock(
     expected_frame_count,
     compare_price_agreement=False,
     interruptions=None,
+    include_final_prices=False,
 ):
     opening_ns = pd.Timestamp(opening).value
     slots = [{} for _ in range(minutes)]
@@ -249,6 +260,10 @@ def quote_clock(
             )
         books = {symbol: states.get((epoch, symbol)) for symbol in SYMBOLS}
         full = {symbol: boundary_state(book, boundary) for symbol, book in books.items()}
+        if include_final_prices and index == minutes:
+            for symbol, state in full.items():
+                if state["status"] == "two_sided_quote":
+                    state.update(book_prices(books[symbol]))
         cutoffs.append({**clock, "symbols": full})
         if compare_price_agreement:
             price_cutoffs.append(

@@ -1685,6 +1685,15 @@ review exit 3 after the audit receipt is saved. A failed cutoff
 publication is recorded separately in the capture manifest.
 [H1 cutoff pilot](../research/working-notebook.md#e489-record-h1s-1001-input-cutoff-on-the-opening-stream)
 
+The same receipt now records the quote archive prefix and the IEX
+subscription and interruption clocks. Quote data becomes available to
+the reader when the synced prefix's receipt is published. The reader
+reports each symbol's quote age, usable bid and ask, spread, and
+observed exchange status for the cutoff. The audit checks that prefix
+against the completed quote archive. Live quote-age, spread, and
+heartbeat limits are pending review.
+[H1 market context](../research/working-notebook.md#e491-preserve-the-market-evidence-for-h1s-first-entry-check)
+
 #### Deployment preflight for December 6–11
 
 The preflight imported 55 distinct Python entry points referenced by

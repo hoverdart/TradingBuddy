@@ -9,6 +9,7 @@ from pathlib import Path
 from time import sleep
 
 from check_forward_coverage import DEFAULT_ROOT
+from opening_quote_clock import quote_clock
 from opening_receipt_publication import checked, marker_for, publish_timed_report, read_timed_report
 from probe_alpaca_stream import (
     CAPTURE_START_FILE,
@@ -18,10 +19,14 @@ from probe_alpaca_stream import (
     LIVE_CUTOFF_FILE,
     MINUTE,
     MODEL_MINUTES,
+    QUOTE_FRAMES_FILE,
     RESEARCH_MINUTES,
     URL,
+    check_subscription,
+    decode_message,
     opening_archive,
     opening_bounds,
+    requested_channels,
 )
 from public_http_receipt import now_utc, stamp
 from verify_alpaca_stream import safe_read, verify_frame_commits, verify_live_cutoff
@@ -82,6 +87,58 @@ def capture_candidates(root, session, opening, as_of, checkpoint):
     return candidates
 
 
+def market_prefix(archive, context, opening, cutoff, observed, available, bar_prefix):
+    started = stamp(json.loads(safe_read(archive / CAPTURE_START_FILE))["started_at"])
+    subscriptions = [stamp(item["received_at"]) for item in context["subscription_frames"]]
+    interruptions = [stamp(item) for item in context["status_interruptions_at"]]
+    if any(
+        clocks != sorted(clocks) or any(not started <= item <= cutoff for item in clocks)
+        for clocks in (subscriptions, interruptions)
+    ):
+        raise ValueError("H1 market context connection clocks are outside the cutoff or unordered")
+    for item in context["subscription_frames"]:
+        check_subscription(decode_message(item["raw"]), True, True, include_quotes=True)
+    if not observed <= stamp(context["quote_prefix_fsync_return_at_utc"]) <= available:
+        raise ValueError("H1 quote sync falls outside its observation and publication clocks")
+
+    path = checked(archive / QUOTE_FRAMES_FILE)
+    size, count = context["quote_prefix_bytes"], context["quote_frame_count"]
+    if type(size) is not int or not 0 <= size <= path.stat().st_size or type(count) is not int:
+        raise ValueError("Invalid H1 quote prefix size or frame count")
+    with path.open("rb") as stream:
+        frames = stream.read(size)
+    if len(frames) != size or sha256(frames).hexdigest() != context["quote_prefix_sha256"]:
+        raise ValueError("H1 quote prefix checksum or boundary mismatch")
+    mixed = []
+    for line in bar_prefix.splitlines(keepends=True):
+        if any(row["T"] == "q" for row in decode_message(json.loads(line)["raw"])):
+            mixed.append(line)
+    reading = quote_clock(
+        frames,
+        opening=opening,
+        minutes=H1_ENTRY_MINUTES,
+        started=started,
+        finished=cutoff,
+        subscriptions=subscriptions,
+        continuous=len(subscriptions) == 1 and subscriptions[0] <= opening and not interruptions,
+        allowed_channels={"b", "u", "s", "q"},
+        mixed_frames=mixed,
+        expected_frame_count=count,
+        interruptions=interruptions,
+        include_final_prices=True,
+    )
+    return (
+        subscriptions,
+        interruptions,
+        {
+            "feed": FEED,
+            "continuous_subscription_from_open": reading["continuous_subscription_from_open"],
+            "event_after_receipt_count": reading["event_after_receipt_count"],
+            **reading["cutoffs"][-1],
+        },
+    )
+
+
 def read_prefix(root, session, as_of, checkpoint=OPENING):
     opening, deadline = opening_bounds(session, minutes=checkpoint.capture_minutes)
     cutoff = opening + checkpoint.input_minutes * MINUTE
@@ -116,6 +173,13 @@ def read_prefix(root, session, as_of, checkpoint=OPENING):
             raise ValueError("Invalid opening frame prefix size")
         with frames.open("rb") as stream:
             prefix = stream.read(size)
+        subscriptions, interruptions = (), ()
+        context = receipt.get("market_context") if checkpoint.timed else None
+        if context is not None:
+            subscriptions, interruptions, quote = market_prefix(
+                archive, context, opening, cutoff, observed, available, prefix
+            )
+            timing["quote_evidence_at_cutoff"] = quote
         result = verify_live_cutoff(
             archive,
             sha256(raw).hexdigest(),
@@ -126,6 +190,8 @@ def read_prefix(root, session, as_of, checkpoint=OPENING):
             include_updates=True,
             include_status=True,
             include_quotes=True,
+            subscriptions=subscriptions,
+            status_interruptions=interruptions,
             cutoff_minutes=checkpoint.input_minutes,
             receipt_name=checkpoint.receipt,
         )
@@ -134,6 +200,28 @@ def read_prefix(root, session, as_of, checkpoint=OPENING):
         return {"status": "pending"}
     except UNREADABLE as error:
         return {"status": "invalid", "reason": str(error)}
+
+
+def verify_market_archive(archive, manifest, context, cutoff):
+    quotes = safe_read(archive / QUOTE_FRAMES_FILE)
+    if (
+        manifest["subscription"] != requested_channels(True, True, include_quotes=True)
+        or manifest["quote_frames_sha256"] != sha256(quotes).hexdigest()
+        or manifest["quote_frame_count"] != quotes.count(b"\n")
+        or (quotes and not quotes.endswith(b"\n"))
+    ):
+        raise ValueError("H1 quote archive differs from the completed capture manifest")
+    size = context["quote_prefix_bytes"]
+    if size < len(quotes):
+        following = json.loads(quotes[size : quotes.index(b"\n", size)])
+        if stamp(following["received_at"]) < cutoff:
+            raise ValueError("H1 quote prefix omitted a frame received before the cutoff")
+    for key, time in (("subscription_frames", "received_at"), ("status_interruptions_at", None)):
+        observed, finished = context[key], manifest.get(key, [])
+        if observed != finished[: len(observed)] or any(
+            stamp(item[time] if time else item) < cutoff for item in finished[len(observed) :]
+        ):
+            raise ValueError("H1 connection evidence differs from the completed capture manifest")
 
 
 def verify_entry_after_capture(root, session, as_of):
@@ -173,6 +261,8 @@ def verify_entry_after_capture(root, session, as_of):
         length > size and stamp(commit) < cutoff for length, commit in times.items()
     ):
         raise ValueError("H1 cutoff prefix differs from the completed frame commit chain")
+    if "market_context" in evidence:
+        verify_market_archive(archive, manifest, evidence["market_context"], cutoff)
     return {
         **evidence,
         "archive_verification": "verified",

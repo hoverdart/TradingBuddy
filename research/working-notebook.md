@@ -8549,3 +8549,30 @@ The market capture and decision are pending.
 ```sh
 uv run python scripts/observe_opening_shadow_decision.py reconcile-h1 --session 2026-12-11
 ```
+
+### E491. Preserve the market evidence for H1’s first entry check
+
+The 10:01 a.m. Eastern cutoff now binds the quotes, subscription
+acknowledgments, and observed interruptions from the same IEX stream
+as the opening bars and exchange status. The collector stops extending
+the quote prefix at the cutoff and records its subsequent disk sync.
+The reader sees this evidence after the cutoff receipt is published.
+It reports the age, bid, ask, and midpoint spread for a usable quote
+from the active connection. A crossed book suppresses the price fields
+even when an earlier book was usable. The exchange status comes from
+the committed bar and status prefix.
+
+In rehearsal, an XLF halt was visible to the reader, while a resumption
+after 10:01 stayed out. A quote frame received exactly when the cutoff
+was sealed also stayed out. A changed quote prefix invalidated the early
+read. A changed tail left that read reproducible and failed the full
+archive audit. The existing verifier returned identical bytes on three
+synthetic captures and the December 4 market archive.
+[Rehearsal](../tests/test_opening_shadow_decision.py) · [Reader and archive audit](../scripts/observe_opening_shadow_decision.py)
+
+The Mac loaded the updated December 11 collector at 9:29 and its shadow
+checks at 10:01 and 10:19. Both jobs exited cleanly on off-window smoke
+launches. The private readiness receipt `20261206T060810157660Z` has
+SHA-256 `a412b63a401b1f098e4b031d158f670f780a2235b51c448123d847d302673f7b`.
+The market run and live quote-age, spread, and heartbeat limits remain
+pending. Order submission remains disabled in v0.

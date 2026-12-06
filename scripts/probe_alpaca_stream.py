@@ -287,6 +287,17 @@ class CutoffPrefix:
         }
 
 
+def publish_h1_checkpoint(path, evidence, quote_descriptor):
+    try:
+        os.fsync(quote_descriptor)
+        evidence["market_context"]["quote_prefix_fsync_return_at_utc"] = datetime.now(
+            UTC
+        ).isoformat()
+    finally:
+        os.close(quote_descriptor)
+    publish_timed_report(path, evidence)
+
+
 async def capture(
     archive,
     session,
@@ -309,8 +320,13 @@ async def capture(
         raise ValueError("The 45-minute research capture requires quotes")
     if record_quote_frame_commits and (minutes != PROBE_MINUTES or not include_quotes):
         raise ValueError("Quote frame commits require the two-minute quote capture")
-    if record_h1_entry_cutoff and (minutes != RESEARCH_MINUTES or not record_frame_commits):
-        raise ValueError("H1 cutoff evidence requires the 45-minute capture with frame commits")
+    if record_h1_entry_cutoff and (
+        minutes != RESEARCH_MINUTES
+        or not (record_frame_commits and include_updates and include_status)
+    ):
+        raise ValueError(
+            "H1 cutoff evidence requires the 45-minute capture with commits and status"
+        )
     if minutes in (MODEL_MINUTES, RESEARCH_MINUTES):
         write_json(
             archive / CAPTURE_START_FILE,
@@ -338,6 +354,8 @@ async def capture(
     committed_bytes = 0
     frame_commits = []
     quote_frame_count = 0
+    h1_quote_prefix_bytes = 0
+    h1_quote_prefix = hash_bytes()
     quote_committed_bytes = 0
     quote_frame_commits = []
     expected_count = minutes * len(SYMBOLS)
@@ -346,8 +364,28 @@ async def capture(
         nonlocal publication
         if checkpoint is not None and publication is None and checkpoint.cutoff <= now <= deadline:
             evidence = checkpoint.snapshot(session, opening, now, checkpoint_minutes)
-            writer = publish_timed_report if record_h1_entry_cutoff else write_json
-            publication = asyncio.create_task(asyncio.to_thread(writer, checkpoint_path, evidence))
+            if record_h1_entry_cutoff:
+                boundary = checkpoint.cutoff.isoformat()
+                evidence["market_context"] = {
+                    "subscription_frames": [
+                        item for item in subscriptions if item["received_at"] <= boundary
+                    ],
+                    "status_interruptions_at": [
+                        item for item in status_interruptions if item <= boundary
+                    ],
+                    "quote_prefix_bytes": h1_quote_prefix_bytes,
+                    "quote_prefix_sha256": h1_quote_prefix.hexdigest(),
+                    "quote_frame_count": quote_frame_count,
+                }
+                quotes.flush()
+                # Keep the prefix's file open for the sync even if capture finishes first.
+                descriptor = os.dup(quotes.fileno())
+                publish = asyncio.to_thread(
+                    publish_h1_checkpoint, checkpoint_path, evidence, descriptor
+                )
+            else:
+                publish = asyncio.to_thread(write_json, checkpoint_path, evidence)
+            publication = asyncio.create_task(publish)
 
     quote_sink = (
         quote_frames.open("x", encoding="utf-8", buffering=256 * 1024)
@@ -405,6 +443,10 @@ async def capture(
                         if has_quotes:
                             quotes.write(line)
                             quote_frame_count += 1
+                            if record_h1_entry_cutoff and publication is None:
+                                encoded = line.encode("utf-8")
+                                h1_quote_prefix_bytes += len(encoded)
+                                h1_quote_prefix.update(encoded)
                             if record_quote_frame_commits:
                                 quotes.flush()
                                 os.fsync(quotes.fileno())
@@ -631,10 +673,13 @@ def main():
     ):
         parser.error("--record-quote-frame-commits requires --session --minutes 2 --include-quotes")
     if args.record_h1_entry_cutoff and (
-        args.preflight or args.minutes != RESEARCH_MINUTES or not args.record_frame_commits
+        args.preflight
+        or args.minutes != RESEARCH_MINUTES
+        or not (args.record_frame_commits and args.include_updates and args.include_status)
     ):
         parser.error(
-            "--record-h1-entry-cutoff requires --session --minutes 45 --record-frame-commits"
+            "--record-h1-entry-cutoff requires --session --minutes 45 --record-frame-commits "
+            "--include-updates --include-status"
         )
     if args.minutes == RESEARCH_MINUTES and (args.preflight or not args.include_quotes):
         parser.error("--minutes 45 requires --session and --include-quotes")

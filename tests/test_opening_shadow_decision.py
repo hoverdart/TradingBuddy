@@ -5,6 +5,7 @@ import sys
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
+from threading import Event
 
 import pytest
 
@@ -105,6 +106,8 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
         def now(cls, _):
             return cls.current
 
+    checkpoint_written = Event()
+
     async def run_capture():
         before = Clock.current
         channels = probe.requested_channels(True, True, include_quotes=True)
@@ -134,6 +137,30 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
                     ],
                 )
             )
+        quote = {
+            "T": "q",
+            "S": "XLF",
+            "t": (cutoff - 2 * tick).isoformat(),
+            "bx": "V",
+            "bp": 99,
+            "bs": 5,
+            "ax": "V",
+            "ap": 101,
+            "as": 5,
+        }
+        halt = {"T": "s", "S": "XLF", "z": "B", "sc": "2", "t": quote["t"]}
+        messages.extend(
+            [
+                (
+                    cutoff - 3 * tick,
+                    [{**quote, "S": "SPY", "t": (cutoff - 4 * tick).isoformat()}],
+                ),
+                (cutoff - tick, [quote, halt, {**quote, "S": "SPY", "ap": 98}]),
+                (cutoff, [{**quote, "t": cutoff.isoformat(), "bp": 100}]),
+                (cutoff + 2 * tick, [{**halt, "sc": "3", "t": (cutoff + tick).isoformat()}]),
+            ]
+        )
+        messages.sort(key=lambda item: item[0])
         messages.append((deadline + tick, [{"T": "q"}]))
 
         class Stream:
@@ -149,6 +176,8 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
                 pass
 
             async def recv(self):
+                if Clock.current == cutoff:
+                    assert await asyncio.to_thread(checkpoint_written.wait, 5)
                 Clock.current, payload = next(self.frames)
                 return json.dumps(payload)
 
@@ -173,6 +202,7 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     if fail_publication:
 
         def fail(*_):
+            checkpoint_written.set()
             raise OSError("test checkpoint publication failure")
 
         monkeypatch.setattr(probe, "publish_timed_report", fail)
@@ -180,8 +210,12 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
 
         def publish_checkpoint(path, receipt):
             nonlocal publication_clock
-            publication_clock = shadow.stamp(receipt["observed_at_utc"]) + tick
-            publication.publish_timed_report(path, receipt)
+            synced = receipt["market_context"]["quote_prefix_fsync_return_at_utc"]
+            publication_clock = shadow.stamp(synced) + tick
+            try:
+                publication.publish_timed_report(path, receipt)
+            finally:
+                checkpoint_written.set()
 
         monkeypatch.setattr(probe, "publish_timed_report", publish_checkpoint)
     assert asyncio.run(run_capture()) == 0
@@ -209,6 +243,20 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert report["initial_bars_by_symbol"] == {"XLF": 30, "SPY": 30}
     assert not report["complete_initial_grid"]
     assert report["frames_prefix_bytes"] < (archive / "frames.jsonl").stat().st_size
+    assert report["market_context"]["quote_frame_count"] == 2
+    assert report["quote_evidence_at_cutoff"]["connection_state"] == "subscribed"
+    assert report["quote_evidence_at_cutoff"]["symbols"]["XLF"] == {
+        "quote_event_at_utc": (cutoff - 2 * tick).isoformat(),
+        "first_receipt_at_utc": (cutoff - tick).isoformat(),
+        "event_age_ns": 2000,
+        "event_in_completed_minute": True,
+        "status": "two_sided_quote",
+        "bid": "99",
+        "ask": "101",
+        "spread_bps": "200",
+    }
+    assert report["quote_evidence_at_cutoff"]["symbols"]["SPY"]["status"] == "unusable_quote"
+    assert report["trading_status_at_cutoff"]["symbols"]["XLF"]["state"] == "exchange_halt"
     monkeypatch.setattr(shadow, "now_utc", lambda: publication_clock)
     decision = shadow.run_due(root, session, shadow.H1_ENTRY)
     assert decision["decision"]["no_trade_reason"] == "opening_bars_unavailable"
@@ -245,6 +293,20 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert publication.read_timed_report(path, Clock.current - tick) is None
     raw, _ = publication.read_timed_report(path, Clock.current)
     assert json.loads(raw) == reconciled
+
+    quote_path = archive / probe.QUOTE_FRAMES_FILE
+    original_quotes = quote_path.read_bytes()
+    quote_path.write_bytes(original_quotes + b"\n")
+    assert shadow.read_prefix(root, session, available, shadow.H1_ENTRY) == report
+    with pytest.raises(ValueError, match="quote archive differs"):
+        shadow.verify_entry_after_capture(root, session, Clock.current)
+    quote_path.write_bytes(b"!" + original_quotes[1:])
+    invalid = shadow.read_prefix(root, session, available, shadow.H1_ENTRY)
+    assert invalid == {
+        "status": "invalid",
+        "reason": "H1 quote prefix checksum or boundary mismatch",
+    }
+    quote_path.write_bytes(original_quotes)
 
     manifest = archive / "manifest.json"
     corrupt = {**json.loads(manifest.read_bytes()), "h1_entry_publication_sha256": "0" * 64}
