@@ -1710,6 +1710,13 @@ review of the quote-age, spread, and heartbeat limits. The 10:19 audit
 rebuilds these findings using the recorded evidence time.
 [H1 market readiness](../research/working-notebook.md#e495-explain-entry-blockers-at-the-1001-cutoff)
 
+The H1 reader must confirm it can read the decision and its publication
+marker by 10:01:45 a.m. Eastern. It saves a separate receipt binding
+both files to that confirmation time. The 10:19 audit can reproduce
+the decision and still require review because processing finished late
+or because publication was confirmed late or left unconfirmed.
+[H1 decision deadline](../research/working-notebook.md#e497-enforce-the-opening-decision-deadline)
+
 A read-only job summarizes quote age and spread from the completed
 IEX archive at 10:09 a.m. Eastern on December 7–10 and 10:21 on
 December 11. It requires the published quote verification and records

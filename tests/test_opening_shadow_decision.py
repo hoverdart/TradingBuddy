@@ -364,6 +364,8 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert reconciled["status"] == "reproduced"
     assert reconciled["decision"]["evidence_checked_at_utc"] == available.isoformat()
     assert reconciled["decision"]["published_by_deadline"]
+    assert reconciled["decision"]["deadline_status"] == "on_time"
+    assert reconciled["decision"]["publication_confirmed_at_utc"] == available.isoformat()
     assert reconciled["decision"]["cutoff_receipt_sha256"] == archived["receipt_sha256"]
     assert reconciled["decision"]["market_readiness"] == decision["market_readiness"]
     monkeypatch.setattr(
@@ -435,7 +437,13 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     stripped = {
         key: value
         for key, value in decision.items()
-        if key not in {"published_at_utc", "market_readiness"}
+        if key
+        not in {
+            "published_at_utc",
+            "publication_confirmed_at_utc",
+            "deadline_status",
+            "market_readiness",
+        }
     }
     decision_path.write_text(json.dumps(stripped))
     metadata["report_sha256"] = sha256(decision_path.read_bytes()).hexdigest()
@@ -529,6 +537,124 @@ def test_h1_reconciliation_keeps_a_late_receipt_out_of_the_saved_abstention(
     assert shadow.reconcile_h1(root, session, clock)["decision"]["status"] == "invalid"
 
 
+@pytest.mark.parametrize(
+    ("delay", "expected"),
+    [
+        ("processing", "processing_finished_late"),
+        ("read_back", "publication_confirmed_late"),
+        ("crash", "publication_unconfirmed"),
+        ("none", "on_time"),
+    ],
+)
+def test_h1_reconciles_the_deadline_independently_of_verified_evidence(
+    shadow, monkeypatch, tmp_path, capsys, delay, expected
+):
+    publication = importlib.import_module("opening_receipt_publication")
+    session = date(2026, 12, 11)
+    opening, deadline = shadow.opening_bounds(session, minutes=shadow.H1_ENTRY.input_minutes)
+    cutoff = opening + shadow.H1_ENTRY.input_minutes * shadow.MINUTE
+    tick = timedelta(microseconds=1)
+    started = deadline - tick
+    clock = started
+    root = tmp_path.resolve()
+    monkeypatch.setattr(shadow, "now_utc", lambda: clock)
+    monkeypatch.setattr(publication, "now_utc", lambda: clock)
+
+    evidence = {
+        "status": "verified",
+        "complete_initial_grid": True,
+        "frames_prefix_sha256": "1" * 64,
+        "receipt_sha256": "2" * 64,
+        "quote_evidence_at_cutoff": {
+            "connection_state": "subscribed",
+            "symbols": {"XLF": {"status": "two_sided_quote"}},
+        },
+        "trading_status_at_cutoff": {"symbols": {"XLF": {"state": "resumed"}}},
+        "transport_evidence_at_cutoff": {
+            "status": "reply_observed",
+            "last_reply": {"round_trip_ns": 1000},
+        },
+    }
+
+    def read(*_):
+        nonlocal clock
+        if clock == started and delay != "crash":
+            clock = deadline + tick if delay == "processing" else deadline
+        return evidence
+
+    monkeypatch.setattr(shadow, "read_prefix", read)
+    monkeypatch.setattr(
+        shadow,
+        "verify_entry_after_capture",
+        lambda *_: {**evidence, "archive_verification": "verified"},
+    )
+
+    def publish(path, record):
+        nonlocal clock
+        publication.publish_timed_report(path, record)
+        if delay == "crash":
+            raise RuntimeError("test process stopped before read-back")
+        if delay == "read_back":
+            clock = deadline + tick
+
+    monkeypatch.setattr(shadow, "publish_timed_report", publish)
+    if delay == "crash":
+        with pytest.raises(RuntimeError, match="stopped before read-back"):
+            shadow.run_due(root, session, shadow.H1_ENTRY)
+        before_deadline = shadow.reconcile_h1(root, session, started)
+        assert before_deadline["status"] == "pending"
+        assert before_deadline["decision"]["deadline_status"] == "publication_unconfirmed"
+        clock = deadline + tick
+    else:
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "shadow",
+                "run-due",
+                "--checkpoint",
+                "h1-entry",
+                "--root",
+                str(root),
+                "--session",
+                session.isoformat(),
+            ],
+        )
+        assert shadow.main() == (0 if delay == "none" else 3)
+        result = json.loads(capsys.readouterr().out)
+        assert result["deadline_status"] == expected
+        assert result["decision"]["proposed_side"] == "none"
+        assert result["decision_deadline_utc"] == deadline.isoformat()
+        assert result["evidence_checked_at_utc"] == started.isoformat()
+        if delay == "processing":
+            assert result["decision"]["no_trade_reason"] == "opening_cutoff_deadline_missed"
+            assert result["market_readiness"]["blockers"] == {
+                "decision_deadline": "processing_finished_late"
+            }
+        else:
+            assert result["published_at_utc"] == deadline.isoformat()
+
+    audit = shadow.reconcile_h1(root, session, clock)
+    assert audit["status"] == ("reproduced" if delay == "none" else "requires_review")
+    assert audit["decision"]["status"] == "reproduced"
+    assert audit["decision"]["deadline_status"] == expected
+    assert audit["decision"]["published_by_deadline"] == (delay == "none")
+    if delay == "read_back":
+        assert (
+            shadow.reconcile_h1(root, session, deadline)["decision"]["deadline_status"]
+            == "publication_unconfirmed"
+        )
+    if delay == "crash":
+        monkeypatch.setattr(shadow, "publish_timed_report", publication.publish_timed_report)
+        retry = shadow.run_due(root, session, shadow.H1_ENTRY)
+        assert retry["published_at_utc"] == started.isoformat()
+        assert retry["deadline_status"] == "publication_confirmed_late"
+        clock += timedelta(minutes=1)
+        assert shadow.run_due(root, session, shadow.H1_ENTRY) == retry
+
+    assert cutoff <= started < deadline
+
+
 def test_h1_reconciliation_reports_missing_producer_and_reader_after_their_deadlines(
     shadow,
     monkeypatch,
@@ -561,3 +687,20 @@ def test_h1_reconciliation_reports_missing_producer_and_reader_after_their_deadl
     (receipt,) = [path for path in directory.glob("*.json") if ".publication" not in path.name]
     raw, _ = publication.read_timed_report(receipt, cutoff)
     assert json.loads(raw) == result
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "shadow",
+            "run-due",
+            "--checkpoint",
+            "h1-entry",
+            "--root",
+            str(tmp_path),
+            "--session",
+            session.isoformat(),
+        ],
+    )
+    assert shadow.main() == 3
+    assert not (directory.parent / "decision.json").exists()

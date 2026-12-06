@@ -8742,3 +8742,30 @@ window. A late SPY quote in rehearsal left the previous book visible
 at 10:01, with an age of 61 seconds. The private runtime reproduced
 both real samples. Deployment receipt `20261206T063648920234Z` has
 SHA-256 `7d32370bb0af2bfbfa5fe6f89419438eba4dea2298c71d6315665dc8732f46c9`.
+
+### E497. Enforce the opening decision deadline
+
+The H1 observation window closes at 10:01:45 a.m. Eastern. A reader
+that finishes processing after the deadline records a timing blocker,
+even when it started on time and reconstructed valid market evidence.
+The reader also saves the local time it confirmed it could read the
+published decision. That confirmation binds the decision and the
+publication marker by their digests.
+[Shadow reader](../scripts/observe_opening_shadow_decision.py)
+
+In rehearsal, the on-time and late-confirmation cases had identical
+decision bytes. Their read-back times differed. The 10:19 audit
+reproduced both decisions and required review for the late one. It
+also required review when processing ran late, or when a simulated
+crash left the decision published without a confirmation. A retry
+recorded its actual later confirmation time. Before the deadline, an
+unconfirmed publication was pending.
+[Deadline tests](../tests/test_opening_shadow_decision.py)
+
+The private runtime reproduced the earlier market-readiness format
+and checked the new deadline outcomes against the same verified
+synthetic capture. The updated December 11 reader is loaded for 10:01
+and 10:19 a.m. Eastern. Its off-window launch passed. Private receipt
+`20261206T064238552602Z` has SHA-256
+`31e30dbe6b8cb4e79d8938debb0f84c21727de2af95fd59875df68974ce87859`.
+The market-hours run remains pending.

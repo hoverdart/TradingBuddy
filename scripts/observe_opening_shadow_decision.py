@@ -40,6 +40,8 @@ from tradingbuddy.data.snapshots import write_json
 ARCHIVE = Path("data/quarantine/iex-opening-shadow-decisions-v1")
 SCOPE = "iex_opening_shadow_decision_v1"
 H1_PREVIOUS_SCOPE = "iex_h1_entry_shadow_decision_v1"
+H1_MARKET_SCOPE = "iex_h1_entry_shadow_decision_v2"
+H1_DEADLINE_SCOPE = "iex_h1_entry_shadow_decision_v3"
 H1_ORDER_SYMBOL = "XLF"
 UNREVIEWED_MARKET_LIMITS = ("max_quote_age_seconds", "max_spread_bps", "heartbeat_timeout_seconds")
 UNREADABLE = (KeyError, OSError, TypeError, ValueError)
@@ -64,7 +66,7 @@ H1_ENTRY = Checkpoint(
     H1_ENTRY_MINUTES,
     H1_ENTRY_CUTOFF_FILE,
     Path("data/quarantine/iex-h1-entry-shadow-decisions-v1"),
-    "iex_h1_entry_shadow_decision_v2",
+    H1_DEADLINE_SCOPE,
     "iex-h1-entry-shadow",
     timed=True,
 )
@@ -324,15 +326,27 @@ def market_readiness(evidence):
 
 
 def saved_checkpoint(raw, checkpoint):
-    if checkpoint == H1_ENTRY and raw["scope"] == H1_PREVIOUS_SCOPE:
-        return replace(checkpoint, scope=H1_PREVIOUS_SCOPE)
+    if checkpoint == H1_ENTRY and raw["scope"] in {H1_PREVIOUS_SCOPE, H1_MARKET_SCOPE}:
+        return replace(checkpoint, scope=raw["scope"])
     return checkpoint
 
 
 def decision_record(
-    session, cutoff, evidence, recorded, checkpoint, checked_at=None, *, code_version=None
+    session,
+    cutoff,
+    evidence,
+    recorded,
+    checkpoint,
+    checked_at=None,
+    *,
+    code_version=None,
+    deadline=None,
 ):
-    readiness = market_readiness(evidence) if checkpoint == H1_ENTRY else None
+    readiness = (
+        market_readiness(evidence)
+        if checkpoint.scope in {H1_MARKET_SCOPE, H1_DEADLINE_SCOPE}
+        else None
+    )
     hash_basis = "committed_frame_prefix_sha256"
     if evidence["status"] == "verified":
         fingerprint = evidence["frames_prefix_sha256"]
@@ -350,6 +364,15 @@ def decision_record(
             fingerprint = evidence["receipt_sha256"]
         else:
             hash_basis = "empty_evidence_sha256"
+    requires_deadline = checkpoint.scope == H1_DEADLINE_SCOPE
+    if requires_deadline:
+        if deadline is None:
+            raise ValueError("H1 decision requires its observation deadline")
+        if recorded > deadline:
+            readiness["blockers"]["decision_deadline"] = "processing_finished_late"
+            readiness["status"] = "blocked"
+            if evidence["status"] == "verified":
+                reason = "opening_cutoff_deadline_missed"
     identifier = f"{checkpoint.decision_prefix}:{session.isoformat()}"
     decision = Decision(
         event_time=cutoff,
@@ -378,6 +401,7 @@ def decision_record(
         "decision": decision.model_dump(mode="json"),
         "evidence": evidence,
         **({"market_readiness": readiness} if readiness is not None else {}),
+        **({"decision_deadline_utc": deadline.isoformat()} if requires_deadline else {}),
         **(
             {"evidence_checked_at_utc": checked_at.isoformat() if checked_at is not None else None}
             if checkpoint.timed
@@ -386,7 +410,7 @@ def decision_record(
     }
 
 
-def validate_decision(raw, session, cutoff, checkpoint, visible_at):
+def validate_decision(raw, session, cutoff, checkpoint, visible_at, deadline):
     decision = Decision.model_validate(raw["decision"])
     identifier = f"{checkpoint.decision_prefix}:{session.isoformat()}"
     if (
@@ -400,6 +424,10 @@ def validate_decision(raw, session, cutoff, checkpoint, visible_at):
         or decision.as_of != cutoff
         or decision.event_time != cutoff
         or decision.visible_data_cutoff != cutoff
+        or (
+            checkpoint.scope == H1_DEADLINE_SCOPE
+            and raw.get("decision_deadline_utc") != deadline.isoformat()
+        )
         or decision.available_at > visible_at
         or decision.proposed_side != "none"
         or any(
@@ -415,7 +443,43 @@ def validate_decision(raw, session, cutoff, checkpoint, visible_at):
     return decision
 
 
-def persist(path, session, cutoff, candidate, checkpoint):
+def read_back_path(path):
+    return checked(path.with_suffix(".read-back.json"))
+
+
+def publication_bindings(path, raw):
+    return {
+        "decision_sha256": sha256(raw).hexdigest(),
+        "publication_sha256": sha256(safe_read(marker_for(path))).hexdigest(),
+    }
+
+
+def confirmed_publication(path, raw, available, as_of):
+    try:
+        confirmation = json.loads(safe_read(read_back_path(path)))
+    except FileNotFoundError:
+        return None
+    observed = stamp(confirmation["read_back_at_utc"])
+    if observed > as_of:
+        return None
+    if observed < available or any(
+        confirmation[key] != value for key, value in publication_bindings(path, raw).items()
+    ):
+        raise ValueError("H1 publication read-back disagrees with the saved decision or clock")
+    return observed
+
+
+def deadline_status(recorded, confirmed, deadline):
+    if recorded > deadline:
+        return "processing_finished_late"
+    if confirmed is None:
+        return "publication_unconfirmed"
+    if confirmed > deadline:
+        return "publication_confirmed_late"
+    return "on_time"
+
+
+def persist(path, session, cutoff, candidate, checkpoint, deadline):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if candidate is not None:
         try:
@@ -423,12 +487,31 @@ def persist(path, session, cutoff, candidate, checkpoint):
         except FileExistsError:
             pass
     raw = json.loads(safe_read(path))
-    decision = validate_decision(raw, session, cutoff, saved_checkpoint(raw, checkpoint), now_utc())
+    recorded_checkpoint = saved_checkpoint(raw, checkpoint)
+    decision = validate_decision(raw, session, cutoff, recorded_checkpoint, now_utc(), deadline)
     publish_timed_report(path, raw)
-    _, available = read_timed_report(path, now_utc())
+    published, available = read_timed_report(path, now_utc())
     if available < decision.available_at:
         raise ValueError("Shadow publication precedes the recorded decision")
-    return {**raw, "published_at_utc": available.isoformat()}
+    result = {**raw, "published_at_utc": available.isoformat()}
+    if recorded_checkpoint.scope == H1_DEADLINE_SCOPE:
+        observed = now_utc()
+        confirmation = read_back_path(path)
+        if not confirmation.exists():
+            try:
+                write_json(
+                    confirmation,
+                    {
+                        **publication_bindings(path, published),
+                        "read_back_at_utc": observed.isoformat(),
+                    },
+                )
+            except FileExistsError:
+                pass
+        confirmed = confirmed_publication(path, published, available, now_utc())
+        result["publication_confirmed_at_utc"] = confirmed.isoformat() if confirmed else None
+        result["deadline_status"] = deadline_status(decision.available_at, confirmed, deadline)
+    return result
 
 
 def run_due(root, session, checkpoint=OPENING):
@@ -436,8 +519,11 @@ def run_due(root, session, checkpoint=OPENING):
     cutoff = opening + checkpoint.input_minutes * MINUTE
     path = checked(root / checkpoint.archive / session.isoformat() / "decision.json")
     if path.is_file():
-        return persist(path, session, cutoff, None, checkpoint)
-    if not cutoff <= now_utc() < deadline:
+        return persist(path, session, cutoff, None, checkpoint, deadline)
+    started = now_utc()
+    if checkpoint == H1_ENTRY and started >= deadline:
+        return {"status": "decision_window_missed", "decision_deadline_utc": deadline.isoformat()}
+    if not cutoff <= started < deadline:
         return {"status": "outside_decision_window"}
     checked_at = None
     while (clock := now_utc()) < deadline:
@@ -448,8 +534,10 @@ def run_due(root, session, checkpoint=OPENING):
         sleep(0.05)
     else:
         evidence = {"status": "unavailable"}
-    candidate = decision_record(session, cutoff, evidence, now_utc(), checkpoint, checked_at)
-    return persist(path, session, cutoff, candidate, checkpoint)
+    candidate = decision_record(
+        session, cutoff, evidence, now_utc(), checkpoint, checked_at, deadline=deadline
+    )
+    return persist(path, session, cutoff, candidate, checkpoint, deadline)
 
 
 def reconcile_decision(root, session, cutoff, deadline, as_of):
@@ -461,7 +549,7 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
     raw, available = publication
     record = json.loads(raw)
     recorded_checkpoint = saved_checkpoint(record, H1_ENTRY)
-    decision = validate_decision(record, session, cutoff, recorded_checkpoint, available)
+    decision = validate_decision(record, session, cutoff, recorded_checkpoint, available, deadline)
     when = record["evidence_checked_at_utc"]
     checked_at = stamp(when) if when is not None else None
     if checked_at is not None and not (
@@ -483,9 +571,20 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
         recorded_checkpoint,
         checked_at,
         code_version=decision.code_version,
+        deadline=deadline,
     )
     if record != expected:
         raise ValueError("Saved shadow decision disagrees with its source at the reader clock")
+    confirmation = available
+    timing = {}
+    if recorded_checkpoint.scope == H1_DEADLINE_SCOPE:
+        confirmation = confirmed_publication(path, raw, available, as_of)
+        timing = {
+            "decision_deadline_utc": deadline.isoformat(),
+            "decision_recorded_at_utc": decision.available_at.isoformat(),
+            "publication_confirmed_at_utc": confirmation.isoformat() if confirmation else None,
+            "deadline_status": deadline_status(decision.available_at, confirmation, deadline),
+        }
     return {
         "status": "reproduced",
         "decision_id": decision.decision_id,
@@ -495,10 +594,11 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
         "evidence_checked_at_utc": when,
         "cutoff_receipt_sha256": evidence.get("receipt_sha256"),
         "published_at_utc": available.isoformat(),
-        "published_by_deadline": available <= deadline,
+        "published_by_deadline": confirmation is not None and confirmation <= deadline,
+        **timing,
         **(
             {"market_readiness": expected["market_readiness"]}
-            if recorded_checkpoint == H1_ENTRY
+            if "market_readiness" in expected
             else {}
         ),
     }
@@ -524,9 +624,14 @@ def reconcile_h1(root, session, as_of):
     capture_problem = capture["status"] == "invalid" or (
         as_of >= capture_deadline and not archive_verified
     )
-    if capture_problem or decision["status"] in {"invalid", "missing_publication"}:
+    awaiting_confirmation = decision.get("published_by_deadline") is False
+    if (
+        capture_problem
+        or decision["status"] in {"invalid", "missing_publication"}
+        or (awaiting_confirmation and as_of >= deadline)
+    ):
         status = "requires_review"
-    elif decision["status"] == "pending":
+    elif decision["status"] == "pending" or awaiting_confirmation:
         status = "pending"
     elif decision["evidence_status"] != "verified":
         status = "abstention_reproduced"
@@ -583,6 +688,11 @@ def main():
     except UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))
+    if args.mode == "run-due" and (
+        result.get("status") == "decision_window_missed"
+        or result.get("deadline_status", "on_time") != "on_time"
+    ):
+        return 3
     return 3 if args.mode == "reconcile-h1" and result["status"] == "requires_review" else 0
 
 
