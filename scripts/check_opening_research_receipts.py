@@ -8,11 +8,13 @@ from hashlib import sha256
 from pathlib import Path
 
 import audit_delayed_sip_bar_versions as bar_history
+import audit_iex_quote_market_conditions as quote_conditions
 import audit_opening_auction_timeline as auction
 import compare_iex_opening_quotes as quote_history
 import observe_h1_paper_account as h1_paper_account
 import observe_opening_h1_quote_visibility as h1_visibility
 import observe_opening_shadow_decision as h1_shadow
+import probe_iex_premarket_status as premarket_status
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
@@ -51,6 +53,7 @@ QUOTE_CONNECTION_DELAY = timedelta(minutes=13)
 H1_RECONCILIATION_OFFSET = timedelta(minutes=49)
 H1_SECTION = "h1_shadow_reconciliation"
 H1_VISIBILITY_SECTION = "h1_independent_quote_visibility"
+H1_READOUT_SECTION = "h1_cutoff_evidence_readout"
 # The historical bar section landed in c4c8cdb. The first retained context report
 # was checked on December 5 at this clock, before its add-context commit.
 HISTORICAL_SIP_BARS_START = datetime(2026, 12, 4, 20, 21, 45, tzinfo=UTC)
@@ -560,6 +563,56 @@ def delayed_history(root, session, checked_at, reference, candles):
     }
 
 
+def h1_readout(root, session, checked_at, cutoff, row):
+    _, premarket_due = premarket_status.observation_window(session)
+    opened, observer_deadline = opening_bounds(session, minutes=H1_ENTRY_MINUTES)
+    premarket = scheduled(
+        lambda: premarket_status.view(root, session, checked_at, cutoff), premarket_due, checked_at
+    )
+    reference = scheduled(
+        lambda: quote_conditions.paper_quote_view(root, session, checked_at),
+        opened + timedelta(minutes=51),
+        checked_at,
+    )
+    account = row["h1_paper_account_observation"]
+    decision = row[H1_SECTION]
+    visibility = row[H1_VISIBILITY_SECTION]
+    bar_inputs = (
+        row["c2_iex_opening_quotes"]
+        .get("opening_reference_coverage", {})
+        .get("h1_xlf_inputs", {})
+        .get("at_disk_commit", {})
+        .get(str(H1_ENTRY_MINUTES), {})
+    )
+    observations = (premarket, reference, account, decision, visibility)
+    status = "requires_review"
+    if any(item["status"] == "pending" for item in observations):
+        status = "pending"
+    elif (
+        premarket["status"] == "observed"
+        and reference["status"] == "verified"
+        and account["status"] == "observed_by_cutoff"
+        and decision["status"] in {"reproduced", "abstention_reproduced"}
+        and visibility["status"] == "verified_on_time"
+        and bar_inputs
+    ):
+        status = "verified"
+    return {
+        "status": status,
+        "decision_cutoff_utc": cutoff.isoformat(),
+        "independent_quote_deadline_utc": observer_deadline.isoformat(),
+        "decision_result": decision["status"],
+        "no_trade_reason": decision.get("no_trade_reason"),
+        "first_complete_xlf_bar_commit_utc": bar_inputs.get("first_complete_inputs_at_utc"),
+        "xlf_bar_inputs_available_by_cutoff": bar_inputs.get("inputs_available_at_cutoff"),
+        "independent_quote_readback_status": visibility["status"],
+        "paper_account_observation_status": account["status"],
+        "cash_account_eligibility": account.get("cash_account_eligibility", "unverified"),
+        "premarket_subscription": premarket,
+        "post_capture_paper_quote_reference": reference,
+    }
+
+
 def session_status(
     root,
     session,
@@ -572,6 +625,7 @@ def session_status(
     include_h1_quote_handoff=False,
     include_h1_quote_visibility=False,
     include_h1_paper_account=False,
+    include_h1_readout=False,
 ):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
@@ -634,6 +688,9 @@ def session_status(
             report["h1_paper_account_observation"] = scheduled(
                 lambda: h1_paper_account.view(root, session, checked_at), cutoff, checked_at
             )
+        if include_h1_readout:
+            _, cutoff = h1_paper_account.observation_window(session)
+            report[H1_READOUT_SECTION] = h1_readout(root, session, checked_at, cutoff, report)
         candles = scheduled(
             lambda: delayed_candles(root, session, checked_at, reference),
             opening + timedelta(minutes=37),
@@ -673,6 +730,7 @@ def replay_saved_report(saved, metadata, root):
                 if metadata.get("include_h1_paper_account")
                 else {}
             ),
+            **({"include_h1_readout": True} if metadata.get("include_h1_readout") else {}),
         )
         if row != replayed:
             absent = object()
@@ -692,8 +750,10 @@ def report_exit(report):
     return (
         3
         if any(
-            H1_SECTION in row
-            and row[H1_SECTION]["status"] not in {"pending", "reproduced", "abstention_reproduced"}
+            row.get(H1_SECTION, {}).get("status", "pending")
+            not in {"pending", "reproduced", "abstention_reproduced"}
+            or row.get(H1_READOUT_SECTION, {}).get("status", "pending")
+            not in {"pending", "verified"}
             for row in report["sessions"]
         )
         else 0
@@ -739,6 +799,7 @@ def main():
         help="Reconcile the independent quote reader's saved observation",
     )
     parser.add_argument("--include-h1-paper-account", action="store_true")
+    parser.add_argument("--include-h1-readout", action="store_true")
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -751,6 +812,17 @@ def main():
         parser.error("The H1 quote handoff requires the H1 input audit")
     if args.record_attempt and not (args.session and args.retain):
         parser.error("Attempt recording requires one retained session report")
+    if args.include_h1_readout and not all(
+        (
+            args.include_h1_inputs,
+            args.include_h1_reconciliation,
+            args.include_h1_quote_visibility,
+            args.include_h1_paper_account,
+        )
+    ):
+        parser.error(
+            "The H1 readout requires bar inputs, reconciliation, quote reader and paper account"
+        )
     if (args.verify_context or args.verify_report) and (
         args.session
         or args.retain
@@ -761,6 +833,7 @@ def main():
         or args.include_h1_quote_handoff
         or args.include_h1_quote_visibility
         or args.include_h1_paper_account
+        or args.include_h1_readout
     ):
         parser.error(
             "Report verification uses the retained scope and accepts no new report options"
@@ -800,6 +873,7 @@ def main():
             **({"include_h1_quote_handoff": True} if args.include_h1_quote_handoff else {}),
             **({"include_h1_quote_visibility": True} if args.include_h1_quote_visibility else {}),
             **({"include_h1_paper_account": True} if args.include_h1_paper_account else {}),
+            **({"include_h1_readout": True} if args.include_h1_readout else {}),
             "sessions": [
                 session_status(
                     root,
@@ -812,6 +886,7 @@ def main():
                     include_h1_quote_handoff=args.include_h1_quote_handoff,
                     include_h1_quote_visibility=args.include_h1_quote_visibility,
                     **({"include_h1_paper_account": True} if args.include_h1_paper_account else {}),
+                    **({"include_h1_readout": True} if args.include_h1_readout else {}),
                 )
                 for session in sessions
             ],

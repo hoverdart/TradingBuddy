@@ -83,6 +83,20 @@ def test_premarket_capture_requires_received_status_and_continuity(tmp_path, mon
     assert report["symbols"]["SPY"]["status_codes"] == {}
     assert report["purpose"] == "premarket_status_on_this_subscription_only"
 
+    publication = importlib.import_module("opening_receipt_publication")
+    folder = tmp_path / observer.ARCHIVE / session.isoformat() / "attempt"
+    folder.mkdir(parents=True)
+    for name in ("manifest.json", "status-frames.jsonl"):
+        (folder / name).write_bytes((tmp_path / name).read_bytes())
+    published = Clock.current + tick
+    monkeypatch.setattr(publication, "now_utc", lambda: published)
+    observer.publish_timed_report(folder / "status-observation.json", report)
+    assert observer.view(tmp_path, session, published - tick, published)["status"] == "not_observed"
+    late = observer.view(tmp_path, session, published, published - tick)
+    assert late["status"] == "published_after_cutoff" and "symbols" not in late
+    on_time = observer.view(tmp_path, session, published, published)
+    assert on_time["symbols"] == report["symbols"]
+
     path = tmp_path / "status-frames.jsonl"
     path.write_bytes(path.read_bytes() + b"\n")
     with pytest.raises(ValueError, match="frame digest"):

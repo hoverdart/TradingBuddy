@@ -60,6 +60,41 @@ def test_h1_account_view_respects_publication_and_preserves_cash_unknown(
     assert "h1_paper_account_observation" not in summary.session_status(
         tmp_path, session, checked_at
     )
+
+    def premarket(root, requested, at, decision_cutoff):
+        assert (root, requested, at, decision_cutoff) == (tmp_path, session, checked_at, cutoff)
+        return {"status": "observed", "purpose": "premarket_status_on_this_subscription_only"}
+
+    def quote_reference(root, requested, at):
+        assert (root, requested, at) == (tmp_path, session, checked_at)
+        return {"status": "verified", "basis": "post_capture_local_frame_receipts"}
+
+    monkeypatch.setattr(summary.premarket_status, "view", premarket)
+    monkeypatch.setattr(summary.quote_conditions, "paper_quote_view", quote_reference)
+    readout = summary.session_status(
+        tmp_path,
+        session,
+        checked_at,
+        include_h1_inputs=True,
+        include_h1_reconciliation=True,
+        include_h1_quote_visibility=True,
+        include_h1_paper_account=True,
+        include_h1_readout=True,
+    )[summary.H1_READOUT_SECTION]
+    assert readout["status"] == "requires_review"
+    assert readout["paper_account_observation_status"] == saved["status"]
+    assert readout["decision_cutoff_utc"] == cutoff.isoformat()
+    assert readout["independent_quote_deadline_utc"] == (cutoff + timedelta(seconds=45)).isoformat()
+    assert readout["cash_account_eligibility"] == "unverified"
+    assert readout["xlf_bar_inputs_available_by_cutoff"] is None
+    assert (
+        readout["premarket_subscription"]["purpose"] == "premarket_status_on_this_subscription_only"
+    )
+    assert (
+        readout["post_capture_paper_quote_reference"]["basis"]
+        == "post_capture_local_frame_receipts"
+    )
+
     report_path = tmp_path / summary.STATUS_ARCHIVE / f"{(checked_at + tick):{summary.STAMP}}.json"
     report_path.parent.mkdir(parents=True)
     report_path.write_text(

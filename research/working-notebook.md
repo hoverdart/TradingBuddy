@@ -9559,3 +9559,32 @@ broadcast and direct-feed entitlement remain unverified.
 | `public-source-check-8l4tw78s/source-check.json` | `b4b608cc955f3091c75e9057bc2c1c72080bf72b4ee8c6ca910ab5f5641c6c` |
 | `20261206T091558819734Z-ytf1jf3d/status-observation.json` | `d5eaf7ce0a0e50f8164758d219a44dbd3b00397b76f11ceee787edb1871d8bb6` |
 | `iex-premarket-status-v1.35jxdmlc/deployment.json` | `902ebafad774f2c717cc9d8f5ed5f7d56de2f8c27c8ca635ef0d74602bb23d30` |
+
+### E529. Join the December 11 evidence at the original clocks
+
+The scheduled report now shows the decision result and abstention
+reason, first complete XLF input commit, independent quote read-back
+deadline and result, and paper-account publication status together.
+The premarket observation retains its separate subscription and
+publication time. The quote-limit comparison is labeled as a later
+replay of locally received quotes. Both are independently reconstructed
+from their archived inputs and bound by the retained report hashes.
+
+A premarket report published one microsecond after the decision cutoff
+supplies its publication time and digest while its symbol observations
+stay outside the cutoff view. The quoted limits and cash-account
+eligibility preserve their unreviewed and unverified statuses. The
+rehearsal also returned operator attention when the scheduled publisher
+omitted the required readout, when the item needed review, and when
+saved quote evidence was altered.
+
+The staged bundle passed 96 relevant tests. The 10:53 publisher and
+11:00 operator check passed off-window launches with all six existing
+calendar triggers preserved across December 7–11. The installed
+preflight showed the December 11 sources as pending and reproduced
+the earlier regular-session quote comparison. The live session still
+has to supply its own evidence.
+
+Private `opening-h1-cutoff-readout-v1.6fh3zcy9/deployment.json` has SHA-256
+`ca19573d64fe9aa579c031bc4ec3361ca1b34a281d8abed7df4f1f833b604452`.
+[Opening report](../scripts/check_opening_research_receipts.py) · [Operator check](../scripts/watch_opening_research_receipts.py)

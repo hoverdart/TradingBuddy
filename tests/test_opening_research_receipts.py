@@ -57,6 +57,8 @@ def test_operator_export_binds_first_saved_report_and_omits_detail(tmp_path, mon
         "completion_at_deadline",
         "late_completion",
         "tampered_report",
+        "integrated_readout",
+        "scheduled_readout_omitted",
     ],
 )
 def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
@@ -91,6 +93,9 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         if case == "section_late":
             sections["c1_delayed_sip_candles"]["status"] = "late"
             sections[receipts.H1_VISIBILITY_SECTION]["status"] = "verified_published_late"
+        if case == "integrated_readout":
+            assert scopes["include_h1_readout"]
+            sections[receipts.H1_READOUT_SECTION] = {"status": "requires_review"}
         return {"session_date_et": session.isoformat(), **sections}
 
     receipts_args = [
@@ -108,6 +113,8 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         "--include-h1-quote-handoff",
         "--include-h1-quote-visibility",
     ]
+    if case == "integrated_readout":
+        receipts_args += ["--include-h1-paper-account", "--include-h1-readout"]
     monkeypatch.setattr(sys, "argv", receipts_args)
     monkeypatch.setattr(receipts, "datetime", ReportClock)
     monkeypatch.setattr(receipts, "session_status", session_status)
@@ -120,7 +127,7 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         publisher(path, value)
 
     monkeypatch.setattr(receipts, "publish_timed_report", publish_at_own_clock)
-    assert receipts.main() == (3 if case == "section_failed" else 0)
+    assert receipts.main() == (3 if case in {"section_failed", "integrated_readout"} else 0)
     capsys.readouterr()
     assert operator.operator_check(tmp_path, session, scheduled)["status"] == "pending"
     # The status report exists at this clock, but its attempt completion is still unavailable.
@@ -143,6 +150,8 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
         "completion_at_deadline": [],
         "late_completion": ["publisher_completed_late"],
         "tampered_report": ["publisher_evidence_unverified"],
+        "integrated_readout": ["required_sections_need_review"],
+        "scheduled_readout_omitted": ["publisher_evidence_unverified"],
     }[case]
 
     class WatchClock(datetime):
@@ -152,13 +161,18 @@ def test_operator_replays_a_linked_opening_attempt_at_its_own_clock(
 
     clock = checked + tick
     monkeypatch.setattr(operator, "datetime", WatchClock)
+    watch_args = ["watch", "--session", session.isoformat(), "--root", str(tmp_path), "--retain"]
+    if case in {"integrated_readout", "scheduled_readout_omitted"}:
+        watch_args.append("--require-h1-readout")
     monkeypatch.setattr(
         sys,
         "argv",
-        ["watch", "--session", session.isoformat(), "--root", str(tmp_path), "--retain"],
+        watch_args,
     )
     assert operator.main() == (3 if reasons else 0)
     report = json.loads(capsys.readouterr().out)
+    if case == "integrated_readout":
+        assert report["h1_cutoff_readout"] == {"status": "requires_review"}
     assert report["reasons"] == reasons
     path = tmp_path / operator.ARCHIVE / session.isoformat() / f"{checked:{receipts.STAMP}}.json"
     assert publication.read_timed_report(path, checked) is None

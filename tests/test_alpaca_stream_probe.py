@@ -654,6 +654,23 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
         "SPY": "age_and_spread",
     }
     assert all(sum(counts.values()) == 900 for counts in paper["after_opening_range"].values())
+    not_retained = market_conditions.paper_quote_view(tmp_path, session, Clock.current)
+    assert not_retained["status"] == "not_observed"
+    baseline = archive / "quote-market-conditions.json"
+    base_measurement = {
+        key: value for key, value in measured.items() if key != "paper_quote_comparison"
+    }
+    publication.publish_timed_report(baseline, {"windows": {"opening_session": base_measurement}})
+    comparison = archive / "quote-market-conditions-paper-quote.json"
+    expected_paper = market_conditions.paper_report({"opening_session": measured}, sha256(baseline))
+    publication.publish_timed_report(comparison, expected_paper)
+    read_back = market_conditions.paper_quote_view(tmp_path, session, Clock.current)
+    assert read_back["status"] == "verified"
+    assert read_back["basis"] == "post_capture_local_frame_receipts"
+    assert read_back["h1_entry_boundary"] == paper["h1_entry_boundary"]
+    comparison.write_text(json.dumps({**expected_paper, "live_limit_status": "approved"}))
+    with pytest.raises(ValueError, match="report checksum mismatch"):
+        market_conditions.paper_quote_view(tmp_path, session, Clock.current)
 
     def history(source, symbol, start, end, finished, client):
         assert (start, end, client) == (opening, opening + minutes * probe.MINUTE, None)

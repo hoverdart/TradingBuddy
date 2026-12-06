@@ -77,7 +77,9 @@ def visible_attempt(root, session, scheduled, as_of):
     return None
 
 
-def completed_attempt(root, session, as_of, attempt, started, started_available, started_digest):
+def completed_attempt(
+    root, session, as_of, attempt, started, started_available, started_digest, *, require_h1_readout
+):
     publication = read_timed_report(attempt / "completed.json", as_of)
     if publication is None:
         return None
@@ -113,6 +115,10 @@ def completed_attempt(root, session, as_of, attempt, started, started_available,
             "include_h1_quote_visibility",
         ]
         required += EXTENDED
+        if require_h1_readout:
+            scopes.append("include_h1_readout")
+        if metadata.get("include_h1_readout"):
+            required += (opening.H1_READOUT_SECTION,)
     if not all(metadata.get(scope) is True for scope in scopes):
         raise ValueError("Opening report omitted a scheduled scope")
     opening.replay_saved_report(saved, metadata, root)
@@ -124,10 +130,15 @@ def completed_attempt(root, session, as_of, attempt, started, started_available,
         "report_sha256": receipt["report_sha256"],
         "report_exit_code": receipt["exit_code"],
         "sections": sections,
+        **(
+            {"h1_cutoff_readout": saved[session][opening.H1_READOUT_SECTION]}
+            if opening.H1_READOUT_SECTION in required
+            else {}
+        ),
     }
 
 
-def operator_check(root, session, as_of):
+def operator_check(root, session, as_of, *, require_h1_readout=False):
     scheduled = scheduled_start(session)
     operator_deadline = operator_time(session)
     report = {
@@ -155,7 +166,16 @@ def operator_check(root, session, as_of):
             )
             if started >= scheduled + opening.MINUTE:
                 reasons.append("publisher_started_late")
-            completed = completed_attempt(root, session, as_of, path, started, available, digest)
+            completed = completed_attempt(
+                root,
+                session,
+                as_of,
+                path,
+                started,
+                available,
+                digest,
+                require_h1_readout=require_h1_readout,
+            )
             if completed is None:
                 reasons.append("publisher_completion_not_observed")
             else:
@@ -204,6 +224,7 @@ def main():
     parser.add_argument("--retain", action="store_true")
     parser.add_argument("--export-operator-status", action="store_true")
     parser.add_argument("--push-operator-status-ssh", help="Push the redacted export to a Pi inbox")
+    parser.add_argument("--require-h1-readout", action="store_true")
     parser.add_argument(
         "--as-of", type=stamp, help="Check a past clock without retaining a receipt"
     )
@@ -219,7 +240,9 @@ def main():
         root = opening.checked_path(args.root.expanduser().absolute())
         if not root.is_dir():
             raise ValueError("Expected an existing opening research archive")
-        result = operator_check(root, args.session, args.as_of or now)
+        result = operator_check(
+            root, args.session, args.as_of or now, require_h1_readout=args.require_h1_readout
+        )
         if args.retain:
             path = root / ARCHIVE / args.session.isoformat() / f"{now:{opening.STAMP}}.json"
             publish_timed_report(path, result)

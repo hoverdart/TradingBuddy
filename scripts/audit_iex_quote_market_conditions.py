@@ -40,6 +40,22 @@ PAPER_QUOTE_REFERENCE = {
 }
 
 
+def paper_report(measurements, market_digest):
+    return {
+        "scope": "iex_paper_drill_quote_limit_comparison_v1",
+        "quote_market_conditions_sha256": market_digest,
+        "reference": PAPER_QUOTE_REFERENCE,
+        "live_limit_status": "unreviewed",
+        "windows": {
+            name: {
+                "quote_frames_sha256": row["quote_frames_sha256"],
+                "comparison": row["paper_quote_comparison"],
+            }
+            for name, row in measurements.items()
+        },
+    }
+
+
 def distribution(values):
     ordered = sorted(values)
     count = len(ordered)
@@ -206,6 +222,39 @@ def opening_conditions(root, session, minutes, as_of, *, compare_paper=False):
     return {**measurements, "verification_available_at_utc": available.isoformat()}, archive
 
 
+def paper_quote_view(root, session, as_of):
+    archive, _, blocker = opening_capture(root, session, as_of, RESEARCH_MINUTES)
+    if blocker:
+        return {"status": "not_observed", "reason": blocker}
+    baseline = read_timed_report(archive / "quote-market-conditions.json", as_of)
+    comparison = read_timed_report(archive / "quote-market-conditions-paper-quote.json", as_of)
+    if baseline is None or comparison is None:
+        return {"status": "not_observed", "reason": "paper_quote_comparison_not_published"}
+    market_raw, market_time = baseline
+    raw, published = comparison
+    measurements, selected = opening_conditions(
+        root, session, RESEARCH_MINUTES, as_of, compare_paper=True
+    )
+    replay = paper_report({"opening_session": measurements}, sha256(market_raw).hexdigest())
+    if (
+        selected != archive
+        or published < market_time
+        or market_time < stamp(measurements["verification_available_at_utc"])
+        or json.loads(raw) != replay
+        or json.loads(market_raw)["windows"]["opening_session"]
+        != {name: value for name, value in measurements.items() if name != "paper_quote_comparison"}
+    ):
+        raise ValueError("Paper quote comparison disagrees with its archived opening inputs")
+    return {
+        "status": "verified",
+        "basis": "post_capture_local_frame_receipts",
+        "live_limit_status": replay["live_limit_status"],
+        "receipt_sha256": sha256(raw).hexdigest(),
+        "published_at_utc": published.isoformat(),
+        "h1_entry_boundary": measurements["paper_quote_comparison"]["h1_entry_boundary"],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -233,31 +282,20 @@ def main():
             )
             measurements = {"opening_session": measured}
             destination = archive / "quote-market-conditions.json"
-        paper_windows = {
-            name: {
-                "quote_frames_sha256": row["quote_frames_sha256"],
-                "comparison": row.pop("paper_quote_comparison"),
-            }
-            for name, row in measurements.items()
-            if "paper_quote_comparison" in row
-        }
         report = {
             "scope": SCOPE,
             "basis": "local_stream_receipt_clock_from_completed_archive",
             "sampling": "latest_visible_full_book_at_each_utc_second_end",
             "quantiles": "nearest_rank",
-            "windows": measurements,
+            "windows": {
+                name: {key: value for key, value in row.items() if key != "paper_quote_comparison"}
+                for name, row in measurements.items()
+            },
         }
         publish_timed_report(destination, report)
-        if paper_windows:
+        if args.compare_paper_quote_limits:
             comparison_path = checked(destination.with_name(destination.stem + "-paper-quote.json"))
-            report = {
-                "scope": "iex_paper_drill_quote_limit_comparison_v1",
-                "quote_market_conditions_sha256": sha256(safe_read(destination)).hexdigest(),
-                "reference": PAPER_QUOTE_REFERENCE,
-                "live_limit_status": "unreviewed",
-                "windows": paper_windows,
-            }
+            report = paper_report(measurements, sha256(safe_read(destination)).hexdigest())
             publish_timed_report(comparison_path, report)
     except (OSError, TypeError, ValueError, KeyError) as error:
         parser.error(str(error))

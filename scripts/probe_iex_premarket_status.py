@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
-from opening_receipt_publication import checked, now_utc, publish_timed_report
+from opening_receipt_publication import checked, now_utc, publish_timed_report, read_timed_report
 from probe_alpaca_stream import (
     FEED,
     SYMBOLS,
@@ -184,6 +184,38 @@ def audit(archive, as_of):
         "status_frames_sha256": info["status_frames_sha256"],
         "symbols": results,
     }
+
+
+def view(root, session, as_of, cutoff):
+    directory = checked(root / ARCHIVE / session.isoformat())
+    observations = []
+    for folder in sorted(directory.glob("*")):
+        if not folder.is_dir():
+            continue
+        saved = read_timed_report(folder / "status-observation.json", as_of)
+        if saved is None:
+            continue
+        raw, published = saved
+        result = json.loads(raw)
+        if result.get("session_date_et") != session.isoformat() or result != audit(
+            folder, published
+        ):
+            raise ValueError("Premarket status report disagrees with its captured frames")
+        if result["preflight"]:
+            continue
+        observations.append((result, raw, published))
+    if not observations:
+        return {"status": "not_observed"}
+    if len(observations) != 1:
+        raise ValueError("Multiple published premarket status observations")
+    ((result, raw, published),) = observations
+    binding = {
+        "receipt_sha256": sha256(raw).hexdigest(),
+        "published_at_utc": published.isoformat(),
+    }
+    if published > cutoff:
+        return {"status": "published_after_cutoff", **binding}
+    return {**result, **binding}
 
 
 def main():

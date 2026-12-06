@@ -240,6 +240,19 @@ def read_saved_report(path, now, sessions):
     include_h1_paper_account = receipt.get("include_h1_paper_account", False)
     if "include_h1_paper_account" in receipt and include_h1_paper_account is not True:
         raise ValueError("Unexpected H1 paper account scope in retained opening research report")
+    include_h1_readout = receipt.get("include_h1_readout", False)
+    if "include_h1_readout" in receipt and (
+        include_h1_readout is not True
+        or not all(
+            (
+                include_h1_inputs,
+                include_h1_reconciliation,
+                include_h1_quote_visibility,
+                include_h1_paper_account,
+            )
+        )
+    ):
+        raise ValueError("Unexpected H1 readout scope in retained opening research report")
     return by_session, {
         "receipt_sha256": sha256(raw).hexdigest(),
         "checked_at_utc": checked.isoformat(),
@@ -251,6 +264,7 @@ def read_saved_report(path, now, sessions):
         **({"include_h1_quote_handoff": True} if include_h1_quote_handoff else {}),
         **({"include_h1_quote_visibility": True} if include_h1_quote_visibility else {}),
         **({"include_h1_paper_account": True} if include_h1_paper_account else {}),
+        **({"include_h1_readout": True} if include_h1_readout else {}),
     }
 
 

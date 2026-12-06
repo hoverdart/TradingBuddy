@@ -1871,6 +1871,19 @@ identify a recorded publisher failure from the matching capture
 manifest. The report can still replay earlier audit receipts.
 [H1 handoff rehearsal](../research/working-notebook.md#e501-trace-the-collector-to-reader-handoff-in-the-opening-report)
 
+#### December 11 H1 cutoff readout
+
+The 10:53 a.m. Eastern opening report includes an H1 readout linked to
+the 10:01 decision. It shows the first complete XLF bar commit, the
+saved decision or abstention, the independent quote read-back through
+10:01:45, and whether the paper-account receipt arrived at the decision
+cutoff. It also replays the premarket status experiment and the later
+paper-quote comparison at their own publication clocks. Those observations
+carry their evidence hashes. The 11:00 operator check requires and replays
+the readout. A verified readout confirms the sources and clocks. The
+decision and account fields retain their own statuses.
+[Readout rehearsal](../research/working-notebook.md#e529-join-the-december-11-evidence-at-the-original-clocks)
+
 A read-only job summarizes quote age and spread from the completed
 IEX archive at 10:09 a.m. Eastern on December 7–10 and 10:21 on
 December 11. It requires the published quote verification and records
