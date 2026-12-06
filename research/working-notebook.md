@@ -7182,3 +7182,16 @@ These are point samples, with gaps between requests left explicit.
 The preflight confirmed the endpoint and both symbols. It classified
 the after-hours XLI quote as stale and SPY as unusable.
 [C24 quote snapshot protocol](reviews/2026-12-05-wholesale-trade-vintages.md#sample-quotes-around-1000-am)
+
+### E439. Separate scheduled productivity revisions from later benchmarks
+
+C25 proposes filtering an IWM opening recovery when the scheduled
+revision lowers nonfarm business productivity and raises unit labor
+cost growth. Nine original PDFs verified four preliminary-to-revised
+pairs and one pending quarter. November's later Q2 benchmark flipped
+the direction of the Q2 labor-cost revision, so the candidate uses
+the scheduled second estimate. The Q3 preliminary edition is staged
+with its local publication clock. Two Department of Labor polls are
+loaded for December 8 at 8:31 and 8:36 a.m. Eastern. The Q3 revised
+edition and IWM and SPY market evidence remain pending.
+[C25 and BLS vintage audit](reviews/2026-12-05-bls-productivity-vintages.md)

@@ -589,3 +589,29 @@ entries:
   - Interpreting nominal wholesale inventory as physical units or a direct measure of XLI holdings.
   - Treating voluntary stockbuilding, price changes and weaker sales as one mechanism.
   forward_evidence_shown: false
+- source_url: https://www.bls.gov/bls/news-release/prod.htm
+  date: '2026-12-05'
+  creator: U.S. Bureau of Labor Statistics. C25 comparison proposed by TradingBuddy.
+  claim: 'C25 asks whether a scheduled downward revision to nonfarm business
+    productivity and an upward revision to unit labor costs help filter an
+    IWM opening recovery. The comparator uses the same market setup on the
+    same eligible release days.'
+  entry_pseudocode: 'Candidate only. Require locally verified preliminary and
+    scheduled revised editions for the same reference quarter. In the filtered
+    arm, omit a long entry when the revised quarterly annualized productivity
+    rate is lower and unit labor cost growth is higher than in the preliminary
+    edition. Define the IWM opening rule and decision cutoff in registration.'
+  exit_pseudocode: 'Keep entry, sizing, exit, costs and missed-fill treatment
+    fixed across arms. These remain unresolved.'
+  conditions:
+  - Read the current-quarter nonfarm business row at the seasonally adjusted annual rate.
+  - Verify that the revised release's previously published row matches the archived preliminary edition.
+  - Treat the initial and scheduled revised releases as one pair per quarter.
+  - Record later annual updates and funding-lapse delays separately.
+  - Keep SPY as separate market context and treat the IWM mandate as a broad proxy.
+  expected_failure_modes:
+  - Substituting annual-average or year-over-year growth for the current-quarter rate.
+  - Replacing the scheduled revised edition with a prior-quarter row from a later report.
+  - Counting productivity and unit labor costs as independent evidence despite the accounting relationship.
+  - Interpreting the change as a market surprise or a direct measure of IWM constituents' wage costs.
+  forward_evidence_shown: false

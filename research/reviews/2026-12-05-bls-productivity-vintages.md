@@ -1,0 +1,83 @@
+# C25. Productivity revisions, unit labor costs and IWM
+
+Does a downward revision to nonfarm business productivity paired with
+an upward revision to unit labor costs help filter an IWM opening
+recovery? Both arms would use the same opening setup and release days.
+The comparison uses each quarter's scheduled preliminary and second
+estimate. IWM tracks U.S. small-capitalization equities, a broad proxy
+for domestic businesses. The nonfarm business aggregate spans a wider
+population and says little about the labor cost exposure of IWM's
+individual holdings. SPY would provide separate market context.
+The opening rule, decision cutoff, costs and dates remain open.
+[Candidate ledger](../claims.yaml) · [IWM prospectus](https://www.ishares.com/us/literature/summary-prospectus/sp-ishares-russell-2000-etf-3-31.pdf)
+
+Unit labor costs measure hourly compensation relative to output per
+hour. Productivity and unit labor costs are therefore related inputs.
+Keeping nominal hourly compensation, output and hours worked alongside
+them helps explain which components were revised. A revision compares
+two publisher estimates and does not measure what market participants
+expected. [BLS technical notes](https://www.bls.gov/news.release/prod2.tn.htm)
+
+## Match the original editions
+
+The audit verified nine Department of Labor PDFs for the five
+reference quarters on the 2026 BLS release calendar. Four quarters
+had both editions. The embargo date, quarter, release type and
+seasonally adjusted annualized basis matched the expected calendar
+entry. Cover values corroborated the Table A1 nonfarm business row.
+For all four pairs, the revised report's current-quarter Table B1
+matched the new Table A1 values and the independently archived
+preliminary row. The January Q3 2025 releases followed a federal
+funding lapse. Original release-day receipt times are unavailable for
+the historical sample.
+[BLS release calendar](https://www.bls.gov/productivity/schedule-releases.htm) · [BLS release archive](https://www.bls.gov/bls/news-release/prod.htm) · [January revised release](https://www.dol.gov/newsroom/economicdata/prod2_01292026.pdf)
+
+| Reference quarter | Productivity % | Hourly compensation % | Unit labor costs % |
+| --- | ---: | ---: | ---: |
+| 2025 Q3 | 4.9 → 4.9 | 2.9 → 2.9 | −1.9 → −1.9 |
+| 2025 Q4 | 2.8 → 1.8 | 5.7 → 6.3 | 2.8 → 4.4 |
+| 2026 Q1 | 0.8 → 0.3 | 3.1 → 2.1 | 2.3 → 1.8 |
+| 2026 Q2 | 1.4 → 1.4 | 2.7 → 2.6 | 1.3 → 1.2 |
+| 2026 Q3 | 3.6 → pending | 2.9 → pending | −0.7 → pending |
+
+The November preliminary report also applied the September 30
+national accounts update to earlier periods. Its separate Q2 Table
+B1 matches the September Q2 edition as the prior estimate. The
+November benchmark took Q2 productivity from 1.4% to 2.1% and unit
+labor costs from 1.2% to 1.9%. The audit keeps this update outside the
+Q2 preliminary-to-revised pair. Using the later Q2 row would reverse
+the direction of the regular Q2 unit labor cost revision.
+[September revised PDF](https://www.dol.gov/newsroom/economicdata/prod2_09032026.pdf) · [November preliminary PDF](https://www.dol.gov/newsroom/economicdata/prod2_11052026.pdf)
+
+```sh
+uv run python scripts/audit_productivity_vintages.py \
+  --archive data/quarantine/productivity-costs-20261205.79j9o6
+```
+
+The retained audit reproduced byte for byte with SHA-256
+`8cf6828b7053b0521edcc9e97e83d53884892d9ae7b073da5c439bc96d667709`.
+
+## Observe the scheduled Q3 revision
+
+BLS scheduled the Q3 revised edition for December 8 at 8:30 a.m.
+Eastern. Direct requests to the BLS website from the collection
+runtime returned HTTP 403. The Department of Labor's public economic
+data index linked the November preliminary edition, and the December
+dated URL returned HTTP 404 in advance of release. The collector
+will request the Department of Labor index and dated revised PDF at
+8:31 and 8:36 a.m. Eastern (13:31 and 13:36 UTC). An eligible poll
+must corroborate the exact dated link, verify the edition and table
+values, and receive both responses within its scheduled receipt
+window. The pair becomes visible at the poll's actual local
+publication time. A difference between the revised report's prior
+row and the staged preliminary values blocks the comparison.
+[December BLS schedule](https://www.bls.gov/schedule/2026/12_sched_list.htm) · [Department of Labor economic data index](https://www.dol.gov/newsroom/economicdata)
+
+The preliminary PDF, release USDL 26-1631, was verified and staged
+at `2026-12-06T00:42:34.501824+00:00`. Both scheduled polls are loaded.
+The revised edition and matched IWM and SPY market evidence remain
+pending.
+
+```sh
+uv run python scripts/observe_productivity_release.py status
+```
