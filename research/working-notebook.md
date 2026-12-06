@@ -7896,3 +7896,43 @@ arrival times and quote coverage remain unobserved.
 | IEX recheck `tmp380jq02l` | `2026-12-06T03:47:52.804952Z` | `cdbcf210388e2acf9d9a5f07ec9d357f9387cfa2371b9915cfdfbec57be53271` |
 
 [Coverage and gap audit](../scripts/audit_c28_historical_window.py)
+
+### E472. Measure C28 quote coverage around the release clock
+
+Separate IEX and SIP queries covered IWM and SPY from 9:59:00 up to
+10:01:00 a.m. Eastern on all ten E469 dates. For each second the audit
+used the last update only if its timestamp identified one usable
+two-sided book. Seconds without a usable sample were left empty. Each
+symbol had spread samples in all ten windows on either side of release.
+[Alpaca historical quotes](https://docs.alpaca.markets/us/reference/stockquotes-1)
+
+| Feed and symbol | Sampled seconds before, out of 60 | Sampled seconds after, out of 60 | Median spread before, bp | Median spread after, bp |
+| --- | ---: | ---: | ---: | ---: |
+| IEX IWM | 57–60 | 58–60 | 0.893 | 1.056 |
+| IEX SPY | 56–60 | 57–60 | 1.203 | 1.903 |
+| SIP IWM | 58–60 | 58–60 | 0.543 | 0.704 |
+| SIP SPY | 58–60 | 58–60 | 0.269 | 0.344 |
+
+Spreads are medians of the ten window medians. Both symbols finished the
+minute with an unambiguous two-sided book in 9/10 IEX windows before the
+release and 10/10 after. The corresponding SIP counts were 10/10 and
+9/10. The February 11 IWM IEX tie differed in ask size. The March 11
+SPY SIP tie differed in ask venue and size. Each pair agreed on bid and
+ask prices and supplied no unique full book. The source timing is market
+event time. Original local receipt timing and fills remain unverified.
+
+The University of Michigan published its September preliminary consumer
+survey on September 11, the same date as one C28 release. For the
+upcoming December 11 observation,
+the loaded Census job records the HTML issue, and the loaded 45-minute
+IEX opening job subscribes to XLF and SPY. SPY can be reused from that
+stream. IWM still needs its own release-day receipt evidence.
+[Michigan preliminary release](https://data.sca.isr.umich.edu/fetchdoc.php?docid=81974) · [December 11 opening collection](../reports/v1-forward-observer-operations.md#post-range-iex-quote-receipts-on-december-11)
+
+The private IEX report `tmpufg03oe7` records 491,597 quotes across 59
+response pages, with local availability `2026-12-06T03:51:58.233005Z`
+and SHA-256 `f3673e3479880386f87ea43bc85d11ab7f527d001c6008e0d78cfe1f23352e58`.
+The private SIP report `tmpxacg5ywp` records 850,783 quotes across 95
+pages, with local availability `2026-12-06T03:54:04.300409Z`
+and SHA-256 `5a2ec5dd9c535a9e0e5602e99500beb90219e5a1a7ad8883c18b25f2320e5b6f`.
+[Quote coverage audit](../scripts/audit_c28_release_quotes.py)

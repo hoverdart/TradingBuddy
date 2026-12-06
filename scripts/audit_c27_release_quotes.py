@@ -11,7 +11,6 @@ from tempfile import mkdtemp
 
 import audit_nyfed_household_debt_context as context
 import pandas as pd
-from audit_c27_historical_window import SYMBOLS
 from audit_c27_historical_window import plan as bar_plan
 from audit_fomc_historical_quotes import WINDOW, window_metrics
 from compare_iex_opening_quotes import history_rows
@@ -31,7 +30,10 @@ HISTORICAL_DELAY = {"iex": timedelta(0), "sip": timedelta(minutes=15)}
 
 
 def plan(source, feed):
-    cohort = bar_plan(source, feed=feed)
+    return quote_plan(bar_plan(source, feed=feed), scope="c27_historical_release_quote_coverage_v1")
+
+
+def quote_plan(cohort, *, scope):
     dates = {}
     for day, row in cohort["dates"].items():
         if row["request"] is not None:
@@ -42,20 +44,20 @@ def plan(source, feed):
                 "end_utc_exclusive": (mark + WINDOW).isoformat(),
             }
     return {
-        "scope": "c27_historical_release_quote_coverage_v1",
+        "scope": scope,
         "context_report_sha256": cohort["context_report_sha256"],
         "context_available_at_utc": cohort["context_available_at_utc"],
-        "feed": feed,
-        "symbols": list(SYMBOLS),
+        "feed": cohort["feed"],
+        "symbols": list(cohort["symbols"]),
         "dates": dates,
     }
 
 
-def summarize(windows):
+def summarize(windows, requested_symbols):
     summary = {}
     for side in ("before", "after"):
         symbols = {}
-        for symbol in SYMBOLS:
+        for symbol in requested_symbols:
             samples = [row["symbols"][symbol][side]["spread_sampling"] for row in windows.values()]
             counts = [row["sampled_seconds"] for row in samples]
             spreads = [row["median_by_second_bps"] for row in samples if row["sampled_seconds"]]
@@ -71,7 +73,7 @@ def summarize(windows):
             "sessions_with_both_latest_books_two_sided": sum(
                 all(
                     row["symbols"][symbol][side]["latest_event"]["status"] == "two_sided_quote"
-                    for symbol in SYMBOLS
+                    for symbol in requested_symbols
                 )
                 for row in windows.values()
             ),
@@ -84,6 +86,7 @@ def audit(folder, binding, started, client=None):
     if stamp(binding["context_available_at_utc"]) > started:
         raise ValueError("Quote collection precedes its verified release context")
     feed = binding["feed"]
+    requested_symbols = binding["symbols"]
     windows, last = {}, pd.Timestamp(started)
     for day, row in binding["dates"].items():
         start, mark, end = (
@@ -94,7 +97,7 @@ def audit(folder, binding, started, client=None):
         if ready >= started:
             raise ValueError("Quote collection requires a completed historical window")
         symbols = {}
-        for symbol in SYMBOLS:
+        for symbol in requested_symbols:
             path = checked(folder / day / f"{symbol}.json")
             rows, evidence = history_rows(path, symbol, start, end, last, client, feed=feed)
             if "http_body_receipts_utc" not in evidence:
@@ -108,7 +111,7 @@ def audit(folder, binding, started, client=None):
         "original_quote_receipt_times": "unobserved",
         "last_page_handoff_at_utc": last.isoformat(),
         "windows": windows,
-        "summary": summarize(windows),
+        "summary": summarize(windows, requested_symbols),
     }
 
 
