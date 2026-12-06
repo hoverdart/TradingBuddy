@@ -9426,3 +9426,36 @@ and `TradingType-S` as an account-type field without listing the values
 in this contract. Cash account classification, order reserves and the
 release of actual sale proceeds all need separate evidence.
 [IBKR account value keys](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/updates)
+
+### E525. Measure the wait for both opening minute bars
+
+Replayed the four regular sessions from December 1–4 using native
+opening-capture verification. December 2 and 4 each had 30 original IEX
+bars per symbol. The other two dates had no full-opening capture. For
+each minute, use the later local availability time of the XLF and SPY
+initial bars. All 60 observed pairs became available after their own
+minute close. Both captures had 29 of 30 bars per symbol at 10:00 a.m.
+Eastern.
+
+| Session | Median pair delay | Slowest pair | Final pair |
+| --- | ---: | ---: | ---: |
+| December 2 | 116.355 ms | 207.468 ms | 98.831 ms |
+| December 4 | 187.310 ms | 327.072 ms | 224.659 ms |
+
+The December 4 live cutoff receipt independently verifies a committed
+prefix of 29 bars per symbol. Neither full capture retained individual
+frame commit clocks. The final-pair delays above measure local frame
+receipt. The fixture distinguishes a final pair received exactly at
+cutoff from the same pair committed one microsecond later.
+
+Keep the registered 10:00 decision cutoff. Collect the same timing
+evidence from the next scheduled full-opening captures before assessing
+any separately registered delayed-entry clock. Two observed sessions
+establish that abstention was correct on those dates. The distribution
+of future arrival times remains unmeasured.
+
+The independent read reproduced the saved report and withheld it one
+microsecond before publication. Private
+`2026-12-01--2026-12-04-20261206T090106703813Z.json` has SHA-256
+`7d606b39970af44b4ee526faab60a8d226a54c94cae240ca9e49d608d23a402b`.
+[Arrival audit](../scripts/audit_iex_opening_arrival_delays.py)

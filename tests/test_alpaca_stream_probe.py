@@ -16,6 +16,7 @@ from tradingbuddy.research.alpaca_status_projection import StatusReceipt
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_c3_mark_receipts as mark_receipts  # noqa: E402
 import audit_employment_cutoffs as employment_cutoffs  # noqa: E402
+import audit_iex_opening_arrival_delays as arrival_delays  # noqa: E402
 import audit_iex_opening_bar_versions as versions  # noqa: E402
 import audit_iex_quote_agreement as quote_agreement  # noqa: E402
 import audit_iex_quote_market_conditions as market_conditions  # noqa: E402
@@ -1537,6 +1538,23 @@ def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(
         else ("opening_minute_grid_available", 0)
     )
     assert verify.cutoff_outcome(result) == expected
+    assert arrival_delays.audit_session(tmp_path, session, deadline)["status"] == (
+        "capture_not_observed"
+    )
+    arrival = arrival_delays.audit_session(
+        tmp_path, session, verify.parse_utc(manifest["finished_at"])
+    )
+    assert arrival["status"] == "verified"
+    assert arrival["receipt_clock_cutoff"]["complete_minute_grid_at_cutoff"]
+    assert arrival["local_frame_receipt"]["final_pair_delay_us"] == 0
+    assert arrival["local_frame_receipt"]["first_complete_grid_utc"] == cutoff.isoformat()
+    assert arrival["live_commit_prefix"]["initial_bars_by_symbol"] == {"XLF": count, "SPY": count}
+    disk = arrival["local_frame_commit"]
+    if with_commit_table:
+        assert disk["final_pair_delay_us"] == fsync_delay // timedelta(microseconds=1)
+        assert disk["first_complete_grid_utc"] == (cutoff + fsync_delay).isoformat()
+    else:
+        assert disk == {"status": "not_recorded"}
     report, code = opening_batch.audit(
         tmp_path, session, session, deadline + 4 * probe.MINUTE, recover=True
     )
@@ -1572,6 +1590,13 @@ def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(
     assert changed["status"] == "verified"
     assert "prefix" in changed["live_cutoff_observation"]["reason"]
     assert verify.cutoff_outcome(changed) == ("live_cutoff_observation_unverified", 1)
+    invalid = arrival_delays.audit_session(
+        tmp_path, session, verify.parse_utc(manifest["finished_at"])
+    )
+    assert (
+        invalid["status"] == "unverified" and invalid["live_commit_prefix"]["status"] == "invalid"
+    )
+    assert invalid["local_frame_receipt"] == arrival["local_frame_receipt"]
 
     live_path.unlink()
     manifest["live_cutoff_sha256"] = None
@@ -1579,6 +1604,10 @@ def test_live_prefix_excludes_locally_received_bars_committed_after_cutoff(
     absent = verify.verify_attempt(archive, session, opening, deadline, minutes=minutes)
     assert absent["live_cutoff_observation"] == {"status": "not_recorded"}
     assert verify.cutoff_outcome(absent) == ("live_cutoff_observation_unverified", 1)
+    missing = arrival_delays.audit_session(
+        tmp_path, session, verify.parse_utc(manifest["finished_at"])
+    )
+    assert missing["status"] == "unverified"
 
 
 @pytest.mark.parametrize(

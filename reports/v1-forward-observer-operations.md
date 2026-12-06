@@ -1200,6 +1200,28 @@ disk sync one microsecond later. The diagnostic uses the original
 cutoff and deadline. The installed versions replayed the retained
 December 2 and 4 receipts exactly.
 
+#### Opening minute-pair arrival delays
+
+The read-only arrival audit replays the archived initial bars for each
+exchange session in the requested range. For every minute it records
+the later of the two local availability times and the first time the
+whole 30-minute grid was available. The output also carries the live
+commit prefix and measures per-frame commit delays when the capture
+recorded them. Dates with an absent or invalid capture stay visible.
+
+```sh
+uv run --no-sync python scripts/audit_iex_opening_arrival_delays.py \
+  --start 2026-12-01 --end 2026-12-04 --retain
+```
+
+The two complete first-week captures had no minute with both initial
+bars available at the minute close. The final pair arrived at 10:00:00.098831
+on December 2 and 10:00:00.224659 on December 4, Eastern. The December 4
+commit prefix also lacked the final bars. Neither capture recorded
+per-frame commits. The audit keeps the registered cutoff fixed and
+returns exit 3 if any requested session has missing or invalid evidence.
+[First-week measurements](../research/working-notebook.md#e525-measure-the-wait-for-both-opening-minute-bars)
+
 ### Initial versus later IEX bars
 
 The December 2 capture has 30 initial IEX bars for each of XLF and SPY.
