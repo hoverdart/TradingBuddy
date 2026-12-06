@@ -118,7 +118,9 @@ def validate_current(page, clock):
     if not any(" ".join(node.stripped_strings) == heading for node in page.select("h4")) or not any(
         urljoin(CURRENT, node["href"]) == CURRENT_PDF for node in page.select("a[href]")
     ):
-        raise ValueError("Census current page does not confirm the October edition and PDF link")
+        raise ValueError(
+            "Census current page does not confirm the expected release date and PDF link"
+        )
 
 
 def parse_table(text, month, clock):

@@ -7840,3 +7840,25 @@ became available at `2026-12-06T03:37:32.640053Z`, with report SHA-256
 `cd00ba9dda5dc2d813d3d195f61e82fee87715a9b4e10bc8542fdbe84153b245`.
 The receipt clocks document the later retrieval of these editions.
 [Source audit](../scripts/audit_bfs_vintages.py) · [Candidate ledger](claims.yaml)
+
+### E470. Rehearse the C28 publisher transition
+
+The observer binds the November reference month and the December 11
+10:00 a.m. Eastern release time to E469's verified Census calendar
+receipts. The capture slots are at the published clock and one and six
+minutes afterward. Each slot retains the original HTML and PDF responses.
+Verification requires the expected release date and number, the matching
+PDF link, and agreement on the national application count and monthly
+change before exposing the high-propensity and planned-wages fields.
+[Census release schedule](https://www.census.gov/econ/bfs/release_schedule.html) · [Current publisher page](https://www.census.gov/econ/bfs/current/index.html)
+
+A fresh October control matched the application values from E469.
+The private `tmp2j0w61kr` control report became available at
+`2026-12-06T03:42:33.121036Z`, with report SHA-256
+`51db3cd25849cf6a282832f35f9e633a5fcc782e34adf9164bc9a801a08da8d9`.
+A synthetic rehearsal rejected a fresh HTML page paired with a stale PDF.
+It also recovered a complete capture after interrupted publication,
+without making new requests or moving availability back to the original
+receipt time. The due check made no release request before the scheduled
+window. The November release-day receipt remains unobserved.
+[Publisher observer](../scripts/observe_bfs_release.py)
