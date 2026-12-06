@@ -7414,3 +7414,13 @@ including both C26 market pilots, SPY month-turn evidence and daily
 forward archive checks. A short native assertion acquired and released
 as expected. The handoffs and live captures are pending.
 [Late-December collection power](../reports/v1-forward-observer-operations.md#ac-assertion-handoffs-through-december-31)
+
+### E453. Verify the Phase 1 replay boundary at runtime
+
+The guarded input-only CLI verified 334 exploration sessions and
+83 validation sessions covering 161,730 XLF SIP bars. Under the
+repository's data directory, each run opened only its approved manifest
+and normalized Parquet page. Both manifest hashes matched the approval.
+The strategy-start and paper-submission gates raised, and the guarded
+run recorded zero violations at the monitored entry points.
+[Approved replay runtime check](../reports/phase-1-approved-replay-clock.md#check-the-input-only-cli-under-runtime-guards)

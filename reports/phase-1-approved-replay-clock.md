@@ -69,6 +69,27 @@ rejected before the first file read. The snapshot manifest and replay
 configuration now follow the same holdout boundary at intake.
 [Replay access tests](../tests/test_replay_access.py)
 
+### Check the input-only CLI under runtime guards
+
+`uv run --no-sync python -B scripts/audit_phase1_runtime_boundaries.py`
+invokes the normal `evaluate_replay.py --verify-inputs` entry point on
+each frozen XLF split. The audit guards CPython's file-open, socket,
+HTTP and subprocess events and monitors entry to the evaluator's
+scoring functions. Socket creation and an ephemeral IPv6 loopback bind
+are allowed for Python's IPv6 capability probe. Connections are blocked.
+
+The two runs verified 417 sessions and 161,730 bars. Each opened exactly
+its approved manifest and normalized Parquet page under the repository's
+data directory. Both manifest hashes matched the frozen approval. The CLI
+returned only its input-verification fields, the strategy-start and paper
+gates both raised, and the audit recorded zero boundary violations.
+The local receipt is `data/quarantine/phase1-runtime-boundaries-v1/evidence.json`
+with SHA-256 `447b9659c7d570ed9b88ef42bc50c61277df3344a342ac7de4944c926d53a433`.
+
+[Runtime boundary audit](../scripts/audit_phase1_runtime_boundaries.py) · [Path and side-effect checks](../tests/test_holdout_guard.py)
+
+### Original verifier bindings
+
 A separate scratch probe intercepted a manifest read in the original
 snapshot verifier. That helper's root check ran before the open, and the
 manifest symlink itself reached the read hook. The probe stopped at the
