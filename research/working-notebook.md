@@ -9488,3 +9488,40 @@ observation is pending.
 Private `opening-h1-quote-connection-v1.944kl2yy/deployment.json` has
 SHA-256 `35ae4b55e0bf9ac617772fdb690992ef1a8ad81c0a7c476098ec4d85073ea82e`.
 [Independent quote reader](../scripts/observe_opening_h1_quote_visibility.py)
+
+### E527. Compare paper quote limits and measure the IEX heartbeat cadence
+
+Use the existing paper drill's two-second quote age and ten-basis-point
+spread limits as a reference. At each one-second boundary, replay the
+latest usable IEX book and compare both limits jointly. A quote must have
+positive sizes and usable prices before it can enter the comparison.
+This uses the existing clock and windows and measures input availability.
+[Paper drill source](https://github.com/hoverdart/TradingBuddy/blob/0d553cae7d4ad773fdbf13dec4c94e9b1c5aab49/drills/recovery.py) · [Quote conditions audit](../scripts/audit_iex_quote_market_conditions.py)
+
+| December 4 XLF window, Eastern | Pass both | Age only | Spread only | No usable book |
+| --- | ---: | ---: | ---: | ---: |
+| 11:10–11:11 | 58 | 0 | 0 | 2 |
+| 12:42–12:47 | 283 | 2 | 0 | 15 |
+
+The unusable books were conflicts. An independent replay from the raw
+frames matched every count for XLF and SPY. The original conditions
+receipt reproduced byte for byte. The companion report is now scheduled
+for December 7–11, with all five triggers retained and an off-window
+launch verified. The opening limits still need market-hours evidence at
+the opening clock.
+
+The installed IEX collector recorded four confirmed Pongs on one
+authenticated off-hours connection. The three inter-reply intervals
+were 19.999806, 20.001289 and 20.001794 seconds. There were no market
+frames. Across those intervals, 24.999% of elapsed time was within
+five seconds of the latest reply. The paper drill's five-second limit
+checks a REST broker clock timestamp. Applying it to this WebSocket
+reply age would block most of a normally responsive interval. The live
+heartbeat limit still needs its own definition and market-hours evidence.
+[WebSocket keepalive cadence](https://websockets.readthedocs.io/en/latest/topics/keepalive.html)
+
+| Private receipt | SHA-256 |
+| --- | --- |
+| `regular-dec04-paper-quote.json` | `3decd2a376850b053afa86c61bdaa78334f5001f3c4bc9250830a65730872256` |
+| `iex-quote-paper-reference-v1.8n7f2t4d/deployment.json` | `d05d53c59222cb2bdb3a51cf70fd166657afcd65c1785722f7fccd17b9cad804` |
+| `iex-keepalive-cadence-preflight/20261206T091145992798Z.json` | `baea07c9f4b8769fd69da075b730eb0e105c355430d494e69deac32a4e47854b` |

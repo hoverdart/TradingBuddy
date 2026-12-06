@@ -1867,6 +1867,16 @@ The 45-minute report includes the 10:01 boundary and the fifteen
 post-range minutes. The scheduled market results are pending.
 [Quote-condition measurements](../research/working-notebook.md#e496-measure-quote-age-and-spread-from-received-books)
 
+The same job publishes a companion `quote-market-conditions-paper-quote.json`
+that measures the existing paper drill's two-second quote age and
+10-basis-point spread limits together. It records which limit excluded
+each second or whether the latest book was unusable. The report binds
+the original quote-condition receipt by its digest. The existing paper
+drill gets a separate REST clock observation. Its five-second clock
+limit has a different meaning from the age of an IEX WebSocket Pong.
+The live limits remain unreviewed.
+[Joint quote and transport evidence](../research/working-notebook.md#e527-compare-paper-quote-limits-and-measure-the-iex-heartbeat-cadence)
+
 #### Deployment preflight for December 6–11
 
 The preflight imported 55 distinct Python entry points referenced by

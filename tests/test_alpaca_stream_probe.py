@@ -61,6 +61,24 @@ def test_arrival_respects_bar_end_and_opening_minute_grid():
         probe.opening_observations(json.dumps(messages), messages, opening, opening, session)
 
 
+def test_paper_quote_comparison_includes_exact_age_and_spread_bounds():
+    exact = {
+        "status": "two_sided_quote",
+        "bid": "9995",
+        "ask": "10005",
+        "event_age_ns": 2_000_000_000,
+    }
+    assert market_conditions.paper_quote_outcome(exact) == "within_quote_limits"
+    assert market_conditions.paper_quote_outcome({**exact, "ask": "10005.01"}) == "spread_only"
+    assert (
+        market_conditions.paper_quote_outcome({**exact, "event_age_ns": 2_000_000_001})
+        == "age_only"
+    )
+    assert (
+        market_conditions.paper_quote_outcome({"status": "conflicting_quotes"}) == "no_usable_book"
+    )
+
+
 @pytest.mark.parametrize(
     ("failure", "connection_count", "interruptions"),
     [
@@ -622,7 +640,7 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
     }
 
     measured, source = market_conditions.opening_conditions(
-        tmp_path.resolve(), session, minutes, Clock.current
+        tmp_path.resolve(), session, minutes, Clock.current, compare_paper=True
     )
     assert source == archive
     assert measured["symbols"]["XLF"]["second_boundaries"] == 2700
@@ -630,6 +648,12 @@ def test_research_capture_verifies_opening_and_post_range_quotes_independently_o
     assert measured["h1_entry_boundary"]["symbols"]["XLF"]["event_age_ns"] == 1_000_000_000
     assert measured["h1_entry_boundary"]["symbols"]["SPY"]["event_age_ns"] == 61_000_000_000
     assert measured["verification_sha256"] == sha256(archive / "verification.json")
+    paper = measured["paper_quote_comparison"]
+    assert paper["h1_entry_boundary"]["symbols"] == {
+        "XLF": "spread_only",
+        "SPY": "age_and_spread",
+    }
+    assert all(sum(counts.values()) == 900 for counts in paper["after_opening_range"].values())
 
     def history(source, symbol, start, end, finished, client):
         assert (start, end, client) == (opening, opening + minutes * probe.MINUTE, None)

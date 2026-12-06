@@ -32,6 +32,12 @@ SCOPE = "iex_quote_market_conditions_v1"
 ARCHIVE = Path("data/quarantine") / "iex-quote-market-conditions-v1"
 LATER_START = datetime(2026, 12, 4, 17, 42, tzinfo=UTC)
 LATER_PREFLIGHT = Path("data/quarantine/iex-quote-policy-preflight/20261204T174200Z")
+PAPER_QUOTE_REFERENCE = {
+    "commit": "0d553cae7d4ad773fdbf13dec4c94e9b1c5aab49",
+    "source": "drills/recovery.py",
+    "max_age_ns": 2_000_000_000,
+    "max_spread_bps": 10,
+}
 
 
 def distribution(values):
@@ -61,7 +67,30 @@ def summarize(cutoffs):
     return result
 
 
-def capture_conditions(archive, session, opening, deadline, minutes, *, preflight_receipt=False):
+def paper_quote_outcome(state):
+    if state["status"] != "two_sided_quote":
+        return "no_usable_book"
+    bid, ask = Decimal(state["bid"]), Decimal(state["ask"])
+    stale = state["event_age_ns"] > PAPER_QUOTE_REFERENCE["max_age_ns"]
+    wide = (ask - bid) * 20_000 > (ask + bid) * PAPER_QUOTE_REFERENCE["max_spread_bps"]
+    return {
+        (False, False): "within_quote_limits",
+        (False, True): "spread_only",
+        (True, False): "age_only",
+        (True, True): "age_and_spread",
+    }[stale, wide]
+
+
+def paper_quote_counts(cutoffs):
+    return {
+        symbol: dict(Counter(paper_quote_outcome(row["symbols"][symbol]) for row in cutoffs))
+        for symbol in SYMBOLS
+    }
+
+
+def capture_conditions(
+    archive, session, opening, deadline, minutes, *, preflight_receipt=False, compare_paper=False
+):
     frames, verification, finished, verification_sha = verified_quote_capture(
         archive, session, opening, deadline, minutes, preflight=preflight_receipt
     )
@@ -118,10 +147,23 @@ def capture_conditions(archive, session, opening, deadline, minutes, *, prefligh
     if minutes == RESEARCH_MINUTES:
         result["after_opening_range"] = summarize(cutoffs[MODEL_MINUTES * 60 :])
         result["h1_entry_boundary"] = cutoffs[H1_ENTRY_MINUTES * 60 - 1]
+    if compare_paper:
+        comparison = {"whole_window": paper_quote_counts(cutoffs)}
+        if minutes == RESEARCH_MINUTES:
+            comparison["after_opening_range"] = paper_quote_counts(cutoffs[MODEL_MINUTES * 60 :])
+            boundary = result["h1_entry_boundary"]
+            comparison["h1_entry_boundary"] = {
+                "boundary_utc": boundary["boundary_utc"],
+                "symbols": {
+                    symbol: paper_quote_outcome(state)
+                    for symbol, state in boundary["symbols"].items()
+                },
+            }
+        result["paper_quote_comparison"] = comparison
     return result
 
 
-def preflights(root):
+def preflights(root, *, compare_paper=False):
     return {
         "earlier_regular_session": capture_conditions(
             checked(root / PREFLIGHT),
@@ -130,6 +172,7 @@ def preflights(root):
             PREFLIGHT_DEADLINE.to_pydatetime(),
             1,
             preflight_receipt=True,
+            compare_paper=compare_paper,
         ),
         "later_regular_session": capture_conditions(
             checked(root / LATER_PREFLIGHT),
@@ -137,11 +180,12 @@ def preflights(root):
             LATER_START,
             LATER_START + timedelta(minutes=5, seconds=45),
             5,
+            compare_paper=compare_paper,
         ),
     }
 
 
-def opening_conditions(root, session, minutes, as_of):
+def opening_conditions(root, session, minutes, as_of, *, compare_paper=False):
     opening, deadline = opening_bounds(session, minutes=minutes)
     archive, manifest, blocker = opening_capture(root, session, as_of, minutes)
     if blocker:
@@ -150,7 +194,9 @@ def opening_conditions(root, session, minutes, as_of):
     if publication is None:
         raise ValueError("Opening verification has not been published")
     verification, available = publication
-    measurements = capture_conditions(archive, session, opening, deadline, minutes)
+    measurements = capture_conditions(
+        archive, session, opening, deadline, minutes, compare_paper=compare_paper
+    )
     if (
         measurements["manifest_sha256"] != sha256(manifest).hexdigest()
         or measurements["verification_sha256"] != sha256(verification).hexdigest()
@@ -167,21 +213,34 @@ def main():
     mode.add_argument("--session", type=date.fromisoformat)
     parser.add_argument("--minutes", choices=(MODEL_MINUTES, RESEARCH_MINUTES), type=int)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--compare-paper-quote-limits", action="store_true")
     args = parser.parse_args()
     if args.preflights and args.minutes is not None:
         parser.error("--minutes requires --session")
     try:
         root = checked(args.root)
         if args.preflights:
-            measurements = preflights(root)
+            measurements = preflights(root, compare_paper=args.compare_paper_quote_limits)
             destination = checked(root / ARCHIVE / "regular-dec04.json")
             destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         else:
             measured, archive = opening_conditions(
-                root, args.session, args.minutes or MODEL_MINUTES, now_utc()
+                root,
+                args.session,
+                args.minutes or MODEL_MINUTES,
+                now_utc(),
+                compare_paper=args.compare_paper_quote_limits,
             )
             measurements = {"opening_session": measured}
             destination = archive / "quote-market-conditions.json"
+        paper_windows = {
+            name: {
+                "quote_frames_sha256": row["quote_frames_sha256"],
+                "comparison": row.pop("paper_quote_comparison"),
+            }
+            for name, row in measurements.items()
+            if "paper_quote_comparison" in row
+        }
         report = {
             "scope": SCOPE,
             "basis": "local_stream_receipt_clock_from_completed_archive",
@@ -190,6 +249,16 @@ def main():
             "windows": measurements,
         }
         publish_timed_report(destination, report)
+        if paper_windows:
+            comparison_path = checked(destination.with_name(destination.stem + "-paper-quote.json"))
+            report = {
+                "scope": "iex_paper_drill_quote_limit_comparison_v1",
+                "quote_market_conditions_sha256": sha256(safe_read(destination)).hexdigest(),
+                "reference": PAPER_QUOTE_REFERENCE,
+                "live_limit_status": "unreviewed",
+                "windows": paper_windows,
+            }
+            publish_timed_report(comparison_path, report)
     except (OSError, TypeError, ValueError, KeyError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2, sort_keys=True))
