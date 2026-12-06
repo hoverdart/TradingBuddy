@@ -217,6 +217,18 @@ receipt has SHA-256
 `3d4e75ec98b469b7db4cc5584f91e9d276cce4145d357e3da4da9628e2b91cff`.
 [Input coverage audit](../scripts/audit_huber_input_coverage.py)
 
+The decision clock audit also checks each input at the registered
+10:00 a.m. Eastern cutoff. It joins the selected SIP snapshot to a
+retained local verification only when the manifest hash and terminal
+HTTP receipt clock both match. Across the four December 1–4 decision
+dates, eight of 16 required inputs had arrived over HTTP by their
+decision. All eight were preceding closes. The complete day snapshots
+for all eight opening inputs arrived later. Fourteen inputs have later
+retained local verification and two have none. Earliest retained local
+verification is a sampled clock. Original exchange-time receipt remains
+unknown for these archives.
+[Decision clock audit](../scripts/audit_huber_decision_clocks.py)
+
 ### Same-day collection retry
 
 On the research Mac, `org.tradingbuddy.forward-collection-recovery`

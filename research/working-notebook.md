@@ -8414,3 +8414,34 @@ readout. The report command reproduced both exports byte for byte.
 uv run python scripts/report_cpi_evidence.py --edition 2026-10 \
   --as-of 2026-12-06T04:59:46.087054Z --format markdown
 ```
+
+### E486. Check the Huber input clocks at the registered decision
+
+Verify the preceding close and first 30 regular minutes for XLF and
+SPY. For each required input, record coverage under the registered
+bar-end assumption, the selected snapshot's terminal HTTP receipt and
+the first retained verification of that exact manifest on local disk.
+Across December 1–4, all 16 required inputs passed under the bar-end
+assumption. Eight arrived in complete HTTP snapshots by their decision
+cutoff, all preceding closes. None had a retained local verification
+by its cutoff. Fourteen have later retained verifications and two have
+no recorded verification. These are archive clocks. Original market-time
+receipt remains unknown.
+[Decision clock audit](../scripts/audit_huber_decision_clocks.py) · [Registered inputs](registrations/huber-account-v1/protocol.md)
+
+At the exact December 4 decision cutoff, the two opening inputs were
+still awaiting their terminal pages. The audit withheld the SPY
+snapshot payload one microsecond before the final page receipt at
+`2026-12-05T00:05:36.792542Z` and verified it at that clock. The first
+retained local verification of the same manifest was
+`2026-12-05T13:44:56.578179Z`.
+
+Offline verification retained `20261206T053157995564Z.json` in the
+private decision clocks directory. The report was available at
+`2026-12-06T05:31:58.368744Z` with SHA-256
+`0a3b30218ac5ace34953c6604c3db54cad2c4ea5d4b4ee760c9c9b131d030d85`.
+
+```sh
+uv run python scripts/audit_huber_decision_clocks.py \
+  --as-of 2026-12-06T05:31:57.995564Z
+```
