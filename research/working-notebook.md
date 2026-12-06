@@ -8379,3 +8379,38 @@ The first complete response set has SHA-256
 An offline rescore reproduced the report byte for byte while opening
 only the two registered source archives.
 [CPI reviewer command](../scripts/evaluate_cpi_source_review.py)
+
+### E485. Answer a core CPI question at an evidence cutoff
+
+The CPI report gives index levels and monthly changes for core CPI,
+core goods and core services. It keeps the current and preceding months
+attached to the same named edition. The historical report cites the
+dated BLS Table A and the ALFRED receipt used to check its rate. The
+scheduled November report uses complete BLS API snapshots and records
+each underlying index pair, receipt hash and publication clock.
+[CPI evidence report command](../scripts/report_cpi_evidence.py)
+
+One microsecond before the historical audit became available, the
+October report had no visible fields. At the exact cutoff it showed,
+for example, a core CPI level of 339.900 and a monthly change of 0.3%.
+Offline verification rebuilt twelve fields for each of ten editions.
+The November report had seven pending samples and no figures as of
+`2026-12-06T05:26:05.266581Z`.
+
+In rehearsal, an incomplete snapshot contributed no figures. Two
+complete snapshots that differed on a services index left that index
+unresolved while preserving their matching rounded monthly change.
+A corrupt later snapshot was visible as an invalid attempt. A complete
+snapshot only contributed to claims when its published report was
+visible at the supplied cutoff.
+
+The private report set `tmpcvm3ng3z` became available at
+`2026-12-06T05:26:05.272406Z` with SHA-256
+`c22d3aa9a166c6bc3a16dca0e239ab350a3aece2e302c03ccbb318e3d41e3475`.
+It includes the October Markdown report and the pending November
+readout. The report command reproduced both exports byte for byte.
+
+```sh
+uv run python scripts/report_cpi_evidence.py --edition 2026-10 \
+  --as-of 2026-12-06T04:59:46.087054Z --format markdown
+```
