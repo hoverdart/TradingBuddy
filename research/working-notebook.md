@@ -9108,3 +9108,23 @@ also reproduced 129,360 paired minutes across 334 exploration sessions
 and 32,370 paired minutes across 83 validation sessions. This audit
 measured source integrity and coverage.
 [Observer operations](../reports/v1-forward-observer-operations.md#independent-verification-of-the-first-four-active-xlf-tapes)
+
+### E512. Reconcile reported fills before confirming a cancellation
+
+In the offline restart rehearsal, a broker-bound cancellation reported
+one filled share before the individual fill reached the journal. The
+old check accepted a snapshot showing zero shares and no open orders.
+The recovered-account and shutdown checks now block on missing fills
+reported by the cancellation. A closeout decision also waits for all
+reported entry fills. The journal applies each late receipt at its
+observed availability, and the shutdown check then requires a fresh
+account snapshot. In the rehearsal that snapshot showed one share
+still held and shutdown reported unresolved exposure.
+
+When the cancellation and individual fills give irreconcilable share
+counts, the journal retains the contradiction across restart in either
+receipt order. Older fixtures with no reported fill count still use
+their individual fill receipts and independent account snapshot. This
+was exercised with synthetic receipts. The supervised Alpaca drill is
+still pending.
+[Order recovery regression tests](../tests/test_synthetic_order_journal.py)

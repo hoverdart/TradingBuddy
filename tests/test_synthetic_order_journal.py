@@ -374,6 +374,95 @@ def test_order_recovery_rejects_lookalike_ids_and_late_broker_activation(
     assert journal.append(cancellation.model_copy(update={"broker_order": binding}))
 
 
+def test_cancellation_with_unseen_fill_blocks_flat_shutdown_until_fill_arrives(
+    tmp_path, opening, partial_fill
+):
+    fixture = opening.model_copy(update={"require_broker_order": True})
+    journal = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, fixture)
+    halt = HaltJournal.initialize(tmp_path / "halt.sqlite3", RUN)
+    binding = broker_order(fixture.intent)
+    assert journal.append(update("activate", 100, 100).model_copy(update={"broker_order": binding}))
+    halt.record_shutdown("daily", at=DECISION + timedelta(milliseconds=450))
+    cancellation = update("cancel", 500, 650).model_copy(
+        update={"broker_order": binding.model_copy(update={"filled_quantity": Decimal(1)})}
+    )
+    assert journal.append(cancellation)
+
+    reopened = SyntheticOrderJournal(journal.path, RUN)
+    flat = independent_snapshot(cancellation.available_at, held=0, cash=505, reserved=0, orders=())
+    assert check_snapshot(reopened, flat, flat.available_at).reasons == (
+        "cancellation_fills_incomplete",
+    )
+    result = check_synthetic_shutdown(
+        halt,
+        reopened,
+        "daily",
+        flat,
+        as_of=flat.available_at,
+        max_snapshot_age=timedelta(seconds=1),
+    )
+    assert result.state == "account_unverified" and result.held_shares is None
+    assert result.reasons == ("cancellation_fills_incomplete",)
+
+    late = partial_fill.model_copy(
+        update={
+            "broker_order_id": BROKER_ID,
+            "available_at": DECISION + timedelta(milliseconds=800),
+        }
+    )
+    assert reopened.append(late)
+    assert check_snapshot(reopened, flat, flat.available_at).reasons == (
+        "cancellation_fills_incomplete",
+    )
+    held = independent_snapshot(late.available_at, held=1, cash=405, reserved=0, orders=())
+    reconciled = check_snapshot(reopened, held, held.available_at)
+    assert reconciled.reconciled and reconciled.decision_cash.position.shares == 1
+    result = check_synthetic_shutdown(
+        halt,
+        reopened,
+        "daily",
+        held,
+        as_of=held.available_at,
+        max_snapshot_age=timedelta(seconds=1),
+    )
+    assert result.state == "exposure_unresolved" and result.held_shares == 1
+    assert result.reasons == ("position_still_held",)
+
+
+@pytest.mark.parametrize("fill_first", [True, False])
+def test_cancellation_filled_quantity_conflict_survives_reopen(
+    tmp_path, opening, partial_fill, fill_first
+):
+    fixture = opening.model_copy(update={"require_broker_order": True})
+    journal = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, fixture)
+    binding = broker_order(fixture.intent)
+    assert journal.append(update("activate", 100, 100).model_copy(update={"broker_order": binding}))
+    cancellation = update("cancel", 500, 650).model_copy(
+        update={"broker_order": binding.model_copy(update={"filled_quantity": Decimal(0)})}
+    )
+    fill = partial_fill.model_copy(update={"broker_order_id": BROKER_ID})
+    if fill_first:
+        first, conflict = fill, cancellation
+    else:
+        first, conflict = (
+            cancellation,
+            fill.model_copy(update={"available_at": DECISION + timedelta(milliseconds=800)}),
+        )
+    assert journal.append(first)
+    with pytest.raises(ValueError, match="Cancellation filled quantity contradicts"):
+        journal.append(conflict)
+
+    reopened = SyntheticOrderJournal(journal.path, RUN)
+    assert reopened.evidence_at(conflict.available_at - timedelta(microseconds=1)).conflict is None
+    evidence = reopened.evidence_at(conflict.available_at)
+    assert len(evidence.receipts) == 2
+    assert evidence.conflict is not None and evidence.conflict.refused_receipt == conflict
+    snapshot = independent_snapshot(conflict.available_at, held=0, cash=505, reserved=0, orders=())
+    assert check_snapshot(reopened, snapshot, snapshot.available_at).reasons == (
+        "order_receipt_conflict",
+    )
+
+
 def test_exact_broker_rejection_resolves_plan_only_after_receipt_and_fresh_account_check(
     tmp_path, opening
 ):
@@ -2149,6 +2238,44 @@ def test_entry_and_exit_cannot_share_a_broker_order_id(tmp_path, closing_fixture
     assert wallet.shares == 0 and wallet.cash.pending[0].amount == 100
     assert [state.broker_order_id for state in orders] == [entry.order_id, actual_exit.order_id]
     assert [fill.fill_id for fill in fills] == [partial_fill.fill_id, sale.fill_id]
+
+
+def test_exit_requires_all_entry_fills_reported_by_cancellation(
+    tmp_path, closing_fixture, partial_fill
+):
+    fixture = closing_fixture.model_copy(update={"require_broker_order": True})
+    journal = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, fixture)
+    binding = broker_order(fixture.intent)
+    assert journal.append(update("activate", 100, 100).model_copy(update={"broker_order": binding}))
+    assert journal.append(partial_fill.model_copy(update={"broker_order_id": binding.order_id}))
+    cancellation = update("cancel", 1000, 1100).model_copy(
+        update={"broker_order": binding.model_copy(update={"filled_quantity": Decimal(2)})}
+    )
+    assert journal.append(cancellation)
+    closeout = fixture.exit_intent
+    activation = update("activate", 2100, 2300).model_copy(
+        update={
+            "event_id": "exit-activation",
+            "client_order_id": closeout.client_order_id,
+            "broker_order": broker_order(closeout, "separate-broker-exit"),
+        }
+    )
+    with pytest.raises(ValueError, match="resolved entry and visible holdings"):
+        journal.append(activation)
+    assert journal.append(
+        partial_fill.model_copy(
+            update={
+                "fill_id": "delayed-entry-fill",
+                "broker_order_id": binding.order_id,
+                "remaining_quantity": Decimal(2),
+                "event_time": DECISION + timedelta(milliseconds=900),
+                "available_at": DECISION + timedelta(milliseconds=1300),
+            }
+        )
+    )
+    assert journal.append(activation)
+    wallet, (_, sell_order), _ = journal.replay(activation.available_at)
+    assert wallet.shares == 2 and sell_order.status == "open"
 
 
 def test_order_timeline_reconstructs_receipt_time_state_from_a_new_process(

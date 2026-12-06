@@ -42,7 +42,11 @@ class OrderUpdate(Record):
         return self.action in {"activate", "reject"} and self.broker_order is not None
 
 
-class OrderRejectionConflict(ValueError):
+class OrderStateConflict(ValueError):
+    """Conflicting receipts for a broker-bound order."""
+
+
+class OrderRejectionConflict(OrderStateConflict):
     """Conflicting evidence about whether a broker rejected an instruction."""
 
 
@@ -57,12 +61,18 @@ class OrderState:
     last_fill_at: datetime | None = None
     cancelled_at: datetime | None = None
     broker_order_id: str | None = None
+    cancellation_filled_quantity: Decimal | None = None
 
     @property
     def reserved_cash(self) -> Decimal:
         if self.status == "open" and self.intent.side == "buy":
             return self.remaining * self.intent.price_constraint
         return Decimal(0)
+
+    @property
+    def cancellation_fills_incomplete(self) -> bool:
+        reported = self.cancellation_filled_quantity
+        return reported is not None and self.intent.quantity - self.remaining < reported
 
 
 def _validate_plan(intents, cutoff, session, close_at, symbols):
@@ -129,7 +139,18 @@ def _update(event, orders, wallet, require_broker_order):
             raise ValueError("Cancellation requires an active instruction")
         if broker is not None and broker.order_id != state.broker_order_id:
             raise ValueError("Cancellation broker order ID disagrees with the saved binding")
-        return replace(state, status="cancelled", cancelled_at=event.event_time)
+        reported = broker.filled_quantity if broker is not None else None
+        if reported is not None and (
+            reported != reported.to_integral_value()
+            or not intent.quantity - state.remaining <= reported <= intent.quantity
+        ):
+            raise OrderStateConflict("Cancellation filled quantity contradicts the saved order")
+        return replace(
+            state,
+            status="cancelled",
+            cancelled_at=event.event_time,
+            cancellation_filled_quantity=reported,
+        )
     activated_at = event.event_time if broker is not None else event.available_at
     if state.status != "planned" or activated_at >= intent.submission_deadline:
         raise ValueError("Activation requires a fresh instruction before its deadline")
@@ -186,6 +207,9 @@ def _reduce_fill(event: Fill, state: OrderState) -> OrderState:
         or wrong_price
     ):
         raise ValueError("Fill disagrees with the active instruction or remaining shares")
+    reported = state.cancellation_filled_quantity
+    if reported is not None and intent.quantity - remaining > reported:
+        raise OrderStateConflict("Cancellation filled quantity contradicts the broker fill")
     return replace(
         state,
         remaining=remaining,

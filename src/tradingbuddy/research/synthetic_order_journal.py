@@ -16,8 +16,8 @@ from buddycore.contracts import Fill, MarketObservation, OrderIntent, UTCDateTim
 from buddycore.sqlite_recovery import committed_snapshot, stage_new_journal
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.limit_rehearsal import (
-    OrderRejectionConflict,
     OrderState,
+    OrderStateConflict,
     OrderUpdate,
     replay_limit_evidence,
 )
@@ -135,6 +135,7 @@ class SyntheticLimitFixture(BaseModel):
         if (
             cutoff < exit_at
             or entry_order.status not in ("cancelled", "filled")
+            or entry_order.cancellation_fills_incomplete
             or not wallet.shares
             or any(event.available_at > exit_at for event in entry_receipts)
         ):
@@ -324,12 +325,12 @@ class SyntheticOrderJournal:
                 conflict.available_at_utc != refused.available_at
                 or refused.available_at < prefix[-1].available_at
             ):
-                raise ValueError("Rejection conflict disagrees with the admitted receipt prefix")
+                raise ValueError("Order state conflict disagrees with the admitted receipt prefix")
             try:
                 fixture.replay((*prefix, refused), refused.available_at)
-            except OrderRejectionConflict:
+            except OrderStateConflict:
                 return conflict
-            raise ValueError("Retained rejection conflict does not reproduce")
+            raise ValueError("Retained order state conflict does not reproduce")
         committed = next(
             (item for item in receipts if receipt_key(item) == receipt_key(refused)), None
         )
@@ -341,7 +342,7 @@ class SyntheticOrderJournal:
             raise ValueError("Synthetic receipt conflict disagrees with the committed receipt")
         return conflict
 
-    def _record_conflict(self, connection, fixture, receipts, event, *, rejection=False):
+    def _record_conflict(self, connection, fixture, receipts, event, *, state_conflict=False):
         if self._load_conflict(connection, fixture, receipts) is not None:
             return
         connection.execute(
@@ -353,7 +354,7 @@ class SyntheticOrderJournal:
         conflict = OrderReceiptConflict(
             available_at_utc=max(event.available_at, receipts[-1].available_at),
             refused_receipt=event,
-            admitted_receipt_count=len(receipts) if rejection else None,
+            admitted_receipt_count=len(receipts) if state_conflict else None,
         )
         payload = conflict.model_dump_json()
         connection.execute(
@@ -378,8 +379,8 @@ class SyntheticOrderJournal:
                     raise ValueError("Receipt predates the committed journal cutoff")
                 try:
                     fixture.replay((*receipts, event), event.available_at)
-                except OrderRejectionConflict as error:
-                    self._record_conflict(connection, fixture, receipts, event, rejection=True)
+                except OrderStateConflict as error:
+                    self._record_conflict(connection, fixture, receipts, event, state_conflict=True)
                     conflict = error
                 else:
                     payload = event.model_dump_json()

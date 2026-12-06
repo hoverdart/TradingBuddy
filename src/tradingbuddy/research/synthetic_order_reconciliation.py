@@ -198,6 +198,8 @@ def reconcile_recovered_order(
     except (OSError, sqlite3.Error, ValueError):
         return RecoveryCheck(False, False, ("journal_unavailable",))
     wallet, orders, fills = reported_time
+    if any(order.cancellation_fills_incomplete for order in orders):
+        return RecoveryCheck(False, False, ("cancellation_fills_incomplete",))
     try:
         confirmed_cash = cash_from_sale_receipts(evidence, snapshot, wallet.cash, orders, fills)
     except ValueError:
