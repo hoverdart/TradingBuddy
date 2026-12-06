@@ -8244,3 +8244,53 @@ registered source-review evaluation and signed proposal are unchanged.
 uv run python scripts/report_fdic_margin_evidence.py --edition 2025-Q2 \
   --as-of 2026-12-05T20:04:53.114097Z --format markdown
 ```
+
+### E481. Check C29's core CPI figures against the release-day vintages
+
+Compare the January–October 2026 BLS Table A editions with the
+corresponding ALFRED vintages. For each edition, derive the current
+and preceding month's seasonally adjusted price changes from three
+index levels in that same vintage. All 60 figures match the published
+one-decimal rates. All 30 current-month index observations are absent
+from the previous day's vintage and present on the release day.
+[BLS CPI archive](https://www.bls.gov/bls/news-release/cpi.htm) · [Core CPI](https://alfred.stlouisfed.org/series?seid=CPILFESL) · [Core goods](https://alfred.stlouisfed.org/series?seid=CUSR0000SACL1E) · [Core services](https://alfred.stlouisfed.org/series?seid=CUSR0000SASLE)
+
+The May edition shows the distinction C29 asks about. Core CPI slowed
+from +0.4% to +0.2% while core goods fell 0.1% and core services rose
+0.3%. In the June edition, core CPI slowed from +0.2% to 0.0% and goods
+fell 0.1%, but services were flat. The January release also changed all
+six November and December 2025 index levels from the prior day's
+vintage. Core CPI for December moved from 331.860 to 331.814, while its
+published monthly rate remained +0.2% at one decimal. Keep the two
+monthly figures attached to their own edition.
+[January release](https://www.bls.gov/news.release/archives/cpi_02132026.htm) · [May release](https://www.bls.gov/news.release/archives/cpi_06102026.htm) · [June release](https://www.bls.gov/news.release/archives/cpi_07142026.htm)
+
+The publisher control is a transcription from the dated Table A pages.
+Direct HTTP requests to the BLS release archive still returned 403.
+ALFRED provides day-level vintage labels, so historical intraday
+availability stays unknown. The decision clock, quote feed, exits and
+costs remain unresolved. The audit uses no market data.
+[ALFRED vintage format](https://alfred.stlouisfed.org/help/downloaddata)
+
+The BLS Public Data API served all three series directly. It returned
+the 30 January–October index levels and all matched the November 10
+ALFRED vintage. This establishes a working publisher endpoint and a
+pre-release baseline for the scheduled November CPI release. A later
+capture must wait for November to appear in all three series. The
+private preflight `tmp6gsw_ui9` became available at
+`2026-12-06T05:02:14.966753Z`, with SHA-256
+`8ae3d66ae243dfd84c54961fea8a228d59b1badbf7f198b346c447638a180e84`.
+[BLS Public Data API](https://www.bls.gov/developers/api_signature_v2.htm) · [BLS CPI release schedule](https://www.bls.gov/schedule/news_release/cpi.htm)
+
+The private archive `tmpcsl1pwrg` holds six ALFRED receipts. The report
+became locally available at `2026-12-06T04:59:46.087054Z`, with SHA-256
+`b8b99e87157590f898ce6da55da94188a943aea3f2ed369652213b77d08665c4`.
+Offline replay withheld the report one microsecond earlier and matched
+the receipt-derived contents at the exact clock.
+[Audit command](../scripts/audit_c29_cpi_vintages.py)
+
+```sh
+uv run python scripts/audit_c29_cpi_vintages.py verify \
+  --root "$HOME/Library/Application Support/TradingBuddy-forward" \
+  --archive tmpcsl1pwrg --as-of 2026-12-06T04:59:46.087054Z
+```
