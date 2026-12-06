@@ -3,15 +3,33 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from buddycore.contracts import Fill, OrderIntent, Record
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from buddycore.contracts import Fill, OrderIntent, PositiveDecimal, Record
+
+BrokerOrderID = Annotated[str, StringConstraints(pattern=r"\S")]
+
+
+class BrokerLimitOrder(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    order_id: BrokerOrderID
+    symbol: str
+    side: Literal["buy", "sell"]
+    order_type: Literal["limit"]
+    quantity: PositiveDecimal
+    limit_price: PositiveDecimal
 
 
 class OrderUpdate(Record):
     event_id: str
     client_order_id: str
     action: Literal["activate", "cancel"]
+    broker_order: BrokerLimitOrder | None = Field(
+        default=None, exclude_if=lambda order: order is None
+    )
 
 
 @dataclass(frozen=True)
@@ -22,6 +40,7 @@ class OrderState:
     active_at: datetime | None = None
     last_fill_at: datetime | None = None
     cancelled_at: datetime | None = None
+    broker_order_id: str | None = None
 
     @property
     def reserved_cash(self) -> Decimal:
@@ -53,29 +72,53 @@ def _validate_plan(intents, cutoff, session, close_at, symbols):
     return orders
 
 
-def _update(event, orders, wallet):
+def _update(event, orders, wallet, require_broker_order):
     state = orders[event.client_order_id]
     intent = state.intent
+    broker = event.broker_order
+    if require_broker_order != (broker is not None):
+        raise ValueError("Broker identity evidence must match the synthetic order fixture")
+    if broker is not None and (
+        broker.symbol != intent.symbol
+        or broker.side != intent.side
+        or broker.order_type != intent.order_type
+        or broker.quantity != intent.quantity
+        or broker.limit_price != intent.price_constraint
+    ):
+        raise ValueError("Broker order terms disagree with the saved instruction")
     if event.action == "cancel":
         if state.status != "open" or event.event_time < (state.last_fill_at or state.active_at):
             raise ValueError("Cancellation requires an active instruction")
+        if broker is not None and broker.order_id != state.broker_order_id:
+            raise ValueError("Cancellation broker order ID disagrees with the saved binding")
         return replace(state, status="cancelled", cancelled_at=event.event_time)
-    if state.status != "planned" or event.available_at >= intent.submission_deadline:
+    activated_at = event.event_time if broker is not None else event.available_at
+    if state.status != "planned" or activated_at >= intent.submission_deadline:
         raise ValueError("Activation requires a fresh instruction before its deadline")
     if intent.side == "buy":
         if any(
             order.intent.side == "sell" and order.status in ("planned", "open")
             for order in orders.values()
         ):
+            if broker is not None:
+                raise ValueError("Broker accepted a buy while a sale was pending")
             return OrderState(intent, state.remaining, "sales_pending")
         reserved = sum((order.reserved_cash for order in orders.values()), Decimal(0))
         if state.remaining * intent.price_constraint > wallet.cash.settled_cash - reserved:
+            if broker is not None:
+                raise ValueError("Broker accepted a buy beyond available settled cash")
             return OrderState(intent, state.remaining, "cash_denied")
     else:
         held = sum(pos.shares for pos in wallet.holdings if pos.symbol == intent.symbol)
         if state.remaining > held:
             raise ValueError("Activation exceeds the currently held shares")
-    return OrderState(intent, state.remaining, "open", event.available_at)
+    return OrderState(
+        intent,
+        state.remaining,
+        "open",
+        activated_at,
+        broker_order_id=broker.order_id if broker is not None else None,
+    )
 
 
 def _reduce_fill(event: Fill, state: OrderState) -> OrderState:
@@ -121,11 +164,13 @@ def replay_limit_evidence(
     as_of,
     close_at,
     settles_on,
+    require_broker_order=False,
 ):
     """Fold the visible receipts over a fixture wallet with settled cash and holdings."""
     session = wallet.cash.session_date
     orders = _validate_plan(intents, decision_at, session, close_at, symbols)
     seen = {}
+    broker_bindings = {}
     fills = []
     previous = decision_at
     for event in evidence:
@@ -143,7 +188,14 @@ def replay_limit_evidence(
             or event.available_at < previous
         ):
             raise ValueError("Execution evidence is out of order or outside the scheduled session")
-        name = event.broker_order_id if is_fill else event.client_order_id
+        if is_fill:
+            name = (
+                broker_bindings.get(event.broker_order_id)
+                if require_broker_order
+                else event.broker_order_id
+            )
+        else:
+            name = event.client_order_id
         if name not in orders:
             raise ValueError("Execution evidence refers to an unknown instruction")
         if is_fill:
@@ -151,7 +203,11 @@ def replay_limit_evidence(
             wallet = wallet.post(state.intent, event, settles_on)
             fills.append(event)
         else:
-            state = _update(event, orders, wallet)
+            state = _update(event, orders, wallet, require_broker_order)
+            if event.action == "activate" and state.broker_order_id is not None:
+                if state.broker_order_id in broker_bindings:
+                    raise ValueError("Broker order ID is already bound to an instruction")
+                broker_bindings[state.broker_order_id] = name
         orders[name] = state
         seen[identifier] = event
         previous = event.available_at

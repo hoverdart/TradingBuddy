@@ -89,7 +89,9 @@ def check_fill_quotes(
     visible, tape_evidence = _index_visible_tape(tape, session, cutoff)
     decisions = {intent.client_order_id: intent.available_at for intent in intents}
     activations = {
-        item.client_order_id: item.event_time
+        (
+            item.broker_order.order_id if item.broker_order is not None else item.client_order_id
+        ): item
         for item in receipts
         if isinstance(item, OrderUpdate) and item.action == "activate"
     }
@@ -98,10 +100,12 @@ def check_fill_quotes(
             "fill_id": fill.fill_id,
             "order_id": fill.broker_order_id,
             "decision_quote": check_quote(
-                fill.quote_at_decision, decisions[fill.broker_order_id], visible
+                fill.quote_at_decision,
+                decisions[activations[fill.broker_order_id].client_order_id],
+                visible,
             ),
             "submission_quote": check_quote(
-                fill.quote_at_submission, activations[fill.broker_order_id], visible
+                fill.quote_at_submission, activations[fill.broker_order_id].event_time, visible
             ),
             "fill_quote": check_quote(fill.quote_at_fill, fill.event_time, visible),
         }

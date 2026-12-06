@@ -26,7 +26,7 @@ from tradingbuddy.data.access import RestrictedDataError
 from tradingbuddy.research import settlement_calendar
 from tradingbuddy.research.alpaca_trading_status import StatusReceipt
 from tradingbuddy.research.distribution_rehearsal import EASTERN
-from tradingbuddy.research.limit_rehearsal import OrderUpdate
+from tradingbuddy.research.limit_rehearsal import BrokerLimitOrder, OrderUpdate
 from tradingbuddy.research.spy_allocation_rehearsal import (
     SYMBOL,
     AllocationAccount,
@@ -57,6 +57,7 @@ from tradingbuddy.research.synthetic_shutdown import (
 
 DECISION = datetime(2027, 2, 1, 14, 32, tzinfo=UTC)
 ORDER_ID = "synthetic-spy:2027-02-01:variable"
+BROKER_ID = "synthetic-broker-order-702"
 RUN = "synthetic-restart"
 
 
@@ -133,12 +134,30 @@ def partial_fill():
     )
 
 
+def broker_order(intent, order_id=BROKER_ID):
+    return BrokerLimitOrder(
+        order_id=order_id,
+        symbol=intent.symbol,
+        side=intent.side,
+        order_type=intent.order_type,
+        quantity=intent.quantity,
+        limit_price=intent.price_constraint,
+    )
+
+
+@pytest.mark.parametrize("require_broker_order", [False, True])
 def test_fresh_process_rebuilds_partial_fill_and_reservation_after_writer_is_killed(
-    tmp_path, opening, partial_fill
+    tmp_path, opening, partial_fill, require_broker_order
 ):
     path = tmp_path / "rehearsal.sqlite3"
     activation = update("activate", 100, 100)
     cancellation = update("cancel", 5000, 5300)
+    if require_broker_order:
+        opening = opening.model_copy(update={"require_broker_order": True})
+        binding = broker_order(opening.intent)
+        activation = update("activate", 100, 350).model_copy(update={"broker_order": binding})
+        cancellation = cancellation.model_copy(update={"broker_order": binding})
+        partial_fill = partial_fill.model_copy(update={"broker_order_id": binding.order_id})
     writer_code = """
 import sys
 from pathlib import Path
@@ -225,7 +244,8 @@ before = view(fill.event_time)
 recovered = view(fill.available_at)
 deduplicated = not journal.append(fill)
 remaining = SyntheticOpenOrder(
-    client_order_id=fill.broker_order_id, side='buy', remaining_shares=3, limit_price=101
+    client_order_id=cancel.client_order_id, side='buy', remaining_shares=3, limit_price=101,
+    broker_order_id=cancel.broker_order.order_id if cancel.broker_order else None,
 )
 reported = account_snapshot(fill.available_at, 303, (remaining,))
 open_check = check(reported, reported.available_at)
@@ -255,7 +275,7 @@ print(json.dumps([
         check=True,
     )
     assert json.loads(reader.stdout) == [
-        [0, "505", "404", 0, "open"],
+        [0, "505", "0", 0, "planned"] if require_broker_order else [0, "505", "404", 0, "open"],
         [1, "405", "303", 1, "open"],
         True,
         [1, "405", "303", 1, "open"],
@@ -265,6 +285,92 @@ print(json.dumps([
         [True, True, []],
     ]
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_order_recovery_rejects_lookalike_ids_and_late_broker_activation(
+    tmp_path, opening, partial_fill
+):
+    path = tmp_path / "exact-order.sqlite3"
+    fixture = opening.model_copy(update={"require_broker_order": True})
+    journal = SyntheticOrderJournal.initialize(path, RUN, fixture)
+    binding = broker_order(fixture.intent)
+    partial_fill = partial_fill.model_copy(
+        update={"available_at": DECISION + timedelta(milliseconds=5200)}
+    )
+    no_ack = update("activate", 100, 5100)
+    activation = no_ack.model_copy(update={"broker_order": binding})
+    with pytest.raises(ValueError, match="identity evidence"):
+        journal.append(no_ack)
+    with pytest.raises(ValueError, match="unknown instruction"):
+        journal.append(partial_fill.model_copy(update={"broker_order_id": binding.order_id}))
+    mismatched_terms = binding.model_copy(update={"quantity": binding.quantity + 1})
+    with pytest.raises(ValueError, match="terms disagree"):
+        journal.append(activation.model_copy(update={"broker_order": mismatched_terms}))
+    with pytest.raises(ValueError, match="before its deadline"):
+        journal.append(update("activate", 5000, 5100).model_copy(update={"broker_order": binding}))
+
+    assert journal.append(activation)
+    before = activation.available_at - timedelta(microseconds=1)
+    empty = SyntheticAccountSnapshot(
+        run_id=RUN,
+        complete=True,
+        session_date=before.date(),
+        event_time=before,
+        available_at=before,
+        held_shares=0,
+        settled_cash=505,
+        reserved_cash=0,
+        pending_sale_credits=(),
+        open_orders=(),
+    )
+    unresolved = reconcile_recovered_order(
+        journal, empty, as_of=before, max_snapshot_age=timedelta(seconds=1)
+    )
+    assert not unresolved.ready_for_new_decision and unresolved.reasons == ("plan_unresolved",)
+    # A client ID alone cannot identify the fill of a broker-confirmed order.
+    with pytest.raises(ValueError, match="unknown instruction"):
+        journal.append(partial_fill)
+    bound_fill = partial_fill.model_copy(update={"broker_order_id": binding.order_id})
+    assert journal.append(bound_fill)
+    report = journal.timeline(bound_fill.available_at, quote_tape=[])
+    assert report["fill_quote_evidence"][0]["order_id"] == binding.order_id
+    assert (
+        report["fill_quote_evidence"][0]["submission_quote"]["stage_at_utc"]
+        == activation.event_time.isoformat()
+    )
+    assert report["checkpoints"][-1]["orders"][0]["broker_order_id"] == binding.order_id
+
+    at = bound_fill.available_at + timedelta(milliseconds=10)
+    wrong_id = binding.model_copy(update={"order_id": "different-broker-order"})
+    position = SyntheticAccountSnapshot(
+        run_id=RUN,
+        complete=True,
+        session_date=at.date(),
+        event_time=at,
+        available_at=at,
+        held_shares=1,
+        settled_cash=405,
+        reserved_cash=303,
+        pending_sale_credits=(),
+        open_orders=(
+            SyntheticOpenOrder(
+                client_order_id=ORDER_ID,
+                broker_order_id=wrong_id.order_id,
+                side="buy",
+                remaining_shares=3,
+                limit_price=101,
+            ),
+        ),
+    )
+    check = reconcile_recovered_order(
+        journal, position, as_of=at, max_snapshot_age=timedelta(seconds=1)
+    )
+    assert not check.ready_for_new_decision
+    assert check.reasons == ("open_orders_mismatch",)
+    cancellation = update("cancel", 5000, 5300)
+    with pytest.raises(ValueError, match="Cancellation broker order ID"):
+        journal.append(cancellation.model_copy(update={"broker_order": wrong_id}))
+    assert journal.append(cancellation.model_copy(update={"broker_order": binding}))
 
 
 def interrupt_journal_writer(path, kind, operation, payload, at):
@@ -1695,6 +1801,45 @@ def closing_fixture(opening):
         }
     )
     return opening.model_copy(update={"exit_intent": exit_intent})
+
+
+def test_entry_and_exit_cannot_share_a_broker_order_id(tmp_path, closing_fixture, partial_fill):
+    fixture = closing_fixture.model_copy(update={"require_broker_order": True})
+    journal = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, fixture)
+    entry = broker_order(fixture.intent)
+    assert journal.append(update("activate", 100, 100).model_copy(update={"broker_order": entry}))
+    assert journal.append(partial_fill.model_copy(update={"broker_order_id": entry.order_id}))
+    assert journal.append(update("cancel", 1000, 1100).model_copy(update={"broker_order": entry}))
+
+    closeout = fixture.exit_intent
+    actual_exit = broker_order(closeout, "separate-broker-exit")
+    activation = update("activate", 2100, 2300).model_copy(
+        update={
+            "event_id": "exit-activation",
+            "client_order_id": closeout.client_order_id,
+            "broker_order": actual_exit,
+        }
+    )
+    duplicate = activation.model_copy(
+        update={"broker_order": broker_order(closeout, entry.order_id)}
+    )
+    with pytest.raises(ValueError, match="already bound"):
+        journal.append(duplicate)
+    assert journal.append(activation)
+    sale = partial_fill.model_copy(
+        update={
+            "fill_id": "exit-fill",
+            "broker_order_id": actual_exit.order_id,
+            "remaining_quantity": Decimal(0),
+            "event_time": DECISION + timedelta(milliseconds=2200),
+            "available_at": DECISION + timedelta(milliseconds=2400),
+        }
+    )
+    assert journal.append(sale)
+    wallet, orders, fills = journal.replay(sale.available_at)
+    assert wallet.shares == 0 and wallet.cash.pending[0].amount == 100
+    assert [state.broker_order_id for state in orders] == [entry.order_id, actual_exit.order_id]
+    assert [fill.fill_id for fill in fills] == [partial_fill.fill_id, sale.fill_id]
 
 
 def test_order_timeline_reconstructs_receipt_time_state_from_a_new_process(

@@ -37,6 +37,9 @@ class SyntheticLimitFixture(BaseModel):
     settlement_notice: PublishedSettlementDate | None = Field(
         default=None, exclude_if=lambda notice: notice is None
     )
+    require_broker_order: bool = Field(
+        default=False, strict=True, exclude_if=lambda required: not required
+    )
 
     @model_validator(mode="after")
     def check_settlement_notice(self) -> "SyntheticLimitFixture":
@@ -66,6 +69,7 @@ class SyntheticLimitFixture(BaseModel):
             as_of=cutoff,
             close_at=self.close_at,
             settles_on=self.settles_on,
+            require_broker_order=self.require_broker_order,
         )
 
     def replay(
@@ -94,10 +98,22 @@ class SyntheticLimitFixture(BaseModel):
         self._replay_order(self.opening, exit_intent, (), exit_at)
 
         entry_receipts, exit_receipts = [], []
+        broker_bindings = {}
         for event in evidence:
             if event.available_at > cutoff:
                 continue
-            order_id = event.broker_order_id if isinstance(event, Fill) else event.client_order_id
+            if isinstance(event, Fill):
+                order_id = (
+                    broker_bindings.get(event.broker_order_id)
+                    if self.require_broker_order
+                    else event.broker_order_id
+                )
+            else:
+                order_id = event.client_order_id
+                if event.action == "activate" and event.broker_order is not None:
+                    prior = broker_bindings.setdefault(event.broker_order.order_id, order_id)
+                    if prior != order_id:
+                        raise ValueError("Broker order ID is already bound to an instruction")
             if order_id == exit_intent.client_order_id:
                 exit_receipts.append(event)
             else:
@@ -353,6 +369,11 @@ class SyntheticOrderJournal:
                             "status": order.status,
                             "remaining": str(order.remaining),
                             "reserved_cash": str(order.reserved_cash),
+                            **(
+                                {"broker_order_id": order.broker_order_id}
+                                if order.broker_order_id
+                                else {}
+                            ),
                         }
                         for order in orders
                     ],
@@ -366,7 +387,9 @@ class SyntheticOrderJournal:
             "order_journal_sha256": _evidence_hash(fixture, visible),
             "checkpoints": states,
         }
-        report.update(fixture.model_dump(mode="json", include={"settlement_notice"}))
+        report.update(
+            fixture.model_dump(mode="json", include={"settlement_notice", "require_broker_order"})
+        )
         if quote_tape is not None:
             intents = (
                 (fixture.intent, fixture.exit_intent) if fixture.exit_intent else (fixture.intent,)

@@ -13,6 +13,7 @@ from buddycore.accounting import CashAccount, CashCredit, WholeShares
 from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
 from buddycore.contracts import NonnegativeDecimal, PositiveDecimal, Record, utc
 from tradingbuddy.research.distribution_rehearsal import EASTERN
+from tradingbuddy.research.limit_rehearsal import BrokerOrderID
 from tradingbuddy.research.synthetic_order_journal import (
     OrderJournalEvidence,
     SyntheticOrderJournal,
@@ -26,6 +27,9 @@ class SyntheticOpenOrder(BaseModel):
     side: Literal["buy", "sell"]
     remaining_shares: WholeShares
     limit_price: PositiveDecimal
+    broker_order_id: BrokerOrderID | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class SyntheticAccountSnapshot(Record):
@@ -79,6 +83,7 @@ def snapshot_differences(snapshot, cash, orders):
             side=order.intent.side,
             remaining_shares=int(order.remaining),
             limit_price=order.intent.price_constraint,
+            broker_order_id=order.broker_order_id,
         )
         for order in orders
         if order.status == "open"

@@ -8657,3 +8657,29 @@ Receipt `20261206T062001729808Z` has SHA-256
 `9f62e59941b4b14c945933a7c48375f6ffda328df86e9521d583d3f557e40ea3`
 and records which direct HTTP captures succeeded. The linked IBKR
 ledger and Tradier reference were reviewed via the public web pages.
+
+### E494. Recover the exact broker order after a lost acknowledgment
+
+The synthetic journal can now require a broker order ID and matching
+limit-order terms before it binds a broker order to the saved client
+instruction. Until that receipt is available, even an empty account
+snapshot leaves the intent unresolved. The journal uses the original
+activation time to check whether a recovered fill could have occurred.
+It uses the receipt time to decide when the fill and activation become
+visible. This lets a later lookup establish that an order activated
+before expiry and partially filled before the acknowledgment arrived.
+[Order rehearsal](../src/tradingbuddy/research/limit_rehearsal.py) · [Account reconciliation](../src/tradingbuddy/research/synthetic_order_reconciliation.py)
+
+After the synthetic writer was killed, a fresh process recovered one
+filled share and reserved $303 for the three remaining shares. Replaying
+the same fill produced one posting. A fill carrying only the client ID,
+a cancellation carrying a different broker ID, and a lookalike account
+order each failed verification. A separate entry-and-exit check also
+rejected reuse of the entry's broker order ID for its closeout.
+[Recovery and timeline tests](../tests/test_synthetic_order_journal.py)
+
+The timeline exported identical JSON and HTML for the legacy journal
+at three cutoffs. Retained synthetic receipt `20261206T062656890859Z`
+has SHA-256 `1cc8d8cb0969aa0e1d08cfd71e51a9896069467471d2d5b03ac26dfd89d80cd6`.
+The controlled broker drill still needs to establish how its API proves
+the binding when the acknowledgment is lost.
