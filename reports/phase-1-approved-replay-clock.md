@@ -242,6 +242,39 @@ Its SHA-256 is
 `cda66aaea2c27d57c234ac8a76fb18137530ccbb59a2fc631682db1bb021412f`.
 SPY and XLF remain separate symbol series throughout the check.
 
+### Check every minute and complete input window
+
+The expanded audit checks the replay clock one nanosecond before each
+minute close. It checks the feature inputs both one nanosecond before
+and exactly at the boundary for every minute, each session-aligned
+five-minute window, and the frozen 30-minute opening range in every
+session. Before the boundary the window lacks its final bar. At the
+boundary the selector exposes the exact source bars in order. The
+opening-range length comes from the configuration bound by the replay
+approval. The two splits include five shortened sessions per symbol.
+
+| Approved dates | Minutes paired | Pre-close clock checks | One-minute input checks | Five-minute input checks | Opening-range input checks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exploration | 129,360 | 258,720 | 517,440 | 103,488 | 1,336 |
+| Validation | 32,370 | 64,740 | 129,480 | 25,896 | 332 |
+| Total | 161,730 | 323,460 | 646,920 | 129,384 | 1,668 |
+
+The check counts cover both series. The 417 XLF sessions are approved
+for replay and the identical SPY dates provide market context. The
+historical records still use bar completion as their availability
+clock. Original market receipt times remain unknown. Synthetic regular
+and shortened sessions each rejected a bar received one nanosecond
+after completion.
+[Audit implementation](../scripts/audit_approved_replay_clock.py) · [Boundary fixtures](../tests/test_approved_replay_clock_audit.py)
+
+```sh
+uv run --no-sync python scripts/audit_approved_replay_clock.py both --include-spy-context --all-input-boundaries
+```
+
+The expanded receipt is stored under
+`data/quarantine/approved-replay-clock-v1/both-with-spy-context-all-input-boundaries.json`.
+Its SHA-256 is `75e82bfb9820a011abaf410f557fc5297b89e5e2f5326797cc26f4d2bcb949c2`.
+
 ## IEX coverage on the approved SIP calendar
 
 The IEX comparison uses raw XLF and SPY bars on the exact approved

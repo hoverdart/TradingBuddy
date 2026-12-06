@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -145,6 +146,29 @@ def test_visibility_audit_covers_exact_cutoffs_without_accepting_late_data():
     bars[-1] = bars[-1].model_copy(update={"available_at": closing + timedelta(microseconds=1)})
     with pytest.raises(ValueError, match="Wrong replay clock prefix at 2024-11-29T18:00:00"):
         audit.check_session(bars, opening, closing)
+
+
+@pytest.mark.parametrize(("day", "minutes"), [("2024-11-29", 210), ("2024-12-02", 390)])
+def test_input_boundary_audit_covers_every_window_and_detects_a_late_interior_minute(day, minutes):
+    opening, _, bars = fixture_session(day)
+    assert audit.check_input_boundaries(bars, opening, opening_range_minutes=30) == {
+        "pre_close_clock_cutoffs_checked": minutes,
+        "minute_input_cutoffs_checked": 2 * minutes,
+        "five_minute_input_cutoffs_checked": 2 * (minutes // 5),
+        "opening_range_input_cutoffs_checked": 2,
+    }
+
+    end = bars[11].bar.end
+    receipt = pd.Timestamp(end) + audit.NANOSECOND
+    bars[11] = bars[11].model_copy(
+        update={
+            "availability_basis": "observed_receipt",
+            "received_time": receipt,
+            "available_at": receipt,
+        }
+    )
+    with pytest.raises(ValueError, match=re.escape(f"Wrong 1-minute input at {end.isoformat()}")):
+        audit.check_input_boundaries(bars, opening, opening_range_minutes=30)
 
 
 @pytest.mark.parametrize(

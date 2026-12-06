@@ -14,9 +14,10 @@ records the approved scope and evaluator. The holdout stays isolated from
 ordinary replay.
 
 The full approved-clock audit verifies 417 XLF sessions and 161,730
-bars. Each minute close was checked under the historical clock
-assumption, with separate tests around feature input boundaries and a
-synthetic delayed receipt. [Approved replay visibility](phase-1-approved-replay-clock.md)
+bars. The expanded check covers every one-minute input, every
+session-aligned five-minute window, and each frozen 30-minute opening
+range on the matched XLF and SPY dates under the historical clock
+assumption. [Approved replay visibility](phase-1-approved-replay-clock.md#check-every-minute-and-complete-input-window)
 
 The replay loader itself now applies the historical timestamp checks before
 constructing observations. This loader also rejects a manifest
@@ -135,7 +136,7 @@ in the frozen configuration.
 | Instrument screen | XLF, XLV, XLK and XLE passed in that order. XLF matched the frozen universe, and its full-precision spread matched the replay approval. |
 | Date splits | 334 exploration sessions, 83 validation sessions and 84 holdout sessions. The holdout count comes from the calendar. |
 | Prepared replay bars | All four prepared XLF and SPY manifests and their normalized pages verified. Each retained the link to its original raw SIP collection manifest. The two symbols matched on all 129,360 exploration minutes and 32,370 validation minutes. |
-| Replay and holdout gates | The replay-clock audit verified 324,294 clock cutoffs and 8,340 feature-boundary checks across both symbols. The holdout guard fixtures reject prohibited paths before opening them. Original historical delivery times remain unknown. |
+| Replay and holdout gates | The expanded replay audit verified 323,460 pre-close clock cutoffs and 777,972 input-boundary checks across both symbols. The holdout guard fixtures reject prohibited paths before opening them. Original historical delivery times remain unknown. |
 
 The archive audit reads collection metadata, the exchange calendar and
 approved bars. The frozen approval covers XLF exploration and validation.

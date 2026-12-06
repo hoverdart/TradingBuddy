@@ -7243,3 +7243,15 @@ history-only minute separately. A December 4 control verified
 The two December 8 pulls are loaded and feed the after-close
 coverage audit. Both live historical vintages remain pending.
 [C25 opening-history comparison](reviews/2026-12-05-bls-productivity-vintages.md#compare-the-opening-samples-with-later-iex-bars)
+
+### E444. Check the approved SIP inputs at every window boundary
+
+Across 417 sessions, the paired XLF and SPY audit checked the clock
+one nanosecond before each of 323,460 bar closes. The feature selector
+also passed 777,972 boundary checks across one-minute inputs,
+session-aligned five-minute windows and the frozen 30-minute opening
+range. Every window was incomplete one nanosecond before it ended and
+complete exactly at its end. Synthetic regular and shortened sessions
+each caught an interior bar received one nanosecond late. Historical
+market receipt times remain unknown.
+[Approved replay input boundaries](../reports/phase-1-approved-replay-clock.md#check-every-minute-and-complete-input-window)
