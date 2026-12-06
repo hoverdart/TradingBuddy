@@ -1731,6 +1731,14 @@ status. The job saves the report and exits 3 for an H1 audit requiring
 attention.
 [H1 operator report](../research/working-notebook.md#e499-surface-the-h1-deadline-result-in-the-opening-report)
 
+The retained H1 audit and the 10:53 report show the collector's
+checkpoint publication clock alongside the reader's evidence check
+and deadline. A late checkpoint requires review independently of the
+decision outcome. When the checkpoint is missing, the audit can
+identify a recorded publisher failure from the matching capture
+manifest. The report can still replay earlier audit receipts.
+[H1 handoff rehearsal](../research/working-notebook.md#e501-trace-the-collector-to-reader-handoff-in-the-opening-report)
+
 A read-only job summarizes quote age and spread from the completed
 IEX archive at 10:09 a.m. Eastern on December 7–10 and 10:21 on
 December 11. It requires the published quote verification and records

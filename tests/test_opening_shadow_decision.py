@@ -293,9 +293,26 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     )
     assert legacy["status"] == "verified" and "live_cutoff_observation" not in legacy
     if fail_publication:
-        manifest = json.loads((archive / "manifest.json").read_bytes())
+        raw_manifest = (archive / "manifest.json").read_bytes()
+        manifest = json.loads(raw_manifest)
         assert manifest["h1_entry_cutoff_sha256"] is None
         assert manifest["h1_entry_publication_error"] == "test checkpoint publication failure"
+        _, decision_deadline = probe.opening_bounds(session, minutes=probe.H1_ENTRY_MINUTES)
+        before_finish = shadow.reconcile_h1(root, session, deadline)
+        assert before_finish["handoff"]["status"] == "capture_manifest_unavailable"
+        after_finish = shadow.reconcile_h1(root, session, Clock.current)
+        assert after_finish["status"] == "requires_review"
+        assert after_finish["handoff"] == {
+            "status": "publisher_failed",
+            "publication_error": "test checkpoint publication failure",
+            "capture_finished_at_utc": Clock.current.isoformat(),
+            "manifest_sha256": sha256(raw_manifest).hexdigest(),
+            "decision_deadline_utc": decision_deadline.isoformat(),
+            "reader_checked_at_utc": None,
+        }
+        legacy = shadow.reconcile_h1(root, session, Clock.current, legacy=True)
+        assert legacy["scope"] == shadow.H1_LEGACY_AUDIT_SCOPE
+        assert "handoff" not in legacy
         return
     receipt_path = archive / probe.H1_ENTRY_CUTOFF_FILE
     _, available = publication.read_timed_report(receipt_path, Clock.current)
@@ -368,6 +385,10 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     assert reconciled["decision"]["publication_confirmed_at_utc"] == available.isoformat()
     assert reconciled["decision"]["cutoff_receipt_sha256"] == archived["receipt_sha256"]
     assert reconciled["decision"]["market_readiness"] == decision["market_readiness"]
+    assert reconciled["handoff"]["status"] == "checkpoint_available"
+    assert reconciled["handoff"]["checkpoint_observed_at_utc"] == cutoff.isoformat()
+    assert reconciled["handoff"]["checkpoint_available_at_utc"] == available.isoformat()
+    assert reconciled["handoff"]["reader_checked_at_utc"] == available.isoformat()
     monkeypatch.setattr(
         sys,
         "argv",
@@ -521,10 +542,20 @@ def test_h1_reconciliation_keeps_a_late_receipt_out_of_the_saved_abstention(
     publication.publish_timed_report(path / probe.H1_ENTRY_CUTOFF_FILE, receipt)
 
     report = shadow.reconcile_h1(root, session, clock)
-    assert report["status"] == "abstention_reproduced"
+    assert report["status"] == "requires_review"
+    assert shadow.reconcile_h1(root, session, clock, legacy=True)["status"] == (
+        "abstention_reproduced"
+    )
     assert report["capture"]["status"] == "verified"
     assert report["decision"]["evidence_status"] == "unavailable"
     assert report["decision"]["cutoff_receipt_sha256"] is None
+    assert report["handoff"] == {
+        "status": "checkpoint_late",
+        "checkpoint_observed_at_utc": clock.isoformat(),
+        "checkpoint_available_at_utc": clock.isoformat(),
+        "decision_deadline_utc": deadline.isoformat(),
+        "reader_checked_at_utc": cutoff.isoformat(),
+    }
 
     decision_path = root / shadow.H1_ENTRY.archive / session.isoformat() / "decision.json"
     raw = json.loads(decision_path.read_bytes())
@@ -562,6 +593,8 @@ def test_h1_reconciles_the_deadline_independently_of_verified_evidence(
 
     evidence = {
         "status": "verified",
+        "observed_at_utc": cutoff.isoformat(),
+        "checkpoint_available_at_utc": cutoff.isoformat(),
         "complete_initial_grid": True,
         "frames_prefix_sha256": "1" * 64,
         "receipt_sha256": "2" * 64,

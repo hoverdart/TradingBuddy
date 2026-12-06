@@ -80,7 +80,8 @@ def h1_reconciliation(root, session, scheduled_at, checked_at):
         if available < audit_clock:
             raise ValueError("H1 reconciliation publication precedes its check clock")
         stored = json.loads(raw)
-        replayed = h1_shadow.reconcile_h1(root, session, audit_clock)
+        legacy = stored.get("scope") == h1_shadow.H1_LEGACY_AUDIT_SCOPE
+        replayed = h1_shadow.reconcile_h1(root, session, audit_clock, legacy=legacy)
         if stored != replayed:
             raise ValueError("Retained H1 reconciliation disagrees with its archived evidence")
         decision = replayed["decision"]
@@ -100,6 +101,7 @@ def h1_reconciliation(root, session, scheduled_at, checked_at):
             "decision_status": decision["status"],
             "deadline_status": decision.get("deadline_status"),
             "no_trade_reason": decision.get("no_trade_reason"),
+            **({} if legacy else {"handoff": replayed["handoff"]}),
         }
     return {"status": "not_observed", "reason": "h1_reconciliation_not_published"}
 

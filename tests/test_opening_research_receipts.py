@@ -760,9 +760,12 @@ def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):
     assert status["c1_delayed_sip_historical_bars"]["status"] == "not_observed"
 
 
-@pytest.mark.parametrize("case", ["on_time", "late_decision", "late_audit"])
+@pytest.mark.parametrize(
+    ("case", "legacy"),
+    [("on_time", True), ("on_time", False), ("late_decision", False), ("late_audit", False)],
+)
 def test_h1_rollup_replays_only_visible_reconciliation_and_preserves_deadline_failure(
-    tmp_path, monkeypatch, capsys, case
+    tmp_path, monkeypatch, capsys, case, legacy
 ):
     session = receipts.EXTENDED_SESSION
     opened, _ = receipts.opening_bounds(session, minutes=receipts.RESEARCH_MINUTES)
@@ -773,7 +776,11 @@ def test_h1_rollup_replays_only_visible_reconciliation_and_preserves_deadline_fa
     tick = timedelta(microseconds=1)
     late = case == "late_decision"
     stored = {
-        "scope": "iex_h1_entry_shadow_reconciliation_v1",
+        "scope": (
+            receipts.h1_shadow.H1_LEGACY_AUDIT_SCOPE
+            if legacy
+            else receipts.h1_shadow.H1_AUDIT_SCOPE
+        ),
         "session_date_et": session.isoformat(),
         "as_of_utc": audit_at.isoformat(),
         "status": "requires_review" if late else "reproduced",
@@ -784,6 +791,8 @@ def test_h1_rollup_replays_only_visible_reconciliation_and_preserves_deadline_fa
             "no_trade_reason": "opening_bars_unavailable",
         },
     }
+    if not legacy:
+        stored["handoff"] = {"status": "checkpoint_available"}
     root = tmp_path.resolve()
     directory = root / receipts.h1_shadow.H1_ENTRY.archive / session.isoformat() / "reconciliation"
     audit = directory / f"{audit_at:{receipts.STAMP}}.json"
@@ -796,13 +805,16 @@ def test_h1_rollup_replays_only_visible_reconciliation_and_preserves_deadline_fa
         ]
 
     monkeypatch.setattr(
-        receipts.h1_shadow, "reconcile_h1", lambda *_: pytest.fail("Future audit was replayed")
+        receipts.h1_shadow,
+        "reconcile_h1",
+        lambda *_, **__: pytest.fail("Future audit was replayed"),
     )
     assert read(due - tick) == {"scheduled_at_utc": due.isoformat(), "status": "pending"}
     assert read(available - tick)["status"] == "not_observed"
 
-    def replay(replay_root, replay_session, as_of):
+    def replay(replay_root, replay_session, as_of, *, legacy):
         assert (replay_root, replay_session, as_of) == (root, session, audit_at)
+        assert legacy == (stored["scope"] == receipts.h1_shadow.H1_LEGACY_AUDIT_SCOPE)
         return stored
 
     monkeypatch.setattr(receipts.h1_shadow, "reconcile_h1", replay)
@@ -813,6 +825,10 @@ def test_h1_rollup_replays_only_visible_reconciliation_and_preserves_deadline_fa
     )
     assert result["deadline_status"] == stored["decision"]["deadline_status"]
     assert result["source_audit_sha256"] == sha256(audit.read_bytes()).hexdigest()
+    if legacy:
+        assert "handoff" not in result
+    else:
+        assert result["handoff"] == stored["handoff"]
     if case == "late_audit":
         assert result["reason"] == "reconciliation_started_after_scheduled_minute"
 

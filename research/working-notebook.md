@@ -8849,3 +8849,25 @@ will supply the actual opening workload and scheduler timing.
 
 Private receipt `20261206T065807875202Z` has SHA-256
 `93508f4b9b7a1a1dbf2e024d953a251cc340f229eb09763bfcbe3e9e8cba0dc2`.
+
+### E501. Trace the collector-to-reader handoff in the opening report
+
+The 10:19 a.m. Eastern H1 audit and 10:53 report now show when the
+collector observed and published the cutoff, when the reader checked
+for it, and the 10:01:45 decision deadline. If the checkpoint is
+missing, the audit checks the matching capture manifest for a
+publication error and binds the result to the manifest digest.
+[H1 audit](../scripts/observe_opening_shadow_decision.py) · [Opening report](../scripts/check_opening_research_receipts.py)
+
+The installed runtime replayed four synthetic handoffs. The on-time
+checkpoint and the earlier audit format both passed. A checkpoint
+published at 10:01:46 and a simulated checkpoint sync failure both
+led to a saved abstention and operator exit 3. The former reported a
+late checkpoint and the latter retained the collector error. The
+opening quote archive still verified in all four cases.
+
+The reader and opening report jobs are loaded for December 11. Both
+passed an off-window launch. Private deployment receipt
+`20261206T070454766651Z` has SHA-256
+`d09a3efe45c3610626241713f32f34feed786a3b8cc28f4ebcc46b845d10f8b7`.
+The market-hours handoff remains pending.

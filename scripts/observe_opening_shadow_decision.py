@@ -42,6 +42,8 @@ SCOPE = "iex_opening_shadow_decision_v1"
 H1_PREVIOUS_SCOPE = "iex_h1_entry_shadow_decision_v1"
 H1_MARKET_SCOPE = "iex_h1_entry_shadow_decision_v2"
 H1_DEADLINE_SCOPE = "iex_h1_entry_shadow_decision_v3"
+H1_LEGACY_AUDIT_SCOPE = "iex_h1_entry_shadow_reconciliation_v1"
+H1_AUDIT_SCOPE = "iex_h1_entry_shadow_reconciliation_v2"
 H1_ORDER_SYMBOL = "XLF"
 UNREVIEWED_MARKET_LIMITS = ("max_quote_age_seconds", "max_spread_bps", "heartbeat_timeout_seconds")
 UNREADABLE = (KeyError, OSError, TypeError, ValueError)
@@ -604,15 +606,56 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
     }
 
 
-def reconcile_h1(root, session, as_of):
+def missing_checkpoint_manifest(archive, session, opening, capture_deadline, as_of):
+    try:
+        raw = safe_read(checked(archive / "manifest.json"))
+        manifest = json.loads(raw)
+        finished = stamp(manifest["finished_at"])
+        if finished > as_of:
+            return {"status": "capture_manifest_unavailable"}
+        start = json.loads(safe_read(checked(archive / CAPTURE_START_FILE)))
+        started = stamp(start["started_at"])
+        if (
+            manifest["feed"] != FEED
+            or manifest["provider"] != URL
+            or manifest["session_date_et"] != session.isoformat()
+            or stamp(manifest["first_minute_utc"]) != opening
+            or stamp(manifest["deadline_utc"]) != capture_deadline
+            or stamp(manifest["started_at"]) != started
+            or started > finished
+        ):
+            raise ValueError("Capture manifest disagrees with the scheduled H1 source")
+        digests = ("h1_entry_cutoff_sha256", "h1_entry_publication_sha256")
+        error = manifest.get("h1_entry_publication_error")
+        if error is not None and (not isinstance(error, str) or not error):
+            raise ValueError("Invalid H1 publication error in the capture manifest")
+        if any(manifest.get(key) is not None for key in digests):
+            result = {"status": "manifest_claims_publication"}
+        elif error is not None:
+            result = {"status": "publisher_failed", "publication_error": error}
+        else:
+            result = {"status": "checkpoint_not_published"}
+        return {
+            **result,
+            "capture_finished_at_utc": finished.isoformat(),
+            "manifest_sha256": sha256(raw).hexdigest(),
+        }
+    except FileNotFoundError:
+        return {"status": "capture_manifest_unavailable"}
+    except UNREADABLE as error:
+        return {"status": "capture_manifest_invalid", "reason": str(error)}
+
+
+def reconcile_h1(root, session, as_of, *, legacy=False):
     opening, deadline = opening_bounds(session, minutes=H1_ENTRY.input_minutes)
     _, capture_deadline = opening_bounds(session, minutes=H1_ENTRY.capture_minutes)
     cutoff = opening + H1_ENTRY.input_minutes * MINUTE
+    candidates = []
     try:
         capture = verify_entry_after_capture(root, session, as_of)
         if capture["status"] == "pending" and as_of >= capture_deadline:
-            had_capture = capture_candidates(root, session, opening, as_of, H1_ENTRY)
-            capture = {"status": "missing_cutoff_receipt" if had_capture else "missing_capture"}
+            candidates = capture_candidates(root, session, opening, as_of, H1_ENTRY)
+            capture = {"status": "missing_cutoff_receipt" if candidates else "missing_capture"}
     except UNREADABLE as error:
         capture = {"status": "invalid", "reason": str(error)}
     try:
@@ -641,13 +684,37 @@ def reconcile_h1(root, session, as_of):
         status = "reproduced"
     else:
         status = "requires_review"
+    handoff = {}
+    if not legacy:
+        source = {"status": capture["status"]}
+        if capture["status"] == "verified":
+            available = stamp(capture["checkpoint_available_at_utc"])
+            if available >= deadline:
+                status = "requires_review"
+            source = {
+                "status": "checkpoint_available" if available < deadline else "checkpoint_late",
+                "checkpoint_observed_at_utc": capture["observed_at_utc"],
+                "checkpoint_available_at_utc": available.isoformat(),
+            }
+        elif len(candidates) == 1:
+            source = missing_checkpoint_manifest(
+                candidates[0], session, opening, capture_deadline, as_of
+            )
+        handoff = {
+            "handoff": {
+                **source,
+                "decision_deadline_utc": deadline.isoformat(),
+                "reader_checked_at_utc": decision.get("evidence_checked_at_utc"),
+            }
+        }
     return {
-        "scope": "iex_h1_entry_shadow_reconciliation_v1",
+        "scope": H1_LEGACY_AUDIT_SCOPE if legacy else H1_AUDIT_SCOPE,
         "session_date_et": session.isoformat(),
         "as_of_utc": as_of.isoformat(),
         "status": status,
         "capture": capture,
         "decision": decision,
+        **handoff,
     }
 
 
