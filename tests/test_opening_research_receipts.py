@@ -760,6 +760,97 @@ def test_december_11_uses_extended_archives_and_actual_job_clocks(tmp_path):
     assert status["c1_delayed_sip_historical_bars"]["status"] == "not_observed"
 
 
+@pytest.mark.parametrize("case", ["on_time", "late_decision", "late_audit"])
+def test_h1_rollup_replays_only_visible_reconciliation_and_preserves_deadline_failure(
+    tmp_path, monkeypatch, capsys, case
+):
+    session = receipts.EXTENDED_SESSION
+    opened, _ = receipts.opening_bounds(session, minutes=receipts.RESEARCH_MINUTES)
+    due = opened + receipts.H1_RECONCILIATION_OFFSET
+    final_check = opened + timedelta(minutes=83)
+    audit_at = due + (timedelta(minutes=1) if case == "late_audit" else timedelta(seconds=2))
+    available = audit_at + timedelta(seconds=3)
+    tick = timedelta(microseconds=1)
+    late = case == "late_decision"
+    stored = {
+        "scope": "iex_h1_entry_shadow_reconciliation_v1",
+        "session_date_et": session.isoformat(),
+        "as_of_utc": audit_at.isoformat(),
+        "status": "requires_review" if late else "reproduced",
+        "capture": {"status": "verified", "archive_verification": "verified"},
+        "decision": {
+            "status": "reproduced",
+            "deadline_status": "publication_confirmed_late" if late else "on_time",
+            "no_trade_reason": "opening_bars_unavailable",
+        },
+    }
+    root = tmp_path.resolve()
+    directory = root / receipts.h1_shadow.H1_ENTRY.archive / session.isoformat() / "reconciliation"
+    audit = directory / f"{audit_at:{receipts.STAMP}}.json"
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    publication.publish_timed_report(audit, stored)
+
+    def read(check):
+        return receipts.session_status(root, session, check, include_h1_reconciliation=True)[
+            receipts.H1_SECTION
+        ]
+
+    monkeypatch.setattr(
+        receipts.h1_shadow, "reconcile_h1", lambda *_: pytest.fail("Future audit was replayed")
+    )
+    assert read(due - tick) == {"scheduled_at_utc": due.isoformat(), "status": "pending"}
+    assert read(available - tick)["status"] == "not_observed"
+
+    def replay(replay_root, replay_session, as_of):
+        assert (replay_root, replay_session, as_of) == (root, session, audit_at)
+        return stored
+
+    monkeypatch.setattr(receipts.h1_shadow, "reconcile_h1", replay)
+    result = read(available)
+    assert result["status"] == ("reproduced" if case == "on_time" else "requires_review")
+    assert (
+        result["archive_verification"] == "verified" and result["decision_status"] == "reproduced"
+    )
+    assert result["deadline_status"] == stored["decision"]["deadline_status"]
+    assert result["source_audit_sha256"] == sha256(audit.read_bytes()).hexdigest()
+    if case == "late_audit":
+        assert result["reason"] == "reconciliation_started_after_scheduled_minute"
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, _):
+            return final_check
+
+    monkeypatch.setattr(receipts, "datetime", Clock)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "status",
+            "--session",
+            str(session),
+            "--root",
+            str(root),
+            "--retain",
+            "--include-h1-reconciliation",
+        ],
+    )
+    assert receipts.main() == (0 if case == "on_time" else 3)
+    saved = json.loads(capsys.readouterr().out)
+    path = root / receipts.STATUS_ARCHIVE / f"{final_check:{receipts.STAMP}}.json"
+    assert json.loads(path.read_bytes()) == saved
+    assert receipts.verify_saved_report(path, root, final_check)["include_h1_reconciliation"]
+
+    # A new checksum alone cannot make edited reconciliation status authoritative.
+    audit.write_text(json.dumps({**stored, "status": "reproduced" if late else "requires_review"}))
+    marker = publication.marker_for(audit)
+    data = json.loads(marker.read_bytes())
+    marker.write_text(json.dumps({**data, "report_sha256": sha256(audit.read_bytes()).hexdigest()}))
+    invalid = read(final_check)
+    assert invalid["status"] == "unverified"
+    assert "disagrees with its archived evidence" in invalid["reason"]
+
+
 def test_opening_reference_coverage_uses_receive_and_committed_clocks_independently():
     session, minutes = receipts.EXTENDED_SESSION, receipts.RESEARCH_MINUTES
     opening, _ = receipts.opening_bounds(session, minutes=minutes)

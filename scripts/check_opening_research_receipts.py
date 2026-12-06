@@ -10,6 +10,7 @@ from pathlib import Path
 import audit_delayed_sip_bar_versions as bar_history
 import audit_opening_auction_timeline as auction
 import compare_iex_opening_quotes as quote_history
+import observe_opening_shadow_decision as h1_shadow
 import replay_delayed_sip_candles as candle_replay
 import verify_alpaca_stream as opening_stream
 from check_forward_coverage import DEFAULT_ROOT
@@ -33,6 +34,8 @@ SESSIONS = tuple(date(2026, 12, day) for day in range(7, 12))
 STATUS_ARCHIVE = Path("data/quarantine/opening-research-receipts")
 STAMP = "%Y%m%dT%H%M%S%fZ"
 QUOTE_CONNECTION_DELAY = timedelta(minutes=13)
+H1_RECONCILIATION_OFFSET = timedelta(minutes=49)
+H1_SECTION = "h1_shadow_reconciliation"
 # The historical bar section landed in c4c8cdb. The first retained context report
 # was checked on December 5 at this clock, before its add-context commit.
 HISTORICAL_SIP_BARS_START = datetime(2026, 12, 4, 20, 21, 45, tzinfo=UTC)
@@ -54,6 +57,51 @@ def scheduled(check, scheduled_at, checked_at):
         except auction.UNREADABLE as error:
             result = {"status": "unverified", "reason": str(error)}
     return {"scheduled_at_utc": scheduled_at.isoformat(), **result}
+
+
+def h1_reconciliation(root, session, scheduled_at, checked_at):
+    directory = checked_path(
+        root / h1_shadow.H1_ENTRY.archive / session.isoformat() / "reconciliation"
+    )
+    candidates = []
+    for path in directory.glob("*.json"):
+        try:
+            audit_clock = datetime.strptime(path.stem, STAMP).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if audit_clock.strftime(STAMP) == path.stem and scheduled_at <= audit_clock <= checked_at:
+            scheduled_minute = audit_clock < scheduled_at + MINUTE
+            candidates.append((scheduled_minute, audit_clock, path))
+    for on_schedule, audit_clock, path in sorted(candidates, reverse=True):
+        publication = read_timed_report(path, checked_at)
+        if publication is None:
+            continue
+        raw, available = publication
+        if available < audit_clock:
+            raise ValueError("H1 reconciliation publication precedes its check clock")
+        stored = json.loads(raw)
+        replayed = h1_shadow.reconcile_h1(root, session, audit_clock)
+        if stored != replayed:
+            raise ValueError("Retained H1 reconciliation disagrees with its archived evidence")
+        decision = replayed["decision"]
+        return {
+            "status": replayed["status"] if on_schedule else "requires_review",
+            **(
+                {"reason": "reconciliation_started_after_scheduled_minute"}
+                if not on_schedule
+                else {}
+            ),
+            "source_audit_status": replayed["status"],
+            "source_audit_checked_at_utc": audit_clock.isoformat(),
+            "source_audit_available_at_utc": available.isoformat(),
+            "source_audit_sha256": sha256(raw).hexdigest(),
+            "capture_status": replayed["capture"]["status"],
+            "archive_verification": replayed["capture"].get("archive_verification"),
+            "decision_status": decision["status"],
+            "deadline_status": decision.get("deadline_status"),
+            "no_trade_reason": decision.get("no_trade_reason"),
+        }
+    return {"status": "not_observed", "reason": "h1_reconciliation_not_published"}
 
 
 def opening_reference_receipts(
@@ -447,7 +495,13 @@ def delayed_history(root, session, checked_at, reference, candles):
 
 
 def session_status(
-    root, session, checked_at, *, include_quote_connections=False, include_wick_inputs=False
+    root,
+    session,
+    checked_at,
+    *,
+    include_quote_connections=False,
+    include_wick_inputs=False,
+    include_h1_reconciliation=False,
 ):
     extended = session == EXTENDED_SESSION
     minutes = RESEARCH_MINUTES if extended else MODEL_MINUTES
@@ -493,6 +547,11 @@ def session_status(
             checked_at,
         )
     if extended:
+        if include_h1_reconciliation:
+            due = opening + H1_RECONCILIATION_OFFSET
+            report[H1_SECTION] = scheduled(
+                lambda: h1_reconciliation(root, session, due, checked_at), due, checked_at
+            )
         candles = scheduled(
             lambda: delayed_candles(root, session, checked_at, reference),
             opening + timedelta(minutes=37),
@@ -519,6 +578,7 @@ def verify_saved_report(path, root, now):
             checked,
             include_quote_connections=metadata.get("include_quote_connections", False),
             include_wick_inputs=metadata.get("include_wick_inputs", False),
+            include_h1_reconciliation=metadata.get("include_h1_reconciliation", False),
         )
         if row != replayed:
             absent = object()
@@ -549,6 +609,11 @@ def main():
         action="store_true",
         help="Check when H2's XLF bar inputs were received and committed in the extended capture",
     )
+    parser.add_argument(
+        "--include-h1-reconciliation",
+        action="store_true",
+        help="Check the separately published H1 decision audit and its deadline result",
+    )
     verification = parser.add_mutually_exclusive_group()
     verification.add_argument(
         "--verify-context", type=Path, help="Replay only the candidate context in a retained report"
@@ -558,7 +623,11 @@ def main():
     )
     args = parser.parse_args()
     if (args.verify_context or args.verify_report) and (
-        args.session or args.retain or args.include_quote_connections or args.include_wick_inputs
+        args.session
+        or args.retain
+        or args.include_quote_connections
+        or args.include_wick_inputs
+        or args.include_h1_reconciliation
     ):
         parser.error(
             "Report verification uses the retained scope and accepts no new report options"
@@ -582,6 +651,7 @@ def main():
             "checked_at_utc": checked_at.isoformat(),
             **({"include_quote_connections": True} if args.include_quote_connections else {}),
             **({"include_wick_inputs": True} if args.include_wick_inputs else {}),
+            **({"include_h1_reconciliation": True} if args.include_h1_reconciliation else {}),
             "sessions": [
                 session_status(
                     root,
@@ -589,6 +659,7 @@ def main():
                     checked_at,
                     include_quote_connections=args.include_quote_connections,
                     include_wick_inputs=args.include_wick_inputs,
+                    include_h1_reconciliation=args.include_h1_reconciliation,
                 )
                 for session in sessions
             ],
@@ -603,7 +674,16 @@ def main():
     except auction.UNREADABLE as error:
         parser.error(str(error))
     print(json.dumps(report, sort_keys=True))
+    return (
+        3
+        if any(
+            H1_SECTION in row
+            and row[H1_SECTION]["status"] not in {"pending", "reproduced", "abstention_reproduced"}
+            for row in report["sessions"]
+        )
+        else 0
+    )
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

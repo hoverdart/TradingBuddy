@@ -1724,6 +1724,13 @@ the decision and still require review because processing finished late
 or because publication was confirmed late or left unconfirmed.
 [H1 decision deadline](../research/working-notebook.md#e497-enforce-the-opening-decision-deadline)
 
+The 10:53 a.m. Eastern research report also replays the retained H1
+audit at its original check time. A late decision, missing audit, or
+failed audit verification remains visible alongside the opening quote
+status. The job saves the report and exits 3 for an H1 audit requiring
+attention.
+[H1 operator report](../research/working-notebook.md#e499-surface-the-h1-deadline-result-in-the-opening-report)
+
 A read-only job summarizes quote age and spread from the completed
 IEX archive at 10:09 a.m. Eastern on December 7–10 and 10:21 on
 December 11. It requires the published quote verification and records

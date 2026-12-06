@@ -8799,3 +8799,28 @@ scoped preflight. The loaded 10:53 a.m. Eastern job passed its
 off-window launch check. Deployment receipt `20261206T064850879410Z`
 has SHA-256 `2e94206133e67fff7509cda24b375526891c1f6d5b325ffe40c60980d11fe4b6`.
 The market-hours H2 input result remains pending.
+
+### E499. Surface the H1 deadline result in the opening report
+
+The 10:53 a.m. Eastern research report now checks the independently
+published H1 reconciliation. It prefers an audit begun during the
+10:19 scheduled minute. It verifies that the audit was visible to
+the report when it ran, then rebuilds the audit at the recorded time.
+A late audit remains visible with a timing flag. The saved report
+includes the H1 deadline result and the source audit digest.
+[Opening research report](../scripts/check_opening_research_receipts.py)
+
+All three integrated rehearsals verified the same opening quote
+capture. The on-time decision passed. The late decision confirmation
+and the missing audit each produced a retained report with exit code
+3. A test also rejected an edited audit whose publication checksum
+had been updated. The operational exit code reflects the H1 audit;
+market-data coverage still appears in its own report section.
+[Opening report tests](../tests/test_opening_research_receipts.py)
+
+The December 11 job is loaded with the H1 audit scope and passed its
+off-window launch. The private runtime also replayed three prior
+reports without the new scope. Deployment receipt
+`20261206T065341775480Z` has SHA-256
+`dbb6f13360756ae46dab63ce0ba5f0cf90d4066319ae172b54b5ccd8839f1ee1`.
+The December 11 market-hours report remains pending.
