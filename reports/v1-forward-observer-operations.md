@@ -1674,6 +1674,14 @@ out of the disk view when the sync finished one microsecond later.
 The December 11 market observation is still pending.
 [Scheduled receipt checker](../scripts/check_opening_research_receipts.py)
 
+The 45-minute collector also publishes an H1-specific committed prefix
+for the 10:01 a.m. Eastern cutoff. The observation-only shadow reader
+can record a decision when that prefix is published. Its 10:19 audit
+checks both prefix receipts against the completed capture and full
+frame commit chain. A failed cutoff publication is recorded separately
+in the capture manifest.
+[H1 cutoff pilot](../research/working-notebook.md#e489-record-h1s-1001-input-cutoff-on-the-opening-stream)
+
 #### Deployment preflight for December 6–11
 
 The preflight imported 55 distinct Python entry points referenced by

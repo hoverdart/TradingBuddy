@@ -153,8 +153,10 @@ def verify_live_cutoff(
     include_quotes=False,
     subscriptions=(),
     status_interruptions=(),
+    cutoff_minutes=MODEL_MINUTES,
+    receipt_name=LIVE_CUTOFF_FILE,
 ):
-    path = archive / LIVE_CUTOFF_FILE
+    path = archive / receipt_name
     try:
         if _check(path, collection=True) != path:
             raise ValueError("Live cutoff receipt path contains a symlink")
@@ -164,7 +166,7 @@ def verify_live_cutoff(
         if sha256(raw).hexdigest() != expected_digest:
             raise ValueError("Live cutoff receipt checksum mismatch")
         receipt = json.loads(raw)
-        cutoff = opening + MODEL_MINUTES * MINUTE
+        cutoff = opening + cutoff_minutes * MINUTE
         if (
             receipt["session_date_et"] != session.isoformat()
             or parse_utc(receipt["cutoff_at_utc"]) != cutoff
@@ -207,12 +209,12 @@ def verify_live_cutoff(
                     received,
                     opening,
                     session,
-                    minutes=MODEL_MINUTES,
+                    minutes=cutoff_minutes,
                     include_updates=include_updates,
                 )
                 if channel == "b"
             )
-        grid = initial_cutoff_grid(initial, opening, cutoff, MODEL_MINUTES)
+        grid = initial_cutoff_grid(initial, opening, cutoff, cutoff_minutes)
         if any(receipt.get(key) != value for key, value in grid.items()):
             raise ValueError("Live cutoff grid disagrees with the raw prefix")
     except (OSError, ValueError, TypeError, KeyError) as error:

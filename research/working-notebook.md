@@ -8499,3 +8499,27 @@ SHA-256 `7002055c9d2cf0ddc1581d97279d2be1e3af6937b288966756c63883a4f4109c`.
 The scheduled opening reader is an observation pilot. A market H1
 shadow decision will need a same-feed receipt for the first completed
 post-range minute and reviewed live health limits.
+
+### E489. Record H1’s 10:01 input cutoff on the opening stream
+
+The December 11 45-minute IEX collector now seals a prefix at 10:01
+a.m. Eastern. It carries the opening range and first post-range minute
+from the same connection. The receipt includes the prefix digest, byte
+length, last completed disk sync and its own publication clock. The
+shadow reader can use the receipt at publication. At 10:19 it checks
+the receipt and marker hashes against the completed manifest and checks
+the cutoff against the original frame commits.
+[Collector](../scripts/probe_alpaca_stream.py) · [Shadow reader](../scripts/observe_opening_shadow_decision.py)
+
+In rehearsal, both first post-range bars arrived one microsecond late.
+The reader verified 30 minutes per symbol, then recorded an abstention.
+An injected cutoff-publication failure left the full 45-minute capture
+verifiable. The installed verifier and the new reader bundle reproduced
+the existing verification output byte for byte on both synthetic
+45-minute cases and on the real December 4 archive.
+
+The Mac verified the 9:29 capture trigger and the 10:01 and 10:19
+reader triggers. The private readiness record
+`20261206T055214951505Z` has SHA-256
+`4997d74103f053775752fdffb91cbdd63c5cb4d088a3b8a87718d99b11e3f1be`.
+The December 11 market receipts and shadow decision remain pending.

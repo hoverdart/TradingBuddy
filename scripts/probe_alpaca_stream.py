@@ -15,6 +15,7 @@ from uuid import uuid4
 
 import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
+from opening_receipt_publication import marker_for, publish_timed_report
 from pydantic import ValidationError
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
@@ -35,6 +36,8 @@ PROBE_MINUTES = 2
 MODEL_MINUTES = 30
 RESEARCH_MINUTES = 45
 LIVE_CUTOFF_FILE = "live-cutoff.json"
+H1_ENTRY_MINUTES = MODEL_MINUTES + 1
+H1_ENTRY_CUTOFF_FILE = "h1-entry-cutoff.json"
 CAPTURE_START_FILE = "capture-start.json"
 QUOTE_FRAMES_FILE = "quote-frames.jsonl"
 QUOTE_READER_FILE = "quote-reader-cutoff.json"
@@ -297,6 +300,7 @@ async def capture(
     include_quotes=False,
     record_frame_commits=False,
     record_quote_frame_commits=False,
+    record_h1_entry_cutoff=False,
 ):
     frames = archive / "frames.jsonl"
     quote_frames = archive / QUOTE_FRAMES_FILE
@@ -305,6 +309,8 @@ async def capture(
         raise ValueError("The 45-minute research capture requires quotes")
     if record_quote_frame_commits and (minutes != PROBE_MINUTES or not include_quotes):
         raise ValueError("Quote frame commits require the two-minute quote capture")
+    if record_h1_entry_cutoff and (minutes != RESEARCH_MINUTES or not record_frame_commits):
+        raise ValueError("H1 cutoff evidence requires the 45-minute capture with frame commits")
     if minutes in (MODEL_MINUTES, RESEARCH_MINUTES):
         write_json(
             archive / CAPTURE_START_FILE,
@@ -317,8 +323,16 @@ async def capture(
     subscriptions, interruptions, arrivals, revisions = [], [], [], []
     early = False
     status_interruptions = []
-    checkpoint = CutoffPrefix(opening + minutes * MINUTE) if minutes == MODEL_MINUTES else None
-    checkpoint_path = archive / LIVE_CUTOFF_FILE
+    checkpoint_minutes = H1_ENTRY_MINUTES if record_h1_entry_cutoff else MODEL_MINUTES
+    model_checkpoint = minutes == MODEL_MINUTES
+    checkpoint = (
+        CutoffPrefix(opening + checkpoint_minutes * MINUTE)
+        if model_checkpoint or record_h1_entry_cutoff
+        else None
+    )
+    checkpoint_path = archive / (
+        H1_ENTRY_CUTOFF_FILE if record_h1_entry_cutoff else LIVE_CUTOFF_FILE
+    )
     publication = None
     complete_grid_commit = None
     committed_bytes = 0
@@ -331,10 +345,9 @@ async def capture(
     def observe_cutoff(now):
         nonlocal publication
         if checkpoint is not None and publication is None and checkpoint.cutoff <= now <= deadline:
-            evidence = checkpoint.snapshot(session, opening, now, minutes)
-            publication = asyncio.create_task(
-                asyncio.to_thread(write_json, checkpoint_path, evidence)
-            )
+            evidence = checkpoint.snapshot(session, opening, now, checkpoint_minutes)
+            writer = publish_timed_report if record_h1_entry_cutoff else write_json
+            publication = asyncio.create_task(asyncio.to_thread(writer, checkpoint_path, evidence))
 
     quote_sink = (
         quote_frames.open("x", encoding="utf-8", buffering=256 * 1024)
@@ -427,7 +440,7 @@ async def capture(
                             else:
                                 revisions.append(arrival_record(item))
                         if (
-                            checkpoint is not None
+                            model_checkpoint
                             and complete_grid_commit is None
                             and len(arrivals) == expected_count
                             and len({(row["symbol"], row["event_time"]) for row in arrivals})
@@ -451,8 +464,15 @@ async def capture(
         if quotes is not None:
             quotes.flush()
             os.fsync(quotes.fileno())
+    publication_error = None
     if publication is not None:
-        await publication
+        try:
+            await publication
+        except (OSError, ValueError) as error:
+            if not record_h1_entry_cutoff:
+                raise
+            publication_error = str(error)
+    h1_published = record_h1_entry_cutoff and publication is not None and publication_error is None
     counts = Counter((item["symbol"], item["event_time"]) for item in arrivals)
     expected = [
         (symbol, (opening + i * MINUTE).isoformat()) for symbol in SYMBOLS for i in range(minutes)
@@ -517,7 +537,22 @@ async def capture(
                     "live_cutoff_sha256": sha256(checkpoint_path) if publication else None,
                     "first_complete_grid_commit": complete_grid_commit,
                 }
-                if checkpoint is not None
+                if model_checkpoint
+                else {}
+            ),
+            **(
+                {
+                    "h1_entry_cutoff_sha256": sha256(checkpoint_path) if h1_published else None,
+                    "h1_entry_publication_sha256": sha256(marker_for(checkpoint_path))
+                    if h1_published
+                    else None,
+                    **(
+                        {"h1_entry_publication_error": publication_error}
+                        if publication_error
+                        else {}
+                    ),
+                }
+                if record_h1_entry_cutoff
                 else {}
             ),
             **(
@@ -587,6 +622,7 @@ def main():
     parser.add_argument("--include-quotes", action="store_true")
     parser.add_argument("--record-frame-commits", action="store_true")
     parser.add_argument("--record-quote-frame-commits", action="store_true")
+    parser.add_argument("--record-h1-entry-cutoff", action="store_true")
     args = parser.parse_args()
     if args.preflight and args.record_frame_commits:
         parser.error("--record-frame-commits requires a capture session")
@@ -594,6 +630,12 @@ def main():
         args.preflight or args.minutes != PROBE_MINUTES or not args.include_quotes
     ):
         parser.error("--record-quote-frame-commits requires --session --minutes 2 --include-quotes")
+    if args.record_h1_entry_cutoff and (
+        args.preflight or args.minutes != RESEARCH_MINUTES or not args.record_frame_commits
+    ):
+        parser.error(
+            "--record-h1-entry-cutoff requires --session --minutes 45 --record-frame-commits"
+        )
     if args.minutes == RESEARCH_MINUTES and (args.preflight or not args.include_quotes):
         parser.error("--minutes 45 requires --session and --include-quotes")
     try:
@@ -634,6 +676,7 @@ def main():
                 include_quotes=args.include_quotes,
                 record_frame_commits=args.record_frame_commits,
                 record_quote_frame_commits=args.record_quote_frame_commits,
+                record_h1_entry_cutoff=args.record_h1_entry_cutoff,
             )
         )
     except (ValueError, MissingCredentials) as error:
