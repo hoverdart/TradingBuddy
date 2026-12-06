@@ -71,8 +71,40 @@ public endpoints and verified it. The observation became available at
 `f8905da0af4344d239b92de0f04ba4ec2590d8635708173b4414231dbf04784f`.
 Launchd showed both scheduled triggers and the worker exited cleanly
 outside the capture window. Both October observations remain pending.
-XLF market receipts and the strategy cutoff remain open.
+The strategy cutoff remains open.
 
 ```sh
 uv run python scripts/observe_g19_release.py status
+```
+
+## Capture XLF and SPY through the regular close
+
+The Mac will start one IEX connection on December 7 at 2:54 p.m.
+Eastern. It will retain XLF and SPY quotes, original minute bars and
+bar revisions from 2:55 p.m. through the 4:00 p.m. regular close.
+The five minutes before the scheduled Fed release provide pre-release
+coverage. The 45-second receipt allowance preserves late updates for
+minutes that already ended. This is an IEX data-quality pilot, with
+the eventual decision cutoff and closing execution assumptions still
+open. [Fed release calendar](https://www.federalreserve.gov/data/releaseschedule.htm) · [NYSE trading hours](https://www.nyse.com/trade/hours-calendars) · [Alpaca IEX data and bar revisions](https://docs.alpaca.markets/us/docs/real-time-stock-pricing-data)
+
+At 4:04 p.m. Eastern, a separate read-only job will check the saved
+Fed and IEX evidence and retain a timestamped report. At each of the
+65 minute closes it will list the verified G.19 receipts available by
+that time, any disagreement between available copies, and quote and
+completed-bar coverage. A simulated closing bar received one
+microsecond after 4:00 appeared in the final capture and was absent
+from the 4:00 reconstruction. A quote timestamped exactly at the
+close stayed outside the final completed minute.
+
+The deployed preflight received both XLF and SPY acknowledgements for
+quotes, bars and bar revisions. The saved report became available at
+`2026-12-06T00:04:45.695777+00:00` with SHA-256
+`49a3aa6631ec43117446c5281395c1d5468e2714f1555672d8db013842d28f82`.
+Launchd showed the capture and readout triggers, and both workers exited
+cleanly when started outside their windows. The scheduled market tape
+and readout remain pending.
+
+```sh
+uv run python scripts/observe_g19_market.py status
 ```

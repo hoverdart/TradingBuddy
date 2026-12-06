@@ -1,6 +1,5 @@
 import base64
 import importlib
-import json
 from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
@@ -21,74 +20,17 @@ def test_census_opening_plan_uses_existing_research_window(observer, tmp_path):
     assert slot["symbols"] == ["XLY", "SPY"]
     attempt = tmp_path.resolve() / "capture"
     for clock in (observer.stamp(slot["launch_utc"]) - timedelta(seconds=1), observer.RELEASE):
-        assert observer.run_due(attempt, slot, clock)["status"] == "outside_capture_window"
+        assert observer.windows.run_due(attempt, slot, clock)["status"] == "outside_capture_window"
     assert not attempt.exists()
 
 
-def write_opening_capture(observer, attempt, slot, *, delayed_bar=False):
-    attempt.mkdir(parents=True, exist_ok=True)
-    launch, start, finish = (
-        observer.stamp(slot[key]) for key in ("launch_utc", "start_utc", "capture_deadline_utc")
-    )
-    channels = ("quotes", "bars", "updatedBars")
-    bar = {"T": "b", "S": "XLY", "t": start.isoformat(), "o": 50, "h": 51, "l": 49, "c": 50, "v": 5}
-    first_close = start + timedelta(minutes=1)
-    quote = {
-        "T": "q",
-        "S": "XLY",
-        "t": (first_close - timedelta(microseconds=1)).isoformat(),
-        "bx": "V",
-        "ax": "V",
-        "bp": 50,
-        "ap": 50.01,
-        "bs": 100,
-        "as": 100,
-    }
-    messages = [
-        (launch, {"T": "success", "msg": "connected"}),
-        (launch, {"T": "success", "msg": "authenticated"}),
-        (launch, {"T": "subscription", **dict.fromkeys(channels, slot["symbols"])}),
-        (first_close, quote),
-        (first_close + timedelta(microseconds=int(delayed_bar)), bar),
-    ]
-    frames = "".join(
-        json.dumps({"received_at": clock.isoformat(), "raw": json.dumps([msg])}) + "\n"
-        for clock, msg in messages
-    ).encode()
-    frame_path = attempt / "frames.jsonl"
-    frame_path.write_bytes(frames)
-    (attempt / "manifest.json").write_text(
-        json.dumps(
-            {
-                "mode": "capture",
-                "feed": "iex",
-                "endpoint": observer.market.URL,
-                "session_date_et": slot["session_date_et"],
-                "started_at": slot["launch_utc"],
-                "finished_at": finish.isoformat(),
-                "window_start_at": slot["start_utc"],
-                "window_end_at": slot["end_utc"],
-                "capture_deadline_at": finish.isoformat(),
-                "websockets_version": "synthetic",
-                "requested_quotes": slot["symbols"],
-                "requested_bars": slot["symbols"],
-                "requested_updated_bars": slot["symbols"],
-                "frame_count": len(messages),
-                "frames_sha256": sha256(frames).hexdigest(),
-                "interruption": None,
-            }
-        )
-    )
-    return finish
-
-
 def test_census_opening_coverage_checks_archive_and_counts_xly_minutes(
-    observer, tmp_path, monkeypatch
+    observer, tmp_path, monkeypatch, write_iex_capture
 ):
     slot = observer.plan()
     attempt = tmp_path.resolve()
-    finish = write_opening_capture(observer, attempt, slot)
-    report = observer.coverage(attempt, slot)
+    finish = write_iex_capture(attempt, slot)
+    report, _ = observer.windows.read_coverage(attempt, slot)
     assert report["status"] == "observed"
     assert report["capture_channels"] == ["quotes", "bars", "updatedBars"]
     assert report["bar_coverage"] == {
@@ -106,17 +48,17 @@ def test_census_opening_coverage_checks_archive_and_counts_xly_minutes(
     available = finish + timedelta(seconds=1)
     publication = importlib.import_module("opening_receipt_publication")
     monkeypatch.setattr(publication, "now_utc", lambda: available)
-    observer.publish_timed_report(attempt / "coverage.json", report)
-    assert observer.status(attempt, slot, finish)["status"] == "pending"
-    assert observer.status(attempt, slot, available)["status"] == "observed"
+    publication.publish_timed_report(attempt / "coverage.json", report)
+    assert observer.windows.read_observation(attempt, slot, finish)[0]["status"] == "pending"
+    assert observer.windows.read_observation(attempt, slot, available)[0]["status"] == "observed"
     frame_path = attempt / "frames.jsonl"
     frame_path.write_bytes(frame_path.read_bytes() + b"\n")
     with pytest.raises(ValueError, match="archive provenance disagrees"):
-        observer.status(attempt, slot, available)
+        observer.windows.read_observation(attempt, slot, available)
 
 
 def test_census_joint_audit_keeps_exact_source_and_market_boundaries(
-    observer, tmp_path, monkeypatch
+    observer, tmp_path, monkeypatch, write_iex_capture
 ):
     readout = importlib.import_module("audit_marts_opening_inputs")
     published = importlib.import_module("opening_receipt_publication")
@@ -164,9 +106,10 @@ def test_census_joint_audit_keeps_exact_source_and_market_boundaries(
         census.complete(folder, start, clock)
 
     attempt = archive / "opening-iex" / "scheduled" / day
-    finish = write_opening_capture(observer, attempt, slot, delayed_bar=True)
+    finish = write_iex_capture(attempt, slot, delayed_bar=True)
     clock = finish + tick
-    observer.publish_timed_report(attempt / "coverage.json", observer.coverage(attempt, slot))
+    coverage, _ = observer.windows.read_coverage(attempt, slot)
+    published.publish_timed_report(attempt / "coverage.json", coverage)
     before_open = readout.audit(root, opening - tick)
     assert before_open["census_at_open"] is None
     assert before_open["census"]["attempts"]["plus-1m"]["status"] == "capture_unpublished"

@@ -7123,3 +7123,14 @@ The Mac has two polls loaded for the December 7 October release. A
 fresh September-edition control matched both official sources. The
 October receipts and XLF market evidence remain pending.
 [C23 and edition verification](reviews/2026-12-05-fed-consumer-credit.md)
+
+### E434. Schedule the C23 market window and combined readout
+
+The Mac will keep XLF and SPY IEX quotes, bars and revisions from 2:55
+p.m. Eastern through the December 7 regular close. A separate 4:04
+p.m. job will report which G.19 receipts were available at each of the
+65 minute closes and show quote and bar coverage. The preflight
+confirmed the IEX subscription. A synthetic readout retained a late
+closing bar in the archive while excluding it from the closing cutoff.
+The strategy cutoff and live receipts remain open.
+[Market capture and receipt checks](reviews/2026-12-05-fed-consumer-credit.md#capture-xlf-and-spy-through-the-regular-close)

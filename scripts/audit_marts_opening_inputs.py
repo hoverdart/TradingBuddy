@@ -7,9 +7,8 @@ from pathlib import Path
 
 import observe_marts_opening as opening
 import observe_marts_release as publisher
-import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
-from observe_eia_release_quotes import market_checkpoint
+from observe_iex_market_window import minute_coverage, read_observation
 from opening_receipt_publication import checked, publish_timed_report
 from public_http_receipt import now_utc, stamp
 
@@ -40,28 +39,14 @@ def publisher_at(verified, boundary):
 
 
 def boundary_rows(slot, evidence, verified):
-    start, end = (pd.Timestamp(slot[key]) for key in ("start_utc", "end_utc"))
-    rows = []
-    for cutoff in pd.date_range(start, end, freq="min", inclusive="right"):
-        snapshot = market_checkpoint(evidence, start, end, cutoff, symbols=opening.SYMBOLS)
-        bars = {
-            symbol: {
-                "expected_minutes": grid["expected_minutes"],
-                "available_minutes": grid["available_minutes"],
-                "gaps": [row for row in grid["minutes"] if row["status"] != "available"],
-            }
-            for symbol, grid in snapshot["completed_bars"].items()
+    return [
+        {
+            **snapshot,
+            "census_at_cutoff": publisher_at(verified, cutoff),
+            "overlapping_release_time_reached": cutoff >= OTHER_RELEASES_AT,
         }
-        rows.append(
-            {
-                "cutoff_utc": cutoff.isoformat(),
-                "census_at_cutoff": publisher_at(verified, cutoff),
-                "overlapping_release_time_reached": cutoff >= OTHER_RELEASES_AT,
-                "quote_coverage": snapshot["quotes"],
-                "completed_bar_coverage": bars,
-            }
-        )
-    return rows
+        for cutoff, snapshot in minute_coverage(slot, evidence)
+    ]
 
 
 def audit(root, clock):
@@ -77,7 +62,7 @@ def audit(root, clock):
     }
     attempt = checked(archive / "opening-iex" / "scheduled" / day)
     try:
-        market, evidence = opening.read_observation(attempt, slot, clock)
+        market, evidence = read_observation(attempt, slot, clock)
     except UNREADABLE as error:
         market, evidence = {"status": "invalid_archive", "reason": str(error)}, None
     start = stamp(slot["start_utc"])
