@@ -42,6 +42,8 @@ SCOPE = "iex_opening_shadow_decision_v1"
 H1_PREVIOUS_SCOPE = "iex_h1_entry_shadow_decision_v1"
 H1_MARKET_SCOPE = "iex_h1_entry_shadow_decision_v2"
 H1_DEADLINE_SCOPE = "iex_h1_entry_shadow_decision_v3"
+H1_CONTINUITY_SCOPE = "iex_h1_entry_shadow_decision_v4"
+H1_DEADLINE_SCOPES = {H1_DEADLINE_SCOPE, H1_CONTINUITY_SCOPE}
 H1_LEGACY_AUDIT_SCOPE = "iex_h1_entry_shadow_reconciliation_v1"
 H1_AUDIT_SCOPE = "iex_h1_entry_shadow_reconciliation_v2"
 H1_ORDER_SYMBOL = "XLF"
@@ -68,7 +70,7 @@ H1_ENTRY = Checkpoint(
     H1_ENTRY_MINUTES,
     H1_ENTRY_CUTOFF_FILE,
     Path("data/quarantine/iex-h1-entry-shadow-decisions-v1"),
-    H1_DEADLINE_SCOPE,
+    H1_CONTINUITY_SCOPE,
     "iex-h1-entry-shadow",
     timed=True,
 )
@@ -293,7 +295,7 @@ def verify_entry_after_capture(root, session, as_of):
     }
 
 
-def market_readiness(evidence):
+def market_readiness(evidence, *, require_continuity=True):
     blockers = {}
     if evidence["status"] != "verified":
         blockers["cutoff_receipt"] = evidence["status"]
@@ -304,6 +306,8 @@ def market_readiness(evidence):
         subscription = quotes.get("connection_state", "subscription_evidence_missing")
         if subscription != "subscribed":
             blockers["subscription"] = subscription
+        elif require_continuity and quotes.get("continuous_subscription_from_open") is not True:
+            blockers["subscription_continuity"] = "continuous_opening_subscription_unverified"
         quote = (
             quotes.get("symbols", {})
             .get(H1_ORDER_SYMBOL, {})
@@ -328,7 +332,11 @@ def market_readiness(evidence):
 
 
 def saved_checkpoint(raw, checkpoint):
-    if checkpoint == H1_ENTRY and raw["scope"] in {H1_PREVIOUS_SCOPE, H1_MARKET_SCOPE}:
+    if checkpoint == H1_ENTRY and raw["scope"] in {
+        H1_PREVIOUS_SCOPE,
+        H1_MARKET_SCOPE,
+        H1_DEADLINE_SCOPE,
+    }:
         return replace(checkpoint, scope=raw["scope"])
     return checkpoint
 
@@ -345,8 +353,8 @@ def decision_record(
     deadline=None,
 ):
     readiness = (
-        market_readiness(evidence)
-        if checkpoint.scope in {H1_MARKET_SCOPE, H1_DEADLINE_SCOPE}
+        market_readiness(evidence, require_continuity=checkpoint.scope == H1_CONTINUITY_SCOPE)
+        if checkpoint.scope in {H1_MARKET_SCOPE, *H1_DEADLINE_SCOPES}
         else None
     )
     hash_basis = "committed_frame_prefix_sha256"
@@ -366,7 +374,7 @@ def decision_record(
             fingerprint = evidence["receipt_sha256"]
         else:
             hash_basis = "empty_evidence_sha256"
-    requires_deadline = checkpoint.scope == H1_DEADLINE_SCOPE
+    requires_deadline = checkpoint.scope in H1_DEADLINE_SCOPES
     if requires_deadline:
         if deadline is None:
             raise ValueError("H1 decision requires its observation deadline")
@@ -427,7 +435,7 @@ def validate_decision(raw, session, cutoff, checkpoint, visible_at, deadline):
         or decision.event_time != cutoff
         or decision.visible_data_cutoff != cutoff
         or (
-            checkpoint.scope == H1_DEADLINE_SCOPE
+            checkpoint.scope in H1_DEADLINE_SCOPES
             and raw.get("decision_deadline_utc") != deadline.isoformat()
         )
         or decision.available_at > visible_at
@@ -496,7 +504,7 @@ def persist(path, session, cutoff, candidate, checkpoint, deadline):
     if available < decision.available_at:
         raise ValueError("Shadow publication precedes the recorded decision")
     result = {**raw, "published_at_utc": available.isoformat()}
-    if recorded_checkpoint.scope == H1_DEADLINE_SCOPE:
+    if recorded_checkpoint.scope in H1_DEADLINE_SCOPES:
         observed = now_utc()
         confirmation = read_back_path(path)
         if not confirmation.exists():
@@ -579,7 +587,7 @@ def reconcile_decision(root, session, cutoff, deadline, as_of):
         raise ValueError("Saved shadow decision disagrees with its source at the reader clock")
     confirmation = available
     timing = {}
-    if recorded_checkpoint.scope == H1_DEADLINE_SCOPE:
+    if recorded_checkpoint.scope in H1_DEADLINE_SCOPES:
         confirmation = confirmed_publication(path, raw, available, as_of)
         timing = {
             "decision_deadline_utc": deadline.isoformat(),

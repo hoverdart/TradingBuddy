@@ -486,6 +486,7 @@ def test_market_readiness_reports_order_symbol_and_threshold_review(shadow):
         "complete_initial_grid": True,
         "quote_evidence_at_cutoff": {
             "connection_state": "subscribed",
+            "continuous_subscription_from_open": True,
             "symbols": {"XLF": {"status": "two_sided_quote"}, "SPY": {"status": "unusable_quote"}},
             "event_after_receipt_count": {"XLF": 0, "SPY": 1},
         },
@@ -498,6 +499,24 @@ def test_market_readiness_reports_order_symbol_and_threshold_review(shadow):
     report = shadow.market_readiness(evidence)
     assert report["status"] == "awaiting_limit_review"
     assert report["blockers"] == {}
+    evidence["quote_evidence_at_cutoff"]["continuous_subscription_from_open"] = False
+    assert shadow.market_readiness(evidence)["blockers"] == {
+        "subscription_continuity": "continuous_opening_subscription_unverified",
+    }
+    prior = shadow.saved_checkpoint({"scope": shadow.H1_DEADLINE_SCOPE}, shadow.H1_ENTRY)
+    session = date(2026, 12, 11)
+    opening, deadline = shadow.opening_bounds(session, minutes=shadow.H1_ENTRY.input_minutes)
+    cutoff = opening + shadow.H1_ENTRY.input_minutes * shadow.MINUTE
+    evidence.update(frames_prefix_sha256="1" * 64, receipt_sha256="2" * 64)
+    current = shadow.decision_record(
+        session, cutoff, evidence, cutoff, shadow.H1_ENTRY, deadline=deadline
+    )
+    assert current["decision"]["no_trade_reason"] == "opening_market_evidence_blocked"
+    older = shadow.decision_record(session, cutoff, evidence, cutoff, prior, deadline=deadline)
+    assert older["decision"]["no_trade_reason"] == "observation_only"
+    assert older["decision_deadline_utc"] == current["decision_deadline_utc"]
+    assert older["market_readiness"]["status"] == "awaiting_limit_review"
+    evidence["quote_evidence_at_cutoff"]["continuous_subscription_from_open"] = True
     evidence["quote_evidence_at_cutoff"]["symbols"]["XLF"]["status"] = "conflicting_quotes"
     evidence["quote_evidence_at_cutoff"]["event_after_receipt_count"]["XLF"] = 1
     evidence["trading_status_at_cutoff"]["symbols"]["XLF"]["state"] = "exchange_status_unverified"
@@ -508,6 +527,101 @@ def test_market_readiness_reports_order_symbol_and_threshold_review(shadow):
         "order_symbol_exchange_status": "exchange_status_unverified",
         "transport_reply": "ping_pending",
     }
+
+
+def test_h1_cutoff_excludes_a_connection_lost_before_slow_teardown(shadow, monkeypatch, tmp_path):
+    probe = importlib.import_module("probe_alpaca_stream")
+    publication = importlib.import_module("opening_receipt_publication")
+    session = date(2026, 12, 11)
+    opening, deadline = probe.opening_bounds(session, minutes=probe.RESEARCH_MINUTES)
+    cutoff = opening + probe.H1_ENTRY_MINUTES * probe.MINUTE
+    tick = timedelta(milliseconds=1)
+    failed = cutoff - tick
+    root = tmp_path.resolve()
+    archive = probe.opening_archive(root, session, probe.RESEARCH_MINUTES) / "disconnected"
+    archive.mkdir(parents=True)
+
+    class Clock(datetime):
+        current = opening - probe.MINUTE
+
+        @classmethod
+        def now(cls, _):
+            return cls.current
+
+    quote = {
+        "T": "q",
+        "S": "XLF",
+        "t": (failed - 2 * tick).isoformat(),
+        "bx": "V",
+        "bp": 99,
+        "bs": 5,
+        "ax": "V",
+        "ap": 101,
+        "as": 5,
+    }
+    channels = [{"T": "subscription", **probe.requested_channels(True, True, include_quotes=True)}]
+
+    class Stream:
+        def __init__(self, first):
+            self.first = first
+            self.frames = iter([quote] if first else [])
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            if self.first:
+                Clock.current = cutoff + tick
+
+        async def recv(self):
+            payload = next(self.frames, None)
+            if payload is not None:
+                Clock.current = failed - tick
+                return json.dumps([payload])
+            if self.first:
+                Clock.current = failed
+                raise OSError("injected connection loss")
+            Clock.current = deadline + tick
+            return json.dumps([quote])
+
+    async def subscribe(stream, *_args, **_kwargs):
+        Clock.current = opening if stream.first else cutoff + 2 * tick
+        return {"received_at": Clock.current.isoformat(), "raw": json.dumps(channels)}
+
+    streams = iter([Stream(True), Stream(False)])
+    monkeypatch.setattr(probe, "datetime", Clock)
+    monkeypatch.setattr(probe, "websocket", lambda **_: next(streams))
+    monkeypatch.setattr(probe, "subscribe", subscribe)
+    monkeypatch.setattr(publication, "now_utc", lambda: Clock.current)
+    assert (
+        asyncio.run(
+            probe.capture(
+                archive,
+                session,
+                opening,
+                deadline,
+                probe.Credentials("key", "secret"),
+                minutes=probe.RESEARCH_MINUTES,
+                include_updates=True,
+                include_status=True,
+                include_quotes=True,
+                record_frame_commits=True,
+                record_h1_entry_cutoff=True,
+            )
+        )
+        == 1
+    )
+
+    manifest = json.loads((archive / "manifest.json").read_bytes())
+    assert manifest["status_interruptions_at"] == [failed.isoformat()]
+    assert len(manifest["subscriptions_at"]) == 2
+    report = shadow.verify_entry_after_capture(root, session, Clock.current)
+    assert report["archive_verification"] == "verified"
+    assert report["market_context"]["status_interruptions_at"] == [failed.isoformat()]
+    quotes = report["quote_evidence_at_cutoff"]
+    assert quotes["connection_state"] == "no_active_subscription"
+    assert quotes["symbols"]["XLF"]["status"] == "no_visible_quote"
+    assert report["transport_evidence_at_cutoff"] == {"status": "no_active_subscription"}
 
 
 def test_h1_reconciliation_keeps_a_late_receipt_out_of_the_saved_abstention(
@@ -608,6 +722,7 @@ def test_h1_reconciles_the_deadline_independently_of_verified_evidence(
         "receipt_sha256": "2" * 64,
         "quote_evidence_at_cutoff": {
             "connection_state": "subscribed",
+            "continuous_subscription_from_open": True,
             "symbols": {"XLF": {"status": "two_sided_quote"}},
         },
         "trading_status_at_cutoff": {"symbols": {"XLF": {"state": "resumed"}}},

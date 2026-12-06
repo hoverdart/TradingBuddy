@@ -9647,3 +9647,28 @@ broker run, the supervisor killed the executor after a partial fill and
 reconciled one submission with zero duplicates. The supervised broker drill
 still requires an operator in a foreground terminal during the regular session.
 [Final report verification](../reports/v1-forward-observer-operations.md#verify-the-snapshots-used-by-the-final-report) · [Broker readiness](../reports/v1-forward-observer-operations.md#read-only-paper-account-check)
+
+### E532. Keep an IEX outage visible at the H1 decision cutoff
+
+In a synthetic 45-minute capture, the first IEX connection failed one
+millisecond before 10:01 a.m. Eastern and its close finished one
+millisecond after. The collector previously recorded the error after
+teardown. It now records it when the capture sees the failure. The
+saved cutoff showed no active subscription, XLF quote or transport
+reply. The completed manifest still recorded the new connection.
+
+The new shadow record also blocks an entry if a reconnect completed
+before the cutoff and fresh inputs made the connection look healthy.
+The continuous opening subscription is checked separately from the
+latest quote, exchange status and keepalive reply. The original
+decision scopes still reproduce at their original deadlines. This
+rehearsal did not use a live feed or send an order.
+
+The December 11 collector, shadow reader, reconciliation, and opening
+report now point to the new runtime copies. The four affected jobs
+imported successfully and were loaded with their original calendar
+entries. Private `opening-h1-continuity-v4-in7n9co1/deployment.json`
+has SHA-256
+`ec56bed7dd7f2f1700d191bfe2f6cbcb5593d205f4defe71c70174028ca25775`.
+The market-hours observation is still pending.
+[Shadow observer operations](../reports/v1-forward-observer-operations.md#december-11-h1-cutoff-readout)

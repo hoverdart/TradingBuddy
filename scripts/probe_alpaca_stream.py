@@ -5,7 +5,7 @@ import asyncio
 import json
 import os
 from collections import Counter
-from contextlib import nullcontext
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256 as hash_bytes
@@ -48,6 +48,9 @@ QUOTE_READER_SCOPE = "opening_quote_reader_v1"
 
 class StreamError(ValueError):
     pass
+
+
+CAPTURE_ERRORS = (StreamError, OSError, TimeoutError, WebSocketException)
 
 
 def decode_message(raw, *, parse_float=None):
@@ -243,6 +246,24 @@ def websocket(*, record_transport=False):
     )
 
 
+@asynccontextmanager
+async def capture_connection(connect_stream, record_failure):
+    recorded = False
+    try:
+        async with connect_stream() as stream:
+            try:
+                yield stream
+            except CAPTURE_ERRORS as error:
+                # A closing handshake can extend past a decision cutoff.
+                recorded = True
+                record_failure(error)
+                raise
+    except CAPTURE_ERRORS as error:
+        if not recorded:
+            record_failure(error)
+        raise
+
+
 def initial_cutoff_grid(initial, opening, cutoff, minutes):
     keys = [
         (item.symbol, item.event_time)
@@ -398,6 +419,14 @@ async def capture(
                 publish = asyncio.to_thread(write_json, checkpoint_path, evidence)
             publication = asyncio.create_task(publish)
 
+    def record_failure(error):
+        if include_status:
+            status_interruptions.append(datetime.now(UTC).isoformat())
+        interruptions.append(str(error) if isinstance(error, StreamError) else type(error).__name__)
+
+    def connect_stream():
+        return websocket(record_transport=True) if record_h1_entry_cutoff else websocket()
+
     quote_sink = (
         quote_frames.open("x", encoding="utf-8", buffering=256 * 1024)
         if include_quotes
@@ -405,13 +434,12 @@ async def capture(
     )
     with quote_sink as quotes, frames.open("x", encoding="utf-8") as output:
         for _ in range(2):
-            if datetime.now(UTC) >= deadline:
+            now = datetime.now(UTC)
+            if now >= deadline:
                 break
+            observe_cutoff(now)
             try:
-                connection = (
-                    websocket(record_transport=True) if record_h1_entry_cutoff else websocket()
-                )
-                async with connection as stream:
+                async with capture_connection(connect_stream, record_failure) as stream:
                     subscriptions.append(
                         await subscribe(
                             stream,
@@ -523,15 +551,12 @@ async def capture(
                                 "frames_prefix_bytes": committed_bytes,
                             }
                 break
-            except StreamError as error:
-                if include_status:
-                    status_interruptions.append(datetime.now(UTC).isoformat())
-                interruptions.append(str(error))
+            except StreamError:
                 break
-            except (OSError, TimeoutError, WebSocketException) as error:
-                if include_status:
-                    status_interruptions.append(datetime.now(UTC).isoformat())
-                interruptions.append(type(error).__name__)
+            except (OSError, TimeoutError, WebSocketException):
+                continue
+        if interruptions:
+            observe_cutoff(datetime.now(UTC))
         if quotes is not None:
             quotes.flush()
             os.fsync(quotes.fileno())

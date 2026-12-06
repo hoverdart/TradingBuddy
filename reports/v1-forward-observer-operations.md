@@ -1849,6 +1849,14 @@ review of the quote-age, spread, and heartbeat limits. The 10:19 audit
 rebuilds these findings using the recorded evidence time.
 [H1 market readiness](../research/working-notebook.md#e495-explain-entry-blockers-at-the-1001-cutoff)
 
+The collector timestamps an observed connection failure before the
+socket closes. If teardown or a new subscription crosses 10:01, the
+saved cutoff still reflects the earlier interruption. The shadow reader
+also requires a continuous IEX subscription from the open. A new quote,
+exchange status and keepalive reply after reconnect can describe the new
+connection, but the entry stays blocked at the scheduled cutoff. Earlier
+shadow decision formats continue to reproduce with their original rules.
+
 The H1 reader must confirm it can read the decision and its publication
 marker by 10:01:45 a.m. Eastern. It saves a separate receipt binding
 both files to that confirmation time. The 10:19 audit can reproduce
