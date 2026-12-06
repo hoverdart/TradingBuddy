@@ -2645,6 +2645,31 @@ flat and had no fills. [Broker cash field review](../research/reviews/2026-12-04
 
 ### Inspect an offline IBKR cash update capture
 
+Use `scripts/capture_ibkr_cash_updates.py` to collect one account
+download from a local TWS or IB Gateway session with Read-Only API
+enabled. Install the official IBKR Python SDK into the environment used
+to run the command. Supply the configured TCP port, an unused nonzero
+client ID, a private file holding the full SHA-256 of the expected
+account ID, and the cash age limit for the check. The values in this
+example are operator-supplied environment variables.
+
+```sh
+uv run --no-sync python scripts/capture_ibkr_cash_updates.py \
+  --port "$IBKR_READ_ONLY_PORT" --client-id "$IBKR_READ_ONLY_CLIENT_ID" \
+  --account-pin-file "$IBKR_ACCOUNT_PIN_FILE" \
+  --max-cash-age-seconds "$IBKR_CASH_MAX_AGE_SECONDS"
+```
+
+The recorder subscribes only after the API handshake and a unique
+account-pin match, then disconnects once the initial download finishes
+or the attempt fails. It stores `callbacks.jsonl` and a timed redacted
+`manifest.json` under `data/quarantine/ibkr-cash-account-downloads/` in
+the private deployment. The manifest binds the callback digest, receipt
+window and SDK version. Exit 0 means a current USD securities balance was
+observed. Exit 3 means the observation is unverified. Account type and
+cash available after reservations or settlement still require evidence.
+[SDK installation](https://www.interactivebrokers.com/docs/tws-api/doc/install-the-tws-api-on-mac-os-linux) · [Connection verification](https://www.interactivebrokers.com/docs/tws-api/doc/connectivity/verify-api-connection)
+
 The audit reads a private JSON Lines capture with `received_at_utc`
 and `callback` on every row. A local `subscription_started` record has
 the account ID. `updateAccountValue` records have `account`, `key`,

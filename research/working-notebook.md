@@ -9399,3 +9399,30 @@ blocked. The independent broker database recorded one submission. The
 supervised Alpaca drill remains pending. Private receipt
 `fake-partial-fill-6rkhg7gn/supervisor.jsonl` has SHA-256
 `c0adf5aee66e6afac66ab4a1ea7c0c427e42e9ea5e2999c31d704358f8d03904`.
+
+### E524. Capture a pinned IBKR settled-cash download
+
+Added a read-only recorder for a local Trader Workstation or IB Gateway
+session. It waits for the API handshake and the managed-account list,
+then starts one account download only if the expected full account hash
+matches uniquely. It stores locally timestamped cash and account-health
+callbacks privately. The redacted manifest records the callback hash,
+SDK version, request window and audit outcome.
+[IBKR handshake](https://www.interactivebrokers.com/docs/tws-api/doc/connectivity/verify-api-connection) · [Account update contract](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/updates) · [Capture command](../reports/v1-forward-observer-operations.md#inspect-an-offline-ibkr-cash-update-capture)
+
+Nine SDK test-double runs verified both handshake orders, absent and
+ambiguous account IDs, an unexpected callback account, a disconnect,
+an unready account, wrong currency and a missing API handshake. The two
+successful captures replayed in a separate offline audit process. A
+standalone attempt with the SDK absent exited 3 before creating a capture.
+Private `read-only-sdk-boundary-a8tob4df/rehearsal.json` has SHA-256
+`2fea79868c1b4332c4bcf29ebee41c7b23edf131bac17663d6159d6b666e6e86`.
+
+The local TWS and IB Gateway default TCP ports were closed and the
+TradeStation simulator connection variables were absent. An actual
+IBKR download still needs an authenticated read-only session with the
+account pinned. IBKR describes `AccountType` as the account structure
+and `TradingType-S` as an account-type field without listing the values
+in this contract. Cash account classification, order reserves and the
+release of actual sale proceeds all need separate evidence.
+[IBKR account value keys](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/updates)
