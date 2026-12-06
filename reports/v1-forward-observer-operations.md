@@ -2711,14 +2711,20 @@ pending.
 
 ## Prospective release research coverage
 
-The release research audit verifies the C20–C25 source and market
+The release research audit verifies the C20–C26 source and market
 archives. It covers the full six-release crude-oil pilot and its
 comparison sessions, the natural-gas comparison and weather context,
 the Census retail and wholesale observations, Fed consumer credit,
-and BLS productivity with NFIB context. The private archive showed
-41 pending checks across 14 registered sessions before the first
-window. The C25 check includes both later IEX bar pulls and their
-comparison with the received opening snapshots.
+and BLS productivity with NFIB context. The C25 check includes both
+later IEX bar pulls and their comparison with the received opening
+snapshots.
+
+C26 adds Department of Labor edition checks on December 10, 17, 24 and
+31. The two market pilots also verify the matched consecutive claims
+editions and IWM/SPY snapshots. Each pilot retains paired opening minute
+coverage and the claims pairs visible at 10:00 a.m. Eastern. A verified
+publisher edition, a verified pair and market coverage each have their
+own status.
 
 The LaunchAgent runs at 4:15 p.m. Eastern on registered dates from
 December 7, 2026 through January 13, 2027. It archives a dated,
@@ -2739,6 +2745,7 @@ requested cutoff. It can inspect a single scheduled session.
 ```sh
 uv run python scripts/check_release_research_receipts.py status --session 2026-12-09
 uv run python scripts/check_release_research_receipts.py status --as-of 2026-12-09T21:15:00Z
+uv run python scripts/check_release_research_receipts.py status --session 2026-12-24
 ```
 
 The `publications` command checks the coverage reports produced by the
@@ -2755,9 +2762,11 @@ uv run python scripts/check_release_research_receipts.py publications
 uv run python scripts/check_release_research_receipts.py publications --session 2026-12-09
 ```
 
-The installed calendar and the loaded LaunchAgent matched all 14
-registered 4:15 p.m. Eastern starts in a December 5 check. Each of the
-41 capture checks had a deadline before its scheduled audit. The live
-archive showed all 14 audit publications pending before the first run.
+The private archive showed 49 pending checks across 17 registered
+sessions before the first window. Each capture deadline falls before the
+registered 4:15 p.m. Eastern audit. December 10 shares an existing
+audit, and December 17, 24 and 31 each add an audit. Launchd reported
+all 17 triggers on the staged runtime. An off-window launch exited
+successfully and left the production report archive empty.
 
 [Release research audit](../scripts/check_release_research_receipts.py)

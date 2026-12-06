@@ -12,6 +12,7 @@ from pathlib import Path
 
 import audit_eia_matched_receipts as oil_pair
 import audit_productivity_opening_history as productivity_history
+import audit_ui_claims_vintages as claims
 import observe_eia_crude_inventory as crude
 import observe_eia_gas_seasonal_context as gas_context
 import observe_eia_natural_gas_quotes as gas_quotes
@@ -24,9 +25,11 @@ import observe_marts_release as marts
 import observe_nfib_context as nfib
 import observe_productivity_market as productivity_market
 import observe_productivity_release as productivity
+import observe_ui_claims_market as claims_market
 import observe_wholesale_market as wholesale_market
 import observe_wholesale_quote_snapshots as wholesale_rest
 import observe_wholesale_release as wholesale
+import scheduled_publisher_receipts as publisher_receipts
 from check_forward_coverage import DEFAULT_ROOT
 from opening_receipt_publication import checked, publish_timed_report, read_timed_report
 from public_http_receipt import now_utc, stamp
@@ -179,6 +182,8 @@ def snapshots_summary(rows, symbols, *, quote_for):
                     "received_at_utc",
                     "body_sha256",
                     "response_sha256",
+                    "published_by_deadline",
+                    "reason",
                 )
                 if key in row
             }
@@ -229,6 +234,57 @@ def productivity_snapshots(root, cutoff):
             ),
         ),
         "opening_minute_bars": productivity_market.opening_summary(rows),
+    }
+
+
+def claims_snapshots(root, cutoff, *, day, windows):
+    archive = checked(root / claims.ARCHIVE)
+    folder = checked(archive / "iex-opening-snapshots" / "scheduled" / str(day))
+    report = claims_market.readout(archive, folder, day, cutoff, windows)
+    return {
+        **snapshots_summary(
+            report["snapshots"],
+            productivity_market.SYMBOLS,
+            quote_for=lambda row, symbol: row["symbols"][symbol].get(
+                "quote", row["symbols"][symbol]
+            ),
+        ),
+        **{
+            key: report[key]
+            for key in (
+                "calendar_context",
+                "opening_cutoff_utc",
+                "opening_minute_bars",
+                "paired_opening_minute_bars",
+                "opening_inputs_at_cutoff",
+            )
+        },
+    }
+
+
+def claims_pair_status(root, cutoff, *, day, deadline):
+    report = claims_market.source_pairs(checked(root / claims.ARCHIVE), day, cutoff)
+    if report["status"] == "invalid_archive":
+        return report
+    verified = [pair for pair in report["pairs"].values() if pair["status"] == "verified_pair"]
+    status = "pair_verified" if verified else "pending" if cutoff < deadline else "pair_unverified"
+    keys = (
+        "status",
+        "available_at_utc",
+        "prior_attempt",
+        "prior_receipt_sha256",
+        "current_receipt_sha256",
+        "reason",
+    )
+    return {
+        "status": status,
+        "source_status": report["status"],
+        "verified_pairs": len(verified),
+        "first_verified_at_utc": min((pair["available_at_utc"] for pair in verified), default=None),
+        "pairs": {
+            name: {key: pair[key] for key in keys if key in pair}
+            for name, pair in report["pairs"].items()
+        },
     }
 
 
@@ -467,6 +523,43 @@ def scheduled_checks():
     checks.append(
         Check("C25", day, "iex_opening_history", history_end, productivity_history_status)
     )
+    for day in claims.PILOT_DATES:
+        mark = claims.scheduled_at(day)
+        edition_end = max(publisher_receipts.release_slots(mark).values()) + timedelta(minutes=2)
+        add_publisher(
+            "C26",
+            day,
+            "dol_claims",
+            claims.ARCHIVE,
+            edition_end,
+            lambda archive, cutoff, day=day: {
+                "attempts": claims.scheduled_attempts(archive, day, cutoff)
+            },
+        )
+        if day not in claims_market.CONTEXT:
+            continue
+        windows = productivity_market.calendar_windows(day, mark)
+        snapshots_end = max(
+            sample.deadline for _, slots in windows.values() for sample in slots.values()
+        )
+        checks.extend(
+            (
+                Check(
+                    "C26",
+                    day,
+                    "matched_claims_editions",
+                    edition_end,
+                    partial(claims_pair_status, day=day, deadline=edition_end),
+                ),
+                Check(
+                    "C26",
+                    day,
+                    "iex_opening_samples",
+                    snapshots_end,
+                    partial(claims_snapshots, day=day, windows=windows),
+                ),
+            )
+        )
     return sorted(checks, key=lambda item: (item.day, item.case, item.name))
 
 

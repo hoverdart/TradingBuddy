@@ -7447,3 +7447,19 @@ readout available yet. Launchd matched all six market triggers and all
 six December 17–31 publisher triggers. The current checkout's status
 command rebuilds paired coverage from the installed collector's receipts.
 [C26 status command](../scripts/observe_ui_claims_market.py)
+
+### E455. Add C26 to the scheduled release coverage audit
+
+The after-session audit now checks all four December claims editions.
+On December 24 and 31 it also checks each verified consecutive edition
+pair and the synchronized IWM/SPY opening receipts. The published
+coverage report preserves the exact 10:00 a.m. Eastern view and the
+source receipt hashes. A rehearsal published a verified claims pair
+alongside 66 missing market samples.
+
+The staged runtime reproduced all 41 existing checks and added eight
+C26 checks. Launchd matched all 17 audit dates. December 10 shares an
+existing audit and December 17, 24 and 31 add new ones. The installed
+job exited successfully outside its window. All 49 checks and all
+17 production publications were still pending.
+[Release coverage operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)

@@ -18,7 +18,7 @@ def test_release_registry_matches_declared_seasons_and_starts_pending(monitor, t
     checks = monitor.scheduled_checks()
     keys = {(entry.case, entry.day, entry.name) for entry in checks}
     assert len(keys) == len(checks)
-    assert {entry.case for entry in checks} == {"C20", "C21", "C22", "C23", "C24", "C25"}
+    assert {entry.case for entry in checks} == {"C20", "C21", "C22", "C23", "C24", "C25", "C26"}
     assert Counter(entry.name for entry in checks if entry.case == "C20") == {
         "eia_crude": 6,
         "matched_inputs": 6,
@@ -31,6 +31,15 @@ def test_release_registry_matches_declared_seasons_and_starts_pending(monitor, t
     assert ("C24", date(2026, 12, 9), "iex_release_samples") in keys
     assert ("C25", date(2026, 12, 8), "nfib") in keys
     assert ("C25", date(2026, 12, 8), "iex_opening_history") in keys
+    claims_publishers = {(date(2026, 12, day), "dol_claims") for day in (10, 17, 24, 31)}
+    claims_pilots = {
+        (date(2026, 12, day), name)
+        for day in (24, 31)
+        for name in ("iex_opening_samples", "matched_claims_editions")
+    }
+    assert {(entry.day, entry.name) for entry in checks if entry.case == "C26"} == (
+        claims_publishers | claims_pilots
+    )
     assert all(entry.deadline < monitor.audit_clock(entry.day) for entry in checks)
 
     cutoff = datetime(2026, 12, 6, 1, tzinfo=UTC)
@@ -135,6 +144,72 @@ def test_scheduled_audit_retains_a_time_bound_receipt_for_the_selected_day(
     (session,) = json.loads(capsys.readouterr().out)["sessions"]
     assert session["status"] == "published_on_time"
     assert session["attempts"][archive.name]["check_statuses"] == {"unverified": 1}
+
+
+def test_claims_report_publishes_matching_evidence_even_when_market_samples_are_missing(
+    monitor, tmp_path, monkeypatch, capsys
+):
+    day = date(2026, 12, 24)
+    prior_day = date(2026, 12, 17)
+    claims_at = monitor.claims.scheduled_at(day) + timedelta(minutes=1)
+    started = monitor.audit_clock(day)
+    publication = importlib.import_module("opening_receipt_publication")
+    tick = timedelta(microseconds=1)
+    prior = {
+        "status": "verified",
+        "available_at_utc": (claims_at - timedelta(days=7)).isoformat(),
+        "receipt_sha256": {"dated-pdf": "prior-edition"},
+        "initial_claims": {"week_ending": "2026-12-12", "advance": 190000},
+        "continuing_claims": {"week_ending": "2026-12-05", "advance": 1740000},
+    }
+    current = {
+        "status": "verified",
+        "release_date_et": str(day),
+        "available_at_utc": claims_at.isoformat(),
+        "receipt_sha256": {"dated-pdf": "current-edition"},
+        "initial_claims": {
+            "week_ending": "2026-12-19",
+            "previous_advance": 190000,
+            "previous_revised": 191000,
+        },
+        "continuing_claims": {
+            "week_ending": "2026-12-12",
+            "previous_advance": 1740000,
+            "previous_revised": 1741000,
+        },
+    }
+
+    def source(_archive, session, cutoff):
+        assert session in (prior_day, day)
+        edition = prior if session == prior_day else current
+        return {"plus-1m": edition} if monitor.stamp(edition["available_at_utc"]) <= cutoff else {}
+
+    monkeypatch.setattr(monitor.claims, "scheduled_attempts", source)
+    monkeypatch.setattr(monitor, "now_utc", lambda: started)
+    monkeypatch.setattr(publication, "now_utc", lambda: started + tick)
+    monkeypatch.setattr(
+        sys, "argv", ["check_release_research_receipts.py", "run-due", "--root", str(tmp_path)]
+    )
+    assert monitor.main() == 0
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["check_statuses"] == {
+        "edition_verified": 1,
+        "unverified": 1,
+        "pair_verified": 1,
+    }
+    path = tmp_path / reply["archive"]
+    assert publication.read_timed_report(path, started) is None
+    payload, _ = publication.read_timed_report(path, started + tick)
+    checks = {row["component"]: row for row in json.loads(payload)["checks"]}
+    pairs = checks["matched_claims_editions"]
+    assert pairs["first_verified_at_utc"] == claims_at.isoformat()
+    assert pairs["pairs"]["plus-1m"]["prior_receipt_sha256"] == {"dated-pdf": "prior-edition"}
+    assert pairs["pairs"]["plus-1m"]["current_receipt_sha256"] == {"dated-pdf": "current-edition"}
+    assert "initial_claims" not in pairs["pairs"]["plus-1m"]
+    market = checks["iex_opening_samples"]
+    assert market["sample_statuses"] == {"unobserved": 66}
+    assert market["opening_inputs_at_cutoff"]["verified_claims_pairs"] == ["plus-1m"]
+    assert market["opening_inputs_at_cutoff"]["paired_minute_bars"]["paired_minutes"] == 0
 
 
 def test_publications_distinguish_missing_late_corrupt_and_wrong_session(
