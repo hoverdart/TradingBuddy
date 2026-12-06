@@ -8037,3 +8037,45 @@ IEX snapshot receipts separately at 4:15 p.m. Eastern. It retains usable
 market receipts even when the separate publisher archive fails
 verification. Release-day observations are pending.
 [Collection operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage) · [Daily coverage verifier](../scripts/check_release_research_receipts.py)
+
+### E476. Measure revisions to the C28 business-application counts
+
+Census revises seasonally adjusted figures for the two preceding months
+as part of the monthly release and refreshes seasonal factors during
+the annual update. The dated release PDFs show each current count and a
+one-decimal change from the prior month. The October PDF has the same
+layout, with the prior month used in the percentage column.
+[Census revision methodology](https://www.census.gov/econ/bfs/technicaldocumentation/methodology.html) · [Census PDF archive](https://www.census.gov/econ/bfs/data/historic.html)
+
+The audit fetched one ALFRED vintage table for each national seasonally
+adjusted series, using the ten release dates already fixed in E469. It
+matched all 30 first-edition counts to the corresponding PDFs and
+checked all 30 printed percentage changes against the two counts in
+the same vintage. The October vintage matched the Census time-series
+file in all 33 values checked, including the December 2025 comparison
+month for the January edition.
+[ALFRED total applications](https://alfred.stlouisfed.org/series?seid=BABATOTALSAUS) · [ALFRED high-propensity applications](https://alfred.stlouisfed.org/series?seid=BAHBATOTALSAUS) · [ALFRED planned-wages applications](https://alfred.stlouisfed.org/series?seid=BAWBATOTALSAUS) · [Census time-series file](https://www.census.gov/econ/bfs/csv/bfs_monthly.csv)
+
+| Series | Counts changed in the next edition | Changed again in the second following edition | Largest first-to-next revision |
+| --- | ---: | ---: | --- |
+| Total | 9/9 | 8/8 | −5,437, January |
+| High-propensity | 9/9 | 8/8 | +296, May |
+| Planned wages | 9/9 | 7/8 | −110, July |
+
+The October edition was published November 12 and carried an annual
+update notice. Compared with the September edition, it changed all 21
+January–July counts across the three series. Those months were outside
+the routine two-month revision window. For the September comparison
+month, the October edition used 147,268 high-propensity applications
+and 35,731 planned-wages applications. The September PDF had printed
+147,331 and 35,786. This difference establishes why the C28 research
+record needs the originally printed changes and their edition identity.
+[September release PDF](https://www.census.gov/econ/bfs/pdf/historic/bfs_2026m09.pdf) · [October release announcement](https://www.census.gov/newsroom/press-releases/2026/business-formation-statistics-nov12.html)
+
+The private audit `tmp9k0wxwmc` retained four HTTP receipts and became
+available at `2026-12-06T04:23:11.891596Z`. Offline verification rebuilt
+SHA-256 `40bf11a55f4f61cda09c159e782aceac15088bd051e6c24030078ee24ef2570d`.
+The result was withheld one microsecond before publication. ALFRED
+vintage labels identify dates. The original intraday receipt clocks
+remain unknown.
+[Revision audit command](../scripts/audit_c28_bfs_revisions.py)
