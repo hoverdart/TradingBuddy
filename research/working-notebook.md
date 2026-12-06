@@ -8471,3 +8471,31 @@ its decision window and created no record. The private readiness
 receipt `20261206T053859108013Z` has SHA-256
 `21d5c81810eea9304528e0acd11ef1e32eb60acf0270337be4727ae39fb72676`.
 The first scheduled decision remains pending.
+
+### E488. Rehearse the frozen opening-range entry and risk gate
+
+The H1 rehearsal uses the approved configuration and the existing
+completed-bar rule, whole-share sizing and durable halt journal. Its
+market observations and account are synthetic. At 10:00 a.m. Eastern,
+the 30-minute range is complete and the first post-range minute has yet
+to close. The first eligible H1 crossing check is at 10:01. A signal
+bar received one microsecond after that check contributed no signal.
+[Approved replay configuration](../configs/replay_approval_v1.yaml) · [Rehearsal command](../scripts/rehearse_opening_shadow_entry.py)
+
+| Rehearsal case | Recorded result |
+| --- | --- |
+| 10:00 opening check | No entry signal yet |
+| Last bar received one microsecond late | Missing signal minute and stale-data halt |
+| Complete crossing | Nine requested shares sized to two hypothetical shares |
+| Same decision after reopening the journal | Duplicate rejected |
+| Crossing with excess planned loss | Entry size zero |
+| Disconnect during a complete crossing | Halted for disconnect and missing heartbeat |
+| Healthy feed after reopening the halted journal | Halt still in force |
+
+All seven decision and risk records reproduced in a separate process
+and matched the five retained SQLite journals. The private rehearsal
+`tmp2gej8e0h` became available at `2026-12-06T05:43:20.827086Z` with
+SHA-256 `7002055c9d2cf0ddc1581d97279d2be1e3af6937b288966756c63883a4f4109c`.
+The scheduled opening reader is an observation pilot. A market H1
+shadow decision will need a same-feed receipt for the first completed
+post-range minute and reviewed live health limits.
