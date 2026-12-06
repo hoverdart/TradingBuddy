@@ -22,6 +22,7 @@ from buddycore.contracts import utc
 from tradingbuddy.data.access import _check
 
 POLL_SECONDS = 15
+PUBLISHED_STATUSES = {"compared", "partially_compared"}
 
 
 def compare(root, at, *, phase=delayed.PHASES[0]):
@@ -47,7 +48,9 @@ def compare(root, at, *, phase=delayed.PHASES[0]):
     if published is None:
         return {**result, "status": "pending", "reason": "capture_not_yet_available"}
     capture, stream_rows, manifest_hash, available = published
-    if capture["status"] != "verified_capture":
+    checkpoints = {"delayed_window_end": receipt_end, "capture_deadline": deadline}
+    coverage = {label: capture["quote_checkpoints"][label]["status"] for label in checkpoints}
+    if "observed" not in coverage.values():
         return {**result, "status": "incomplete", "reason": "capture_not_verified"}
     _, opening, closing = rollout.windows(delayed.SESSION)
     window = delayed.HISTORICAL_WINDOWS[phase]
@@ -79,34 +82,34 @@ def compare(root, at, *, phase=delayed.PHASES[0]):
         for symbol in delayed.SYMBOLS
     }
     result.update(
-        status="compared",
+        status="compared" if capture["status"] == "verified_capture" else "partially_compared",
         overnight_event_date_et=capture["overnight_event_date_et"],
         stream_manifest_sha256=manifest_hash,
         stream_manifest_available_at_utc=available.isoformat(),
         stream_frames_sha256=capture["frames_sha256"],
         historical_receipt_sha256=historical["receipt_sha256"],
         historical_page_receipts_utc=[receipt.isoformat() for receipt in receipts],
-        checkpoints={
-            label: {
-                "receipt_cutoff_utc": cutoff.isoformat(),
-                "symbols": {
-                    symbol: compare_quote_records(
-                        Counter(
-                            quote_key(event, row)
-                            for received, event, row in stream_rows[symbol]
-                            if received <= cutoff
-                        ),
-                        historical_counts[symbol],
-                    )
-                    for symbol in delayed.SYMBOLS
-                },
-            }
-            for label, cutoff in (
-                ("delayed_window_end", receipt_end),
-                ("capture_deadline", deadline),
-            )
-        },
     )
+    if result["status"] == "partially_compared":
+        result["stream_coverage_through_utc"] = capture["coverage_through_utc"]
+    result["checkpoints"] = {}
+    for label, cutoff in checkpoints.items():
+        row = {"receipt_cutoff_utc": cutoff.isoformat()}
+        if coverage[label] == "observed":
+            row["symbols"] = {
+                symbol: compare_quote_records(
+                    Counter(
+                        quote_key(event, record)
+                        for received, event, record in stream_rows[symbol]
+                        if received <= cutoff
+                    ),
+                    historical_counts[symbol],
+                )
+                for symbol in delayed.SYMBOLS
+            }
+        else:
+            row.update(status="uncompared", stream_coverage=coverage[label])
+        result["checkpoints"][label] = row
     return result
 
 
@@ -135,7 +138,10 @@ def verify_retained(root, at, *, phase=delayed.PHASES[0]):
         }
     raw, available = published
     retained = json.loads(raw)
-    if retained["status"] != "compared" or compare(root, available, phase=phase) != retained:
+    if (
+        retained["status"] not in PUBLISHED_STATUSES
+        or compare(root, available, phase=phase) != retained
+    ):
         raise ValueError("Retained overnight quote comparison disagrees with replay at publication")
     return {
         "status": "verified",
@@ -176,7 +182,7 @@ def main():
             report = verify_retained(root, checked_at, phase=args.phase)
         else:
             report = compare_when_history_available(root, args.wait_for_history, phase=args.phase)
-            if report["status"] == "compared":
+            if report["status"] in PUBLISHED_STATUSES:
                 target = safe_path(delayed.capture_parent(root, args.phase) / "comparison.json")
                 publish_timed_report(target, report)
     except INCOMPLETE as error:

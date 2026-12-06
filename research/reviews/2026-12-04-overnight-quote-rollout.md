@@ -352,8 +352,15 @@ covered the start of the delayed window and the capture supports
 coverage through the checkpoint. A late acknowledgement or early stop
 leaves the checkpoint `partial` and preserves the messages received.
 On an interrupted connection, the last verified frame bounds coverage.
-The quote comparison still requires a complete capture through the
-scheduled capture deadline.
+The quote comparison uses this coverage separately for each checkpoint.
+If a disconnect occurs during the 45-second grace period and the last
+verified frame reaches the delayed cutoff, the comparison archives that
+cutoff as part of a `partially_compared` result. The capture-deadline
+checkpoint is marked `uncompared` and carries its coverage status.
+If the disconnect occurs before either checkpoint is covered, the
+comparison remains incomplete. The scheduled CLI exits with code 3
+for an incomplete capture even when it publishes a partial comparison.
+`--verify` can replay that report at its publication time.
 
 Each reference checkpoint reports price-band and trading-status
 coverage separately for SPY and XLF. A symbol missing from that

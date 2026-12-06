@@ -7267,3 +7267,14 @@ matched all 14 expected starts, and all 41 capture deadlines fell
 before their scheduled audits. The first production publication is
 due December 7.
 [Coverage report readback](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
+
+### E446. Preserve the overnight comparison through a verified cutoff
+
+The delayed SIP comparison now retains a fully observed cutoff if
+the connection drops during the final 45 seconds. An uncovered later
+checkpoint carries its coverage status and no comparison counts. A
+rehearsal at both the Sunday opening and Monday 4:00 a.m. transition
+excluded the quote received one microsecond after the delayed cutoff,
+then verified the retained partial result at publication. A disconnect
+one microsecond before the cutoff left the comparison incomplete.
+[Overnight cutoff coverage](reviews/2026-12-04-overnight-quote-rollout.md#coverage-at-each-cutoff)

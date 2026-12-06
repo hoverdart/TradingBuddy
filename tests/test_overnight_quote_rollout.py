@@ -651,6 +651,95 @@ def test_delayed_stream_replay_uses_local_receipt_and_the_event_date(
     assert later_stop["capture_deadline"]["status"] == "partial"
 
 
+@pytest.mark.parametrize("phase", delayed.PHASES)
+def test_overnight_comparison_preserves_the_observed_cutoff_after_disconnect(
+    tmp_path, monkeypatch, phase
+):
+    start, mark, end = delayed.marks(phase)
+    tick = timedelta(microseconds=1)
+    started = start + delayed.DELAY - timedelta(seconds=50)
+    cutoff = end + delayed.DELAY
+    deadline = cutoff + delayed.CAPTURE_GRACE
+    history_receipt = deadline + timedelta(seconds=1)
+    attempt = delayed.capture_parent(tmp_path, phase) / "capture"
+    attempt.mkdir(parents=True)
+    frames = [
+        (started, {"T": "success", "msg": "connected"}),
+        (started, {"T": "success", "msg": "authenticated"}),
+        (started, {"T": "subscription", "quotes": ["XLF", "SPY"]}),
+        (cutoff - tick, {**quote(mark), "T": "q", "S": "SPY"}),
+        (cutoff + tick, {**quote(end - tick), "T": "q", "S": "SPY"}),
+    ]
+    history = tmp_path / rollout.ARCHIVE / "launch"
+    history.mkdir(parents=True)
+    window = delayed.HISTORICAL_WINDOWS[phase]
+    quote_archive(
+        history / f"{window}-sip.json",
+        "sip",
+        mark,
+        [mark, end - tick],
+        retrieved_at=history_receipt,
+    )
+
+    def write_capture(entries):
+        finished = entries[-1][0]
+        raw = "".join(
+            json.dumps({"received_at": received.isoformat(), "raw": json.dumps([frame])}) + "\n"
+            for received, frame in entries
+        ).encode()
+        (attempt / "frames.jsonl").write_bytes(raw)
+        manifest_path = attempt / "manifest.json"
+        manifest_path.unlink(missing_ok=True)
+        timed.marker_for(manifest_path).unlink(missing_ok=True)
+        monkeypatch.setattr(timed, "now_utc", lambda: finished + tick)
+        timed.publish_timed_report(
+            manifest_path,
+            {
+                "mode": "capture",
+                "endpoint": delayed.URL,
+                "feed": delayed.FEED,
+                "phase": phase,
+                "regular_session_date_et": str(delayed.SESSION),
+                "requested_quotes": list(delayed.SYMBOLS),
+                "started_at_utc": started.isoformat(),
+                "finished_at_utc": finished.isoformat(),
+                "frames_sha256": sha256(raw).hexdigest(),
+                "interruption": "ConnectionClosedError",
+            },
+        )
+
+    write_capture(frames[:-1])
+    assert (
+        compare.compare(tmp_path, history_receipt, phase=phase)["reason"] == "capture_not_verified"
+    )
+
+    write_capture(frames)
+    partial = compare.compare(tmp_path, history_receipt, phase=phase)
+    assert partial["status"] == "partially_compared"
+    assert partial["stream_coverage_through_utc"] == (cutoff + tick).isoformat()
+    assert partial["checkpoints"]["delayed_window_end"]["symbols"]["SPY"]["exact_matches"] == 1
+    assert partial["checkpoints"]["delayed_window_end"]["symbols"]["SPY"]["historical_only"] == 1
+    assert partial["checkpoints"]["capture_deadline"] == {
+        "receipt_cutoff_utc": deadline.isoformat(),
+        "status": "uncompared",
+        "stream_coverage": "partial",
+    }
+
+    published_at = history_receipt + tick
+    monkeypatch.setattr(timed, "now_utc", lambda: published_at)
+    monkeypatch.setattr(compare, "compare_when_history_available", lambda *_, **__: partial)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["compare_overnight_delayed_quotes.py", "--root", str(tmp_path), "--phase", phase],
+    )
+    assert compare.main() == 3
+    assert (
+        compare.verify_retained(tmp_path, history_receipt, phase=phase)["status"] == "not_observed"
+    )
+    assert compare.verify_retained(tmp_path, published_at, phase=phase)["comparison"] == partial
+
+
 @pytest.mark.parametrize(
     ("outcome", "expected_sleeps"),
     [
