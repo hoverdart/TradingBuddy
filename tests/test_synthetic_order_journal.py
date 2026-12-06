@@ -41,6 +41,7 @@ from tradingbuddy.research.synthetic_order_journal import (
 from tradingbuddy.research.synthetic_order_reconciliation import (
     SyntheticAccountSnapshot,
     SyntheticOpenOrder,
+    SyntheticSaleSettlement,
     reconcile_recovered_order,
 )
 from tradingbuddy.research.synthetic_resume_readiness import (
@@ -1029,6 +1030,117 @@ def test_settlement_date_alone_does_not_release_recovered_sale_cash(
     early = check_snapshot(recovered, premature, premature.available_at)
     assert "pending_sale_credits_mismatch" in early.reasons
     assert early.decision_cash is None
+
+
+def test_exact_settlement_releases_only_named_sell_fills_after_restart(
+    tmp_path, opening, partial_fill
+):
+    due = opening.settles_on
+    carried = CashCredit(settles_on=due, amount=100)
+    wallet = AllocationAccount(
+        CashAccount(
+            session_date=DECISION.date(),
+            settled_cash=0,
+            position=Position(symbol=SYMBOL, shares=2),
+            pending=(carried,),
+        )
+    )
+    sell = opening.intent.model_copy(
+        update={"side": "sell", "quantity": Decimal(2), "price_constraint": Decimal(99)}
+    )
+    fixture = opening.model_copy(
+        update={
+            "opening": wallet,
+            "intent": sell,
+            "require_broker_order": True,
+            "require_settlement_receipts": True,
+        }
+    )
+    path = tmp_path / "exact-sale.sqlite3"
+    with pytest.raises(ValueError, match="require broker-bound orders"):
+        SyntheticOrderJournal.initialize(
+            path, RUN, fixture.model_copy(update={"require_broker_order": False})
+        )
+    journal = SyntheticOrderJournal.initialize(path, RUN, fixture)
+    broker = broker_order(sell)
+    assert journal.append(update("activate", 100, 100).model_copy(update={"broker_order": broker}))
+    fill = partial_fill.model_copy(
+        update={"broker_order_id": broker.order_id, "remaining_quantity": Decimal(1)}
+    )
+    second_fill = fill.model_copy(
+        update={
+            "fill_id": "second-sale-fill",
+            "remaining_quantity": Decimal(0),
+            "event_time": fill.event_time + timedelta(milliseconds=25),
+            "available_at": fill.available_at + timedelta(milliseconds=25),
+        }
+    )
+    assert journal.append(fill) and journal.append(second_fill)
+    recovered = SyntheticOrderJournal(path, RUN)
+    assert recovered.timeline(second_fill.available_at)["require_settlement_receipts"] is True
+
+    morning = DECISION + timedelta(days=1)
+    report = independent_snapshot(morning, held=0, cash=100, reserved=0, orders=()).model_copy(
+        update={
+            "session_date": due,
+            "pending_sale_credits": (CashCredit(settles_on=due, amount=200),),
+        }
+    )
+    unavailable = check_snapshot(recovered, report, report.available_at)
+    assert unavailable.reasons == ("settled_cash_mismatch", "pending_sale_credits_mismatch")
+    receipt = SyntheticSaleSettlement(
+        fill_id=fill.fill_id,
+        broker_order_id=broker.order_id,
+        event_time=morning - timedelta(seconds=1),
+        available_at=morning,
+        session_date=due,
+        settles_on=due,
+        net_amount=100,
+    )
+    partial = report.model_copy(update={"sale_settlements": (receipt,)})
+    assert check_snapshot(recovered, partial, partial.event_time).reasons == (
+        "snapshot_unavailable",
+    )
+    cleared = check_snapshot(recovered, partial, partial.available_at)
+    assert cleared.ready_for_new_decision and cleared.decision_cash is not None
+    assert cleared.decision_cash.settled_cash == 100
+    assert cleared.decision_cash.pending == (carried, carried)
+    assert cleared.decision_cash.advance(due + timedelta(days=1)).settled_cash == 100
+
+    for disputed in (
+        (receipt, receipt),
+        (receipt.model_copy(update={"fill_id": "unknown-sale"}),),
+        (receipt.model_copy(update={"broker_order_id": "wrong-broker-id"}),),
+        (receipt.model_copy(update={"net_amount": Decimal(99)}),),
+        (receipt.model_copy(update={"settles_on": due + timedelta(days=1)}),),
+        (receipt.model_copy(update={"event_time": receipt.event_time - timedelta(days=1)}),),
+        (
+            receipt.model_copy(
+                update={"available_at": report.available_at + timedelta(microseconds=1)}
+            ),
+        ),
+    ):
+        candidate = report.model_copy(update={"sale_settlements": disputed})
+        checked = check_snapshot(recovered, candidate, candidate.available_at)
+        assert checked.reasons == ("sale_settlement_receipt_mismatch",)
+        assert checked.decision_cash is None
+
+    later = morning + timedelta(minutes=1)
+    released = report.model_copy(
+        update={
+            "event_time": later,
+            "available_at": later,
+            "settled_cash": Decimal(200),
+            "pending_sale_credits": (carried,),
+            "sale_settlements": (
+                receipt,
+                receipt.model_copy(update={"fill_id": second_fill.fill_id}),
+            ),
+        }
+    )
+    final = check_snapshot(recovered, released, released.available_at)
+    assert final.ready_for_new_decision and final.decision_cash is not None
+    assert final.decision_cash.settled_cash == 200 and final.decision_cash.pending == (carried,)
 
 
 def test_carried_sale_cash_funds_an_entry_only_after_an_observed_release(tmp_path, opening):

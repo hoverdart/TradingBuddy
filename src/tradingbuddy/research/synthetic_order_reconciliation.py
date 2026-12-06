@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from buddycore.accounting import CashAccount, CashCredit, WholeShares
 from buddycore.confirmed_cash import ConfirmationRequiredCashAccount
@@ -32,6 +32,13 @@ class SyntheticOpenOrder(BaseModel):
     )
 
 
+class SyntheticSaleSettlement(Record):
+    fill_id: BrokerOrderID
+    broker_order_id: BrokerOrderID
+    settles_on: date
+    net_amount: NonnegativeDecimal
+
+
 class SyntheticAccountSnapshot(Record):
     run_id: str
     complete: Annotated[bool, Field(strict=True)]
@@ -41,6 +48,18 @@ class SyntheticAccountSnapshot(Record):
     reserved_cash: NonnegativeDecimal
     pending_sale_credits: tuple[CashCredit, ...]
     open_orders: tuple[SyntheticOpenOrder, ...]
+    sale_settlements: tuple[SyntheticSaleSettlement, ...] = Field(
+        default=(), exclude_if=lambda receipts: not receipts
+    )
+
+    @model_validator(mode="after")
+    def check_settlement_clocks(self):
+        if any(
+            item.event_time > self.event_time or item.available_at > self.available_at
+            for item in self.sale_settlements
+        ):
+            raise ValueError("Sale settlement evidence is later than the account snapshot")
+        return self
 
 
 @dataclass(frozen=True)
@@ -71,6 +90,46 @@ def settlement_confirmed_cash(
         settled_cash=cash.settled_cash
         + sum(credit.amount for credit in cash.pending if credit.settles_on in released),
         pending=tuple(credit for credit in cash.pending if credit.settles_on not in released),
+        position=cash.position,
+        settlement_requires_confirmation=True,
+    )
+
+
+def cash_from_sale_receipts(evidence, snapshot, cash, orders, fills):
+    """Release only the dated credits linked to verified sell fills in this journal."""
+    if not evidence.fixture.require_settlement_receipts:
+        if snapshot.sale_settlements:
+            raise ValueError("The journal does not require exact sale settlement receipts")
+        return settlement_confirmed_cash(cash, snapshot.session_date, snapshot.pending_sale_credits)
+
+    snapshot.check_settlement_clocks()
+    due = evidence.fixture.settles_on
+    sale_orders = {order.broker_order_id for order in orders if order.intent.side == "sell"}
+    sale_fills = {fill.fill_id: fill for fill in fills if fill.broker_order_id in sale_orders}
+    pending = list(cash.pending)
+    settled = cash.settled_cash
+    seen = set()
+    for receipt in snapshot.sale_settlements:
+        fill = sale_fills.get(receipt.fill_id)
+        release_day = receipt.event_time.astimezone(EASTERN).date()
+        if (
+            fill is None
+            or receipt.fill_id in seen
+            or receipt.broker_order_id != fill.broker_order_id
+            or receipt.net_amount != fill.price * fill.quantity - fill.fees
+            or receipt.settles_on != due
+            or release_day < due
+            or receipt.session_date not in (None, release_day)
+            or receipt.event_time <= fill.event_time
+        ):
+            raise ValueError("Sale settlement does not match a due broker sell fill")
+        seen.add(receipt.fill_id)
+        pending.remove(CashCredit(settles_on=due, amount=receipt.net_amount))
+        settled += receipt.net_amount
+    return ConfirmationRequiredCashAccount(
+        session_date=max(cash.session_date, snapshot.session_date),
+        settled_cash=settled,
+        pending=tuple(pending),
         position=cash.position,
         settlement_requires_confirmation=True,
     )
@@ -138,10 +197,11 @@ def reconcile_recovered_order(
         reported_time, current = evidence.replay_at(snapshot.event_time, cutoff)
     except (OSError, sqlite3.Error, ValueError):
         return RecoveryCheck(False, False, ("journal_unavailable",))
-    wallet, orders, _ = reported_time
-    confirmed_cash = settlement_confirmed_cash(
-        wallet.cash, snapshot_day, snapshot.pending_sale_credits
-    )
+    wallet, orders, fills = reported_time
+    try:
+        confirmed_cash = cash_from_sale_receipts(evidence, snapshot, wallet.cash, orders, fills)
+    except ValueError:
+        return RecoveryCheck(False, False, ("sale_settlement_receipt_mismatch",))
     reasons = snapshot_differences(snapshot, confirmed_cash, orders)
     if reported_time != current:
         reasons += ("journal_advanced_after_snapshot",)

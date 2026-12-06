@@ -8966,3 +8966,31 @@ with the new audit scope. Three earlier reports still reproduced.
 Private receipt `20261206T072526442888Z` has SHA-256
 `0e49d4b896d2022063288376ecb62ac3462d1b34837e5ffc7f809c3623cb2f53`.
 The market-hours H1 result remains pending.
+
+### E506. Release settled cash one confirmed sell fill at a time
+
+The synthetic journal can now require a settlement receipt for each
+sell fill. It verifies the fill and broker order IDs, net proceeds,
+due date, and the time the release became visible. Dated proof for
+one fill releases only that fill’s proceeds. A carried credit without
+a matching fill remains pending even when it has the same amount and
+settlement date. The remaining credits and settled balance must still
+match an independent account snapshot.
+[Account reconciliation](../src/tradingbuddy/research/synthetic_order_reconciliation.py)
+
+The restart drill began with two $100 sale fills and a separate $100
+carried credit. It sized zero shares before either sale settled and
+blocked a claimed cash release without a receipt. It sized one share
+after the first confirmation and two after the second. The carried
+$100 stayed pending. A separate process reproduced all four checks.
+Private receipt `20261206T073100093803Z` has SHA-256
+`f5fe721c7a484460f550c03da703ccbec8a919cac913b3786ea612cc8eced744`.
+
+IBKR documents execution and order IDs with a settlement date in its
+trade-confirmation export. Its Statement of Funds exposes trade and
+transaction IDs for the cash ledger. The TWS settled-cash feed reports
+currency totals by date and describes future values as cumulative.
+These fields suggest a way to reconcile executions, cash movements,
+and the current balance. An authenticated account observation must
+still show when the credited proceeds actually became spendable.
+[IBKR trade confirmation fields](https://www.ibkrguides.com/reportingreference/reportguide/trade%20confirmation%20configuration.htm) · [IBKR Statement of Funds](https://www.ibkrguides.com/reportingreference/reportguide/statement%20of%20fundsfq.htm) · [IBKR settled cash updates](https://www.interactivebrokers.com/docs/tws-api/doc/accounts/updates#settledcashbydate)

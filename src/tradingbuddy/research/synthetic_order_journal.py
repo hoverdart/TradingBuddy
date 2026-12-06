@@ -45,9 +45,14 @@ class SyntheticLimitFixture(BaseModel):
     require_broker_order: bool = Field(
         default=False, strict=True, exclude_if=lambda required: not required
     )
+    require_settlement_receipts: bool = Field(
+        default=False, strict=True, exclude_if=lambda required: not required
+    )
 
     @model_validator(mode="after")
     def check_settlement_notice(self) -> "SyntheticLimitFixture":
+        if self.require_settlement_receipts and not self.require_broker_order:
+            raise ValueError("Exact settlement receipts require broker-bound orders")
         notice = self.settlement_notice
         if notice is not None and (
             notice.settles_on != self.settles_on
@@ -216,6 +221,8 @@ class SyntheticOrderJournal:
         intent: OrderIntent,
         close_at: datetime,
         exit_intent: OrderIntent | None = None,
+        require_broker_order: bool = False,
+        require_settlement_receipts: bool = False,
     ):
         """Pin a published settlement date at the opening decision for offline replay."""
         settlement = published_settlement_date(opening.cash.session_date, as_of=intent.available_at)
@@ -231,6 +238,8 @@ class SyntheticOrderJournal:
                 settles_on=settlement.settles_on,
                 exit_intent=exit_intent,
                 settlement_notice=settlement,
+                require_broker_order=require_broker_order,
+                require_settlement_receipts=require_settlement_receipts,
             ),
         )
 
@@ -491,7 +500,14 @@ class SyntheticOrderJournal:
         if evidence.conflict is not None:
             report["receipt_conflict"] = evidence.conflict.model_dump(mode="json")
         report.update(
-            fixture.model_dump(mode="json", include={"settlement_notice", "require_broker_order"})
+            fixture.model_dump(
+                mode="json",
+                include={
+                    "settlement_notice",
+                    "require_broker_order",
+                    "require_settlement_receipts",
+                },
+            )
         )
         if quote_tape is not None:
             intents = (

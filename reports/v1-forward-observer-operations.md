@@ -2386,6 +2386,18 @@ at or after the rejection receipt. A broker update or fill that
 contradicts the rejection leaves a durable conflict for review.
 [Rejection rehearsal](../research/working-notebook.md#e503-reconcile-an-explicitly-rejected-instruction-after-a-timeout)
 
+#### Confirm proceeds from individual sell fills
+
+An offline fixture can set `require_broker_order` and
+`require_settlement_receipts`. In that mode every confirmed cash
+release must identify a sell fill and its broker order, match its net
+proceeds and due date, and be visible by the account snapshot. The
+snapshot carries the cumulative set of confirmed releases for the
+journal. Unconfirmed proceeds remain pending after a restart or a
+calendar advance. The independent snapshot still has to match settled
+cash, remaining credits, and exposure.
+[Settlement rehearsal](../research/working-notebook.md#e506-release-settled-cash-one-confirmed-sell-fill-at-a-time)
+
 #### Reproduce a synthetic readiness verdict
 
 ```sh
