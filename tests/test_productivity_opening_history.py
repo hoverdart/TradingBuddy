@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tradingbuddy.data.alpaca_receipts import ReceiptPage
+
 TICK = timedelta(microseconds=1)
 VALUES = {"o": 100, "h": 102, "l": 99, "c": 101, "v": 20}
 
@@ -141,3 +143,76 @@ def test_history_retains_late_pages_and_rejects_incomplete_or_duplicate_pages(
     assert comparable is None
     assert vintage["archive_sha256"] == report["archive_sha256"]
     assert vintage["status"] == "late_receipts"
+
+
+def test_c26_history_binds_exchange_dates_and_reports_the_actual_common_grid(
+    history, tmp_path, monkeypatch
+):
+    audit = importlib.import_module("audit_c26_historical_openings")
+    publication = importlib.import_module("opening_receipt_publication")
+    start = history.SLOTS["morning"]
+    day = "2025-03-06"
+    other_dates = ("2025-03-13", "2025-07-04", "2025-12-24")
+    source = {
+        "status": "verified_archive",
+        "report_sha256": "fixture",
+        "available_at_utc": (start - TICK).isoformat(),
+        "editions": {day: {"status": "verified_edition"} for day in (day, *other_dates)},
+        "pairs": {day: {"status": "verified_pair"}},
+    }
+    binding = audit.plan(source)
+    assert set(binding["dates"]) == {day, *other_dates}
+    scope = binding["dates"][day]
+    assert scope["request"]["start"] == f"{day}T14:30:00+00:00"
+    assert scope["request"]["end"] == f"{day}T14:59:00+00:00"
+    assert binding["dates"]["2025-03-13"]["request"]["start"] == "2025-03-13T13:30:00+00:00"
+    assert binding["dates"]["2025-07-04"]["request"] is None
+    assert binding["dates"]["2025-12-24"]["calendar_status"] == "shortened_session"
+    binding["dates"] = {day: scope, "2025-07-04": binding["dates"]["2025-07-04"]}
+
+    opening = audit.stamp(scope["request"]["start"])
+    records = [
+        {"t": (opening + minute * audit.MINUTE).isoformat(), **VALUES}
+        for minute in range(audit.OPENING_MINUTES)
+    ]
+    payload = {
+        "bars": {
+            "IWM": [*records[:3], *records[4:]],
+            "SPY": [*records[:1], *records[2:]],
+        },
+        "next_page_token": None,
+    }
+
+    class FixtureClient:
+        def pages(self, kind, parameters):
+            assert kind == "bars" and parameters == scope["request"]
+            assert parameters["feed"] == "iex" and parameters["adjustment"] == "raw"
+            yield ReceiptPage(
+                json.dumps(payload).encode(),
+                payload,
+                parameters,
+                (start + 2 * TICK).isoformat(),
+                (start + TICK).isoformat(),
+            )
+
+    monkeypatch.setattr(audit.Credentials, "from_environment", object)
+    monkeypatch.setattr(audit, "HistoricalReceiptClient", lambda _credentials: FixtureClient())
+    available = start + 3 * TICK
+    monkeypatch.setattr(publication, "now_utc", lambda: available)
+    folder = tmp_path.resolve()
+    audit.publish(folder / "plan.json", binding)
+    audit.publish(
+        folder / "started.json",
+        {"started_at_utc": start.isoformat(), "requests_version": "fixture"},
+    )
+    audit.collect(folder, binding, start)
+    marker = folder / "coverage.json"
+    assert publication.read_timed_report(marker, available - TICK) is None
+    report = audit.verify(folder, binding, publication.read_timed_report(marker, available))
+    result = report["coverage"][day]
+    assert result["record_counts"] == {"IWM": 29, "SPY": 29}
+    assert result["paired_minutes"] == 28
+    assert result["consecutive_paired_minutes_from_open"] == 1
+    assert result["missing_minute_numbers_by_symbol"] == {"IWM": [4], "SPY": [2]}
+    assert report["paired_minute_counts_with_verified_claims_pair"] == {"28": 1}
+    assert report["coverage"]["2025-07-04"] == {"status": "no_opening_window"}

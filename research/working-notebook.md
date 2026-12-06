@@ -7511,3 +7511,31 @@ The updated parser is installed for the December publishers and their
 readers. All 31 scheduled triggers matched and the four jobs passed
 off-window checks.
 [Claims archive audit](../scripts/audit_ui_claims_2025_archive.py)
+
+### E458. Measure historical IEX opening coverage on the 2025 claims dates
+
+The verified DOL archive fixed all 46 dates before collection. Each
+date had an exchange session. The audit requested raw IWM and SPY IEX
+one-minute bars from the regular open through the final minute starting
+at 9:59 a.m. Eastern. The request uses the inclusive last bar start.
+[Alpaca historical bars](https://docs.alpaca.markets/us/reference/stockbars)
+
+| DOL coverage | Dates | Both ETFs present for all 30 minutes |
+| --- | ---: | ---: |
+| All listed releases | 46 | 40 |
+| Verified consecutive claims pair | 44 | 38 |
+| Verified claims pair and regular-length session | 42 | 37 |
+
+SPY returned 1,380 of 1,380 requested minutes, and IWM returned 1,372.
+IWM missed one minute on January 23, March 27, July 10 and December 24.
+It missed two minutes on April 24 and May 29. July 3 and December 24
+were shortened sessions, with complete paired coverage on July 3.
+
+The audit verified the response bytes, request parameters, page chains
+and historical receipt clocks. Offline verification rebuilt the same
+report while blocking data reads outside the two research archives. The
+report stayed hidden one microsecond before local publication. Actual
+market delivery at the original 10:00 a.m. cutoff remains unobserved.
+The private `tmpv5ypdjtg` report SHA-256 is
+`44fee2400adddc7af03e8283cea9f502c4e11ac38ce9eb4e4095f9a8f4112c64`.
+[Opening coverage audit](../scripts/audit_c26_historical_openings.py)
