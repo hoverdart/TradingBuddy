@@ -7255,3 +7255,15 @@ complete exactly at its end. Synthetic regular and shortened sessions
 each caught an interior bar received one nanosecond late. Historical
 market receipt times remain unknown.
 [Approved replay input boundaries](../reports/phase-1-approved-replay-clock.md#check-every-minute-and-complete-input-window)
+
+### E445. Check publication of the C20–C25 coverage reports
+
+The coverage audit now has a read-only check for its own archived
+reports. It pairs each publication marker with the report checksum,
+start clock and registered session checks. A rehearsal caught a late
+publication, a corrupted report and a validly hashed report carrying
+the wrong session. On December 5 the loaded daily audit calendar
+matched all 14 expected starts, and all 41 capture deadlines fell
+before their scheduled audits. The first production publication is
+due December 7.
+[Coverage report readback](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)

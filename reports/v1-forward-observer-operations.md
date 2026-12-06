@@ -2685,4 +2685,23 @@ uv run python scripts/check_release_research_receipts.py status --session 2026-1
 uv run python scripts/check_release_research_receipts.py status --as-of 2026-12-09T21:15:00Z
 ```
 
+The `publications` command checks the coverage reports produced by the
+scheduled audit itself. It verifies each report's publication marker,
+checksum, audit clock and exact registered set of checks. With no
+visible receipt, the session is pending until 4:25 p.m. Eastern and
+unpublished from that cutoff forward. Reports published within the window
+and later publications have separate statuses. Invalid attempts stay
+visible alongside successful ones. The report includes each attempt's
+publication time and component status counts when verified.
+
+```sh
+uv run python scripts/check_release_research_receipts.py publications
+uv run python scripts/check_release_research_receipts.py publications --session 2026-12-09
+```
+
+The installed calendar and the loaded LaunchAgent matched all 14
+registered 4:15 p.m. Eastern starts in a December 5 check. Each of the
+41 capture checks had a deadline before its scheduled audit. The live
+archive showed all 14 audit publications pending before the first run.
+
 [Release research audit](../scripts/check_release_research_receipts.py)

@@ -117,3 +117,68 @@ def test_scheduled_audit_retains_a_time_bound_receipt_for_the_selected_day(
     recorded = json.loads(raw)
     assert [row["session_date_et"] for row in recorded["checks"]] == [day.isoformat()]
     assert recorded["as_of_utc"] == at.isoformat()
+
+    actual = available
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "check_release_research_receipts.py",
+            "publications",
+            "--root",
+            str(root),
+            "--session",
+            str(day),
+        ],
+    )
+    assert monitor.main() == 0
+    (session,) = json.loads(capsys.readouterr().out)["sessions"]
+    assert session["status"] == "published_on_time"
+    assert session["attempts"][archive.name]["check_statuses"] == {"unverified": 1}
+
+
+def test_publications_distinguish_missing_late_corrupt_and_wrong_session(
+    monitor, tmp_path, monkeypatch
+):
+    root = tmp_path.resolve()
+    day = date(2026, 12, 8)
+    started = monitor.audit_clock(day)
+    deadline = monitor.audit_clock(day, at=monitor.AUDIT_END)
+    tick = timedelta(microseconds=1)
+    checks = [
+        monitor.Check("C25", day, "nfib", started - tick, lambda *_: {"status": "unverified"})
+    ]
+    publication = importlib.import_module("opening_receipt_publication")
+
+    def status(cutoff):
+        (session,) = monitor.publication_status(root, checks, cutoff)["sessions"]
+        return session
+
+    folder = root / monitor.ARCHIVE / str(day)
+    folder.mkdir(parents=True)
+    report_path = folder / f"{started:{monitor.REPORT_STAMP}}.json"
+    report = monitor.audit(root, checks, started)
+    report_path.write_text(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
+    assert status(deadline - tick)["status"] == "pending"
+    assert status(deadline)["status"] == "unpublished"
+    assert status(deadline)["attempts"] == {}
+    report_path.unlink()
+
+    published = deadline + tick
+    monkeypatch.setattr(publication, "now_utc", lambda: published)
+    publication.publish_timed_report(report_path, report)
+    assert status(deadline)["status"] == "unpublished"
+    late = status(published)
+    assert late["status"] == "published_late"
+    assert late["attempts"][report_path.name]["published_at_utc"] == published.isoformat()
+
+    report_path.write_text("{}")
+    contaminated = started + tick
+    wrong_path = folder / f"{contaminated:{monitor.REPORT_STAMP}}.json"
+    report["as_of_utc"] = contaminated.isoformat()
+    report["checks"][0]["session_date_et"] = "2026-12-09"
+    publication.publish_timed_report(wrong_path, report)
+    invalid = status(published)
+    assert invalid["status"] == "invalid_archive"
+    assert "checksum mismatch" in invalid["attempts"][report_path.name]["reason"]
+    assert "registered session checks" in invalid["attempts"][wrong_path.name]["reason"]

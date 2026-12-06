@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 
 import audit_eia_matched_receipts as oil_pair
@@ -27,15 +28,17 @@ import observe_wholesale_market as wholesale_market
 import observe_wholesale_quote_snapshots as wholesale_rest
 import observe_wholesale_release as wholesale
 from check_forward_coverage import DEFAULT_ROOT
-from opening_receipt_publication import checked, publish_timed_report
+from opening_receipt_publication import checked, publish_timed_report, read_timed_report
 from public_http_receipt import now_utc, stamp
 from pypdf.errors import PyPdfError
 
 from tradingbuddy.data.access import _check
 
 ARCHIVE = Path("data/quarantine/release-research-coverage-v1")
+COVERAGE_SCOPE = "prospective_release_research_coverage_v1"
 AUDIT_START = time(16, 15)
 AUDIT_END = time(16, 25)
+REPORT_STAMP = "%Y%m%dT%H%M%S%fZ"
 UNREADABLE = (
     ArithmeticError,
     IndexError,
@@ -495,39 +498,129 @@ def audit(root, checks, cutoff):
             }
         )
     return {
-        "scope": "prospective_release_research_coverage_v1",
+        "scope": COVERAGE_SCOPE,
         "as_of_utc": cutoff.isoformat(),
         "checks": results,
     }
 
 
-def audit_clock(day):
-    return datetime.combine(day, AUDIT_START, crude.EASTERN).astimezone(UTC)
+def audit_clock(day, at=AUDIT_START):
+    return datetime.combine(day, at, crude.EASTERN).astimezone(UTC)
+
+
+def publication_record(path, *, cutoff, started, deadline, expected):
+    receipt = read_timed_report(path, cutoff)
+    if receipt is None:
+        return None
+    raw, available = receipt
+    report = json.loads(raw)
+    if (
+        available < started
+        or report["scope"] != COVERAGE_SCOPE
+        or stamp(report["as_of_utc"]) != started
+    ):
+        raise ValueError("Coverage report disagrees with its collection or publication clock")
+    recorded = Counter(
+        (row["case"], row["session_date_et"], row["component"], row["capture_deadline_utc"])
+        for row in report["checks"]
+    )
+    if recorded != expected:
+        raise ValueError("Coverage report does not match the registered session checks")
+    return {
+        "status": "published_on_time" if available < deadline else "published_late",
+        "published_at_utc": available.isoformat(),
+        "report_sha256": sha256(raw).hexdigest(),
+        "check_statuses": dict(Counter(row["status"] for row in report["checks"])),
+    }
+
+
+def session_publications(root, day, checks, cutoff):
+    opens, deadline = audit_clock(day), audit_clock(day, at=AUDIT_END)
+    result = {
+        "session_date_et": str(day),
+        "scheduled_at_utc": opens.isoformat(),
+        "publication_deadline_utc": deadline.isoformat(),
+        "attempts": {},
+    }
+    if cutoff < opens:
+        return {**result, "status": "pending"}
+    folder = checked(root / ARCHIVE / str(day))
+    expected = Counter(
+        (check.case, str(check.day), check.name, check.deadline.isoformat()) for check in checks
+    )
+    attempts = result["attempts"]
+    suffix = ".publication.json"
+    for marker in sorted(folder.glob(f"*{suffix}")):
+        name = marker.name.removesuffix(suffix)
+        try:
+            started = datetime.strptime(name, REPORT_STAMP).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if started.strftime(REPORT_STAMP) != name or started > cutoff:
+            continue
+        path = folder / f"{name}.json"
+        try:
+            record = publication_record(
+                path, cutoff=cutoff, started=started, deadline=deadline, expected=expected
+            )
+            if record is None:
+                continue
+            if not opens <= started < deadline:
+                raise ValueError("Coverage report started outside the registered audit window")
+        except UNREADABLE as error:
+            record = {"status": "invalid_archive", "reason": str(error)}
+        attempts[path.name] = record
+    statuses = {attempt["status"] for attempt in attempts.values()}
+    fallback = "pending" if cutoff < deadline else "unpublished"
+    result["status"] = next(
+        (
+            status
+            for status in ("published_on_time", "published_late", "invalid_archive")
+            if status in statuses
+        ),
+        fallback,
+    )
+    return result
+
+
+def publication_status(root, checks, cutoff):
+    by_day = {}
+    for check in checks:
+        by_day.setdefault(check.day, []).append(check)
+    return {
+        "scope": "prospective_release_research_publications_v1",
+        "as_of_utc": cutoff.isoformat(),
+        "sessions": [
+            session_publications(root, day, by_day[day], cutoff) for day in sorted(by_day)
+        ],
+    }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("plan", "status", "run-due"))
+    parser.add_argument("mode", choices=("plan", "status", "publications", "run-due"))
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--as-of", type=stamp)
     parser.add_argument("--session", type=date.fromisoformat)
     args = parser.parse_args()
     clock = now_utc()
-    if args.as_of is not None and (args.mode != "status" or args.as_of > clock):
-        parser.error("Only status accepts a past --as-of clock")
-    if args.session is not None and args.mode != "status":
-        parser.error("Only status accepts a --session filter")
+    read_only = args.mode in ("status", "publications")
+    if args.as_of is not None and (not read_only or args.as_of > clock):
+        parser.error("Only status and publications accept a past --as-of clock")
+    if args.session is not None and not read_only:
+        parser.error("Only status and publications accept a --session filter")
     try:
         root = _check(args.root, collection=True)
         checks = scheduled_checks()
         days = sorted({check.day for check in checks})
         if args.mode == "plan":
             report = {"scheduled_audits_utc": [audit_clock(day).isoformat() for day in days]}
-        elif args.mode == "status":
+        elif read_only:
             checks = [check for check in checks if args.session in (None, check.day)]
             if not checks:
                 parser.error("The requested date has no release research capture")
-            report = audit(root, checks, args.as_of or clock)
+            reader = audit if args.mode == "status" else publication_status
+            report = reader(root, checks, args.as_of or clock)
         else:
             local = clock.astimezone(crude.EASTERN)
             if local.date() not in days or not AUDIT_START <= local.time() < AUDIT_END:
@@ -535,7 +628,7 @@ def main():
                 return 0
             report = audit(root, [check for check in checks if check.day == local.date()], clock)
             path = checked(
-                root / ARCHIVE / local.date().isoformat() / f"{clock:%Y%m%dT%H%M%S%fZ}.json"
+                root / ARCHIVE / local.date().isoformat() / f"{clock:{REPORT_STAMP}}.json"
             )
             publish_timed_report(path, report)
             report = {
