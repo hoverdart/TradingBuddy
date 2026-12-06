@@ -9250,3 +9250,28 @@ Private rehearsal `20261206T082803602099Z.json` has SHA-256
 An authenticated cash-account observation and proof of order reserves
 and sale settlement remain pending.
 [Offline callback audit](../scripts/audit_ibkr_cash_updates.py)
+
+### E518. Gate the forward summary on verified market data
+
+The final summary now verifies the exact provider pages, bar grid,
+receipt clocks and replay input checksums before showing the strategy
+results. The previous preview could display results after a mismatch,
+and the same warning could be written into the final Markdown. The
+preview now identifies the suspect date and symbol, and the scheduled
+publisher stops before writing the file. An identical retry preserves
+the original publication.
+
+The deployed preview returned pending, and a direct publication attempt
+exited 2 while the registered window remained open. The follow-up job
+exited 0 while waiting, and all 22 Huber registration hashes still
+matched the checkout. Private deployment receipt
+`20261206T083059669601Z.json` has SHA-256
+`ffc9b65d58046d7d9630eec60ae6f57378bdc0eab4fe47db5ec090f27685274e`.
+
+In scratch storage a process killed before publication left the final
+path absent. A process killed after publication left a complete file
+and the retry retained the same inode. Both retries exited zero. The
+crash rehearsal receipt `20261206T083125825809Z.json` has SHA-256
+`b7f9c7dd3932270d9f538ff2c8fff89529ea2bf4da8dde4cc9aa06507e172a01`.
+The registered forward outcome remains pending.
+[Final report verification](../reports/v1-forward-observer-operations.md#verify-the-snapshots-used-by-the-final-report)

@@ -2934,11 +2934,11 @@ The report reads result artifacts starting 20 minutes after the June 1,
 2027 exchange close, including in preview mode. It matches the primary
 and signed-volume snapshot grids, checks the hashes connecting all three
 artifacts, and prints their SHA-256 hashes in the final Markdown. The
-complete report checks every marked snapshot against the checksum used
-in replay, then verifies the provider pages, minute grid and receipt
-clock. A coverage or archive mismatch marks the strategy verdicts
-provisional and includes the affected date and symbol. An existing
-Markdown publication keeps its original bytes.
+report checks every marked snapshot against the checksum used in replay,
+then verifies the provider pages, minute grid and receipt clock. A
+coverage or archive mismatch displays the affected date and symbol and
+blocks both the strategy summary and Markdown publication. An identical
+retry succeeds and preserves the first Markdown file.
 
 In the scratch test, either of two intact XLF snapshots passed the
 ordinary minute coverage check. Only the recorded snapshot passed the
@@ -2949,7 +2949,7 @@ environment and published the report at its fixture boundary with all
 252 snapshots and 97,920 provider rows verified. The real archive
 contains observations through December 4. The registered outcome remains
 pending.
-[Report command](../scripts/report_forward_results.py) · [Release and archive tests](../tests/test_forward_results.py)
+[Report command](../scripts/report_forward_results.py) · [Release and archive tests](../tests/test_forward_results.py) · [Publication recovery drill](../research/working-notebook.md#e518-gate-the-forward-summary-on-verified-market-data)
 
 ## Prospective release research coverage
 

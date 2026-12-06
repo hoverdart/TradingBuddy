@@ -133,9 +133,15 @@ def test_report_checks_the_replayed_snapshots_and_preserves_first_publication(
     )
     reporter.main()
     original = output.read_bytes()
+    published = output.stat()
     assert b"2/2 replay snapshots verified against provider responses (780 rows)" in original
     for artifact in (primary, signed, cap):
         assert sha256(artifact).encode() in original
+    reporter.main()
+    assert output.read_bytes() == original
+    assert output.stat().st_ino == published.st_ino
+    with pytest.raises(ValueError, match="Existing forward replay summary differs"):
+        reporter.publish_report(output, "different summary")
 
     signed_bytes = signed.read_bytes()
     modified = json.loads(signed_bytes)
@@ -148,10 +154,17 @@ def test_report_checks_the_replayed_snapshots_and_preserves_first_publication(
     marker, replacement = collect("XLF", 2)
     marker.write_text(json.dumps(replacement))
     assert coverage.check(tmp_path, release) == 0
-    provisional = reporter.report(tmp_path)
-    assert "1/2 replay snapshots verified against provider responses" in provisional
-    assert f"{day} XLF snapshot checksum differs from the one used by replay" in provisional
-    assert "Treat the strategy verdicts below as provisional." in provisional
-    with pytest.raises(FileExistsError):
+    signed.write_text("malformed and still withheld")
+    diagnostic = reporter.report(tmp_path)
+    assert "1/2 replay snapshots verified against provider responses" in diagnostic
+    assert f"{day} XLF snapshot checksum differs from the one used by replay" in diagnostic
+    assert "Forward replay summary withheld" in diagnostic
+    assert "Combined opening model" not in diagnostic
+    with pytest.raises(ValueError, match="bar archive could not be verified"):
+        reporter.report(tmp_path, require_complete=True)
+    blocked_output = tmp_path / "blocked-results.md"
+    monkeypatch.setattr(sys, "argv", [*sys.argv[:-1], str(blocked_output)])
+    with pytest.raises(SystemExit) as error:
         reporter.main()
+    assert error.value.code == 2 and not blocked_output.exists()
     assert output.read_bytes() == original

@@ -156,8 +156,22 @@ def report(root: Path, *, now: datetime | None = None, require_complete: bool = 
         or any(not isinstance(rows, dict) or rows.keys() != days for rows in checksums.values())
     ):
         raise ValueError("Primary replay does not match the frozen window and snapshot grid")
+    coverage_log = StringIO()
+    with redirect_stdout(coverage_log):
+        archive_matches = verify_result_archive(root, calendar, checksums, now)
+    title = f"# TradingBuddy forward replay · {primary['start']} to {primary['end']}"
+    evidence = ["", "```text", coverage_log.getvalue().rstrip(), "```"]
+    if not archive_matches:
+        message = "Forward replay summary withheld because the bar archive could not be verified."
+        diagnostic = "\n".join([title, "", message, *evidence])
+        if require_complete:
+            raise ValueError(diagnostic)
+        return diagnostic
     lines = [
-        f"# TradingBuddy forward replay · {primary['start']} to {primary['end']}",
+        title,
+        "",
+        "The replay's exact bar snapshots passed provider and coverage verification.",
+        *evidence,
         "",
         "| Account | Closed trades | Net | Net per trade | Terminal halt | Result |",
         "|---|---:|---:|---:|---|---|",
@@ -219,26 +233,30 @@ def report(root: Path, *, now: datetime | None = None, require_complete: bool = 
         f"| Signed-volume replay | `{signed_hash}` |",
         f"| Entry-cap sensitivity | `{cap_hash}` |",
     ]
-    coverage_log = StringIO()
-    with redirect_stdout(coverage_log):
-        archive_matches = verify_result_archive(root, calendar, checksums, now)
-    coverage_text = (
-        "The replay's exact bar snapshots passed provider and coverage verification."
-        if archive_matches
-        else "Bar verification failed. Treat the strategy verdicts below as provisional."
-    )
-    return "\n".join(
-        [
-            lines[0],
-            "",
-            coverage_text,
-            "",
-            "```text",
-            coverage_log.getvalue().rstrip(),
-            "```",
-            *lines[1:],
-        ]
-    )
+    return "\n".join(lines)
+
+
+def publish_report(path: Path, summary: str) -> None:
+    path = path.absolute()
+    if _check(path, collection=True) != path:
+        raise ValueError("Unexpected symlink in forward replay summary path")
+    contents = (summary + "\n").encode()
+    with NamedTemporaryFile(dir=path.parent) as stream:
+        stream.write(contents)
+        stream.flush()
+        os.fsync(stream.fileno())
+        try:
+            os.link(stream.name, path)
+        except FileExistsError:
+            if path.is_symlink() or path.read_bytes() != contents:
+                raise ValueError(
+                    "Existing forward replay summary differs from the verified report"
+                ) from None
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def main() -> None:
@@ -251,20 +269,12 @@ def main() -> None:
         parser.error(f"deployment directory does not exist: {root}")
     try:
         summary = report(root, require_complete=args.output is not None)
+        if args.output is not None:
+            publish_report(args.output, summary)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     if args.output is None:
         print(summary)
-        return
-    with NamedTemporaryFile(mode="w", dir=args.output.parent, delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            stream.write(summary + "\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-            os.link(temporary, args.output)
-        finally:
-            temporary.unlink()
 
 
 if __name__ == "__main__":
