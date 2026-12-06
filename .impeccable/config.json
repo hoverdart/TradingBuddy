@@ -10,7 +10,7 @@
           "scripts/synthetic_order_timeline.html"
         ],
         "createdAt": "2026-12-05T07:20:41.684Z",
-        "reason": "Agent: rendered Chrome checks at 390px and 1280px measured 8.8px or more inside tinted or fully bordered controls and panels; table and receipt lines are dividers."
+        "reason": "Agent: Chromium checks at 320, 390, and 1280 px showed at least 8 px between text and the bordered or colored container edges, including mobile table rows with padding on the row wrapper. The current file and rendered views did not reproduce the finding."
       }
     ]
   }
