@@ -7936,3 +7936,30 @@ The private SIP report `tmpxacg5ywp` records 850,783 quotes across 95
 pages, with local availability `2026-12-06T03:54:04.300409Z`
 and SHA-256 `5a2ec5dd9c535a9e0e5602e99500beb90219e5a1a7ad8883c18b25f2320e5b6f`.
 [Quote coverage audit](../scripts/audit_c28_release_quotes.py)
+
+### E473. Prepare an IEX REST snapshot observer for C28
+
+The December 11 plan uses one read-only Alpaca latest-quotes request for
+IWM and SPY at each sample. It does not require a second WebSocket during
+the loaded XLF and SPY opening capture. Samples open 10 seconds before
+the scheduled Census release and 5, 30, 60, 120, and 170 seconds after,
+with a final sample at 10:08:05 a.m. Eastern just after the last Census
+receipt deadline. Each sample has a five-second receipt window. These
+are observation slots. The strategy decision clock remains open.
+[Alpaca latest quotes](https://docs.alpaca.markets/us/reference/stocklatestquotes-1) · [WebSocket connection limits](https://docs.alpaca.markets/us/docs/streaming-market-data#connection-limit)
+
+Replay preserves the request, response receipt, quote event, and report
+publication clocks. It reports quote age and whether the quote event
+preceded the release. It checks the two-sided book and IEX venue, and
+reports separately whether the verified Census edition was available by
+quote receipt and by the snapshot report's publication. A synthetic
+retry rebuilt an interrupted publication without another quote request.
+
+The private preflight `tmpuepi30r4` returned HTTP 200 for the batched
+request. IWM's last Friday quote had two usable sides. SPY's last Friday
+quote had zero ask price and size. Both event timestamps were more than
+a day old at retrieval. The preflight report became available at
+`2026-12-06T03:58:55.061155Z`, with SHA-256
+`6e8eb84eda26e32dd590f962983e55546f5a44388cf4a14648c5af70c2e7de41`.
+The December 11 observations remain pending.
+[REST snapshot observer](../scripts/observe_c28_quote_snapshots.py)
