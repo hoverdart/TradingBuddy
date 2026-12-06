@@ -9347,3 +9347,25 @@ Private preflight `20261206T084246978988Z.json` has SHA-256
 Private deployment receipt `20261206T084346501197Z.json` has SHA-256
 `504adeaac13ed9ea128f1219cc73878f35fe1b11df3f745105df6311f96dc931`.
 [Paper account recorder](../scripts/observe_h1_paper_account.py)
+
+### E522. Halt on a second broker acceptance for the same client order
+
+In rehearsal, a second acceptance carried the same client order ID and
+validated order terms with a different broker order ID. The first order
+had already been canceled and the account had been checked as flat.
+Previously the second acceptance failed with a generic activation error
+and left no durable conflict. The journal now records the refused receipt
+at its availability time. A receipt with a different client order ID
+failed validation without creating this conflict.
+
+An independent timeline replay recovered the refused receipt. Earlier
+cutoffs still reconstruct the original account state. The readiness
+audit verified the evidence and showed readiness move from `ready` to
+`blocked`. The independent shutdown check reported `account_unverified`
+after reopening the journal. Redelivery preserved the first conflict and
+its original time. These checks used synthetic broker receipts. The
+supervised Alpaca recovery drill remains pending.
+
+Private `second-broker-order-vw5jhxtm/rehearsal.json` has SHA-256
+`df5eee4dc7ccc090eeeeca4931244dcf8e75cd7b15cb9b69e6bbab90bd10884c`.
+[Journal recovery test](../tests/test_synthetic_order_journal.py)

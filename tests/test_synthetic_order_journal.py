@@ -1338,16 +1338,22 @@ def resume_check(
     )
 
 
+@pytest.mark.parametrize("second_broker_order", [False, True])
 def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shutdown(
-    tmp_path, opening
+    tmp_path, opening, second_broker_order
 ):
+    binding = None
+    if second_broker_order:
+        opening = opening.model_copy(update={"require_broker_order": True})
+        binding = broker_order(opening.intent).model_copy(update={"client_order_id": ORDER_ID})
     orders = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, opening)
     readiness = HaltJournal.initialize(tmp_path / "readiness.sqlite3", RUN)
     shutdown = HaltJournal.initialize(tmp_path / "shutdown.sqlite3", RUN)
     receipts = tmp_path / "shutdown-checks"
     shutdown.record_shutdown("daily", at=DECISION + timedelta(milliseconds=150))
-    assert orders.append(update("activate", 100, 100))
-    cancellation = update("cancel", 200, 250)
+    activation = update("activate", 100, 100).model_copy(update={"broker_order": binding})
+    assert orders.append(activation)
+    cancellation = update("cancel", 200, 250).model_copy(update={"broker_order": binding})
     assert orders.append(cancellation)
     snapshot = independent_snapshot(
         cancellation.available_at, held=0, cash=505, reserved=0, orders=()
@@ -1371,13 +1377,34 @@ def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shut
     assert not orders.append(redelivery)
     assert orders.evidence_at(cutoff).receipts[-1] == cancellation
     assert orders.evidence_at(cutoff).conflict is None
-    refused = cancellation.model_copy(
-        update={
-            "event_time": cancellation.event_time + timedelta(microseconds=1),
-            "available_at": cutoff,
-        }
-    )
-    with pytest.raises(ValueError, match="Conflicting receipt requires reconciliation"):
+    if second_broker_order:
+        duplicate = binding.model_copy(update={"order_id": "second-broker-order"})
+        refused = activation.model_copy(
+            update={
+                "event_id": "second-broker-acceptance",
+                "event_time": activation.event_time + timedelta(microseconds=1),
+                "available_at": cutoff,
+                "broker_order": duplicate,
+            }
+        )
+        lookalike = refused.model_copy(
+            update={
+                "broker_order": duplicate.model_copy(update={"client_order_id": "wrong-client"})
+            }
+        )
+        with pytest.raises(ValueError, match="terms disagree"):
+            orders.append(lookalike)
+        assert orders.evidence_at(cutoff).conflict is None
+        expected = "Multiple broker order IDs for the saved client instruction"
+    else:
+        refused = cancellation.model_copy(
+            update={
+                "event_time": cancellation.event_time + timedelta(microseconds=1),
+                "available_at": cutoff,
+            }
+        )
+        expected = "Conflicting receipt requires reconciliation"
+    with pytest.raises(ValueError, match=expected):
         orders.append(refused)
     reopened = SyntheticOrderJournal(orders.path, RUN)
     assert reopened.replay(cutoff) == original_state
@@ -1385,7 +1412,7 @@ def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shut
     conflict = reopened.evidence_at(cutoff).conflict
     assert conflict is not None and conflict.refused_receipt == refused
     second = refused.model_copy(update={"available_at": cutoff + timedelta(milliseconds=2)})
-    with pytest.raises(ValueError, match="Conflicting receipt requires reconciliation"):
+    with pytest.raises(ValueError, match=expected):
         reopened.append(second)
     assert reopened.evidence_at(second.available_at).conflict == conflict
 

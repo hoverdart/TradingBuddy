@@ -151,6 +151,13 @@ def _update(event, orders, wallet, require_broker_order):
             cancelled_at=event.event_time,
             cancellation_filled_quantity=reported,
         )
+    if (
+        broker is not None
+        and broker.client_order_id == intent.client_order_id
+        and state.broker_order_id is not None
+        and broker.order_id != state.broker_order_id
+    ):
+        raise OrderStateConflict("Multiple broker order IDs for the saved client instruction")
     activated_at = event.event_time if broker is not None else event.available_at
     if state.status != "planned" or activated_at >= intent.submission_deadline:
         raise ValueError("Activation requires a fresh instruction before its deadline")
