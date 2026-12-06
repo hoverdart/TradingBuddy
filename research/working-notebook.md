@@ -9167,3 +9167,25 @@ delivery are still pending.
 Private deployment receipt `20261206T081446054773Z.json` has SHA-256
 `16fc9eaab7d112f07d05fe5d1c68ad7b3b4a24ef60fbf3a92a59b7e374937bf4`.
 [Pi receiver](../scripts/opening_operator_delivery.py) · [Operator runbook](../reports/v1-forward-observer-operations.md#opening-report-operator-check)
+
+### E515. Catch up on missed Pi checks
+
+The Pi service now checks every due session without a saved check.
+It keeps the first result with the scheduled and actual check times.
+If a delivery arrives afterward, the inbox records the arrival and the
+first check stays on disk. The service flags a check after its own
+scheduled minute even when the export had arrived on time.
+
+On the Pi, a separate persistent systemd timer was stopped through
+its scheduled instant and restarted afterward. It ran the checker
+against two older synthetic sessions and a future session. The
+checker recorded the first older report as missing and the second as
+received, flagged both delayed checks, and left the future session
+pending. After a late delivery, a fresh read showed the arrival and
+the saved missing check was byte-for-byte unchanged.
+
+The updated Pi service passed its off-window launch. All five market
+triggers remain loaded, with the first due December 7 at 10:54 a.m.
+Eastern. Private deployment receipt `20261206T081919649980Z.json`
+has SHA-256 `ab881e65abdb7f6fb1118e85386297995ec2f38b3f88265c4a1f57bd95fcc4e2`.
+[Operator runbook](../reports/v1-forward-observer-operations.md#opening-report-operator-check)

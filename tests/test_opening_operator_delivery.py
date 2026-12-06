@@ -84,7 +84,7 @@ def test_pi_inbox_uses_first_receipt_and_keeps_late_arrivals_unhealthy(delivery,
 
     def check(at):
         return delivery.delivery_status(
-            session, at, lambda _: delivery.read_inbox(tmp_path, session), inbox=True
+            session, at, lambda _: delivery.read_session_file(tmp_path, session), inbox=True
         )
 
     assert check(deadline)["status"] == "operator_result_missing"
@@ -131,3 +131,50 @@ def test_push_binds_the_receipt_to_the_export_over_trusted_ssh(delivery, monkeyp
     receipt["export_sha256"] = "bad"
     with pytest.raises(ValueError, match="does not match"):
         delivery.push_export("user@pi.local", session, raw, datetime.now(UTC))
+
+
+def test_pi_catches_up_after_missed_day_without_rewriting_evidence(delivery, tmp_path, monkeypatch):
+    first, second, future = (date(2020, 12, day) for day in (7, 8, 9))
+    monkeypatch.setattr(delivery, "SESSIONS", (first, second, future))
+    inbox, checks = tmp_path / "inbox", tmp_path / "checks"
+    inbox.mkdir()
+    checks.mkdir()
+
+    def deliver(session, at):
+        exported = delivery.operator_time(session)
+        summary = {
+            "session_date_et": session.isoformat(),
+            "checked_at_utc": exported.isoformat(),
+            "status": "verified",
+            "reasons": [],
+        }
+        raw = json.dumps(delivery.make_export(summary, "a" * 64, exported)).encode()
+        delivery.receive_export(inbox, session, raw, at)
+
+    deadline = delivery.inbox_deadline(second)
+    deliver(second, deadline - timedelta(seconds=5))
+    assert (
+        delivery.check_due_inbox(
+            inbox, checks, delivery.inbox_deadline(first) - timedelta(seconds=1)
+        )
+        == []
+    )
+    missed, current = delivery.check_due_inbox(inbox, checks, deadline)
+    assert (missed["session_date_et"], missed["status"]) == (str(first), "operator_result_missing")
+    assert missed["checked_after_scheduled_minute"] is True
+    assert missed["checked_at_utc"] == deadline.isoformat()
+    assert (current["session_date_et"], current["status"]) == (str(second), "received")
+    assert current["checked_after_scheduled_minute"] is False
+    assert sorted(path.stem for path in checks.iterdir()) == [str(first), str(second)]
+
+    arrived = deadline + timedelta(minutes=1)
+    deliver(first, arrived)
+    assert delivery.check_due_inbox(inbox, checks, arrived) == [missed, current]
+    late = delivery.delivery_status(
+        first, arrived, lambda day: delivery.read_session_file(inbox, day), inbox=True
+    )
+    assert late["status"] == "operator_result_late"
+    check_file = checks / f"{first}.json"
+    check_file.write_text(check_file.read_text().replace("operator_result_missing", "received"))
+    with pytest.raises(ValueError, match="check receipt disagrees"):
+        delivery.check_due_inbox(inbox, checks, arrived)

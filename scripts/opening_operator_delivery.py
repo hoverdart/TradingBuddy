@@ -137,18 +137,36 @@ def read_remote(host, directory, session):
     return response.stdout
 
 
-def read_inbox(directory, session):
+def read_session_file(directory, session):
     if not directory.is_dir() or directory.is_symlink():
-        raise OSError("Expected a private operator inbox directory")
+        raise OSError("Expected a private operator directory")
     path = directory / f"{session.isoformat()}.json"
     if path.is_symlink():
-        raise OSError("Operator inbox entry is a symlink")
+        raise OSError("Operator archive entry is a symlink")
     if path.exists() and not path.is_file():
-        raise OSError("Operator inbox entry is not a file")
+        raise OSError("Operator archive entry is not a file")
     try:
         return path.read_bytes()
     except FileNotFoundError:
         return None
+
+
+def retain_first(directory, session, payload):
+    path = directory / f"{session.isoformat()}.json"
+    with NamedTemporaryFile(dir=directory) as staged:
+        staged.write(json.dumps(payload, sort_keys=True).encode())
+        staged.flush()
+        os.fsync(staged.fileno())
+        try:
+            os.link(staged.name, path)
+        except FileExistsError:
+            pass
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+    return read_session_file(directory, session)
 
 
 def unpack_inbox(raw, session, as_of):
@@ -164,24 +182,10 @@ def receive_export(directory, session, raw, received_at):
     if len(raw) > 8192:
         raise ValueError("Operator export exceeds the inbox size limit")
     export = verified_export(raw, session, received_at)
-    prior = read_inbox(directory, session)
+    prior = read_session_file(directory, session)
     if prior is None:
         receipt = {"received_at_utc": received_at.isoformat(), "operator_result": export}
-        path = directory / f"{session.isoformat()}.json"
-        with NamedTemporaryFile(dir=directory) as staged:
-            staged.write(json.dumps(receipt, sort_keys=True).encode())
-            staged.flush()
-            os.fsync(staged.fileno())
-            try:
-                os.link(staged.name, path)
-            except FileExistsError:
-                pass
-        descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
-        prior = read_inbox(directory, session)
+        prior = retain_first(directory, session, receipt)
     saved, saved_at = unpack_inbox(prior, session, datetime.now(UTC))
     if saved != export or saved_at is None:
         raise ValueError("Operator inbox already holds a different result or clock")
@@ -246,9 +250,49 @@ def delivery_status(session, as_of, read, *, inbox=False):
     }
 
 
+def check_due_inbox(inbox, archive, now):
+    """Retain the first check for each due calendar slot, including missed days."""
+    results = []
+    for session in SESSIONS:
+        scheduled = inbox_deadline(session)
+        if scheduled > now:
+            break
+        raw = read_session_file(archive, session)
+        if raw is None:
+            checked = delivery_status(
+                session, now, lambda day: read_session_file(inbox, day), inbox=True
+            )
+            checked.update(
+                scheduled_check_at_utc=scheduled.isoformat(),
+                checked_after_scheduled_minute=now >= scheduled + timedelta(minutes=1),
+            )
+            raw = retain_first(archive, session, {**checked, "check_sha256": digest(checked)})
+        result = json.loads(raw)
+        expected = result.pop("check_sha256", None)
+        checked_at = utc_stamp(result["checked_at_utc"])
+        if (
+            expected != digest(result)
+            or result["session_date_et"] != session.isoformat()
+            or result["scheduled_check_at_utc"] != scheduled.isoformat()
+            or not scheduled <= checked_at <= now
+        ):
+            raise ValueError("Retained operator check receipt disagrees with its digest or scope")
+        results.append(result)
+    return results
+
+
+def healthy(result):
+    return not result.get("checked_after_scheduled_minute", False) and (
+        result["status"] == "pending"
+        or (result["status"] == "received" and result["operator_result"]["status"] == "verified")
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--session", required=True, type=date.fromisoformat, choices=SESSIONS)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--session", type=date.fromisoformat, choices=SESSIONS)
+    selection.add_argument("--check-archive", type=Path, help="Retain checks for all due sessions")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--ssh-host", help="Host with an existing trusted SSH key")
     source.add_argument("--inbox", type=Path, help="Check a local operator inbox")
@@ -260,6 +304,18 @@ def main():
     if args.as_of is not None and args.as_of > now:
         parser.error("The observation clock cannot be in the future")
     try:
+        if args.check_archive is not None:
+            if args.inbox is None or args.as_of is not None:
+                parser.error("Retaining due checks requires a local inbox and the current clock")
+            if args.check_archive.resolve() == args.inbox.resolve():
+                parser.error("Use separate directories for the inbox and check receipts")
+            sessions = check_due_inbox(args.inbox, args.check_archive, now)
+            print(
+                json.dumps(
+                    {"checked_at_utc": now.isoformat(), "sessions": sessions}, sort_keys=True
+                )
+            )
+            return 0 if all(map(healthy, sessions)) else 3
         if args.receive is not None:
             if args.as_of is not None:
                 parser.error("Receiving an export uses the current clock")
@@ -271,7 +327,7 @@ def main():
             result = delivery_status(
                 args.session,
                 args.as_of or now,
-                lambda session: read_inbox(args.inbox, session),
+                lambda session: read_session_file(args.inbox, session),
                 inbox=True,
             )
         else:
@@ -283,10 +339,7 @@ def main():
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True))
-    healthy = result["status"] == "pending" or (
-        result["status"] == "received" and result["operator_result"]["status"] == "verified"
-    )
-    return 0 if healthy else 3
+    return 0 if healthy(result) else 3
 
 
 if __name__ == "__main__":

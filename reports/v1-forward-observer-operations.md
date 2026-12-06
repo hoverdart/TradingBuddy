@@ -2001,9 +2001,16 @@ private inbox. An identical retry preserves the first receipt time.
 The Pi timer checks its own inbox at 10:54 a.m. Eastern on December
 7–10 and 11:02 a.m. on December 11. Missing, late, invalid, and
 received results that need attention exit 3 in the Pi service journal.
+When the timer resumes after a missed slot, the service checks every
+due session without a saved check. Its first result for each session
+is kept under `~/.local/share/tradingbuddy-opening-operator/checks/`.
+The record includes the scheduled and actual check times. A check
+that runs after its scheduled minute requires review even if the
+export reached the Pi on time. A late delivery remains visible in
+the inbox alongside the first check.
 The authenticated transfer rehearsal used a synthetic export and a
 separate temporary inbox. Scheduled market-hours transfers are pending.
-[Independent observer rehearsal](../research/working-notebook.md#e514-deliver-the-opening-check-to-sv-pi)
+[Independent observer rehearsal](../research/working-notebook.md#e514-deliver-the-opening-check-to-sv-pi) · [Missed timer rehearsal](../research/working-notebook.md#e515-catch-up-on-missed-pi-checks)
 
 ```sh
 systemctl --user status tradingbuddy-opening-operator.timer
