@@ -15,6 +15,7 @@ import collect_huber_active as active  # noqa: E402
 import collect_huber_active_receipts as receipts  # noqa: E402
 import observe_forward_snapshot_availability as observer  # noqa: E402
 import opening_receipt_publication as timed  # noqa: E402
+import recheck_huber_active_receipts as recheck  # noqa: E402
 
 SESSION = date(2026, 12, 1)
 
@@ -70,6 +71,44 @@ def test_receipts_bind_original_bytes_and_keep_legacy_receipts_unknown(tmp_path,
 
     assert receipts.collect(tmp_path, due, lambda: pytest.fail("duplicate fetch")) == []
     assert receipts.audit(tmp_path, SESSION) == report
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_historical_recheck_retains_new_clocks_without_changing_source(tmp_path, due, changed):
+    active.collect(tmp_path, due, History)
+    folder = tmp_path / active.ARCHIVE / str(SESSION)
+    original = [path.read_bytes() for path in (folder / "manifest.json", folder / "pages.gz")]
+
+    class Rechecked(History):
+        def pages(self, kind, params):
+            for page in super().pages(kind, params):
+                if changed:
+                    payload = {**page.payload, "changed": True}
+                    yield Page(
+                        json.dumps(payload).encode(), payload, page.parameters, page.retrieved_at
+                    )
+                else:
+                    yield page
+
+    result = recheck.recheck(tmp_path, SESSION, due, Rechecked)
+    assert result["recheck_status"] == ("different_response" if changed else "byte_for_byte_match")
+    assert result["archived_page_count"] == result["rechecked_page_count"] == 2
+    assert result["archive_publication"] == {"status": "unrecorded"}
+    assert [
+        path.read_bytes() for path in (folder / "manifest.json", folder / "pages.gz")
+    ] == original
+    if not changed:
+        (match,) = result["matching_attempts"]
+        assert match["tape_present_at_start"] and match["manifest_present_at_start"]
+        assert match["attempt"] == result["recheck_attempt"]
+        existing = recheck.recheck(tmp_path, SESSION, due, lambda: pytest.fail("repeated fetch"))
+        assert existing["recheck_status"] == "matching_receipts_already_saved"
+
+
+def test_historical_recheck_rejects_warmup_and_future_dates_before_fetching(tmp_path, due):
+    for day in (date(2026, 11, 30), date(2026, 12, 2)):
+        with pytest.raises(ValueError, match="registered active interval is not due"):
+            recheck.recheck(tmp_path, day, due, lambda: pytest.fail("unexpected fetch"))
 
 
 def test_retrieval_cutoff_hides_active_tape_until_bound_publication_is_visible(

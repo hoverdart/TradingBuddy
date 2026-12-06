@@ -470,6 +470,24 @@ observations are pending. The private deployment receipt
 `active-tape-deployment-20261205T175200600010Z.json` has SHA-256
 `6a8c2a5ec8e6bad07ba5b34d9e07e54ae4bbc50b64436832e8b35789466dc311`.
 
+An authenticated historical re-request on December 6 matched all 29
+Alpaca response pages byte for byte. Every attempt began with the tape
+and manifest already present. The recheck preserved both original files
+and saved the new HTTP receipts separately. The health check records
+four later matches and four unrecorded original publication times.
+
+| Session (ET) | Matched pages | Final new HTTP receipt (UTC) |
+| --- | ---: | --- |
+| Dec 1 | 7 | `2026-12-06T07:58:28.141271Z` |
+| Dec 2 | 7 | `2026-12-06T07:58:33.055385Z` |
+| Dec 3 | 7 | `2026-12-06T07:58:38.489287Z` |
+| Dec 4 | 8 | `2026-12-06T07:58:44.025631Z` |
+
+The [recheck command](../scripts/recheck_huber_active_receipts.py) is
+limited to due registered sessions with a retained active tape. It
+uses the collector's lock and skips the provider request when a
+matching receipt already exists.
+
 #### December 11 to 18 AC assertion handoff
 
 The active assertion expires at 5:00 p.m. Pacific on December 11.

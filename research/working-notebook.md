@@ -9089,3 +9089,22 @@ off-window launch checks. Private deployment receipt
 `20261206T075506716162Z` has SHA-256
 `498b07c600f8327b2aefafb7c19d5f0149ea48cb68011336ed3fa0d76dac2822`.
 The market-hours observation remains pending.
+
+### E511. Re-request the first four active quote tapes
+
+Alpaca returned a byte-for-byte match for all 29 pages in the archived
+December 1–4 XLF SIP active windows. Each new receipt records the
+December 6 retrieval and the exact page hash. The original tape and
+manifest files were preserved. Their original receipt and publication
+times remain unknown. These matches establish that the archive can be
+reproduced. The December 11 capture will test what a separate process
+can actually read during the H1 decision window.
+[Recheck command](../scripts/recheck_huber_active_receipts.py)
+
+Through December 4, the forward archive passed checks for 10 of 10
+daily symbol snapshots, 15 of 15 calendar quote windows, and all four
+due active quote tapes. The approved XLF/SPY historical replay inputs
+also reproduced 129,360 paired minutes across 334 exploration sessions
+and 32,370 paired minutes across 83 validation sessions. This audit
+measured source integrity and coverage.
+[Observer operations](../reports/v1-forward-observer-operations.md#independent-verification-of-the-first-four-active-xlf-tapes)
