@@ -1694,6 +1694,14 @@ against the completed quote archive. Live quote-age, spread, and
 heartbeat limits are pending review.
 [H1 market context](../research/working-notebook.md#e491-preserve-the-market-evidence-for-h1s-first-entry-check)
 
+The collector also records replies to its existing WebSocket keepalive
+on the same connection. The shadow record reports the latest reply age
+and any pending ping at 10:01. A reconnect starts a new record. The
+10:19 audit checks the saved prefix against the complete keepalive
+timeline. A preflight outside market hours observed a confirmed reply
+with no market messages. The scheduled market-hours run remains pending.
+[H1 transport check](../research/working-notebook.md#e492-record-iex-keepalive-evidence-at-the-h1-cutoff)
+
 #### Deployment preflight for December 6–11
 
 The preflight imported 55 distinct Python entry points referenced by

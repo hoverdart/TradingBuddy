@@ -16,6 +16,7 @@ from uuid import uuid4
 import pandas as pd
 from check_forward_coverage import DEFAULT_ROOT
 from opening_receipt_publication import marker_for, publish_timed_report
+from opening_transport_clock import KeepaliveConnection, transport_prefix
 from pydantic import ValidationError
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
@@ -231,8 +232,14 @@ def opening_archive(root, session, minutes):
     return base / session.isoformat()
 
 
-def websocket():
-    return connect(URL, open_timeout=5, close_timeout=2, max_size=256 * 1024)
+def websocket(*, record_transport=False):
+    return connect(
+        URL,
+        open_timeout=5,
+        close_timeout=2,
+        max_size=256 * 1024,
+        create_connection=KeepaliveConnection if record_transport else None,
+    )
 
 
 def initial_cutoff_grid(initial, opening, cutoff, minutes):
@@ -339,6 +346,7 @@ async def capture(
     subscriptions, interruptions, arrivals, revisions = [], [], [], []
     early = False
     status_interruptions = []
+    transport_epochs = []
     checkpoint_minutes = H1_ENTRY_MINUTES if record_h1_entry_cutoff else MODEL_MINUTES
     model_checkpoint = minutes == MODEL_MINUTES
     checkpoint = (
@@ -376,6 +384,7 @@ async def capture(
                     "quote_prefix_bytes": h1_quote_prefix_bytes,
                     "quote_prefix_sha256": h1_quote_prefix.hexdigest(),
                     "quote_frame_count": quote_frame_count,
+                    "transport_epochs": transport_prefix(transport_epochs, checkpoint.cutoff),
                 }
                 quotes.flush()
                 # Keep the prefix's file open for the sync even if capture finishes first.
@@ -397,7 +406,10 @@ async def capture(
             if datetime.now(UTC) >= deadline:
                 break
             try:
-                async with websocket() as stream:
+                connection = (
+                    websocket(record_transport=True) if record_h1_entry_cutoff else websocket()
+                )
+                async with connection as stream:
                     subscriptions.append(
                         await subscribe(
                             stream,
@@ -407,6 +419,14 @@ async def capture(
                             include_quotes=include_quotes,
                         )
                     )
+                    if record_h1_entry_cutoff:
+                        stream.keepalive_samples = []
+                        transport_epochs.append(
+                            {
+                                "subscription_at_utc": subscriptions[-1]["received_at"],
+                                "samples": stream.keepalive_samples,
+                            }
+                        )
                     while (now := datetime.now(UTC)) < deadline:
                         observe_cutoff(now)
                         waiting_for_cutoff = checkpoint is not None and publication is None
@@ -588,6 +608,7 @@ async def capture(
                     "h1_entry_publication_sha256": sha256(marker_for(checkpoint_path))
                     if h1_published
                     else None,
+                    "h1_transport_epochs": transport_epochs,
                     **(
                         {"h1_entry_publication_error": publication_error}
                         if publication_error

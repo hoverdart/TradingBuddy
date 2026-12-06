@@ -8576,3 +8576,31 @@ launches. The private readiness receipt `20261206T060810157660Z` has
 SHA-256 `a412b63a401b1f098e4b031d158f670f780a2235b51c448123d847d302673f7b`.
 The market run and live quote-age, spread, and heartbeat limits remain
 pending. Order submission remains disabled in v0.
+
+### E492. Record IEX keepalive evidence at the H1 cutoff
+
+The 45-minute collector now records the standard WebSocket Ping/Pong
+exchange on the authenticated IEX subscription. It uses the existing
+client keepalive cadence and timestamps each observed reply. The
+10:01 reader reports the last reply age, round trip, and any pending
+ping for the active subscription. A reconnect starts a new record.
+The quote-age, spread, and exchange-status evidence stays independently
+available to the reader. The trading heartbeat limit remains unresolved.
+[WebSocket Ping and Pong](https://www.rfc-editor.org/rfc/rfc6455.html#section-5.5.2) · [Keepalive recorder](../scripts/opening_transport_clock.py)
+
+The loopback rehearsal observed an automatic keepalive reply on a
+connection with no market messages. The cutoff rehearsal kept a reply
+observed just after 10:01 out of the saved record. Changing an earlier
+round trip in the finished archive caused the audit to fail. The
+existing verifier returned identical bytes on three synthetic captures
+and the December 4 market archive.
+[Rehearsal](../tests/test_opening_shadow_decision.py)
+
+On December 6 UTC, an off-hours preflight on the actual Alpaca IEX
+endpoint confirmed the SPY and XLF subscriptions and observed one reply
+with no market frames while waiting. Its monotonic round trip was
+70.502 ms. The private receipt `20261206T061236396793Z` has SHA-256
+`0f739e4ddb27055cb0305729db9941694cae8a6f2eee3d78a2832a5408801f95`.
+The December 11 jobs now use this recorder and passed their off-window
+launch checks. Deployment receipt `20261206T061308072569Z` has SHA-256
+`4121652c6d4087f6758b83e05c0483753195e036a9981c63977406e4e8b62109`.

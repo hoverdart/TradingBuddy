@@ -8,6 +8,8 @@ from pathlib import Path
 from threading import Event
 
 import pytest
+from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve
 
 
 @pytest.fixture
@@ -83,6 +85,50 @@ def test_missing_cutoff_prefix_still_records_an_abstention(shadow, monkeypatch, 
     assert entry["decision"]["no_trade_reason"] == "opening_cutoff_unavailable"
     assert entry["decision"]["proposed_side"] == "none"
     assert entry["published_at_utc"] == deadline.isoformat()
+
+
+def test_keepalive_records_a_reply_without_market_messages_and_resets_on_reconnect(shadow):
+    transport = importlib.import_module("opening_transport_clock")
+
+    async def quiet_connection(socket):
+        await socket.wait_closed()
+
+    async def read_keepalive():
+        async with serve(quiet_connection, "127.0.0.1", 0, ping_interval=None) as server:
+            port = server.sockets[0].getsockname()[1]
+            async with connect(
+                f"ws://127.0.0.1:{port}",
+                create_connection=transport.KeepaliveConnection,
+                ping_interval=0.01,
+                proxy=None,
+            ) as client:
+                subscribed = shadow.now_utc()
+                client.keepalive_samples = []
+                async with asyncio.timeout(3):
+                    while not any(
+                        "pong_observed_at_utc" in item for item in client.keepalive_samples
+                    ):
+                        await asyncio.sleep(0.002)
+                cutoff = shadow.now_utc() + timedelta(microseconds=1)
+                return subscribed, cutoff, client.keepalive_samples.copy()
+
+    subscribed, cutoff, samples = asyncio.run(read_keepalive())
+    first = subscribed.isoformat()
+    epochs = [{"subscription_at_utc": first, "samples": samples}]
+    prefix = transport.transport_prefix(epochs, cutoff)
+    evidence = transport.transport_at_cutoff(prefix, [subscribed], first, cutoff)
+    assert evidence["last_reply"]["round_trip_ns"] >= 0
+    assert shadow.stamp(evidence["last_reply"]["pong_observed_at_utc"]) >= subscribed
+
+    assert transport.transport_at_cutoff(prefix, [subscribed], None, cutoff) == {
+        "status": "no_active_subscription"
+    }
+    second = cutoff.isoformat()
+    prefix.append({"subscription_at_utc": second, "samples": []})
+    assert transport.transport_at_cutoff(prefix, [subscribed, cutoff], second, cutoff) == {
+        "status": "awaiting_sample",
+        "subscription_at_utc": second,
+    }
 
 
 @pytest.mark.parametrize("fail_publication", [False, True])
@@ -166,6 +212,9 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
         class Stream:
             frames = iter(messages)
 
+            def __init__(self, *, record_transport):
+                assert record_transport
+
             async def __aenter__(self):
                 return self
 
@@ -179,6 +228,22 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
                 if Clock.current == cutoff:
                     assert await asyncio.to_thread(checkpoint_written.wait, 5)
                 Clock.current, payload = next(self.frames)
+                if Clock.current == cutoff - 3 * tick:
+                    self.keepalive_samples.append(
+                        {
+                            "ping_started_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
+                            "pong_observed_at_utc": (cutoff - timedelta(seconds=1)).isoformat(),
+                            "round_trip_ns": 1_000_000_000,
+                        }
+                    )
+                if Clock.current == cutoff - tick:
+                    self.keepalive_samples.append(
+                        {"ping_started_at_utc": Clock.current.isoformat()}
+                    )
+                if Clock.current == cutoff + tick:
+                    self.keepalive_samples[-1].update(
+                        pong_observed_at_utc=Clock.current.isoformat(), round_trip_ns=2_000
+                    )
                 return json.dumps(payload)
 
         monkeypatch.setattr(probe, "websocket", Stream)
@@ -257,6 +322,17 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     }
     assert report["quote_evidence_at_cutoff"]["symbols"]["SPY"]["status"] == "unusable_quote"
     assert report["trading_status_at_cutoff"]["symbols"]["XLF"]["state"] == "exchange_halt"
+    assert report["transport_evidence_at_cutoff"] == {
+        "status": "ping_pending",
+        "subscription_at_utc": opening.isoformat(),
+        "last_ping_started_at_utc": (cutoff - tick).isoformat(),
+        "last_reply_age_us": 1_000_000,
+        "last_reply": {
+            "ping_started_at_utc": (cutoff - timedelta(seconds=2)).isoformat(),
+            "pong_observed_at_utc": (cutoff - timedelta(seconds=1)).isoformat(),
+            "round_trip_ns": 1_000_000_000,
+        },
+    }
     monkeypatch.setattr(shadow, "now_utc", lambda: publication_clock)
     decision = shadow.run_due(root, session, shadow.H1_ENTRY)
     assert decision["decision"]["no_trade_reason"] == "opening_bars_unavailable"
@@ -309,7 +385,13 @@ def test_h1_reader_uses_the_published_cutoff_and_reconciles_the_45_minute_archiv
     quote_path.write_bytes(original_quotes)
 
     manifest = archive / "manifest.json"
-    corrupt = {**json.loads(manifest.read_bytes()), "h1_entry_publication_sha256": "0" * 64}
+    completed = manifest.read_bytes()
+    changed = json.loads(completed)
+    changed["h1_transport_epochs"][0]["samples"][0]["round_trip_ns"] += 1
+    manifest.write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="keepalive prefix differs"):
+        shadow.verify_entry_after_capture(root, session, Clock.current)
+    corrupt = {**json.loads(completed), "h1_entry_publication_sha256": "0" * 64}
     manifest.write_text(json.dumps(corrupt))
     with pytest.raises(ValueError, match="differ from the completed capture manifest"):
         shadow.verify_entry_after_capture(root, session, Clock.current)

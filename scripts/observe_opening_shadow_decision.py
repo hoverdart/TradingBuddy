@@ -3,7 +3,7 @@
 import argparse
 import json
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
 from time import sleep
@@ -11,6 +11,7 @@ from time import sleep
 from check_forward_coverage import DEFAULT_ROOT
 from opening_quote_clock import quote_clock
 from opening_receipt_publication import checked, marker_for, publish_timed_report, read_timed_report
+from opening_transport_clock import transport_at_cutoff, transport_prefix
 from probe_alpaca_stream import (
     CAPTURE_START_FILE,
     FEED,
@@ -180,6 +181,10 @@ def read_prefix(root, session, as_of, checkpoint=OPENING):
                 archive, context, opening, cutoff, observed, available, prefix
             )
             timing["quote_evidence_at_cutoff"] = quote
+            if "transport_epochs" in context:
+                timing["transport_evidence_at_cutoff"] = transport_at_cutoff(
+                    context["transport_epochs"], subscriptions, quote["subscription_at_utc"], cutoff
+                )
         result = verify_live_cutoff(
             archive,
             sha256(raw).hexdigest(),
@@ -222,6 +227,16 @@ def verify_market_archive(archive, manifest, context, cutoff):
             stamp(item[time] if time else item) < cutoff for item in finished[len(observed) :]
         ):
             raise ValueError("H1 connection evidence differs from the completed capture manifest")
+    if "transport_epochs" in context:
+        recorded = manifest["h1_transport_epochs"]
+        end = stamp(manifest["finished_at"]) + timedelta(microseconds=1)
+        clocks = [stamp(item["received_at"]) for item in manifest["subscription_frames"]]
+        transport_at_cutoff(recorded, clocks, None, end)
+        if (
+            transport_prefix(recorded[: len(context["subscription_frames"])], cutoff)
+            != context["transport_epochs"]
+        ):
+            raise ValueError("H1 keepalive prefix differs from the completed capture manifest")
 
 
 def verify_entry_after_capture(root, session, as_of):
