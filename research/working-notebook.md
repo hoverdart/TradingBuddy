@@ -7301,3 +7301,47 @@ downloading after the opening cutoff. Original market receipts remain
 unobserved. A fixture with two zero-volume minutes showed how a valid
 minute grid can lose an opening input or the next session's prior close.
 [Registered input coverage](../reports/v1-forward-observer-operations.md#registered-huber-input-coverage-before-evaluation)
+
+### E449. Match the first and revised jobless claims editions for C26
+
+C26 asks whether an IWM opening recovery is less useful when the same
+claims release reports weekly increases in both initial and continuing
+claims. The comparator keeps the same opening rule and release dates.
+Each series uses its own seasonally adjusted count and published revised
+baseline. IWM represents broad U.S. small-cap exposure. Weak labor news
+can point toward softer earnings and lower expected rates at the same
+time, so the sign of the equity response is an open question.
+[IWM prospectus](https://www.ishares.com/us/literature/summary-prospectus/sp-ishares-russell-2000-etf-3-31.pdf) · [Boyd, Jagannathan and Hu](https://www.nber.org/papers/w8092)
+
+Five dated Labor Department PDFs supplied four consecutive release
+pairs. Both revised-series comparisons matched the original advance in
+each pair. Continuing claims referred to a week one Saturday earlier
+than initial claims. The Thanksgiving edition was released on Wednesday.
+
+| Dated release | Initial week ending | Initial advance | Continuing week ending | Continuing advance |
+| --- | --- | ---: | --- | ---: |
+| [November 5](https://oui.doleta.gov/press/2026/110526.pdf) | October 31 | 189,000 | October 24 | 1,718,000 |
+| [November 12](https://oui.doleta.gov/press/2026/111226.pdf) | November 7 | 200,000 | October 31 | 1,697,000 |
+| [November 19](https://oui.doleta.gov/press/2026/111926.pdf) | November 14 | 203,000 | November 7 | 1,763,000 |
+| [November 25](https://oui.doleta.gov/press/2026/112526.pdf) | November 21 | 189,000 | November 14 | 1,697,000 |
+| [December 3](https://oui.doleta.gov/press/2026/120326.pdf) | November 28 | 181,000 | November 21 | 1,730,000 |
+
+On December 3 the revised prior levels were 191,000 and 1,686,000.
+These produced the published initial and continuing changes of
+−10,000 and +44,000. The earlier advance levels were 189,000 and
+1,697,000. The archive keeps both versions and the later local receipt
+time. The study has no point-in-time market-expectations series.
+[December 3 release](https://oui.doleta.gov/press/2026/120326.pdf)
+
+The December 10 claims release shares its 8:30 a.m. Eastern slot with
+CPI and real earnings. It serves as a source timing rehearsal before
+an isolated claims-date design. The check records the publisher's
+dated PDF and local publication time. Both 8:31 and 8:36 a.m. polls
+are loaded, and a native preflight exited cleanly outside the window.
+The December 10 observations are pending.
+[Claims calendar](https://fred.stlouisfed.org/releases/calendar?rid=180&y=2026) · [BLS December calendar](https://www.bls.gov/schedule/2026/12_sched_list.htm)
+
+The five original PDF receipts reproduced from the private history
+archive. Its observation SHA-256 is
+`9ec6a92b50b140dda1c7916498788947b5a104270351130349fe095d2ee7b378`.
+[Claims source audit](../scripts/audit_ui_claims_vintages.py)

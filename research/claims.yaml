@@ -616,3 +616,28 @@ entries:
   - Counting productivity and unit labor costs as independent evidence despite the accounting relationship.
   - Interpreting the change as a market surprise or a direct measure of IWM constituents' wage costs.
   forward_evidence_shown: false
+- source_url: https://oui.doleta.gov/press/2026/120326.pdf
+  date: '2026-12-05'
+  creator: U.S. Department of Labor. C26 comparison proposed by TradingBuddy.
+  claim: 'C26 asks whether simultaneous weekly increases in seasonally adjusted
+    initial and continuing claims help filter an IWM opening recovery on isolated
+    claims release dates. Both arms use the same market setup and eligible dates.'
+  entry_pseudocode: 'Candidate only. Require the current and immediately preceding
+    dated claims editions available locally. Validate the original advance and the
+    current revision for each series. In the filtered arm, omit the long entry
+    when both published weekly changes are strictly positive. Define the opening
+    recovery, decision cutoff and market feed in a separate registration.'
+  exit_pseudocode: 'Keep the future entry, sizing, exit, costs and missed-fill
+    treatment fixed across arms. These remain unresolved.'
+  conditions:
+  - Use seasonally adjusted counts and each series' own reference week and revised baseline.
+  - Check the dated holiday calendar and log simultaneous scheduled releases before choosing comparison dates.
+  - Keep the December 10 source timing rehearsal separate from isolated market observations.
+  - Treat IWM as broad small-cap exposure and use a separate SPY context series.
+  expected_failure_modes:
+  - Comparing initial and continuing counts as if both referred to the same week.
+  - Replacing the previous advance print with the subsequent revision.
+  - Treating a weekly change as a surprise relative to market expectations.
+  - Assigning a joint CPI and claims reaction to claims alone.
+  - Discount-rate and cash-flow responses can work in opposite directions.
+  forward_evidence_shown: false
