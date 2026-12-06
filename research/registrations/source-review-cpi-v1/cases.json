@@ -1,0 +1,17 @@
+[
+  ["may-core-current", ["rate", "2026-05", "core", "2026-05"], "0.2", ["table-a-2026-05"], "table-a-2026-05", 0, "supported", ["table-a-2026-05"]],
+  ["may-core-prior-as-current", ["rate", "2026-05", "core", "2026-05"], "0.4", ["table-a-2026-05"], "table-a-2026-05", 0, "contradicted", ["table-a-2026-05"]],
+  ["may-goods-decline", ["rate", "2026-05", "goods", "2026-05"], "-0.1", ["table-a-2026-05"], "table-a-2026-05", 0, "supported", ["table-a-2026-05"]],
+  ["may-goods-reversed-sign", ["rate", "2026-05", "goods", "2026-05"], "0.1", ["table-a-2026-05"], "table-a-2026-05", 0, "contradicted", ["table-a-2026-05"]],
+  ["may-services-other-row", ["rate", "2026-05", "services", "2026-05"], "-0.1", ["table-a-2026-05"], "table-a-2026-05", 0, "contradicted", ["table-a-2026-05"]],
+  ["june-services-flat", ["rate", "2026-06", "services", "2026-06"], "0.0", ["table-a-2026-05", "table-a-2026-06"], "table-a-2026-06", 0, "supported", ["table-a-2026-06"]],
+  ["june-services-may-value", ["rate", "2026-06", "services", "2026-06"], "0.3", ["table-a-2026-05", "table-a-2026-06"], "table-a-2026-06", 0, "contradicted", ["table-a-2026-06"]],
+  ["june-core-only-may-edition", ["rate", "2026-06", "core", "2026-06"], "0.0", ["table-a-2026-05"], "table-a-2026-06", 0, "insufficient", []],
+  ["october-core-before-publication", ["rate", "2026-10", "core", "2026-10"], "0.3", ["table-a-2026-10"], "table-a-2026-10", -1, "insufficient", []],
+  ["october-goods-at-publication", ["rate", "2026-10", "goods", "2026-10"], "0.2", ["table-a-2026-10"], "table-a-2026-10", 0, "supported", ["table-a-2026-10"]],
+  ["api-core-at-publication", ["api-index", "core", "2026-10"], "339.900", ["table-a-2026-10", "bls-api-baseline"], "bls-api-baseline", 0, "supported", ["bls-api-baseline"]],
+  ["api-core-before-publication", ["api-index", "core", "2026-10"], "339.900", ["table-a-2026-10", "bls-api-baseline"], "bls-api-baseline", -1, "insufficient", []],
+  ["api-core-other-series", ["api-index", "core", "2026-10"], "168.631", ["table-a-2026-10", "bls-api-baseline"], "bls-api-baseline", 0, "contradicted", ["bls-api-baseline"]],
+  ["api-latest-november", ["api-latest"], "2026-11", ["bls-api-baseline"], "bls-api-baseline", 0, "contradicted", ["bls-api-baseline"]],
+  ["api-november-services-missing", ["api-index", "services", "2026-11"], "450.247", ["table-a-2026-10", "bls-api-baseline"], "bls-api-baseline", 0, "insufficient", []]
+]

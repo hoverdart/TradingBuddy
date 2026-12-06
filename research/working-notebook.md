@@ -8343,3 +8343,39 @@ without a daily report. All seven CPI samples were pending. The private
 readiness record `20261206T051220331686Z` has SHA-256
 `0c95526b2f6e1a69bbbf277065ead00e704de2ad5fc8384ce4bc99288c9e455f`.
 [Daily audit operations](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
+
+### E484. Test a second reviewer on fresh CPI evidence questions
+
+Freeze fifteen cases covering the May, June and October BLS Table A
+editions and the archived October BLS API baseline. The model saw only
+the evidence available at each case's local publication cutoff. The
+second pass used the same Qwen model and the same source packet, with
+the first answer supplied for review. A grounded match requires the
+exact verdict and the decisive citation set. A support verdict with an
+extra source that cannot establish the fact counts as unsupported.
+[Frozen protocol](registrations/source-review-cpi-v1/protocol.md)
+
+| Reviewer | Grounded matches | Unsupported approvals | Total model tokens | Sum of request times |
+| --- | ---: | ---: | ---: | ---: |
+| Structured CPI field check | 15/15 | 0 | 0 | — |
+| One Qwen pass | 5/15 | 10 | 6,541 | 2.82 s |
+| Qwen with a second pass | 4/15 | 1 | 14,601 | 5.05 s |
+
+The second pass abstained on 13 claims, including four of the five
+supported claims and all six contradicted claims. Both passes approved
+the October API index one microsecond before the API baseline became
+visible. The only visible source was the October Table A packet of
+monthly percentage changes. All 30 replies passed
+the format and citation visibility checks. The structured lookup was
+accurate for these fixed field questions. The fifteen cases share four
+source extracts and leave open-ended source retrieval unmeasured.
+
+The private run `tmpxfpsfttu` retained the frozen registration and both
+sets of raw responses. The result was available at
+`2026-12-06T05:19:52.032194Z`, with SHA-256
+`c4523c186ef91ea7f747cc8adb3202cf060788860034337b92485ab5e879cff0`.
+The first complete response set has SHA-256
+`ef606f9fef0020c772b6086cbe699da4000d71f23c1aa5036f41ce241dbfe79b`.
+An offline rescore reproduced the report byte for byte while opening
+only the two registered source archives.
+[CPI reviewer command](../scripts/evaluate_cpi_source_review.py)
