@@ -9275,3 +9275,25 @@ crash rehearsal receipt `20261206T083125825809Z.json` has SHA-256
 `b7f9c7dd3932270d9f538ff2c8fff89529ea2bf4da8dde4cc9aa06507e172a01`.
 The registered forward outcome remains pending.
 [Final report verification](../reports/v1-forward-observer-operations.md#verify-the-snapshots-used-by-the-final-report)
+
+### E519. Measure spread and displayed depth in the XLF active interval
+
+Rebuild the same December 1–4 SIP tapes and sample the latest event
+within each second of 10:01–10:30 a.m. Eastern. Of 6,960 seconds,
+6,936 support a spread and 6,897 support unambiguous depth. There
+were 39 seconds with price agreement and ambiguous displayed books,
+and 24 with no update. All 240 first-minute seconds supported a
+spread. The median spread across each full interval ranged from
+1.740 to 1.777 basis points. Among the unambiguous depth samples,
+each session's minimum displayed ask was 100 shares. The 10th
+percentiles ranged from 4,800 to 8,800 shares.
+
+These are historical quote conditions for reviewing the execution
+assumptions. The original local receipt times, queue position, and
+broker fills remain unknown. The diagnostic follows the registered
+window and leaves the replay assumptions frozen.
+
+The private `displayed-liquidity.json` under the December 4 audit has
+SHA-256 `001d8ff324145179175a2d6ca667a5a2abf1581b01e16237463a3c3d2bc691ee`.
+The earlier coverage report retained its original digest.
+[Daily quote conditions](../reports/v1-forward-observer-operations.md#active-interval-sip-quote-coverage-by-event-time)

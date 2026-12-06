@@ -693,6 +693,29 @@ The report under the private `huber-active-quote-clock-v1/2026-12-04`
 directory has SHA-256
 `078c1f008c931e813148efd6b27c817c04ec2f0f4f7b9fb42d7944ae56eeecd5`.
 
+The `--displayed-liquidity` view takes the latest event in each second
+of the registered window. Seconds without an update stay missing. When
+books at that event agree on price but differ on size or venue, the
+spread remains usable and depth stays unresolved. The first minute is
+also summarized separately. Alpaca reports SIP sizes in shares during
+these sessions, with the SIP rounding rules applied. [Alpaca size units](https://docs.alpaca.markets/us/v1.1/changelog/marketdata-bid-and-ask-size-display-change)
+
+| Session | Seconds with spread | Seconds with unambiguous depth | Median spread, bp | 10th-percentile ask size, shares |
+| --- | ---: | ---: | ---: | ---: |
+| December 1 | 1,736 | 1,731 | 1.752 | 5,500 |
+| December 2 | 1,732 | 1,715 | 1.740 | 8,400 |
+| December 3 | 1,733 | 1,726 | 1.777 | 4,800 |
+| December 4 | 1,735 | 1,725 | 1.758 | 8,800 |
+
+```sh
+uv run --no-sync python scripts/audit_huber_active_quote_clock.py \
+  --through 2026-12-04 --displayed-liquidity
+```
+
+This writes `displayed-liquidity.json` alongside the original coverage
+report. It measures displayed quotes by archival event time. Local
+receipt, queue position, and fills require separate evidence.
+
 Read the recovery logs in the private deployment:
 
 ```sh

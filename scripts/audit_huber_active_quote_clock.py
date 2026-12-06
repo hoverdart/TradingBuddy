@@ -10,22 +10,81 @@ from decimal import Decimal
 from hashlib import sha256
 from io import BytesIO
 from itertools import chain, groupby
+from math import ceil
 from pathlib import Path
+from statistics import median
 
 import collect_huber_active as active
 import pandas as pd
 from check_forward_health import DEFAULT_ROOT, active_quote_pages, active_request, due_sessions
+from check_sector_data_pilot import usable_quote
 from collect_huber_active_receipts import checked
-from opening_quote_clock import MINUTE, checkpoint_cadence
+from opening_quote_clock import MINUTE, checkpoint_cadence, event_books
+from quote_update_cadence import SECOND
 
 from tradingbuddy.data.access import _check
+from tradingbuddy.research.quote_price_agreement import price_agreement
 from tradingbuddy.research.registration import publish, verify_bindings
 
 ARCHIVE = Path("data/quarantine/huber-active-quote-clock-v1")
 REGISTRATION = "huber-account-v1"
 
 
-def project_minutes(records, start, end):
+def displayed_liquidity(minutes, start, duration):
+    """Take the last event within each second, without carrying a book forward."""
+    spreads, bids, asks = [], [], []
+    counts = Counter()
+    for minute in pd.date_range(start, start + duration, freq="min", inclusive="left"):
+        last_books = {
+            (stamp - minute) // SECOND: tuple(books.values())
+            for stamp, books in event_books(minutes.get(minute, ()), minute, feed="sip")
+        }
+        counts["no_update"] += MINUTE // SECOND - len(last_books)
+        for books in last_books.values():
+            status = price_agreement(
+                (row.get("bp"), row.get("ap"), usable_quote(row)) for row in books
+            )
+            if status != "two_sided_quote":
+                counts[status] += 1
+                continue
+            quote = books[0]
+            bid, ask = Decimal(quote["bp"]), Decimal(quote["ap"])
+            spreads.append((ask - bid) * 20_000 / (ask + bid))
+            if len(books) != 1:
+                counts["price_agreement_only"] += 1
+                continue
+            bid_size, ask_size = quote["bs"], quote["as"]
+            if int(bid_size) != bid_size or int(ask_size) != ask_size:
+                counts["invalid_share_count"] += 1
+                continue
+            bids.append(int(bid_size))
+            asks.append(int(ask_size))
+            counts["unambiguous_depth"] += 1
+
+    def depth(values):
+        if not values:
+            return None
+        ordered = sorted(values)
+        return {
+            "minimum": ordered[0],
+            "p10": ordered[ceil(len(ordered) / 10) - 1],
+            "median": median(ordered),
+        }
+
+    return {
+        "seconds": duration // SECOND,
+        "latest_status_counts": dict(counts),
+        "spread_sampled_seconds": len(spreads),
+        "median_spread_bps": str(round(median(spreads), 6)) if spreads else None,
+        "p90_spread_bps": str(round(sorted(spreads)[ceil(len(spreads) * 0.9) - 1], 6))
+        if spreads
+        else None,
+        "bid_displayed_shares": depth(bids),
+        "ask_displayed_shares": depth(asks),
+    }
+
+
+def project_minutes(records, start, end, *, include_liquidity=False):
     previous = start
     at_expiry = 0
     by_minute = {}
@@ -48,7 +107,7 @@ def project_minutes(records, start, end):
         }
         for minute in pd.date_range(start, end, freq="min", inclusive="left")
     ]
-    return {
+    result = {
         "minutes": intervals,
         "records_at_exclusive_expiry": at_expiry,
         "active_records": sum(row["records"] for row in intervals),
@@ -59,9 +118,16 @@ def project_minutes(records, start, end):
             Counter(row["latest_event_price_agreement"]["status"] for row in intervals)
         ),
     }
+    if include_liquidity:
+        result["displayed_liquidity"] = {
+            "size_units": "shares",
+            "first_minute": displayed_liquidity(by_minute, start, MINUTE),
+            "whole_interval": displayed_liquidity(by_minute, start, end - start),
+        }
+    return result
 
 
-def audit_session(folder, timing):
+def audit_session(folder, timing, *, include_liquidity=False):
     manifest = checked(folder / "manifest.json")
     if not manifest.is_file():
         return {"status": "missing_manifest"}
@@ -89,7 +155,7 @@ def audit_session(folder, timing):
             stream, count, size, start, end, expected["limit"], parse_float=Decimal
         )
         observations = chain.from_iterable(zip(stamps, rows, strict=True) for stamps, rows in pages)
-        coverage = project_minutes(observations, start, end)
+        coverage = project_minutes(observations, start, end, include_liquidity=include_liquidity)
     return {
         **proof,
         "status": "verified" if coverage["active_records"] else "empty",
@@ -99,7 +165,7 @@ def audit_session(folder, timing):
     }
 
 
-def audit(root, repo, through, now):
+def audit(root, repo, through, now, *, include_liquidity=False):
     binding = verify_bindings(repo, REGISTRATION)
     binding_path = checked(repo / "research/registrations" / REGISTRATION / "bindings.json")
     binding_raw = binding_path.read_bytes()
@@ -115,14 +181,20 @@ def audit(root, repo, through, now):
         if day > through:
             break
         try:
-            result = audit_session(checked(root / active.ARCHIVE / day.isoformat()), timing)
+            result = audit_session(
+                checked(root / active.ARCHIVE / day.isoformat()),
+                timing,
+                include_liquidity=include_liquidity,
+            )
         except (OSError, EOFError, ValueError, TypeError, KeyError, zlib.error) as error:
             result = {"status": "invalid", "reason": str(error)}
         sessions[day.isoformat()] = result
     if not sessions:
         raise ValueError("No registered active-interval sessions are due through that date")
     return {
-        "scope": "registered_active_quote_event_clock_coverage_only",
+        "scope": "registered_active_quote_displayed_liquidity"
+        if include_liquidity
+        else "registered_active_quote_event_clock_coverage_only",
         "registration": REGISTRATION,
         "registration_bindings_sha256": sha256(binding_raw).hexdigest(),
         "through_session_et": through.isoformat(),
@@ -135,18 +207,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--through", type=date.fromisoformat, required=True)
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--displayed-liquidity", action="store_true")
     args = parser.parse_args()
     try:
         root = _check(args.root, collection=True)
         if not root.is_dir():
             raise ValueError("Expected an existing private archive root")
         repo = Path(__file__).resolve().parents[1]
-        report = audit(root, repo, args.through, datetime.now(UTC))
+        report = audit(
+            root, repo, args.through, datetime.now(UTC), include_liquidity=args.displayed_liquidity
+        )
         incomplete = any(
             day["status"] in {"missing_manifest", "invalid"} for day in report["sessions"].values()
         )
         if not incomplete:
-            publish(checked(root / ARCHIVE / args.through.isoformat() / "coverage.json"), report)
+            name = "displayed-liquidity.json" if args.displayed_liquidity else "coverage.json"
+            publish(checked(root / ARCHIVE / args.through.isoformat() / name), report)
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

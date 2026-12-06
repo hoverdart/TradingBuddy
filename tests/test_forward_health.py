@@ -684,10 +684,44 @@ def test_active_clock_keeps_tied_updates_across_pages_and_leaves_empty_minutes(t
     assert second["records"] == 0
     assert third["latest_event"]["event_age_ns"] == 60_000_000_000
     assert report["minutes"][-1]["records"] == 0
+    assert "displayed_liquidity" not in report
+    liquidity = active_clock.audit_session(folder, timing, include_liquidity=True)[
+        "displayed_liquidity"
+    ]
+    assert liquidity["size_units"] == "shares"
+    first_minute = liquidity["first_minute"]
+    assert first_minute["latest_status_counts"] == {"no_update": 59, "price_agreement_only": 1}
+    assert first_minute["spread_sampled_seconds"] == 1
+    assert first_minute["ask_displayed_shares"] is None
+    whole = liquidity["whole_interval"]
+    assert whole["spread_sampled_seconds"] == 2 and whole["seconds"] == 1_740
+    assert whole["bid_displayed_shares"] == {"minimum": 200, "p10": 200, "median": 200}
+    assert whole["ask_displayed_shares"] == {"minimum": 300, "p10": 300, "median": 300}
     with (folder / "pages.gz").open("ab") as output:
         output.write(b"tampered")
     with pytest.raises(ValueError, match="Changed archived active SIP tape"):
         active_clock.audit_session(folder, timing)
+
+
+def test_displayed_liquidity_does_not_substitute_an_earlier_or_carried_book():
+    start = pd.Timestamp("2026-12-01T15:01:00Z")
+    sample = {"bp": 100, "ap": 101, "bs": 200, "as": 300, "bx": "P", "ax": "P"}
+    rows = [
+        (start, sample),
+        (start + timedelta(milliseconds=1), {**sample, "bp": 102}),
+        (start + timedelta(seconds=1), {**sample, "as": 1.5}),
+        (start + timedelta(seconds=2), sample),
+        (start + timedelta(seconds=2), {**sample, "ap": 102}),
+    ]
+    stats = active_clock.displayed_liquidity({start: rows}, start, timedelta(minutes=1))
+    assert stats["latest_status_counts"] == {
+        "no_update": 57,
+        "unusable_quote": 1,
+        "invalid_share_count": 1,
+        "conflicting_quotes": 1,
+    }
+    assert stats["spread_sampled_seconds"] == 1
+    assert stats["ask_displayed_shares"] is None
 
 
 def test_archive_refuses_holdout_alias(tmp_path, sessions, capsys):
