@@ -1035,6 +1035,101 @@ def resume_check(
     )
 
 
+def test_conflicting_receipt_blocks_reopened_entry_gate_and_supersedes_flat_shutdown(
+    tmp_path, opening
+):
+    orders = SyntheticOrderJournal.initialize(tmp_path / "orders.sqlite3", RUN, opening)
+    readiness = HaltJournal.initialize(tmp_path / "readiness.sqlite3", RUN)
+    shutdown = HaltJournal.initialize(tmp_path / "shutdown.sqlite3", RUN)
+    receipts = tmp_path / "shutdown-checks"
+    shutdown.record_shutdown("daily", at=DECISION + timedelta(milliseconds=150))
+    assert orders.append(update("activate", 100, 100))
+    cancellation = update("cancel", 200, 250)
+    assert orders.append(cancellation)
+    snapshot = independent_snapshot(
+        cancellation.available_at, held=0, cash=505, reserved=0, orders=()
+    )
+    cutoff = snapshot.available_at
+    inputs = {"statuses": [exchange_status("3", 125, 130)], "snapshot": snapshot}
+    assert resume_check(orders, readiness, "before-conflict", at=cutoff, **inputs).allowed
+    original_state = orders.replay(cutoff)
+    flat = check_synthetic_shutdown(
+        shutdown,
+        orders,
+        "daily",
+        snapshot,
+        as_of=cutoff,
+        max_snapshot_age=timedelta(seconds=2),
+        receipt_directory=receipts,
+    )
+    assert flat.state == "confirmed_flat"
+
+    redelivery = cancellation.model_copy(update={"available_at": cutoff})
+    assert not orders.append(redelivery)
+    assert orders.evidence_at(cutoff).receipts[-1] == cancellation
+    assert orders.evidence_at(cutoff).conflict is None
+    refused = cancellation.model_copy(
+        update={
+            "event_time": cancellation.event_time + timedelta(microseconds=1),
+            "available_at": cutoff,
+        }
+    )
+    with pytest.raises(ValueError, match="Conflicting receipt requires reconciliation"):
+        orders.append(refused)
+    reopened = SyntheticOrderJournal(orders.path, RUN)
+    assert reopened.replay(cutoff) == original_state
+    assert reopened.evidence_at(cutoff - timedelta(microseconds=1)).conflict is None
+    conflict = reopened.evidence_at(cutoff).conflict
+    assert conflict is not None and conflict.refused_receipt == refused
+    second = refused.model_copy(update={"available_at": cutoff + timedelta(milliseconds=2)})
+    with pytest.raises(ValueError, match="Conflicting receipt requires reconciliation"):
+        reopened.append(second)
+    assert reopened.evidence_at(second.available_at).conflict == conflict
+
+    latest_snapshot = independent_snapshot(cutoff, held=0, cash=505, reserved=0, orders=())
+    blocked = resume_check(
+        reopened,
+        HaltJournal(readiness.path, RUN),
+        "after-conflict",
+        at=latest_snapshot.available_at,
+        statuses=inputs["statuses"],
+        snapshot=latest_snapshot,
+    )
+    assert not blocked.allowed and blocked.reasons == ("order_receipt_conflict",)
+    assert all(verify_synthetic_resume_sources(attempt, reopened) for attempt in readiness.audit())
+    assert latest_synthetic_shutdown_check(shutdown, "daily", receipts) == flat
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve().parents[1] / "scripts/check_synthetic_shutdown_status.py"),
+        "--halt-journal",
+        str(shutdown.path),
+        "--order-journal",
+        str(orders.path),
+        "--receipt-directory",
+        str(receipts),
+        "--run-id",
+        RUN,
+        "--shutdown-id",
+        "daily",
+    ]
+    status = subprocess.run(command, capture_output=True, text=True, timeout=10)
+    assert status.returncode == 3, status.stdout
+    observed = json.loads(status.stdout)
+    assert observed["state"] == "account_unverified"
+    assert observed["reasons"] == ["order_receipt_conflict"]
+    assert cutoff.isoformat() in observed["detail"]
+    assert observed["held_shares"] is None and observed["open_order_count"] is None
+    current = check_synthetic_shutdown(
+        shutdown,
+        reopened,
+        "daily",
+        latest_snapshot,
+        as_of=latest_snapshot.available_at,
+        max_snapshot_age=timedelta(seconds=2),
+    )
+    assert current.state == "account_unverified" and current.reasons == ("order_receipt_conflict",)
+
+
 def test_status_disconnect_latches_across_restart_and_only_enters_evidence_at_its_cutoff(
     tmp_path, opening, partial_fill
 ):

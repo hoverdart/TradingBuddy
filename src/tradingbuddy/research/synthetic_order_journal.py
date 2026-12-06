@@ -148,12 +148,15 @@ def receipt_key(event: Receipt) -> tuple[str, str]:
     return "update", event.event_id
 
 
-def _evidence_hash(fixture: SyntheticLimitFixture, visible: Sequence[Receipt]) -> str:
-    payload = {
-        "fixture": fixture.model_dump(mode="json"),
-        "receipts": [receipt.model_dump(mode="json") for receipt in visible],
-    }
-    return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")))
+def same_event(committed: Receipt, delivered: Receipt) -> bool:
+    return committed == delivered.model_copy(update={"available_at": committed.available_at})
+
+
+class OrderReceiptConflict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    available_at_utc: UTCDateTime
+    refused_receipt: Receipt
 
 
 @dataclass(frozen=True)
@@ -162,15 +165,28 @@ class OrderJournalEvidence:
     cutoff: datetime
     fixture: SyntheticLimitFixture
     receipts: tuple[Receipt, ...]
+    conflict: OrderReceiptConflict | None = None
 
     @property
     def sha256(self) -> str:
-        return _evidence_hash(self.fixture, self.receipts)
+        payload = {
+            "fixture": self.fixture.model_dump(mode="json"),
+            "receipts": [receipt.model_dump(mode="json") for receipt in self.receipts],
+        }
+        if self.conflict is not None:
+            payload["receipt_conflict"] = self.conflict.model_dump(mode="json")
+        return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")))
 
     def replay_at(self, *cutoffs: datetime):
         if any(utc(cutoff) > self.cutoff for cutoff in cutoffs):
             raise ValueError("Replay exceeds the order evidence cutoff")
         return tuple(self.fixture.replay(self.receipts, cutoff) for cutoff in cutoffs)
+
+
+@dataclass(frozen=True)
+class SubsequentOrderEvidence:
+    newest_receipt_at: datetime | None
+    conflict: OrderReceiptConflict | None
 
 
 class SyntheticOrderJournal:
@@ -272,25 +288,70 @@ class SyntheticOrderJournal:
             receipts.append(event)
         return fixture, tuple(receipts)
 
+    def _load_conflict(self, connection, receipts) -> OrderReceiptConflict | None:
+        # Older journals have no conflict table until their first conflicting delivery.
+        if not connection.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'receipt_conflict'"
+        ).fetchone():
+            return None
+        row = connection.execute(
+            "SELECT payload, sha256 FROM receipt_conflict WHERE singleton = 1"
+        ).fetchone()
+        if row is None or digest(row[0]) != row[1]:
+            raise ValueError("Synthetic receipt conflict digest disagrees")
+        conflict = OrderReceiptConflict.model_validate_json(row[0])
+        refused = conflict.refused_receipt
+        committed = next(
+            (item for item in receipts if receipt_key(item) == receipt_key(refused)), None
+        )
+        if (
+            committed is None
+            or same_event(committed, refused)
+            or conflict.available_at_utc < max(committed.available_at, refused.available_at)
+        ):
+            raise ValueError("Synthetic receipt conflict disagrees with the committed receipt")
+        return conflict
+
+    def _record_conflict(self, connection, receipts, event):
+        if self._load_conflict(connection, receipts) is not None:
+            return
+        connection.execute(
+            """CREATE TABLE receipt_conflict (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                payload TEXT NOT NULL, sha256 TEXT NOT NULL
+            )"""
+        )
+        conflict = OrderReceiptConflict(
+            available_at_utc=max(event.available_at, receipts[-1].available_at),
+            refused_receipt=event,
+        )
+        payload = conflict.model_dump_json()
+        connection.execute(
+            "INSERT INTO receipt_conflict VALUES (1, ?, ?)", (payload, digest(payload))
+        )
+
     def append(self, event: Receipt) -> bool:
-        """Commit a new admissible receipt. Report an identical retry as already present."""
+        """Commit a new receipt or keep the first availability time for a redelivery."""
         key = receipt_key(event)
         with closing(self._connect()) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             fixture, receipts = self._load(connection)
             previous = next((item for item in receipts if receipt_key(item) == key), None)
             if previous is not None:
-                if previous != event:
-                    raise ValueError("Conflicting receipt requires reconciliation")
-                return False
-            if receipts and event.available_at < receipts[-1].available_at:
-                raise ValueError("Receipt predates the committed journal cutoff")
-            fixture.replay((*receipts, event), event.available_at)
-            payload = event.model_dump_json()
-            connection.execute(
-                "INSERT INTO receipts (kind, event_id, payload, sha256) VALUES (?, ?, ?, ?)",
-                (*key, payload, digest(payload)),
-            )
+                if same_event(previous, event):
+                    return False
+                self._record_conflict(connection, receipts, event)
+            else:
+                if receipts and event.available_at < receipts[-1].available_at:
+                    raise ValueError("Receipt predates the committed journal cutoff")
+                fixture.replay((*receipts, event), event.available_at)
+                payload = event.model_dump_json()
+                connection.execute(
+                    "INSERT INTO receipts (kind, event_id, payload, sha256) VALUES (?, ?, ?, ?)",
+                    (*key, payload, digest(payload)),
+                )
+        if previous is not None:
+            raise ValueError("Conflicting receipt requires reconciliation")
         return True
 
     def _snapshot(self) -> tuple[SyntheticLimitFixture, tuple[Receipt, ...]]:
@@ -310,45 +371,56 @@ class SyntheticOrderJournal:
         """Bind a verification to the opening fixture and receipts visible at its cutoff."""
         return self.evidence_at(as_of).sha256
 
-    def newest_receipt_after(self, evidence: OrderJournalEvidence) -> datetime | None:
-        """Verify a historical prefix and inspect its successor from one committed snapshot."""
-        fixture, receipts = self._snapshot()
+    def subsequent_evidence(self, evidence: OrderJournalEvidence) -> SubsequentOrderEvidence:
+        """Check for receipts or a conflict outside a previously verified snapshot."""
+        with committed_snapshot(self._connect) as connection:
+            fixture, receipts = self._load(connection)
+            conflict = self._load_conflict(connection, receipts)
         visible = tuple(receipt for receipt in receipts if receipt.available_at <= evidence.cutoff)
-        if evidence.run_id != self.run_id or _evidence_hash(fixture, visible) != evidence.sha256:
+        original = OrderJournalEvidence(
+            self.run_id, evidence.cutoff, fixture, visible, conflict if evidence.conflict else None
+        )
+        if evidence.run_id != self.run_id or original.sha256 != evidence.sha256:
             raise ValueError("Shutdown order evidence changed during account verification")
-        return max(
-            (
-                receipt.available_at
-                for receipt in receipts
-                if receipt.available_at > evidence.cutoff
-            ),
-            default=None,
+        return SubsequentOrderEvidence(
+            newest_receipt_at=receipts[-1].available_at if len(receipts) > len(visible) else None,
+            conflict=conflict if evidence.conflict is None else None,
         )
 
     def evidence_at(
-        self, as_of: datetime, *, receipt_count: int | None = None
+        self,
+        as_of: datetime,
+        *,
+        receipt_count: int | None = None,
+        conflict_seen: bool | None = None,
     ) -> OrderJournalEvidence:
         """Read the visible receipts, optionally bounded by a previously retained prefix."""
         cutoff = utc(as_of)
-        fixture, receipts = self._snapshot()
+        with committed_snapshot(self._connect) as connection:
+            fixture, receipts = self._load(connection)
+            conflict = self._load_conflict(connection, receipts)
         if receipt_count is None:
             visible = tuple(receipt for receipt in receipts if receipt.available_at <= cutoff)
         else:
             visible = receipts[:receipt_count]
             if len(visible) != receipt_count or any(row.available_at > cutoff for row in visible):
                 raise ValueError("Retained receipt count disagrees with the order journal cutoff")
-        return OrderJournalEvidence(self.run_id, cutoff, fixture, visible)
+        if conflict_seen is False or (conflict is not None and conflict.available_at_utc > cutoff):
+            conflict = None
+        if conflict_seen is True and conflict is None:
+            raise ValueError("Retained receipt conflict is missing from the visible order journal")
+        return OrderJournalEvidence(self.run_id, cutoff, fixture, visible, conflict)
 
     def timeline(
         self, as_of: datetime, *, quote_tape: Iterable[MarketObservation] | None = None
     ) -> dict:
         """Show the states and newly visible receipts at each cutoff in one journal snapshot."""
         cutoff = utc(as_of)
-        fixture, receipts = self._snapshot()
+        evidence = self.evidence_at(cutoff)
+        fixture, visible = evidence.fixture, evidence.receipts
         opening = fixture.intent.available_at
         if cutoff < opening:
             raise ValueError("The synthetic opening decision is after the timeline cutoff")
-        visible = tuple(receipt for receipt in receipts if receipt.available_at <= cutoff)
         by_cutoff = defaultdict(list)
         for receipt in visible:
             by_cutoff[receipt.available_at].append(receipt.model_dump(mode="json"))
@@ -384,9 +456,11 @@ class SyntheticOrderJournal:
             "scope": "synthetic_order_journal_timeline",
             "run_id": self.run_id,
             "as_of_utc": cutoff.isoformat(),
-            "order_journal_sha256": _evidence_hash(fixture, visible),
+            "order_journal_sha256": evidence.sha256,
             "checkpoints": states,
         }
+        if evidence.conflict is not None:
+            report["receipt_conflict"] = evidence.conflict.model_dump(mode="json")
         report.update(
             fixture.model_dump(mode="json", include={"settlement_notice", "require_broker_order"})
         )

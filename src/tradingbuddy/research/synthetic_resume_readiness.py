@@ -71,6 +71,7 @@ class SyntheticResumeEvidence(BaseModel):
     order_receipt_count: int | None = Field(
         default=None, ge=0, exclude_if=lambda count: count is None
     )
+    order_conflict_seen: bool = Field(default=False, exclude_if=lambda seen: not seen)
     reconciled_cash_sha256: str | None = None
     calendar: SyntheticCalendarEvidence | None = Field(
         default=None, exclude_if=lambda evidence: evidence is None
@@ -80,8 +81,10 @@ class SyntheticResumeEvidence(BaseModel):
     def require_entry_calendar(self) -> "SyntheticResumeEvidence":
         if (self.kind == "synthetic_entry_v1") != (self.calendar is not None):
             raise ValueError("Session-scoped readiness requires calendar evidence")
-        if self.order_receipt_count is not None and self.order_journal_sha256 is None:
-            raise ValueError("Retained receipt count requires an order journal digest")
+        if (
+            self.order_receipt_count is not None or self.order_conflict_seen
+        ) and self.order_journal_sha256 is None:
+            raise ValueError("Retained order evidence requires an order journal digest")
         return self
 
 
@@ -214,7 +217,11 @@ def verify_synthetic_resume_sources(
         raise ValueError("Unscoped restart evidence contains a session blocker")
     if evidence.order_journal_sha256 is None:
         return False
-    orders = order_journal.evidence_at(cutoff, receipt_count=evidence.order_receipt_count)
+    orders = order_journal.evidence_at(
+        cutoff,
+        receipt_count=evidence.order_receipt_count,
+        conflict_seen=evidence.order_conflict_seen,
+    )
     if orders.sha256 != evidence.order_journal_sha256:
         raise ValueError("Readiness source evidence disagrees with the order journal")
     status = _exchange_status(evidence, cutoff)
@@ -313,6 +320,7 @@ def check_synthetic_resume(
                 update={
                     "order_journal_sha256": orders.sha256,
                     "order_receipt_count": len(orders.receipts),
+                    "order_conflict_seen": orders.conflict is not None,
                     "reconciled_cash_sha256": _cash_digest(cash),
                 }
             )

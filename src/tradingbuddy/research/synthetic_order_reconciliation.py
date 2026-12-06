@@ -130,7 +130,12 @@ def reconcile_recovered_order(
         return RecoveryCheck(False, False, ("snapshot_stale",))
 
     try:
-        reported_time, current = journal.replay_at(snapshot.event_time, cutoff)
+        evidence = (
+            journal.evidence_at(cutoff) if isinstance(journal, SyntheticOrderJournal) else journal
+        )
+        if evidence.conflict is not None and evidence.conflict.available_at_utc <= cutoff:
+            return RecoveryCheck(False, False, ("order_receipt_conflict",))
+        reported_time, current = evidence.replay_at(snapshot.event_time, cutoff)
     except (OSError, sqlite3.Error, ValueError):
         return RecoveryCheck(False, False, ("journal_unavailable",))
     wallet, orders, _ = reported_time

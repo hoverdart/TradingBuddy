@@ -15,7 +15,10 @@ from buddycore.contracts import utc
 from buddycore.halt import HaltJournal
 from tradingbuddy.data.access import _check
 from tradingbuddy.research.registration import publish
-from tradingbuddy.research.synthetic_order_journal import SyntheticOrderJournal
+from tradingbuddy.research.synthetic_order_journal import (
+    SubsequentOrderEvidence,
+    SyntheticOrderJournal,
+)
 from tradingbuddy.research.synthetic_order_reconciliation import (
     SyntheticAccountSnapshot,
     reconcile_recovered_order,
@@ -139,8 +142,8 @@ def latest_synthetic_shutdown_check(
 
 def verify_shutdown_order_evidence(
     report: SyntheticShutdownCheck, order_journal: SyntheticOrderJournal, receipt_directory: Path
-) -> datetime | None:
-    """Reconstruct a retained account check and report the newest later receipt if present."""
+) -> SubsequentOrderEvidence:
+    """Reconstruct a retained account check and identify evidence outside its snapshot."""
     if report.state not in RECONCILED_STATES or order_journal.run_id != report.run_id:
         raise ValueError("Shutdown order evidence scope disagrees")
     root = _check(receipt_directory, collection=True)
@@ -148,7 +151,8 @@ def verify_shutdown_order_evidence(
     order_path = _evidence_path(receipt, "order")
     if not order_path.is_file():
         raise ValueError("Shutdown order evidence was not retained")
-    orders = order_journal.evidence_at(report.checked_at)
+    # A matching account could only be retained before a conflicting receipt was known.
+    orders = order_journal.evidence_at(report.checked_at, conflict_seen=False)
     order_digest = orders.sha256
     if json.loads(order_path.read_bytes()) != {"order_journal_sha256": order_digest}:
         raise ValueError("Shutdown order evidence disagrees with the journal")
@@ -181,7 +185,7 @@ def verify_shutdown_order_evidence(
         report.open_order_count,
     ) != (state, reasons, snapshot.held_shares, len(snapshot.open_orders)):
         raise ValueError("Shutdown account evidence does not reproduce the retained account state")
-    return order_journal.newest_receipt_after(orders)
+    return order_journal.subsequent_evidence(orders)
 
 
 def check_synthetic_shutdown(

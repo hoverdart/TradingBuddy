@@ -2342,6 +2342,17 @@ The two offline cases replay a one-share partial fill and a four-share
 full fill. They exercise the operator command before the late receipt,
 after it, and after an independent account snapshot is retained.
 
+#### A conflicting order receipt across restart
+
+The synthetic order journal holds the first conflicting receipt for
+the run. A redelivery that changes only when the same event was seen
+keeps the original receipt. When the same ID carries different event
+details, a fresh account check records `order_receipt_conflict` and
+blocks new entries. The status command also flags an older flat report
+and suppresses its account quantities. The prior decision remains
+auditable at the evidence it originally saw.
+[Conflict restart rehearsal](../research/working-notebook.md#e502-preserve-a-conflicting-execution-receipt-across-restart)
+
 #### Reproduce a synthetic readiness verdict
 
 ```sh

@@ -8871,3 +8871,25 @@ passed an off-window launch. Private deployment receipt
 `20261206T070454766651Z` has SHA-256
 `d09a3efe45c3610626241713f32f34feed786a3b8cc28f4ebcc46b845d10f8b7`.
 The market-hours handoff remains pending.
+
+### E502. Preserve a conflicting execution receipt across restart
+
+The synthetic execution journal now saves the first delivery that
+reuses a fill or order-update ID with different event details. The
+refused receipt stays separate from the committed order history.
+An ordinary redelivery keeps the original availability time and
+adds no receipt. A matching account snapshot cannot clear a recorded
+conflict, and the shutdown status command withdraws an earlier flat
+report when the conflict is discovered.
+[Order journal](../src/tradingbuddy/research/synthetic_order_journal.py) · [Shutdown status](../scripts/check_synthetic_shutdown_status.py)
+
+The regression test records the conflict at the same clock as an
+earlier decision. Both readiness decisions still reproduce from the
+evidence each had at the time. A separate offline drill killed the
+writer immediately after the conflict committed. A fresh process
+reopened the journal, found the same two admitted order updates, and
+blocked a new decision with `order_receipt_conflict`.
+
+Private drill receipt `20261206T071008021100Z` has SHA-256
+`5f25e15886241d81379eaca5496234d0e23688d892d7e686037fac0bcd959131`.
+The supervised paper-broker recovery drill is still pending.
