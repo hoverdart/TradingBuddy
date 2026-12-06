@@ -9775,3 +9775,45 @@ calendar triggers. Private
 `c26-claims-cutoff-evidence-b9cr13u8/deployment.json` has SHA-256
 `31b47f4e38b41aeaac687c7ec1f4d4d3c14ed382c0d7c3999478e3d3d2d01fcc`.
 [C26 opening observer](../scripts/observe_ui_claims_market.py) · [Release coverage](../reports/v1-forward-observer-operations.md#prospective-release-research-coverage)
+
+### E537. Count historical dates on both sides of the C26 claims condition
+
+The 2025 Department of Labor archive fixes 46 release dates. The cohort
+audit uses each edition's published weekly changes for initial and
+continuing claims. Both changes must be strictly positive to qualify.
+The comparator includes the other verified pairs. January 2 lacks a
+preceding edition inside the archive. November 20 has a reference-week
+gap. Both dates remain visible as unmatched. [DOL release archive](https://oui.doleta.gov/unemploy/archive.asp)
+
+| Input coverage | Both increased | Other verified pair |
+| --- | ---: | ---: |
+| All verified consecutive pairs | 8 | 36 |
+| Regular sessions with verified pairs | 8 | 34 |
+| Complete 30-minute regular-session IEX opening | 6 | 31 |
+| Complete 30-minute regular-session SIP opening | 8 | 34 |
+| Complete regular-session opening in both feeds | 6 | 31 |
+
+IEX missed IWM opening minutes on two dates in the both-increased
+group, January 23 and May 29. Each feed keeps its own coverage. The
+six complete IEX examples are spread across the first three quarters
+as 3, 1, and 2. Fourth-quarter coverage includes five complete
+regular-session openings in each feed, all in the other group.
+
+These counts support a data and protocol rehearsal. An isolated
+release study still requires a historical screen for simultaneous
+announcements and a separate, frozen evaluation. The original market
+receipt clocks are unknown. This audit uses the recorded historical
+REST responses and leaves strategy outcomes unevaluated.
+
+```sh
+uv run --no-sync python scripts/audit_c26_historical_openings.py cohort \
+  --claims-archive tmp9cl4mf0g --iex-archive tmpv5ypdjtg --sip-archive tmpp5ji0ptz
+```
+
+The three archives reproduced the cohort at the last source's local
+publication boundary. One microsecond earlier the result was unavailable.
+The verification blocked network activity and reads outside the three
+selected data archives. Private `c26-2025-input-cohort-afdm5rif/cohort.json`
+has SHA-256
+`ba11b5c718e75e0058e32c9147536886f031004c2da9670bc6b5cddd5f94a137`.
+[C26 cohort audit](../scripts/audit_c26_historical_openings.py)

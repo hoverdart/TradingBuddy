@@ -32,6 +32,7 @@ ARCHIVES = {
 SYMBOLS = history.market.SYMBOLS
 MINUTE = timedelta(minutes=1)
 OPENING_MINUTES = history.market.OPENING_MINUTES
+CLAIMS_GROUPS = ("both_increased", "other_verified_pair")
 
 
 def plan(source, *, feed="iex"):
@@ -233,7 +234,79 @@ def compare_coverage(iex, sip):
     }
 
 
-def compare_archives(root, source, args, cutoff):
+def claims_group_counts(rows):
+    totals = dict.fromkeys(CLAIMS_GROUPS, 0)
+    by_quarter = {f"Q{number}": dict.fromkeys(CLAIMS_GROUPS, 0) for number in range(1, 5)}
+    for day, row in rows:
+        group = row["claims_group"]
+        quarter = f"Q{(date.fromisoformat(day).month - 1) // 3 + 1}"
+        totals[group] += 1
+        by_quarter[quarter][group] += 1
+    return {"totals": totals, "by_quarter": by_quarter}
+
+
+def cohort_report(source, iex, sip, comparison):
+    """Count eligible inputs for the existing claims condition without running a strategy."""
+    if source["report_sha256"] != comparison["claims_archive_sha256"]:
+        raise ValueError("Opening bars refer to a different DOL edition archive")
+    rows = {}
+    for label, scope in iex["dates"].items():
+        matched = scope["claims_pair_status"] == "verified_pair"
+        changes = (
+            {
+                series: source["edition_facts"][label][series]["published_weekly_change"]
+                for series in claims.SERIES
+            }
+            if matched
+            else {}
+        )
+        group = None
+        if matched:
+            group = (
+                "both_increased"
+                if all(change > 0 for change in changes.values())
+                else "other_verified_pair"
+            )
+        complete = {
+            report["feed"]: report["coverage"][label].get("paired_minutes") == OPENING_MINUTES
+            for report in (iex, sip)
+        }
+        rows[label] = {
+            "claims_group": group,
+            "claims_pair_status": scope["claims_pair_status"],
+            "calendar_status": scope["calendar_status"],
+            "published_weekly_changes": changes,
+            "full_paired_opening": complete,
+        }
+    matched = [(label, row) for label, row in rows.items() if row["claims_group"] is not None]
+    regular = [
+        (label, row) for label, row in matched if row["calendar_status"] == "regular_session"
+    ]
+    complete = {
+        feed: claims_group_counts(
+            (label, row) for label, row in regular if row["full_paired_opening"][feed]
+        )
+        for feed in ARCHIVES
+    }
+    return {
+        "status": "input_coverage_measured",
+        "scope": "c26_2025_claims_condition_input_coverage",
+        "claims_archive_sha256": source["report_sha256"],
+        "source_reports": comparison["feeds"],
+        "availability_basis": "historical_rest_retrieval",
+        "original_opening_availability": "unverified",
+        "simultaneous_release_screen": "unverified",
+        "verified_pairs": claims_group_counts(matched),
+        "regular_session_verified_pairs": claims_group_counts(regular),
+        "full_regular_openings_by_feed": complete,
+        "full_regular_openings_in_both_feeds": claims_group_counts(
+            (label, row) for label, row in regular if all(row["full_paired_opening"].values())
+        ),
+        "dates": rows,
+    }
+
+
+def compare_archives(root, source, args, cutoff, *, cohort=False):
     published = []
     for feed, name in (("iex", args.iex_archive), ("sip", args.sip_archive)):
         folder = archive_folder(checked(root / ARCHIVES[feed]), name)
@@ -241,18 +314,20 @@ def compare_archives(root, source, args, cutoff):
         if receipt is None:
             return {"status": "not_observed"}
         published.append((feed, folder, receipt))
-    edition_archive = claims.verify(source, cutoff)
+    edition_archive = claims.verify(source, cutoff, include_facts=cohort)
     reports = [
         verify(folder, plan(edition_archive, feed=feed), receipt)
         for feed, folder, receipt in published
     ]
-    return compare_coverage(*reports)
+    comparison = compare_coverage(*reports)
+    return cohort_report(edition_archive, *reports, comparison) if cohort else comparison
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "mode", choices=("plan", "collect", "verify", "collect-gaps", "verify-gaps", "compare")
+        "mode",
+        choices=("plan", "collect", "verify", "collect-gaps", "verify-gaps", "compare", "cohort"),
     )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--claims-archive", required=True)
@@ -265,22 +340,24 @@ def main():
     args = parser.parse_args()
     clock = now_utc()
     if args.as_of is not None and (
-        args.mode not in {"verify", "verify-gaps", "compare"} or args.as_of > clock
+        args.mode not in {"verify", "verify-gaps", "compare", "cohort"} or args.as_of > clock
     ):
         parser.error("Only read-only modes accept a past cutoff")
     if args.gap_archive is not None and args.mode != "verify-gaps":
         parser.error("Only verify-gaps accepts a gap archive name")
     if args.mode in {"collect-gaps", "verify-gaps"} and args.feed != "iex":
         parser.error("Exact-minute IEX gap checks require the IEX archive")
-    if args.mode != "compare" and (args.iex_archive is not None or args.sip_archive is not None):
-        parser.error("Use the feed-specific archive flags with compare")
+    if args.mode not in {"compare", "cohort"} and (
+        args.iex_archive is not None or args.sip_archive is not None
+    ):
+        parser.error("Use the feed-specific archive flags with compare or cohort")
     cutoff = args.as_of or clock
     try:
         root = _check(args.root, collection=True)
         parent = checked(root / ARCHIVES[args.feed])
         source = archive_folder(checked(root / claims.ARCHIVE), args.claims_archive)
-        if args.mode == "compare":
-            report = compare_archives(root, source, args, cutoff)
+        if args.mode in {"compare", "cohort"}:
+            report = compare_archives(root, source, args, cutoff, cohort=args.mode == "cohort")
         elif args.mode in {"collect-gaps", "verify-gaps"}:
             report = check_gaps(parent, source, args, cutoff)
         elif args.mode == "verify":

@@ -93,13 +93,13 @@ def pair_status(previous, current):
     return {"status": "verified_pair"}
 
 
-def reconstruct(folder):
+def archive_contents(folder):
     started = stamp(json.loads(checked(folder / "started.json").read_bytes())["started_at_utc"])
     index, body, clock = read_source(folder, "publisher-index", INDEX, started)
     if body is None:
         raise ValueError("The DOL publisher index was unavailable")
     days = edition_dates(body)
-    editions, pairs, previous = {}, {}, None
+    editions, facts, pairs, previous = {}, {}, {}, None
     for position, day in enumerate(days):
         label = day.isoformat()
         edition = None
@@ -111,6 +111,7 @@ def reconstruct(folder):
                 source.update(status="unverified_edition", reason=str(error))
             else:
                 source["status"] = "verified_edition"
+                facts[label] = edition
         editions[label] = source
         if position:
             pairs[label] = {
@@ -118,7 +119,7 @@ def reconstruct(folder):
                 **pair_status(previous, edition),
             }
         previous = edition
-    return {
+    report = {
         "scope": "dol_claims_2025_historical_edition_coverage",
         "first_seen_basis": "local_archive_http_receipt",
         "publisher_index": index,
@@ -131,6 +132,12 @@ def reconstruct(folder):
         "editions": editions,
         "pairs": pairs,
     }
+    return report, facts
+
+
+def reconstruct(folder):
+    report, _ = archive_contents(folder)
+    return report
 
 
 def collect(archive):
@@ -150,13 +157,14 @@ def collect(archive):
     return verify(folder, now_utc())
 
 
-def verify(folder, cutoff):
+def verify(folder, cutoff, *, include_facts=False):
     publication = read_timed_report(checked(folder / "observation.json"), cutoff)
     if publication is None:
         return {"status": "not_observed"}
     raw, available = publication
     report = json.loads(raw)
-    if report != reconstruct(folder) or stamp(report["last_source_received_at_utc"]) > available:
+    rebuilt, facts = archive_contents(folder)
+    if report != rebuilt or stamp(report["last_source_received_at_utc"]) > available:
         raise ValueError("DOL archive report disagrees with its receipts or publication clock")
     return {
         **report,
@@ -164,6 +172,7 @@ def verify(folder, cutoff):
         "archive": folder.name,
         "available_at_utc": available.isoformat(),
         "report_sha256": sha256(raw).hexdigest(),
+        **({"edition_facts": facts} if include_facts else {}),
     }
 
 

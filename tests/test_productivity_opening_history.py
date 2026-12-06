@@ -332,6 +332,66 @@ def test_c26_feed_comparison_binds_the_calendar_and_keeps_every_kind_of_gap(hist
         audit.compare_coverage(iex, sip)
 
 
+def test_c26_cohort_uses_strict_revised_weekly_changes_and_separate_feeds(history):
+    audit = importlib.import_module("audit_c26_historical_openings")
+    first, zero, gap, holiday = "2025-03-06", "2025-04-03", "2025-11-20", "2025-12-24"
+    dates = {
+        label: {
+            "calendar_status": "shortened_session" if label == holiday else "regular_session",
+            "claims_pair_status": "reference_week_gap" if label == gap else "verified_pair",
+        }
+        for label in (first, zero, gap, holiday)
+    }
+    changes = {first: (15000, 2000), zero: (0, 100), gap: (50, 100), holiday: (5, 10)}
+    source = {
+        "report_sha256": "dol-fixture",
+        "edition_facts": {
+            label: {
+                "initial_claims": {"published_weekly_change": pair[0]},
+                "continuing_claims": {"published_weekly_change": pair[1]},
+            }
+            for label, pair in changes.items()
+        },
+    }
+
+    def bars(feed, incomplete):
+        return {
+            "feed": feed,
+            "dates": dates,
+            "coverage": {
+                label: {"paired_minutes": 29 if label == incomplete else 30} for label in dates
+            },
+        }
+
+    iex, sip = bars("iex", first), bars("sip", zero)
+    comparison = {"claims_archive_sha256": "dol-fixture", "feeds": {"iex": {}, "sip": {}}}
+    report = audit.cohort_report(source, iex, sip, comparison)
+    assert report["verified_pairs"]["totals"] == {"both_increased": 2, "other_verified_pair": 1}
+    assert report["regular_session_verified_pairs"]["by_quarter"]["Q1"]["both_increased"] == 1
+    assert report["regular_session_verified_pairs"]["by_quarter"]["Q2"]["other_verified_pair"] == 1
+    assert report["full_regular_openings_by_feed"]["iex"]["totals"] == {
+        "both_increased": 0,
+        "other_verified_pair": 1,
+    }
+    assert report["full_regular_openings_by_feed"]["sip"]["totals"] == {
+        "both_increased": 1,
+        "other_verified_pair": 0,
+    }
+    assert report["full_regular_openings_in_both_feeds"]["totals"] == {
+        "both_increased": 0,
+        "other_verified_pair": 0,
+    }
+    assert report["dates"][gap]["claims_group"] is None
+    assert report["dates"][gap]["published_weekly_changes"] == {}
+    assert (
+        report["original_opening_availability"]
+        == report["simultaneous_release_screen"]
+        == "unverified"
+    )
+    with pytest.raises(ValueError, match="different DOL edition archive"):
+        audit.cohort_report(source, iex, sip, {**comparison, "claims_archive_sha256": "other"})
+
+
 def test_c26_gap_recheck_requests_both_endpoints_for_every_frozen_gap(
     history, tmp_path, monkeypatch
 ):
