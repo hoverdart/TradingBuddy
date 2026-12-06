@@ -55,10 +55,10 @@ def fred_claims(body):
     return releases
 
 
-def nyfed_calendar(body):
+def nyfed_calendar(body, *, month=date(2026, 12, 1)):
     soup = BeautifulSoup(body, "html.parser")
     visible = soup.get_text(" ", strip=True)
-    if "all Eastern Time" not in visible or "December 2026" not in visible:
+    if "all Eastern Time" not in visible or f"{month:%B %Y}" not in visible:
         raise ValueError("New York Fed calendar month or clock is absent")
     result = {}
     for node in soup.select("td span.ts-accordion-content"):
@@ -66,7 +66,7 @@ def nyfed_calendar(body):
         match = re.match(r"(\d{1,2})\s", cell_text)
         if match is None:
             continue
-        day = date(2026, 12, int(match[1]))
+        day = month.replace(day=int(match[1]))
         if day in result:
             raise ValueError("Duplicate day in the New York Fed calendar")
         entries = []

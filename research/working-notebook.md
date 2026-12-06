@@ -7612,3 +7612,34 @@ one microsecond earlier. The original historical receipt clocks and
 the next public release date remain unverified. The report SHA-256 is
 `cc32f8e96b58846abbb377ad551aefd823b9e752709c0cd6a3b64ba81965dec7`.
 [Source audit](../scripts/audit_nyfed_household_debt_vintages.py) · [Candidate ledger](claims.yaml)
+
+### E462. Identify what shared the C27 release day
+
+The New York Fed calendar and each advisory agree on the 11:00 a.m.
+Eastern household-credit release. Every date had an earlier event in
+that calendar. Six press releases identify a companion article, and
+each article carries an 11:00 a.m. publisher timestamp.
+
+| Edition | Earlier releases listed by the New York Fed, Eastern | Companion at 11:00 |
+| --- | --- | --- |
+| 2025 Q1 | 8:30 CPI | Student loan delinquency and credit scores |
+| 2025 Q2 | 8:30 trade balance, 10:00 ISM non-manufacturing | Mortgage market |
+| 2025 Q3 | 8:15 ADP employment, 10:00 ISM non-manufacturing | No article mentioned in the press release |
+| 2025 Q4 | 8:30 Employment Cost Index | Geographic differences in mortgage delinquency |
+| 2026 Q1 | 8:30 CPI | Student loan defaults and other credit |
+| 2026 Q2 | 10:00 existing home sales | Credit card delinquency measures |
+| 2026 Q3 | 8:30 CPI | Credit card delinquency by neighborhood income |
+
+The evidence supports studying the post-release bundle with the earlier
+announcements as context. It leaves the effect of the delinquency table
+alone unidentified. The calendar entries are scheduled times, and
+the article times come from publisher metadata. Historical local
+delivery remains unobserved.
+[May 2025 calendar](https://www.newyorkfed.org/research/calendars/i-may25.html) · [November 2025 calendar](https://www.newyorkfed.org/research/calendars/i-nov25.html) · [November 2026 companion article](https://libertystreeteconomics.newyorkfed.org/2026/11/a-look-at-the-wider-divide-in-credit-card-delinquency-by-income/)
+
+The private `tmpq_yi8mdk` report rebuilt from seven calendar and six
+article receipts, bound to the original household-credit audit. It
+became available at `2026-12-06T03:01:00.863913Z` and stayed hidden
+one microsecond earlier. Its SHA-256 is
+`5aaac96659a7a8915190abfa6dd93d7f8d05a9902ef36a04b2d23b16817122dd`.
+[Release context audit](../scripts/audit_nyfed_household_debt_context.py)
