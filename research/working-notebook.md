@@ -9297,3 +9297,25 @@ The private `displayed-liquidity.json` under the December 4 audit has
 SHA-256 `001d8ff324145179175a2d6ca667a5a2abf1581b01e16237463a3c3d2bc691ee`.
 The earlier coverage report retained its original digest.
 [Daily quote conditions](../reports/v1-forward-observer-operations.md#active-interval-sip-quote-coverage-by-event-time)
+
+### E520. Compare XLF quote conditions at midday and near the exit clock
+
+Use the four December 1–4 sessions already inspected for entry quote
+coverage. Take five-second windows starting at noon and the registered
+15:53 exit-decision clock, and read the existing 15:55 windows. The
+calendar selects the samples independently of any decisions or fills.
+
+The collection saved eight new SIP snapshots and verified all twelve
+windows against the original provider responses. Every one of the 60
+sampled seconds had one unambiguous latest two-sided book. Median
+spreads were between 1.744 and 1.772 basis points. The minimum sampled
+bid size was 800 shares at noon on December 4. The smallest bids in
+the later windows were 33,800 shares at 15:53 and 16,700 at 15:55.
+Each window covers five seconds. The samples leave continuous midday
+stop coverage and fills unresolved.
+
+Read-only replay reproduced the new report. The private calendar plan
+SHA-256 is `99be8a9dcb7f4a741f5a5979de35d6c3837aa92bcf0ea7ca0659b0e9320afadb`.
+The private `quote-context.json` SHA-256 is
+`3aa17a526bb683618146f2acfb0e042ef04aed1bb42ce0ac1b60ba328f994c5e`.
+[Calendar-selected quote comparison](../reports/v1-forward-observer-operations.md#calendar-selected-exit-quote-comparison)

@@ -16,6 +16,7 @@ from tradingbuddy.data.snapshots import fetch_snapshot, sha256, verify_snapshot,
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import audit_forward_retrieval_cutoffs as retrieval  # noqa: E402
 import audit_huber_active_quote_clock as active_clock  # noqa: E402
+import audit_huber_exit_quote_context as exit_quotes  # noqa: E402
 import audit_huber_input_coverage as huber_inputs  # noqa: E402
 import check_forward_health as health  # noqa: E402
 import collect_forward_quotes as quotes  # noqa: E402
@@ -722,6 +723,50 @@ def test_displayed_liquidity_does_not_substitute_an_earlier_or_carried_book():
     }
     assert stats["spread_sampled_seconds"] == 1
     assert stats["ask_displayed_shares"] is None
+
+
+def test_exit_quote_pilot_preserves_plan_and_reuses_exact_windows(tmp_path, monkeypatch):
+    day = "2026-12-04"
+    monkeypatch.setattr(exit_quotes, "SESSIONS", (day,))
+    due = datetime(2026, 12, 4, 21, 20, tzinfo=UTC)
+    with pytest.raises(ValueError, match="pilot must be due"):
+        exit_quotes.requests_for(due - timedelta(microseconds=1))
+    requests = exit_quotes.requests_for(due)[day]
+    assert [params["start"] for params in requests.values()] == [
+        "2026-12-04T20:55:00+00:00",
+        "2026-12-04T17:00:00+00:00",
+        "2026-12-04T20:53:00+00:00",
+    ]
+    collected = []
+    plan_path = tmp_path / exit_quotes.ARCHIVE / "calendar-plan.json"
+
+    class Client:
+        def pages(self, kind, params):
+            if params != requests["scheduled_sale"]:
+                assert json.loads(plan_path.read_bytes())["requests"][day] == requests
+                collected.append(params)
+            quote = {"bp": 100, "ap": 101, "bs": 200, "as": 300, "bx": "P", "ax": "P"}
+            payload = {
+                kind: {"XLF": [{**quote, "t": params[field]} for field in ("start", "end")]},
+                "next_page_token": None,
+            }
+            yield Page(json.dumps(payload).encode(), payload, params, datetime.now(UTC).isoformat())
+
+    fetch_snapshot(
+        Client(),
+        tmp_path / exit_quotes.CALENDAR_QUOTES / day / "exit",
+        "quotes",
+        requests["scheduled_sale"],
+        roles=["exit"],
+    )
+    report = exit_quotes.audit(tmp_path, due, Client)
+    assert collected == [requests["midday"], requests["scheduled_exit_decision"]]
+    assert report["calendar_plan_sha256"] == sha256(plan_path)
+    for row in report["sessions"][day].values():
+        assert row["status"] == "verified"
+        assert row["seconds"] == 5 and row["exclusive_end_quotes"] == 1
+        assert row["latest_status_counts"] == {"no_update": 4, "unambiguous_depth": 1}
+    assert exit_quotes.audit(tmp_path, due, lambda: pytest.fail("duplicated fetch")) == report
 
 
 def test_archive_refuses_holdout_alias(tmp_path, sessions, capsys):

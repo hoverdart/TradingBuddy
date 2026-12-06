@@ -34,12 +34,14 @@ def displayed_liquidity(minutes, start, duration):
     """Take the last event within each second, without carrying a book forward."""
     spreads, bids, asks = [], [], []
     counts = Counter()
-    for minute in pd.date_range(start, start + duration, freq="min", inclusive="left"):
+    end = start + duration
+    for minute in pd.date_range(start, end, freq="min", inclusive="left"):
         last_books = {
             (stamp - minute) // SECOND: tuple(books.values())
             for stamp, books in event_books(minutes.get(minute, ()), minute, feed="sip")
+            if stamp < end
         }
-        counts["no_update"] += MINUTE // SECOND - len(last_books)
+        counts["no_update"] += min(MINUTE, end - minute) // SECOND - len(last_books)
         for books in last_books.values():
             status = price_agreement(
                 (row.get("bp"), row.get("ap"), usable_quote(row)) for row in books

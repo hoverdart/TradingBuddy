@@ -716,6 +716,31 @@ This writes `displayed-liquidity.json` alongside the original coverage
 report. It measures displayed quotes by archival event time. Local
 receipt, queue position, and fills require separate evidence.
 
+#### Calendar-selected exit quote comparison
+
+The four-session pilot pairs the existing 15:55 Eastern quote window
+with new five-second windows at noon and 15:53. It writes the fixed
+calendar plan before fetching the eight new XLF SIP requests. By
+default the audit replays the archives without network calls. Quote
+events exactly at a window's endpoint remain in the archive and are
+excluded from the within-window samples.
+
+| Window (ET) | Seconds with unambiguous depth | Range of daily median spread, bp | Smallest sampled bid size, shares |
+| --- | ---: | ---: | ---: |
+| 12:00 | 20 / 20 | 1.744–1.770 | 800 |
+| 15:53 | 20 / 20 | 1.747–1.772 | 33,800 |
+| 15:55 | 20 / 20 | 1.747–1.771 | 16,700 |
+
+```sh
+uv run --no-sync python scripts/audit_huber_exit_quote_context.py
+```
+
+The calendar plan, provider snapshots, and `quote-context.json` are
+under the private `huber-exit-quote-context-v1` quarantine directory.
+These samples measure historical event-time liquidity at three clock
+times. Continuous stop coverage, original local receipt clocks, and
+execution remain unverified.
+
 Read the recovery logs in the private deployment:
 
 ```sh
