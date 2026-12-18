@@ -1,0 +1,10 @@
+[project]
+name = "tradingbuddy-research"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["tradingbuddy","fastapi","uvicorn","defusedxml","httpx"]
+
+[tool.uv.sources]
+tradingbuddy = { path = ".." }
+[dependency-groups]
+dev = ["pytest","ruff"]
