@@ -14,6 +14,8 @@ CHECKS = {
 
 
 def validate(lead, fields):
+    if not fields:
+        return "insufficient"
     by_label = {}
     for f in fields:
         label = f["label"].lower().split(" (week ending")[0]

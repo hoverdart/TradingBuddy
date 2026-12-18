@@ -123,7 +123,9 @@ function Reader({
   open,
   back,
   follow,
+  revised,
 }: {
+  revised: (id: number) => void;
   follow: (r: Row) => void;
   id: number;
   close: () => void;
@@ -131,7 +133,11 @@ function Reader({
   back?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [data, set] = useState<{ record: Row; links: Row[] }>();
+  const [data, set] = useState<{
+    record: Row;
+    links: Row[];
+    current: boolean;
+  }>();
   const [err, fail] = useState("");
   useEffect(() => {
     ref.current?.showModal();
@@ -139,7 +145,24 @@ function Reader({
       .then(set)
       .catch((e) => fail(e.message));
   }, [id]);
+  const [reason, editReason] = useState("");
+  const [submitting, submit] = useState(false);
   const x = data?.record;
+  async function revise(action: "challenge" | "restore") {
+    submit(true);
+    try {
+      revised(
+        await api(
+          "theses/" + id + "/" + action,
+          action === "challenge" ? { reason } : {},
+        ),
+      );
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      submit(false);
+    }
+  }
   return (
     <dialog ref={ref} onCancel={close} aria-label="Research record">
       <div className="controls">
@@ -165,6 +188,12 @@ function Reader({
                 {x.observation}
               </div>
             )}
+            {x.objection && (
+              <div className="field">
+                <b>Open objection</b>
+                {x.objection}
+              </div>
+            )}
             <p>{x.summary}</p>
             {["thesis", "answer", "verdict"].includes(x.kind) &&
               x.alternative && (
@@ -172,13 +201,57 @@ function Reader({
                   Model interpretation · Review before relying on it
                 </small>
               )}
-            {x.lead && ["thesis", "answer"].includes(x.kind) && (
-              <p>
-                <button onClick={() => follow(x)}>
-                  Ask a follow-up <ArrowRight size={16} />
-                </button>
-              </p>
-            )}
+            {data?.current &&
+              x.kind === "thesis" &&
+              x.status === "watching" && (
+                <details>
+                  <summary>Challenge this draft</summary>
+                  <p>
+                    Set it aside until evidence changes or you withdraw the
+                    objection.
+                  </p>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void revise("challenge");
+                    }}
+                  >
+                    <textarea
+                      required
+                      minLength={3}
+                      maxLength={500}
+                      aria-label="Reason for challenge"
+                      value={reason}
+                      placeholder="Which claim needs better evidence?"
+                      onChange={(e) => editReason(e.target.value)}
+                    />
+                    <button disabled={submitting || reason.trim().length < 3}>
+                      Set aside
+                    </button>
+                  </form>
+                </details>
+              )}
+            {data?.current &&
+              x.kind === "thesis" &&
+              x.status === "challenged" && (
+                <p>
+                  <button
+                    disabled={submitting}
+                    onClick={() => revise("restore")}
+                  >
+                    Withdraw objection
+                  </button>
+                </p>
+              )}
+            {x.lead &&
+              ["thesis", "answer"].includes(x.kind) &&
+              x.status !== "challenged" && (
+                <p>
+                  <button onClick={() => follow(x)}>
+                    Ask a follow-up <ArrowRight size={16} />
+                  </button>
+                </p>
+              )}
             {x.url && url(x.url) && (
               <p>
                 <a href={x.url} target="_blank" rel="noreferrer">
@@ -379,6 +452,7 @@ function App() {
       await api("settings", p, "PUT");
       tell("Settings saved");
     });
+  const watching = briefs.filter((r) => r.status === "watching").length;
   const last = items[0],
     disabled = !!busy || !!info?.active || policy?.paused;
   const gaps = coverage.filter((r) =>
@@ -471,8 +545,10 @@ function App() {
                 </small>
                 <h2>
                   {last
-                    ? briefs.filter((r) => r.status === "watching").length +
-                      " draft theses under review"
+                    ? watching +
+                      (watching === 1
+                        ? " draft thesis under review"
+                        : " draft theses under review")
                     : "Start your first research cycle"}
                 </h2>
                 <p>
@@ -762,7 +838,11 @@ function App() {
       </main>
       {stack.length > 0 && (
         <Reader
-          key={stack.length}
+          key={stack.at(-1)}
+          revised={(id) => {
+            path([id]);
+            refresh((n) => n + 1);
+          }}
           id={stack.at(-1)!}
           open={open}
           follow={(r) => {

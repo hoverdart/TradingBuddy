@@ -176,6 +176,46 @@ def claims_problem(draft, fields):
     return ""
 
 
+def review_thesis(home, revision, reason=None):
+    """Set aside or restore one immutable draft, only while its basis is current."""
+    with exclusive(home), db(home) as c, transaction(c):
+        old = next((r for r in rows(c, ["thesis"]) if r["id"] == revision), None)
+        expected = "watching" if reason is not None else "challenged"
+        if not old or old["status"] != expected:
+            raise RuntimeError("This draft changed. Reopen it from Theses.")
+        lead = old["name"]
+        facts, status = frame(c, lead)
+        key = key_for(lead, QUESTIONS[lead], facts, status)
+        verdict = latest(c, "verdict", key)
+        if status != "verified" or key != old["basis"] or not verdict or "draft" not in verdict:
+            raise RuntimeError("The evidence changed. Run research before reviewing this draft.")
+        if reason is not None and not reason.strip():
+            raise ValueError("An objection needs a reason")
+        label = "challenged" if reason is not None else "restored"
+        note = put(
+            c,
+            "review",
+            "objection/" + key,
+            old["title"],
+            reason or "Objection withdrawn.",
+            label,
+            lead=lead,
+            parents=[revision, verdict["id"]],
+        )
+        return put(
+            c,
+            "thesis",
+            lead,
+            old["title"],
+            verdict["summary"],
+            "challenged" if reason else "watching",
+            parents=[verdict["id"], note, *verdict["parents"]],
+            basis=key,
+            objection=reason,
+            **verdict["draft"],
+        )
+
+
 def examine(c, lead, question, provider, budget, job, manual=False):
     fields, status = frame(c, lead)
     key = key_for(lead, question, fields, status, manual)
@@ -203,6 +243,27 @@ def examine(c, lead, question, provider, budget, job, manual=False):
     if cached and cached["status"] == "withheld":
         return cached, "withheld"
     if cached and status == "verified":
+        objection = latest(c, "review", "objection/" + key)
+        if not manual and objection and objection["status"] == "challenged":
+            if not old or old["status"] != "challenged" or old.get("basis") != key:
+                put(
+                    c,
+                    "thesis",
+                    lead,
+                    title,
+                    cached["summary"],
+                    "challenged",
+                    parents=[
+                        cached["id"],
+                        objection["id"],
+                        check,
+                        *cached["draft"]["evidence_ids"],
+                    ],
+                    basis=key,
+                    objection=objection["summary"],
+                    **cached["draft"],
+                )
+            return cached, "challenged"
         if not manual and (
             not old
             or old["status"] == "needs_evidence"
@@ -676,7 +737,7 @@ def run(
                 notes = [
                     thesis["observation"]
                     for lead, result_state in decisions.items()
-                    if result_state in ("drafted", "withheld")
+                    if result_state in ("drafted", "withheld", "challenged")
                     and (thesis := latest(c, "thesis", lead))
                     and thesis["id"] > start
                     and "observation" in thesis

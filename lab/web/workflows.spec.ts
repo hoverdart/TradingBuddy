@@ -107,3 +107,44 @@ test("Narrow navigation and record inspection", async ({ page }) => {
     390,
   );
 });
+test("A draft can be challenged, inspected and restored", async ({ page }) => {
+  execFileSync(
+    ".venv/bin/python",
+    [
+      "-c",
+      `
+import sys
+from pathlib import Path
+from checks.test_loop import Fake, seed_margin, cycle
+from buddy.journal import db, put
+base=Path(sys.argv[1])
+seed_margin(base)
+with db(base) as c:
+    put(c,"settings","policy","Offline",policy={"network":False})
+cycle(base,Fake())
+`,
+      home,
+    ],
+    { cwd: ".." },
+  );
+  await page.goto(base);
+  await page.locator("nav").getByText("Theses").click();
+  await page.locator("button.entry").first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Challenge this draft").click();
+  await dialog
+    .getByLabel("Reason for challenge")
+    .fill("Check the original source for the asset mix.");
+  await dialog.getByText("Set aside", { exact: true }).click();
+  await expect(dialog.getByText("Open objection")).toBeVisible();
+  await page.reload();
+  await page.locator("nav").getByText("Theses").click();
+  await page
+    .locator("button.entry")
+    .filter({ hasText: "challenged" })
+    .first()
+    .click();
+  await dialog.getByText("Withdraw objection").click();
+  await expect(dialog.getByText("Challenge this draft")).toBeVisible();
+  await expect(dialog.getByText("Open objection")).toHaveCount(0);
+});

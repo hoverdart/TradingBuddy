@@ -30,6 +30,11 @@ from fastapi.testclient import TestClient
 def home(tmp_path):
     base = tmp_path.resolve() / "workspace"
     initialize(base)
+    seed_margin(base)
+    return base
+
+
+def seed_margin(base):
     with db(base) as c:
         put(c, "lead", "C19", "Margins", "Bank margins")
         sample(c)
@@ -42,7 +47,6 @@ def home(tmp_path):
             [dict(receipt_sha256="b" * 64, available_at_utc=stamp(), value=1)],
             utc(),
         )
-    return base
 
 
 def sample(c, value="increased", sha="a"):
@@ -583,3 +587,46 @@ def test_withheld_verdict_reopens_for_a_new_edition(home):
         assert new["status"] == "watching"
         assert "decreased" in new["observation"]
     assert len(reviewer.calls) == 8
+
+
+def test_challenge_survives_reuse_and_restore_is_revision_bound(home):
+    model = Fake()
+    cycle(home, model)
+    api = TestClient(create(home), base_url="http://127.0.0.1:8765/api/v1/")
+    api.headers.update({"x-research": "1"})
+    original = api.get("records?kinds=thesis").json()["items"][0]
+    url = f"theses/{original['id']}/challenge"
+    assert api.post(url, json={"reason": "    "}).status_code == 400
+    note = {"reason": "Missing evidence for an asset composition change."}
+    with exclusive(home):
+        assert api.post(url, json=note).status_code == 409
+    challenged = api.post(url, json=note).json()
+    assert not api.get(f"records/{original['id']}").json()["current"]
+    assert api.post(url, json=note).status_code == 409
+    cycle(home, model)
+    with db(home) as c:
+        t = latest(c, "thesis", "C19")
+        assert t["objection"] == note["reason"]
+        assert t["id"] == challenged
+        assert rows(c, ["digest"])[0]["decisions"]["C19"] == "challenged"
+    restore = f"theses/{challenged}/restore"
+    restored = api.post(restore, json={}).json()
+    assert api.post(restore, json={}).status_code == 409
+    cycle(home, model)
+    with db(home) as c:
+        current = latest(c, "thesis", "C19")
+        assert current["status"] == "watching" and current["id"] == restored
+        assert current["summary"] == original["summary"]
+        assert current["previous"] == challenged
+        sample(c, "decreased", "c")
+    assert api.post(f"theses/{restored}/challenge", json=note).status_code == 409
+    assert len(model.calls) == 2
+
+
+def test_empty_cpi_archive_records_insufficient_and_continues(home):
+    with db(home) as c:
+        put(c, "lead", "C29", "Core CPI")
+    cycle(home, Fake())
+    with db(home) as c:
+        assert rows(c, ["digest"])[0]["decisions"] == {"C19": "drafted", "C29": "insufficient"}
+        assert not latest(c, "thesis", "C29")

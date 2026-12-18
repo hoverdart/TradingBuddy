@@ -10,9 +10,9 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from .journal import HOME, KINDS, db, digest, put, rows, settings, stamp, utc
+from .journal import HOME, KINDS, db, digest, latest, put, rows, settings, stamp, utc
 from .model import MODEL
-from .research import exclusive, normalize, run
+from .research import exclusive, normalize, review_thesis, run
 
 
 class Strict(BaseModel):
@@ -22,6 +22,10 @@ class Strict(BaseModel):
 class Question(Strict):
     reply_to: int | None = Field(default=None, ge=1)
     text: str = Field(min_length=3, max_length=700)
+
+
+class Objection(Strict):
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class Watch(Strict):
@@ -116,6 +120,7 @@ def create(home=HOME, web=None):
                 raise HTTPException(404, "Record unavailable")
             return {
                 "record": public(row),
+                "current": latest(c, row["kind"], row["name"])["id"] == item,
                 "links": [
                     public(unpack(r))
                     for r in c.execute(
@@ -148,6 +153,22 @@ def create(home=HOME, web=None):
             raise HTTPException(
                 503, "Research unavailable. Check Activity and model installation."
             ) from e
+
+    @app.post("/api/v1/theses/{revision}/challenge")
+    def challenge(revision: int, objection: Objection):
+        if len(objection.reason.strip()) < 3:
+            raise HTTPException(400, "Explain what the evidence is missing")
+        try:
+            return review_thesis(home, revision, objection.reason.strip())
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+
+    @app.post("/api/v1/theses/{revision}/restore")
+    def restore(revision: int):
+        try:
+            return review_thesis(home, revision)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
 
     @app.post("/api/v1/questions")
     def ask(q: Question):

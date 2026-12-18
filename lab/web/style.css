@@ -490,3 +490,16 @@ dialog::backdrop {
     flex-basis: 190px;
   }
 }
+
+dialog details {
+  margin-block: 16px;
+}
+dialog summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.status.challenged {
+  background: #fbece0;
+  color: #893a0d;
+}
