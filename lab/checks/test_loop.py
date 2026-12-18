@@ -78,6 +78,9 @@ class Fake:
             invalidate_if="A conflicting receipt would invalidate this interpretation.",
             evidence_ids=[-1 if self.wrong_id else fields[0]["id"]],
         )
+        if "decision" in req["response_format"]["schema"]["properties"]:
+            result.pop("interpretation")
+            result.update(decision="accept", rationale="The proposed mechanism is conditional.")
         return dict(
             model=MODEL,
             choices=[dict(finish_reason="stop", message=dict(content=json.dumps(result)))],
@@ -447,3 +450,136 @@ def test_contact_only_reaches_filing_adapter(home):
         discover(c, home, lambda: True, fetch)
     assert sum(bool(contact) for url, contact in seen) == 2
     assert all(bool(contact) == url.startswith(SEC) for url, contact in seen)
+
+
+class Skeptic(Fake):
+    def __init__(self, rejections):
+        super().__init__()
+        self.rejections = rejections
+
+    def reason(self, req, seconds):
+        response = super().reason(req, seconds)
+        msg = response["choices"][0]["message"]
+        draft = json.loads(msg["content"])
+        if "decision" in draft and self.rejections:
+            self.rejections -= 1
+            draft.update(decision="revise", rationale="This draft assumes an unobserved trend.")
+            msg["content"] = json.dumps(draft)
+        return response
+
+
+def test_review_veto_is_persistent_and_guides_revision(home):
+    skeptic = Skeptic(1)
+    cycle(home, skeptic)
+    assert len(skeptic.calls) == 4
+    assert "unobserved trend" in skeptic.calls[2]
+    with db(home) as c:
+        reviews = rows(c, ["review"])
+        assert [r["status"] for r in reviews] == ["accept", "revise"]
+        verdict = rows(c, ["verdict"])[0]
+        assert {r["id"] for r in reviews} <= set(verdict["parents"])
+        assert latest(c, "thesis", "C19")["status"] == "watching"
+
+
+def test_exhausted_revisions_do_not_publish(home):
+    skeptic = Skeptic(3)
+    cycle(home, skeptic)
+    with db(home) as c:
+        assert len(skeptic.calls) == 6
+        assert rows(c, ["verdict"])[0]["status"] == "withheld"
+        assert rows(c, ["thesis"])[0]["status"] == "needs_evidence"
+        assert rows(c, ["digest"])[0]["decisions"] == {"C19": "withheld"}
+        assert rows(c, ["review"])[0]["status"] == "revise"
+    cycle(home, skeptic)
+    assert len(skeptic.calls) == 6
+
+
+def test_distinct_weekly_changes_and_unsupported_inference():
+    from types import SimpleNamespace
+
+    from buddy.research import claims_problem
+    from buddy.validation import claims_summary
+
+    fields = [
+        dict(
+            id=1,
+            label="Initial claims published weekly change (week ending 2025-01-11)",
+            citations=[dict(value=-30)],
+        ),
+        dict(
+            id=2,
+            label="Continuing claims published weekly change (week ending 2025-01-04)",
+            citations=[dict(value=40)],
+        ),
+    ]
+    assert claims_summary(fields) == (
+        "Initial claims fell by 30 in the week ending 2025-01-11. "
+        "Continuing claims rose by 40 in the week ending 2025-01-04."
+    )
+    draft = SimpleNamespace(
+        interpretation="This could signal stronger labor demand.", evidence_ids=[1, 2]
+    )
+    assert "demand" in claims_problem(draft, fields)
+    draft.interpretation = "Duration and new applications could diverge."
+    draft.evidence_ids = [2]
+    assert "cited" in claims_problem(draft, fields)
+    draft.evidence_ids = [1, 2]
+    assert not claims_problem(draft, fields)
+
+
+def test_claims_model_sees_directions_in_distinct_weeks():
+    from buddy.model import evidence_packet
+
+    fields = [
+        dict(id=i, lead="C26", label=label, citations=[dict(value=n)])
+        for i, label, n in [
+            (1, "Initial claims advance", 500),
+            (2, "Initial claims published weekly change", -3),
+            (3, "Continuing claims published weekly change", 4),
+        ]
+    ]
+    assert evidence_packet(fields) == [
+        dict(id=2, observation="Initial claims decreased in the later week"),
+        dict(id=3, observation="Continuing claims increased in the earlier week"),
+    ]
+
+
+def test_dol_not_visible_early_on_release_day(monkeypatch):
+    from types import SimpleNamespace
+
+    from buddy import discovery
+
+    monkeypatch.setitem(__import__("sys").modules, "audit_ui_claims_vintages", SimpleNamespace())
+    page = SimpleNamespace(extract_text=lambda: "(Eastern) Thursday, January 9, 2025")
+    monkeypatch.setattr(discovery, "PdfReader", lambda file: SimpleNamespace(pages=[page]))
+    monkeypatch.setattr(discovery, "utc", lambda: datetime.fromisoformat("2025-01-09T13:29:59Z"))
+    with pytest.raises(ValueError, match="Future release"):
+        list(discovery.publisher("DOL", b"document"))
+
+
+def test_withheld_verdict_reopens_for_a_new_edition(home):
+    reviewer = Skeptic(3)
+    cycle(home, reviewer)
+    with db(home) as c:
+        prior = latest(c, "thesis", "C19")
+        for label, value in [
+            ("Quarter-over-quarter change (basis points)", -1),
+            ("Quarter-over-quarter direction", "decreased"),
+        ]:
+            record(
+                c,
+                "C19",
+                "2025-Q2",
+                label,
+                dict(status="verified", value=value),
+                [dict(receipt_sha256="c" * 64, available_at_utc=stamp(), value=value)],
+                utc(),
+            )
+    cycle(home, reviewer)
+    with db(home) as c:
+        new = latest(c, "thesis", "C19")
+        assert new["previous"] == prior["id"]
+        assert new["edition"] == "2025-Q2"
+        assert new["status"] == "watching"
+        assert "decreased" in new["observation"]
+    assert len(reviewer.calls) == 8

@@ -83,3 +83,32 @@ def log_check(c, lead, fields, status):
         parents=[f["id"] for f in fields],
         lead=lead,
     )
+
+
+def claims_summary(fields):
+    """Render comparisons from the verified release, retaining distinct reference weeks."""
+    lines = []
+    for series in ("Initial claims", "Continuing claims"):
+        change = next(f for f in fields if f["label"].startswith(series + " published weekly"))
+        amount = int(change["citations"][0]["value"])
+        _, _, period = change["label"].partition(" (week ending ")
+        movement = (
+            f"rose by {amount:,}"
+            if amount > 0
+            else f"fell by {-amount:,}"
+            if amount < 0
+            else "were unchanged"
+        )
+        when = " in the week ending " + period.rstrip(")") if period else ""
+        lines.append(f"{series} {movement}{when}.")
+    return " ".join(lines)
+
+
+def observation(lead, fields):
+    if lead == "C26":
+        return claims_summary(fields)
+    if lead == "C29":
+        chosen = [f for f in fields if " monthly change" in f["label"]]
+    else:
+        chosen = fields
+    return ", ".join(f["summary"].replace(" · ", " ") for f in chosen) + "."

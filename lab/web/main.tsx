@@ -159,6 +159,12 @@ function Reader({
               {x.kind} #{x.id} {status(x.status)}
             </div>
             <h2>{x.title}</h2>
+            {x.observation && (
+              <div className="field">
+                <b>Verified release · {x.edition}</b>
+                {x.observation}
+              </div>
+            )}
             <p>{x.summary}</p>
             {["thesis", "answer", "verdict"].includes(x.kind) &&
               x.alternative && (

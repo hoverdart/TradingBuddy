@@ -195,7 +195,7 @@ def publisher(name, body):
         day = datetime.strptime(
             re.search(r"\(Eastern\) (\w+, \w+ \d+, \d{4})", page)[1], "%A, %B %d, %Y"
         ).date()
-        if day > utc().astimezone(ET).date():
+        if datetime(day.year, day.month, day.day, 8, 30, tzinfo=ET) > utc():
             raise ValueError("Future release")
         values = jobless.parse_edition(body, day)
         for series in ("initial_claims", "continuing_claims"):

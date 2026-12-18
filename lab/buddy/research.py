@@ -26,16 +26,17 @@ from .journal import (
     utc,
 )
 from .model import MODEL, invoke, local
-from .validation import CHECKS, log_check, validate
+from .validation import CHECKS, log_check, observation, validate
 
-RULES = "research-review-3"
+RULES = "research-review-4"
 QUESTIONS = {
-    "C26": "How might labor demand affect the interpretation of small-cap "
-    "exposure? Assess the two published weekly changes separately. Never assume both increased.",
-    "C19": "How might banking-sector margins affect an interpretation of "
-    "financial sector exposure? Consider composition differences.",
-    "C29": "How could the goods and services components of core inflation differ "
-    "in their implications for small companies? Do not infer acceleration from one month.",
+    "C26": "Why might new applications and continuing claims move differently? "
+    "Consider how exits from benefits could affect the earlier continuing count "
+    "independently of later new applications. Never make one series cause the other.",
+    "C19": "How might a change in the mix of bank assets affect the reported industry "
+    "margin even if margins within each asset category were unchanged? State an if clause.",
+    "C29": "How might different weights on goods and services affect the aggregate monthly "
+    "core CPI figure? Propose a conditional mechanism and check. Do not assume weights.",
 }
 TRIGGERS = {
     "C26": "New claims edition, disputed revision or evidence about overlapping announcements",
@@ -153,6 +154,28 @@ class Budget:
         )
 
 
+CLAIMS_RULE = (
+    "Use both published weekly changes with their different reference weeks. "
+    "Keep directions in the separate observation panel. Do not mention hiring, labor demand, "
+    "labour demand, or job growth in the interpretation. These are unobserved. "
+    "Use distinct reference weeks. Later applications cannot cause earlier observations. "
+    "Include both published weekly change IDs in evidence_ids."
+)
+
+
+def claims_problem(draft, fields):
+    needed = {f["id"] for f in fields if " published weekly change" in f["label"].lower()}
+    if len(needed) != 2 or not needed.issubset(draft.evidence_ids):
+        return "Both weekly changes must be cited."
+    if re.search(
+        r"\b(?:labou?r[- ]demand|demand for (?:workers|labou?r)|hiring|job growth)\b",
+        draft.interpretation,
+        re.I,
+    ):
+        return "Claims alone do not establish the direction of hiring or labor demand."
+    return ""
+
+
 def examine(c, lead, question, provider, budget, job, manual=False):
     fields, status = frame(c, lead)
     key = key_for(lead, question, fields, status, manual)
@@ -171,12 +194,14 @@ def examine(c, lead, question, provider, budget, job, manual=False):
             "thesis",
             lead,
             title,
-            "Evidence changed. Recheck the prior interpretation.",
+            "Evidence or review rules changed. Recheck the prior interpretation.",
             "needs_evidence",
             parents=[old["id"], *parents],
             basis=key,
         )
     cached = latest(c, "verdict", key)
+    if cached and cached["status"] == "withheld":
+        return cached, "withheld"
     if cached and status == "verified":
         if not manual and (
             not old
@@ -227,6 +252,12 @@ def examine(c, lead, question, provider, budget, job, manual=False):
         reopen=trigger,
     )
     draft = None
+    reviews = []
+    feedback = ""
+    instructions = ""
+    if lead == "C26":
+        wanted = [f["id"] for f in fields if " published weekly change" in f["label"].lower()]
+        instructions = CLAIMS_RULE + f" Required citations {wanted}. "
     reason = "budget"
     for i in range(budget.policy["rounds"]):
         if not budget.room():
@@ -237,7 +268,7 @@ def examine(c, lead, question, provider, budget, job, manual=False):
                 c,
                 provider,
                 f"{job}/{attempt}/{i}",
-                "Independent source review" if i else "Researcher",
+                "Researcher. " + instructions + feedback,
                 question,
                 fields,
                 min(90, budget.deadline - time.monotonic()),
@@ -248,6 +279,23 @@ def examine(c, lead, question, provider, budget, job, manual=False):
                 if isinstance(v, str)
             ):
                 raise ValueError("Restricted interpretation")
+            issue = claims_problem(draft, fields) if lead == "C26" else ""
+            if issue:
+                feedback = " Revise. " + issue
+                reviews.append(
+                    put(
+                        c,
+                        "review",
+                        f"{attempt}/{i}",
+                        title,
+                        issue,
+                        "revise",
+                        parents=[attempt, check],
+                    )
+                )
+                draft = None
+                reason = "revise"
+                continue
             if not manual:
                 if not budget.room():
                     raise TimeoutError("Review deferred")
@@ -256,11 +304,12 @@ def examine(c, lead, question, provider, budget, job, manual=False):
                     c,
                     provider,
                     f"{job}/{attempt}/{i}-review",
-                    "Skeptical reviewer. Challenge this draft, propose an "
-                    "alternative mechanism and a decisive check.",
-                    draft.interpretation,
+                    "Skeptical reviewer. Separate unsupported facts from testable hypotheses. "
+                    + instructions,
+                    question + "\nProposal: " + draft.model_dump_json(),
                     fields,
                     min(90, budget.deadline - time.monotonic()),
+                    review=True,
                 )
                 if any(
                     FORBIDDEN_OUTPUT.search(v)
@@ -268,6 +317,22 @@ def examine(c, lead, question, provider, budget, job, manual=False):
                     if isinstance(v, str)
                 ):
                     raise ValueError("Restricted review")
+                reviews.append(
+                    put(
+                        c,
+                        "review",
+                        f"{attempt}/{i}",
+                        title,
+                        critique.rationale,
+                        critique.decision,
+                        parents=[attempt, check, *critique.evidence_ids],
+                    )
+                )
+                if critique.decision == "revise":
+                    feedback = " Prior proposal rejected. " + critique.rationale
+                    reason = "revise"
+                    draft = None
+                    continue
                 draft = draft.model_copy(
                     update=dict(
                         alternative=critique.alternative,
@@ -279,10 +344,47 @@ def examine(c, lead, question, provider, budget, job, manual=False):
             break
         except Exception as exc:
             reason = type(exc).__name__
+            feedback = (
+                f" Retry {i + 1}. Output only complete sentences without digits or dates. "
+                "Use only supplied field IDs. Do not repeat observations verbatim."
+            )
             draft = None
             if provider.failed:
                 break
     with transaction(c):
+        if draft is None and reason == "revise" and reviews and budget.alive():
+            # Repeated semantic objections are evidence. A process failure is retryable.
+            last = next(r for r in rows(c, ["review"]) if r["id"] == reviews[-1])
+            verdict = put(
+                c,
+                "verdict",
+                key,
+                title,
+                last["summary"],
+                "withheld",
+                parents=[attempt, check, *reviews],
+                lead=lead,
+                reopen=trigger,
+                observation=observation(lead, fields),
+                edition=fields[0]["edition"],
+            )
+            if not manual:
+                put(
+                    c,
+                    "thesis",
+                    lead,
+                    title,
+                    "Review withheld this draft. " + last["summary"],
+                    "needs_evidence",
+                    parents=[verdict, check],
+                    basis=key,
+                    lead=lead,
+                    observation=observation(lead, fields),
+                    edition=fields[0]["edition"],
+                    reopen=trigger,
+                )
+            finish(c, key, attempt, "complete", verdict)
+            return latest(c, "verdict", key), "withheld"
         if draft is None or not budget.alive():
             failure = put(
                 c,
@@ -291,12 +393,18 @@ def examine(c, lead, question, provider, budget, job, manual=False):
                 title,
                 "Draft unavailable · " + reason,
                 "incomplete",
-                parents=[attempt],
+                parents=[attempt, *reviews],
             )
             finish(c, key, attempt, "failed", failure)
             return None, "incomplete"
         detail = draft.model_dump(exclude={"interpretation"})
-        detail.update(reopen=trigger, horizon="Until the next release or correction", lead=lead)
+        detail.update(
+            observation=observation(lead, fields),
+            edition=fields[0]["edition"],
+            reopen=trigger,
+            horizon="Until the next release or correction",
+            lead=lead,
+        )
         verdict = put(
             c,
             "verdict",
@@ -304,7 +412,7 @@ def examine(c, lead, question, provider, budget, job, manual=False):
             title,
             draft.interpretation,
             "draft",
-            parents=[attempt, check, *draft.evidence_ids],
+            parents=[attempt, check, *reviews, *draft.evidence_ids],
             draft=detail,
             reopen=trigger,
             lead=lead,
@@ -565,6 +673,16 @@ def run(
                 summary = " · ".join(
                     TOPICS[k] + " " + v.replace("_", " ") for k, v in decisions.items()
                 )
+                notes = [
+                    thesis["observation"]
+                    for lead, result_state in decisions.items()
+                    if result_state in ("drafted", "withheld")
+                    and (thesis := latest(c, "thesis", lead))
+                    and thesis["id"] > start
+                    and "observation" in thesis
+                ]
+                if notes:
+                    summary += ". " + " ".join(notes)
                 if not policy["network"]:
                     summary += " · Public discovery off"
                 elif decisions and all(v == "reused" for v in decisions.values()):
